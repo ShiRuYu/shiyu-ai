@@ -19,6 +19,8 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.time.Instant;
 import java.util.List;
+import com.shiyu.ai.agent.contract.node.NodeFields.FieldKey;
+import com.shiyu.ai.education.contract.agent.EduFieldKey;
 
 /**
  * 执行 复习 Schedule 相关流程节点的输入处理和状态转移。
@@ -73,9 +75,9 @@ public class ReviewScheduleNode extends BaseNode {
     protected NodeOutput doExecute(NodeInput input) throws Exception {
         log.info("ReviewScheduleNode: 安排复习");
 
-        Long studentId = input.getParameter("studentId", null);
-        Long knowledgeId = input.getParameter("knowledgeId", null);
-        ActorContext actor = input.getParameter("__knowledgeAccessContext");
+        Long studentId = input.getParameter(EduFieldKey.STUDENT_ID.key(), null);
+        Long knowledgeId = input.getParameter(EduFieldKey.KNOWLEDGE_ID.key(), null);
+        ActorContext actor = input.getParameter(FieldKey.KNOWLEDGE_ACCESS_CONTEXT);
         if (actor == null) {
             throw new IllegalStateException("actor context is required");
         }
@@ -113,10 +115,10 @@ public class ReviewScheduleNode extends BaseNode {
         NodeOutput output = new NodeOutput();
         output.setSuccess(true);
         output.setMsg("复习安排完成");
-        output.addData("reviewTasks", savedTasks);
-        output.addData("reviewDates", reviewDates);
-        output.addData("reviewCount", savedTasks.size());
-        output.addData("reviewScheduled", true);
+        output.addData(EduFieldKey.REVIEW_TASKS.key(), savedTasks);
+        output.addData(EduFieldKey.REVIEW_DATES.key(), reviewDates);
+        output.addData(EduFieldKey.REVIEW_COUNT.key(), savedTasks.size());
+        output.addData(EduFieldKey.REVIEW_SCHEDULED.key(), true);
 
         log.info("ReviewScheduleNode: 安排了 {} 轮复习", savedTasks.size());
         return output;

@@ -17,6 +17,8 @@ import lombok.extern.slf4j.Slf4j;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
+import com.shiyu.ai.agent.contract.node.NodeFields.FieldKey;
+import com.shiyu.ai.education.contract.agent.EduFieldKey;
 
 /**
  * 执行 Prereq Check 相关流程节点的输入处理和状态转移。
@@ -62,8 +64,8 @@ public class PrereqCheckNode extends BaseNode {
     protected NodeOutput doExecute(NodeInput input) throws Exception {
         log.info("PrereqCheckNode: 检查前置知识");
 
-        Long knowledgeId = input.getParameter("knowledgeId", null);
-        Long studentId = input.getParameter("studentId", null);
+        Long knowledgeId = input.getParameter(EduFieldKey.KNOWLEDGE_ID.key(), null);
+        Long studentId = input.getParameter(EduFieldKey.STUDENT_ID.key(), null);
 
         if (knowledgeId == null) {
             NodeOutput err = new NodeOutput();
@@ -71,7 +73,7 @@ public class PrereqCheckNode extends BaseNode {
             err.setMsg("缺少 knowledgeId");
             return err;
         }
-        ActorContext actor = input.getParameter("__knowledgeAccessContext");
+        ActorContext actor = input.getParameter(FieldKey.KNOWLEDGE_ACCESS_CONTEXT);
         if (actor == null) {
             throw new IllegalStateException("actor context is required");
         }
@@ -97,9 +99,9 @@ public class PrereqCheckNode extends BaseNode {
         NodeOutput output = new NodeOutput();
         output.setSuccess(true);
         output.setMsg("前置知识检查完成");
-        output.addData("prerequisites", prerequisites);
-        output.addData("missingPrerequisiteIds", missing);
-        output.addData("hasMissingPrereqs", !missing.isEmpty());
+        output.addData(EduFieldKey.PREREQUISITES.key(), prerequisites);
+        output.addData(EduFieldKey.MISSING_PREREQUISITE_IDS.key(), missing);
+        output.addData(EduFieldKey.HAS_MISSING_PREREQS.key(), !missing.isEmpty());
 
         log.info("PrereqCheckNode: 前置知识={}个, 缺失={}个", prerequisites.size(), missing.size());
         return output;

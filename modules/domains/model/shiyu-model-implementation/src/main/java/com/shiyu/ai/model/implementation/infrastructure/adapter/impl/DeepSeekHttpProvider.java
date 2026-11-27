@@ -6,6 +6,7 @@ import com.shiyu.ai.model.contract.model.ChatRequest;
 import com.shiyu.ai.model.contract.model.ChatResponse;
 import com.shiyu.ai.common.foundation.utils.TokenEstimator;
 
+import com.shiyu.ai.model.contract.model.PlatformCode;
 import reactor.core.publisher.Flux;
 
 import java.io.BufferedReader;
@@ -124,7 +125,7 @@ public final class DeepSeekHttpProvider {
                         hasAssistantOutput ? null : "DeepSeek returned no visible assistant content")
                 .content(content)
                 .reasoningContent(reasoning)
-                .platform("DEEPSEEK")
+                .platform(PlatformCode.DEEPSEEK.code())
                 .model(string(body.get("model"), resolveModel(request)))
                 .toolCalls(calls)
                 .promptTokens(input)
@@ -211,7 +212,7 @@ public final class DeepSeekHttpProvider {
                                                     ChatResponse.builder()
                                                             .success(true)
                                                             .eventType("USAGE")
-                                                            .platform("DEEPSEEK")
+                                                            .platform(PlatformCode.DEEPSEEK.code())
                                                             .model(model)
                                                             .promptTokens(prompt)
                                                             .completionTokens(output)
@@ -229,7 +230,7 @@ public final class DeepSeekHttpProvider {
                                                         ChatResponse.builder()
                                                                 .success(true)
                                                                 .eventType("BLOCK_STARTED")
-                                                                .platform("DEEPSEEK")
+                                                                .platform(PlatformCode.DEEPSEEK.code())
                                                                 .model(model)
                                                                 .build());
                                                 emittedBlock = true;
@@ -242,7 +243,7 @@ public final class DeepSeekHttpProvider {
                                                                 .success(true)
                                                                 .eventType("REASONING_DELTA")
                                                                 .reasoningContent(reasoning)
-                                                                .platform("DEEPSEEK")
+                                                                .platform(PlatformCode.DEEPSEEK.code())
                                                                 .model(model)
                                                                 .providerRequestId(requestId)
                                                                 .build());
@@ -254,7 +255,7 @@ public final class DeepSeekHttpProvider {
                                                                 .success(true)
                                                                 .eventType("DELTA")
                                                                 .content(text)
-                                                                .platform("DEEPSEEK")
+                                                                .platform(PlatformCode.DEEPSEEK.code())
                                                                 .model(model)
                                                                 .providerRequestId(requestId)
                                                                 .build());
@@ -283,7 +284,7 @@ public final class DeepSeekHttpProvider {
                                                                 .toolCallId(toolIds.get(index))
                                                                 .toolName(toolNames.get(index))
                                                                 .toolArguments(args)
-                                                                .platform("DEEPSEEK")
+                                                                .platform(PlatformCode.DEEPSEEK.code())
                                                                 .model(model)
                                                                 .providerRequestId(requestId)
                                                                 .build());
@@ -303,7 +304,7 @@ public final class DeepSeekHttpProvider {
                                             ChatResponse.builder()
                                                     .success(true)
                                                     .eventType("USAGE")
-                                                    .platform("DEEPSEEK")
+                                                    .platform(PlatformCode.DEEPSEEK.code())
                                                     .model(model)
                                                     .promptTokens(
                                                             prompt == 0
@@ -324,7 +325,7 @@ public final class DeepSeekHttpProvider {
                                         ChatResponse.builder()
                                                 .success(true)
                                                 .eventType("BLOCK_COMPLETED")
-                                                .platform("DEEPSEEK")
+                                                .platform(PlatformCode.DEEPSEEK.code())
                                                 .model(model)
                                                 .providerRequestId(requestId)
                                                 .finishReason(finishReason)
@@ -333,7 +334,7 @@ public final class DeepSeekHttpProvider {
                                         ChatResponse.builder()
                                                 .success(true)
                                                 .eventType("COMPLETED")
-                                                .platform("DEEPSEEK")
+                                                .platform(PlatformCode.DEEPSEEK.code())
                                                 .model(model)
                                                 .providerRequestId(requestId)
                                                 .finishReason(finishReason)
@@ -345,7 +346,7 @@ public final class DeepSeekHttpProvider {
                                         ChatResponse.builder()
                                                 .success(false)
                                                 .eventType("CANCELLED")
-                                                .platform("DEEPSEEK")
+                                                .platform(PlatformCode.DEEPSEEK.code())
                                                 .model(resolveModel(request))
                                                 .build());
                                 sink.complete();
@@ -355,7 +356,7 @@ public final class DeepSeekHttpProvider {
                                                 .success(false)
                                                 .eventType("FAILED")
                                                 .errorMessage("deepseek provider call failed")
-                                                .platform("DEEPSEEK")
+                                                .platform(PlatformCode.DEEPSEEK.code())
                                                 .model(resolveModel(request))
                                                 .build());
                                 sink.error(ex);

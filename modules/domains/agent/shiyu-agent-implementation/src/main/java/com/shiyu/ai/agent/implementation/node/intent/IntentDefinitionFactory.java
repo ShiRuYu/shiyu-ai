@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
+import com.shiyu.ai.agent.contract.node.NodeFields.FieldKey;
 
 /**
  * 创建或提供 Intent Definition 相关的业务组件和运行时能力。
@@ -216,7 +217,7 @@ public class IntentDefinitionFactory {
             String code = def.getCode();
             String targetNode = def.getTargetNode();
             if (targetNode != null && !targetNode.trim().isEmpty()) {
-                routing.put(state -> code.equals(state.get("intentCode")), targetNode);
+                routing.put(state -> code.equals(state.get(FieldKey.INTENT_CODE.key())), targetNode);
             }
         }
         return routing;

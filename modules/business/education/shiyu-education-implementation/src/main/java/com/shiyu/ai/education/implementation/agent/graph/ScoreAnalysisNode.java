@@ -14,6 +14,8 @@ import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.List;
+import com.shiyu.ai.agent.contract.node.NodeFields.FieldKey;
+import com.shiyu.ai.education.contract.agent.EduFieldKey;
 
 /**
  * 执行 Score Analysis 相关流程节点的输入处理和状态转移。
@@ -50,34 +52,34 @@ public class ScoreAnalysisNode extends BaseNode {
         log.info("ScoreAnalysisNode: 评分与分析");
 
         @SuppressWarnings("unchecked")
-        List<QuestionBO> questions = input.getParameter("practiceQuestions", List.of());
+        List<QuestionBO> questions = input.getParameter(EduFieldKey.PRACTICE_QUESTIONS.key(), List.of());
         NodeOutput output = new NodeOutput();
-        Object recordValue = input.getParameter("practiceRecordId");
+        Object recordValue = input.getParameter(EduFieldKey.PRACTICE_RECORD_ID.key());
         if (recordValue instanceof Number number && number.longValue() > 0) {
-            Object context = input.getParameter("__knowledgeAccessContext");
+            Object context = input.getParameter(FieldKey.KNOWLEDGE_ACCESS_CONTEXT);
             if (!(context instanceof ActorContext actor)) {
                 output.setSuccess(false);
                 output.setMsg("缺少可信学生上下文");
-                output.addData("scoreAnalysisDone", false);
+                output.addData(EduFieldKey.SCORE_ANALYSIS_DONE.key(), false);
                 return output;
             }
             var trusted = analysis.analyze(actor, number.longValue());
             output.setSuccess(true);
             output.setMsg(trusted.applied() ? "服务端判分已应用" : "服务端判分已处理");
-            output.addData("practiceRecordId", trusted.recordId());
-            output.addData("practiceScore", trusted.score());
-            output.addData("knowledgeId", trusted.knowledgeId());
-            output.addData("scoreAnalysisDone", true);
-            output.addData("analysisApplied", trusted.applied());
-            output.addData("reviewNeeded", trusted.score() < 100D);
+            output.addData(EduFieldKey.PRACTICE_RECORD_ID.key(), trusted.recordId());
+            output.addData(EduFieldKey.PRACTICE_SCORE.key(), trusted.score());
+            output.addData(EduFieldKey.KNOWLEDGE_ID.key(), trusted.knowledgeId());
+            output.addData(EduFieldKey.SCORE_ANALYSIS_DONE.key(), true);
+            output.addData(EduFieldKey.ANALYSIS_APPLIED.key(), trusted.applied());
+            output.addData(EduFieldKey.REVIEW_NEEDED.key(), trusted.score() < 100D);
             return output;
         }
         // 图输入可能包含调用方可控制的 `correct` 标记，不能将其作为评分依据。
         output.setSuccess(true);
         output.setMsg("等待服务端判分记录");
-        output.addData("questionCount", questions.size());
-        output.addData("reviewNeeded", false);
-        output.addData("scoreAnalysisDone", false);
+        output.addData(EduFieldKey.QUESTION_COUNT.key(), questions.size());
+        output.addData(EduFieldKey.REVIEW_NEEDED.key(), false);
+        output.addData(EduFieldKey.SCORE_ANALYSIS_DONE.key(), false);
         return output;
     }
 

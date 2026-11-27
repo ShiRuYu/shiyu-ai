@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import com.shiyu.ai.agent.contract.node.NodeFields.FieldKey;
 
 /**
  * 验证 Intent Definition Coverage 相关功能、边界条件、异常路径和协作行为。
@@ -58,7 +59,7 @@ class IntentDefinitionCoverageTest {
         assertTrue(IntentDefinitionFactory.getCategories().contains("TASK"));
         var predicates = IntentDefinitionFactory.buildRoutingPredicates("agent-1", "TASK");
         assertEquals(1, predicates.size());
-        assertTrue(predicates.keySet().iterator().next().test(Map.of("intentCode", "custom")));
+        assertTrue(predicates.keySet().iterator().next().test(Map.of(FieldKey.INTENT_CODE.key(), "custom")));
         IntentDefinitionFactory.register(
                 "agent-1",
                 "TASK",

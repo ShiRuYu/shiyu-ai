@@ -92,6 +92,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import com.shiyu.ai.agent.contract.node.NodeFields.FieldKey;
 
 /**
  * 验证 智能体 Runtime Impl Control 相关功能、边界条件、异常路径和协作行为。
@@ -250,7 +251,7 @@ class AgentRuntimeImplControlTest {
                 ToolApprovalStatus.APPROVED);
         Execution completed = restarted.resume(ACTOR, pending.getExecutionId());
         assertEquals(ExecutionStatus.COMPLETED, completed.getStatus());
-        assertEquals("written", completed.getOutput().get("toolResult"));
+        assertEquals("written", completed.getOutput().get(FieldKey.TOOL_RESULT.key()));
         assertEquals(AiRunStatus.COMPLETED, runs.requireRun(run.id(), ACTOR.tenantId(),
                 ACTOR.userId().value()).status());
         assertEquals(ToolApprovalStatus.COMPLETED, approvals.require(approval.id(),
@@ -1807,7 +1808,7 @@ class AgentRuntimeImplControlTest {
         Method withVersion =
                 AgentRuntimeImpl.class.getDeclaredMethod("withVersion", Map.class, String.class);
         withVersion.setAccessible(true);
-        assertEquals("v1", ((Map<?, ?>) withVersion.invoke(null, null, "v1")).get("version"));
+        assertEquals("v1", ((Map<?, ?>) withVersion.invoke(null, null, "v1")).get(FieldKey.VERSION.key()));
         Method withRuntime =
                 AgentRuntimeImpl.class.getDeclaredMethod(
                         "withRuntime", Map.class, com.shiyu.ai.agent.contract.runtime.AiRun.class);

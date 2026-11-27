@@ -112,7 +112,7 @@ public class RagRetrievalNode extends BaseNode {
             return NodeOutput.builder().success(false).msg("检索问题不能为空").build();
         }
 
-        ActorContext context = input.getParameter("__knowledgeAccessContext");
+        ActorContext context = input.getParameter(FieldKey.KNOWLEDGE_ACCESS_CONTEXT);
         if (context == null) {
             throw new IllegalStateException("knowledge access context is required");
         }
@@ -136,9 +136,9 @@ public class RagRetrievalNode extends BaseNode {
                         .msg(result.success() ? "知识检索完成" : "知识检索失败，请稍后重试")
                         .build();
         output.addData(FieldKey.CONTEXT, result.context());
-        output.addData("retrievalHits", result.hits());
-        output.addData("citations", result.citations());
-        output.addData("retrievalEmpty", result.hits().isEmpty());
+        output.addData(FieldKey.RETRIEVAL_HITS, result.hits());
+        output.addData(FieldKey.CITATIONS, result.citations());
+        output.addData(FieldKey.RETRIEVAL_EMPTY, result.hits().isEmpty());
         output.addData(
                 FieldKey.DOCUMENTS,
                 result.hits().stream()

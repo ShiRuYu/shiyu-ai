@@ -13,13 +13,14 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.Map;
 import java.util.function.Consumer;
+import com.shiyu.ai.agent.contract.node.NodeFields;
 
 /**
  * 将 LangGraph4j 的节点检查点持久化到租户范围内的 Agent 检查点仓储。
  * RunnableConfig 的 threadId 必须是已经授权的执行标识。
  */
 public final class AgentGraphCheckpointSaver implements BaseCheckpointSaver {
-    public static final String APPROVAL_ID_KEY = "agentApprovalId";
+    public static final String APPROVAL_ID_KEY = NodeFields.FieldKey.APPROVAL_ID.key();
     private static final String STARTED_NODE = "__agent_node_started__";
     private static final String NONRESUMABLE_NODE = "__agent_nonresumable__";
     private static final String APPROVAL_PENDING_NODE = "__agent_approval_pending__";

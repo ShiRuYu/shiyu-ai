@@ -13,6 +13,7 @@ import com.shiyu.ai.model.contract.model.ChatResponse;
 import com.shiyu.ai.model.contract.model.ChatType;
 import com.shiyu.ai.kernel.context.ActorContext;
 
+import com.shiyu.ai.model.contract.model.PlatformCode;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
@@ -163,8 +164,8 @@ public class LlmCallNode extends BaseNode {
 
         if (response.isSuccess()) {
             output.addData(FieldKey.CONTENT, response.getContent());
-            output.addData(FieldKey.PLATFORM_OUTPUT, response.getPlatform());
-            output.addData(FieldKey.MODEL_OUTPUT, response.getModel());
+            output.addData(FieldKey.PLATFORM, response.getPlatform());
+            output.addData(FieldKey.MODEL, response.getModel());
 
             log.info("LLM 调用成功，平台：{}, 模型：{}", response.getPlatform(), response.getModel());
         } else {
@@ -229,8 +230,8 @@ public class LlmCallNode extends BaseNode {
         output.setSuccess(true);
         output.setMsg("LLM 流式调用成功");
         output.addData(FieldKey.CONTENT, answer.toString());
-        output.addData(FieldKey.PLATFORM_OUTPUT, request.getPlatform());
-        output.addData(FieldKey.MODEL_OUTPUT, request.getModel());
+        output.addData(FieldKey.PLATFORM, request.getPlatform());
+        output.addData(FieldKey.MODEL, request.getModel());
         output.addData(FieldKey.STREAM, true);
         output.addData(FieldKey.CHAT_TYPE, ChatType.STREAM.name());
         log.info("LLM 流式调用节点执行完成, answerLength={}", answer.length());
@@ -319,7 +320,7 @@ public class LlmCallNode extends BaseNode {
             return config.getPlatform();
         }
 
-        return "SILICON_FLOW";
+        return PlatformCode.SILICON_FLOW.code();
     }
 
     private String getModelName(NodeInput input, String platform) {

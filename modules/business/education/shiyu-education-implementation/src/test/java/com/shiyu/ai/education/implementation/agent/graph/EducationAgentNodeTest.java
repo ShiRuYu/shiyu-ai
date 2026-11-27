@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import com.shiyu.ai.education.contract.agent.EduFieldKey;
 
 /**
  * 验证 教育 智能体 Node 相关功能、边界条件、异常路径和协作行为。
@@ -80,19 +81,19 @@ class EducationAgentNodeTest {
                 node.execute(
                         NodeInput.fromMap(
                                 Map.of(
-                                        "knowledge",
+                                        EduFieldKey.KNOWLEDGE.key(),
                                         KNOWLEDGE,
-                                        "overallScore",
+                                        EduFieldKey.OVERALL_SCORE.key(),
                                         75.0,
                                         "tenantId",
                                         1L,
                                         "userId",
                                         2L)));
         assertTrue(result.isSuccess());
-        assertEquals(1, result.getData("questionCount", -1));
-        assertEquals(1, result.getData("persistedCount", -1));
-        assertEquals(3, result.getData("difficultyLevel", -1));
-        assertTrue(result.getData("practiceDone", false));
+        assertEquals(1, result.getData(EduFieldKey.QUESTION_COUNT.key(), -1));
+        assertEquals(1, result.getData(EduFieldKey.PERSISTED_COUNT.key(), -1));
+        assertEquals(3, result.getData(EduFieldKey.DIFFICULTY_LEVEL.key(), -1));
+        assertTrue(result.getData(EduFieldKey.PRACTICE_DONE.key(), false));
         verify(engine).chat(any());
         // 解析出的练习题已落库：公开练习题，年级取默认值（输入未提供年级）。
         verify(questions)
@@ -113,11 +114,11 @@ class EducationAgentNodeTest {
                 node.execute(
                         NodeInput.fromMap(
                                 Map.of(
-                                        "knowledge",
+                                        EduFieldKey.KNOWLEDGE.key(),
                                         KNOWLEDGE,
-                                        "overallScore",
+                                        EduFieldKey.OVERALL_SCORE.key(),
                                         95.0,
-                                        "practiceCount",
+                                        EduFieldKey.PRACTICE_COUNT.key(),
                                         3,
                                         "tenantId",
                                         1L,
@@ -126,8 +127,8 @@ class EducationAgentNodeTest {
         assertFalse(failed.isSuccess());
         assertEquals("AI 出题失败，请稍后重试", failed.getMsg());
         assertFalse(failed.getMsg().contains("down"));
-        assertEquals(0, failed.getData("questionCount", -1));
-        assertEquals(4, failed.getData("difficultyLevel", -1));
+        assertEquals(0, failed.getData(EduFieldKey.QUESTION_COUNT.key(), -1));
+        assertEquals(4, failed.getData(EduFieldKey.DIFFICULTY_LEVEL.key(), -1));
 
         assertThrows(
                 IllegalArgumentException.class,
@@ -135,9 +136,9 @@ class EducationAgentNodeTest {
                         node.execute(
                                 NodeInput.fromMap(
                                         Map.of(
-                                                "knowledge",
+                                                EduFieldKey.KNOWLEDGE.key(),
                                                 KNOWLEDGE,
-                                                "overallScore",
+                                                EduFieldKey.OVERALL_SCORE.key(),
                                                 10.0,
                                                 "tenantId",
                                                 0L,
@@ -155,7 +156,7 @@ class EducationAgentNodeTest {
                     node.execute(
                             NodeInput.fromMap(
                                     Map.of(
-                                            "knowledge",
+                                            EduFieldKey.KNOWLEDGE.key(),
                                             new KnowledgeResponse(
                                                     10L,
                                                     score < 40
@@ -171,14 +172,14 @@ class EducationAgentNodeTest {
                                                     List.of(),
                                                     List.of(),
                                                     List.of()),
-                                            "overallScore",
+                                            EduFieldKey.OVERALL_SCORE.key(),
                                             score,
                                             "tenantId",
                                             1L,
                                             "userId",
                                             2L)));
             assertTrue(threshold.isSuccess());
-            assertEquals(1, threshold.getData("questionCount", 0));
+            assertEquals(1, threshold.getData(EduFieldKey.QUESTION_COUNT.key(), 0));
         }
         when(engine.chat(any()))
                 .thenReturn(
@@ -194,11 +195,11 @@ class EducationAgentNodeTest {
                 node.execute(
                         NodeInput.fromMap(
                                 Map.of(
-                                        "knowledge",
+                                        EduFieldKey.KNOWLEDGE.key(),
                                         new KnowledgeResponse(
                                                 10L, "XYZ", "name", "", 2, "subject", "[]",
                                                 List.of(), List.of(), List.of()),
-                                        "overallScore",
+                                        EduFieldKey.OVERALL_SCORE.key(),
                                         45.0,
                                         "tenantId",
                                         1L,
@@ -206,17 +207,17 @@ class EducationAgentNodeTest {
                                         2L)));
         assertTrue(malformed.isSuccess());
         // JSON 解析器会丢弃这三行畸形内容（缺题干、非合法 JSON），不再像旧的手写解析那样产出空字段题目。
-        assertEquals(0, malformed.getData("questionCount", -1));
-        assertEquals(0, malformed.getData("persistedCount", -1));
+        assertEquals(0, malformed.getData(EduFieldKey.QUESTION_COUNT.key(), -1));
+        assertEquals(0, malformed.getData(EduFieldKey.PERSISTED_COUNT.key(), -1));
         assertThrows(
                 IllegalArgumentException.class,
                 () ->
                         node.execute(
                                 NodeInput.fromMap(
                                         Map.of(
-                                                "knowledge",
+                                                EduFieldKey.KNOWLEDGE.key(),
                                                 KNOWLEDGE,
-                                                "overallScore",
+                                                EduFieldKey.OVERALL_SCORE.key(),
                                                 45.0,
                                                 "tenantId",
                                                 1L,
@@ -242,19 +243,19 @@ class EducationAgentNodeTest {
                 node.execute(
                         NodeInput.fromMap(
                                 Map.of(
-                                        "knowledge",
+                                        EduFieldKey.KNOWLEDGE.key(),
                                         KNOWLEDGE,
-                                        "overallScore",
+                                        EduFieldKey.OVERALL_SCORE.key(),
                                         45.0,
-                                        "grade",
+                                        EduFieldKey.GRADE.key(),
                                         9,
                                         "tenantId",
                                         1L,
                                         "userId",
                                         2L)));
         assertTrue(graded.isSuccess());
-        assertEquals(1, graded.getData("questionCount", -1));
-        assertEquals(9, graded.getData("grade", -1));
+        assertEquals(1, graded.getData(EduFieldKey.QUESTION_COUNT.key(), -1));
+        assertEquals(9, graded.getData(EduFieldKey.GRADE.key(), -1));
         verify(questions)
                 .insert(
                         eq(new TenantId(1L)),
@@ -267,17 +268,17 @@ class EducationAgentNodeTest {
                 node.execute(
                         NodeInput.fromMap(
                                 Map.of(
-                                        "knowledge",
+                                        EduFieldKey.KNOWLEDGE.key(),
                                         KNOWLEDGE,
-                                        "overallScore",
+                                        EduFieldKey.OVERALL_SCORE.key(),
                                         45.0,
                                         "tenantId",
                                         1L,
                                         "userId",
                                         2L)));
         assertTrue(dropped.isSuccess());
-        assertEquals(0, dropped.getData("questionCount", -1));
-        assertEquals(0, dropped.getData("persistedCount", -1));
+        assertEquals(0, dropped.getData(EduFieldKey.QUESTION_COUNT.key(), -1));
+        assertEquals(0, dropped.getData(EduFieldKey.PERSISTED_COUNT.key(), -1));
     }
 
     @Test
@@ -294,19 +295,19 @@ class EducationAgentNodeTest {
                 node.execute(
                         NodeInput.fromMap(
                                 Map.of(
-                                        "knowledge",
+                                        EduFieldKey.KNOWLEDGE.key(),
                                         KNOWLEDGE,
-                                        "prerequisites",
+                                        EduFieldKey.PREREQUISITES.key(),
                                         List.of(KNOWLEDGE),
-                                        "ability",
+                                        EduFieldKey.ABILITY.key(),
                                         ability,
                                         "tenantId",
                                         1L,
                                         "userId",
                                         2L)));
         assertTrue(success.isSuccess());
-        assertEquals("lesson", success.getData("teachContent", null));
-        assertTrue(success.getData("teachDone", false));
+        assertEquals("lesson", success.getData(EduFieldKey.TEACH_CONTENT.key(), null));
+        assertTrue(success.getData(EduFieldKey.TEACH_DONE.key(), false));
 
         when(engine.chat(any()))
                 .thenReturn(
@@ -314,18 +315,18 @@ class EducationAgentNodeTest {
         NodeOutput failure =
                 node.execute(
                         NodeInput.fromMap(
-                                Map.of("knowledge", KNOWLEDGE, "tenantId", 1L, "userId", 2L)));
+                                Map.of(EduFieldKey.KNOWLEDGE.key(), KNOWLEDGE, "tenantId", 1L, "userId", 2L)));
         assertFalse(failure.isSuccess());
         assertEquals("LLM 教学调用失败，请稍后重试", failure.getMsg());
         assertFalse(failure.getMsg().contains("unavailable"));
-        assertEquals("AI 教学服务暂时不可用，请稍后重试。", failure.getData("teachContent", null));
+        assertEquals("AI 教学服务暂时不可用，请稍后重试。", failure.getData(EduFieldKey.TEACH_CONTENT.key(), null));
         assertThrows(
                 IllegalArgumentException.class,
                 () ->
                         node.execute(
                                 NodeInput.fromMap(
                                         Map.of(
-                                                "knowledge",
+                                                EduFieldKey.KNOWLEDGE.key(),
                                                 KNOWLEDGE,
                                                 "tenantId",
                                                 1L,
@@ -346,15 +347,15 @@ class EducationAgentNodeTest {
                 node.execute(
                         NodeInput.fromMap(
                                 Map.of(
-                                        "knowledgeId",
+                                        EduFieldKey.KNOWLEDGE_ID.key(),
                                         10L,
-                                        "studentId",
+                                        EduFieldKey.STUDENT_ID.key(),
                                         2L,
                                         "__knowledgeAccessContext",
                                         actor)));
         assertTrue(result.isSuccess());
-        assertTrue(result.getData("hasMissingPrereqs", false));
-        assertEquals(List.of(9L), result.getData("missingPrerequisiteIds", List.of()));
+        assertTrue(result.getData(EduFieldKey.HAS_MISSING_PREREQS.key(), false));
+        assertEquals(List.of(9L), result.getData(EduFieldKey.MISSING_PREREQUISITE_IDS.key(), List.of()));
 
         when(relation.getPrerequisites(any(), eq(10L))).thenThrow(new RuntimeException("relation"));
         when(path.findMissingPrerequisites(any(), eq(10L), any()))
@@ -362,13 +363,13 @@ class EducationAgentNodeTest {
         NodeOutput degraded =
                 node.execute(
                         NodeInput.fromMap(
-                                Map.of("knowledgeId", 10L, "__knowledgeAccessContext", actor)));
+                                Map.of(EduFieldKey.KNOWLEDGE_ID.key(), 10L, "__knowledgeAccessContext", actor)));
         assertTrue(degraded.isSuccess());
-        assertFalse(degraded.getData("hasMissingPrereqs", true));
+        assertFalse(degraded.getData(EduFieldKey.HAS_MISSING_PREREQS.key(), true));
         assertFalse(node.execute(NodeInput.fromMap(Map.of())).isSuccess());
         assertThrows(
                 IllegalStateException.class,
-                () -> node.execute(NodeInput.fromMap(Map.of("knowledgeId", 10L))));
+                () -> node.execute(NodeInput.fromMap(Map.of(EduFieldKey.KNOWLEDGE_ID.key(), 10L))));
     }
 
     @Test
@@ -377,38 +378,38 @@ class EducationAgentNodeTest {
         TestScoreAnalysisNode node = new TestScoreAnalysisNode(analysis);
         QuestionBO question = new QuestionBO();
         NodeOutput defaults =
-                node.execute(NodeInput.fromMap(Map.of("practiceQuestions", List.of(question))));
-        assertFalse(defaults.getData("scoreAnalysisDone", true));
-        assertFalse(defaults.getData("practiceScore", -1.0) >= 0);
-        assertFalse(defaults.getData("reviewNeeded", true));
+                node.execute(NodeInput.fromMap(Map.of(EduFieldKey.PRACTICE_QUESTIONS.key(), List.of(question))));
+        assertFalse(defaults.getData(EduFieldKey.SCORE_ANALYSIS_DONE.key(), true));
+        assertFalse(defaults.getData(EduFieldKey.PRACTICE_SCORE.key(), -1.0) >= 0);
+        assertFalse(defaults.getData(EduFieldKey.REVIEW_NEEDED.key(), true));
 
         ActorContext actor = new ActorContext(new TenantId(1L), new UserId(2L), false);
         NodeOutput analyzed =
                 node.execute(
                         NodeInput.fromMap(
                                 Map.of(
-                                        "practiceQuestions",
+                                        EduFieldKey.PRACTICE_QUESTIONS.key(),
                                         List.of(question),
                                         "answerResults",
                                         List.of(Map.of("correct", true), Map.of("correct", false)),
-                                        "studentId",
+                                        EduFieldKey.STUDENT_ID.key(),
                                         2L,
-                                        "knowledgeId",
+                                        EduFieldKey.KNOWLEDGE_ID.key(),
                                         10L,
                                         "__knowledgeAccessContext",
                                         actor)));
-        assertFalse(analyzed.getData("scoreAnalysisDone", true));
-        assertFalse(analyzed.getData("practiceScore", -1.0) >= 0);
+        assertFalse(analyzed.getData(EduFieldKey.SCORE_ANALYSIS_DONE.key(), true));
+        assertFalse(analyzed.getData(EduFieldKey.PRACTICE_SCORE.key(), -1.0) >= 0);
         verifyNoInteractions(analysis);
 
         when(analysis.analyze(actor, 71L)).thenReturn(
                 new TrustedScoreAnalysisService.Analysis(71L, 0D, 10L, true));
         NodeOutput trusted = node.execute(NodeInput.fromMap(Map.of(
-                "practiceRecordId", 71L, "answerResults", List.of(Map.of("correct", true)),
+                EduFieldKey.PRACTICE_RECORD_ID.key(), 71L, "answerResults", List.of(Map.of("correct", true)),
                 "__knowledgeAccessContext", actor)));
-        assertTrue(trusted.getData("scoreAnalysisDone", false));
-        assertEquals(0D, trusted.getData("practiceScore", -1D));
-        assertTrue(trusted.getData("reviewNeeded", false));
+        assertTrue(trusted.getData(EduFieldKey.SCORE_ANALYSIS_DONE.key(), false));
+        assertEquals(0D, trusted.getData(EduFieldKey.PRACTICE_SCORE.key(), -1D));
+        assertTrue(trusted.getData(EduFieldKey.REVIEW_NEEDED.key(), false));
         verify(analysis).analyze(actor, 71L);
     }
 
@@ -426,18 +427,18 @@ class EducationAgentNodeTest {
                 node.execute(
                         NodeInput.fromMap(
                                 Map.of(
-                                        "studentId",
+                                        EduFieldKey.STUDENT_ID.key(),
                                         2L,
-                                        "knowledgeId",
+                                        EduFieldKey.KNOWLEDGE_ID.key(),
                                         10L,
                                         "__knowledgeAccessContext",
                                         actor)));
         assertTrue(output.isSuccess());
-        assertTrue(output.getData("reviewCount", 0) > 0);
+        assertTrue(output.getData(EduFieldKey.REVIEW_COUNT.key(), 0) > 0);
         verify(repository, atLeastOnce()).insert(eq(new TenantId(1L)), any());
         assertThrows(
                 IllegalStateException.class,
-                () -> node.execute(NodeInput.fromMap(Map.of("studentId", 2L, "knowledgeId", 10L))));
+                () -> node.execute(NodeInput.fromMap(Map.of(EduFieldKey.STUDENT_ID.key(), 2L, "knowledgeId", 10L))));
     }
 
     @Test
@@ -456,42 +457,42 @@ class EducationAgentNodeTest {
                 node.execute(
                         NodeInput.fromMap(
                                 Map.of(
-                                        "studentId",
+                                        EduFieldKey.STUDENT_ID.key(),
                                         2L,
-                                        "knowledgeId",
+                                        EduFieldKey.KNOWLEDGE_ID.key(),
                                         10L,
                                         "__knowledgeAccessContext",
                                         actor)));
         assertTrue(output.isSuccess());
-        assertEquals(100.0, output.getData("overallScore", 0.0));
+        assertEquals(100.0, output.getData(EduFieldKey.OVERALL_SCORE.key(), 0.0));
         when(abilities.get(actor, 2L, 10L)).thenReturn(null);
         assertEquals(
                 0.0,
                 node.execute(
                                 NodeInput.fromMap(
                                         Map.of(
-                                                "studentId",
+                                                EduFieldKey.STUDENT_ID.key(),
                                                 2L,
-                                                "knowledgeId",
+                                                EduFieldKey.KNOWLEDGE_ID.key(),
                                                 10L,
                                                 "__knowledgeAccessContext",
                                                 actor)))
-                        .getData("overallScore", -1.0));
+                        .getData(EduFieldKey.OVERALL_SCORE.key(), -1.0));
         when(points.getResponse(actor, 10L)).thenReturn(null);
         assertFalse(
                 node.execute(
                                 NodeInput.fromMap(
                                         Map.of(
-                                                "studentId",
+                                                EduFieldKey.STUDENT_ID.key(),
                                                 2L,
-                                                "knowledgeId",
+                                                EduFieldKey.KNOWLEDGE_ID.key(),
                                                 10L,
                                                 "__knowledgeAccessContext",
                                                 actor)))
                         .isSuccess());
         assertThrows(
                 IllegalStateException.class,
-                () -> node.execute(NodeInput.fromMap(Map.of("studentId", 2L, "knowledgeId", 10L))));
+                () -> node.execute(NodeInput.fromMap(Map.of(EduFieldKey.STUDENT_ID.key(), 2L, "knowledgeId", 10L))));
     }
 
     /**

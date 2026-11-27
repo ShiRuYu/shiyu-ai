@@ -24,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
+import com.shiyu.ai.agent.contract.node.NodeFields.FieldKey;
 
 /**
  * 验证 智能体 Loader 相关功能、边界条件、异常路径和协作行为。
@@ -143,7 +144,7 @@ class AgentLoaderTest {
                         .getConditionalEdges()
                         .get("start")
                         .getFunctionCondition()
-                        .apply(Map.of("intentCode", "LOGIN")));
+                        .apply(Map.of(FieldKey.INTENT_CODE.key(), "LOGIN")));
     }
 
     @Test

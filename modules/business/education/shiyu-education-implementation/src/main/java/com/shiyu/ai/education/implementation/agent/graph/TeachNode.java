@@ -17,6 +17,7 @@ import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.List;
+import com.shiyu.ai.education.contract.agent.EduFieldKey;
 
 /**
  * 执行 Teach 相关流程节点的输入处理和状态转移。
@@ -56,11 +57,11 @@ public class TeachNode extends BaseNode {
 
         // 从 State 读取上下文
         @SuppressWarnings("unchecked")
-        KnowledgeResponse knowledge = input.getParameter("knowledge", null);
+        KnowledgeResponse knowledge = input.getParameter(EduFieldKey.KNOWLEDGE.key(), null);
         @SuppressWarnings("unchecked")
-        List<KnowledgeResponse> prerequisites = input.getParameter("prerequisites", List.of());
+        List<KnowledgeResponse> prerequisites = input.getParameter(EduFieldKey.PREREQUISITES.key(), List.of());
         @SuppressWarnings("unchecked")
-        AbilityValue ability = input.getParameter("ability", null);
+        AbilityValue ability = input.getParameter(EduFieldKey.ABILITY.key(), null);
 
         if (knowledge == null) {
             NodeOutput err = new NodeOutput();
@@ -90,13 +91,13 @@ public class TeachNode extends BaseNode {
         if (!resp.isSuccess()) {
             output.setSuccess(false);
             output.setMsg("LLM 教学调用失败，请稍后重试");
-            output.addData("teachContent", "AI 教学服务暂时不可用，请稍后重试。");
+            output.addData(EduFieldKey.TEACH_CONTENT.key(), "AI 教学服务暂时不可用，请稍后重试。");
         } else {
             output.setSuccess(true);
             output.setMsg("教学讲解成功");
-            output.addData("teachContent", resp.getContent());
+            output.addData(EduFieldKey.TEACH_CONTENT.key(), resp.getContent());
         }
-        output.addData("teachDone", true);
+        output.addData(EduFieldKey.TEACH_DONE.key(), true);
 
         log.info(
                 "TeachNode: 讲解完成, 内容长度={}",

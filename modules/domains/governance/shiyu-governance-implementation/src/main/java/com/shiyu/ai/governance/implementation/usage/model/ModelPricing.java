@@ -1,5 +1,7 @@
 package com.shiyu.ai.governance.implementation.usage.model;
 
+import com.shiyu.ai.model.contract.model.PlatformCode;
+
 /**
  * 实现 模型 Pricing 相关的业务处理、协作逻辑或基础设施能力。
  */
@@ -82,6 +84,6 @@ public class ModelPricing {
 
     /** 默认定价配置 */
     public static ModelPricing defaultOpenAI() {
-        return new ModelPricing("OPENAI", "gpt-4o", 0.005, 0.015);
+        return new ModelPricing(PlatformCode.OPENAI.code(), "gpt-4o", 0.005, 0.015);
     }
 }

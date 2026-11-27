@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import com.shiyu.ai.agent.contract.node.NodeFields.FieldKey;
 
 /**
  * 处理 Execution 相关的 Web 请求，并将请求转换为应用服务调用。
@@ -67,9 +68,9 @@ public class ExecutionController {
         try {
             Map<String, Object> enrichedInput = new HashMap<>();
             if (input != null) enrichedInput.putAll(input);
-            enrichedInput.put("agentId", agentId);
-            enrichedInput.put("sessionId", UUID.randomUUID().toString());
-            enrichedInput.put("__knowledgeAccessContext", actor());
+            enrichedInput.put(FieldKey.AGENT_ID.key(), agentId);
+            enrichedInput.put(FieldKey.SESSION_ID.key(), UUID.randomUUID().toString());
+            enrichedInput.put(FieldKey.KNOWLEDGE_ACCESS_CONTEXT.key(), actor());
 
             Execution execution = agentRuntime.execute(actor(), agentId, enrichedInput);
 
@@ -106,9 +107,9 @@ public class ExecutionController {
             @RequestBody(required = false) Map<String, Object> input) {
         Map<String, Object> enrichedInput = new HashMap<>();
         if (input != null) enrichedInput.putAll(input);
-        enrichedInput.put("agentId", agentId);
-        enrichedInput.put("sessionId", UUID.randomUUID().toString());
-        enrichedInput.put("__knowledgeAccessContext", actor());
+        enrichedInput.put(FieldKey.AGENT_ID.key(), agentId);
+        enrichedInput.put(FieldKey.SESSION_ID.key(), UUID.randomUUID().toString());
+        enrichedInput.put(FieldKey.KNOWLEDGE_ACCESS_CONTEXT.key(), actor());
 
         return agentRuntime
                 .executeStream(actor(), agentId, enrichedInput)

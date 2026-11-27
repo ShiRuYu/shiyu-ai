@@ -44,6 +44,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.function.Consumer;
+import com.shiyu.ai.agent.contract.node.NodeFields;
 
 /**
  * 实现 智能体 Execution Lifecycle 相关的业务处理、协作逻辑或基础设施能力。
@@ -1003,16 +1004,17 @@ final class AgentExecutionLifecycle {
     }
 
     static Map<String, Object> withActor(ActorContext actor, Map<String, Object> input) {
-        Map<String, Object> actorInput = input == null ? new HashMap<>() : new HashMap<>(input);
+        Map<String, Object> actorInput =
+                input == null ? new HashMap<>() : new HashMap<>(input);
         actorInput.remove(NodeActorContext.KEY);
-        actorInput.put("tenantId", actor.tenantId().value());
-        actorInput.put("userId", actor.userId().value());
+        actorInput.put(NodeFields.FieldKey.TENANT_ID.key(), actor.tenantId().value());
+        actorInput.put(NodeFields.FieldKey.USER_ID.key(), actor.userId().value());
         return actorInput;
     }
 
     static Map<String, Object> withVersion(Map<String, Object> input, String version) {
         Map<String, Object> graphInput = input == null ? new HashMap<>() : new HashMap<>(input);
-        graphInput.put("version", version);
+        graphInput.put(NodeFields.FieldKey.VERSION.key(), version);
         return graphInput;
     }
 
@@ -1025,12 +1027,12 @@ final class AgentExecutionLifecycle {
      */
     static Map<String, Object> withExecution(Map<String, Object> input, Execution execution) {
         Map<String, Object> graphInput = withVersion(input, execution.getVersion());
-        graphInput.put("agentId", execution.getAgentId());
+        graphInput.put(NodeFields.FieldKey.AGENT_ID.key(), execution.getAgentId());
         return graphInput;
     }
 
     static Map<String, Object> withRuntime(Map<String, Object> input, AiRun run) {
-        if (run != null) input.put("__aiRunId", run.id());
+        if (run != null) input.put(NodeFields.FieldKey.AI_RUN_ID.key(), run.id());
         return input;
     }
 

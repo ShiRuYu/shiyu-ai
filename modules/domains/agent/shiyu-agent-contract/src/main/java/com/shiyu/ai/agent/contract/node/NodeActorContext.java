@@ -8,7 +8,7 @@ import java.util.Map;
 /** 在 Agent 图运行期间传递经过认证的操作主体，并隔离对外公开的状态。 */
 public final class NodeActorContext {
     /** 图状态中的可信操作主体字段。 */
-    public static final String KEY = "__knowledgeAccessContext";
+    public static final String KEY = NodeFields.FieldKey.KNOWLEDGE_ACCESS_CONTEXT.key();
 
     private NodeActorContext() {}
 
@@ -35,8 +35,8 @@ public final class NodeActorContext {
     public static Map<String, Object> bind(ActorContext actor, Map<String, Object> state) {
         Map<String, Object> bound = state == null ? new LinkedHashMap<>()
                 : new LinkedHashMap<>(state);
-        bound.put("tenantId", actor.tenantId().value());
-        bound.put("userId", actor.userId().value());
+        bound.put(NodeFields.FieldKey.TENANT_ID.key(), actor.tenantId().value());
+        bound.put(NodeFields.FieldKey.USER_ID.key(), actor.userId().value());
         bound.put(KEY, actor);
         return bound;
     }

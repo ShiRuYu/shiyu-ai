@@ -10,6 +10,7 @@ import com.shiyu.ai.kernel.context.TenantId;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.Map;
+import com.shiyu.ai.agent.contract.node.NodeFields.FieldKey;
 
 /**
  * 实现 智能体 Runtime 事件 Bridge 相关的业务处理、协作逻辑或基础设施能力。
@@ -46,9 +47,9 @@ final class AgentRuntimeEventBridge {
         AiRun run = null;
         boolean startedEventAppended = false;
         try {
-            String appId = string(input == null ? null : input.get("__appId"));
-            String appVersionId = string(input == null ? null : input.get("__appVersionId"));
-            String conversationId = string(input == null ? null : input.get("__conversationId"));
+            String appId = string(input == null ? null : input.get(FieldKey.APP_ID.key()));
+            String appVersionId = string(input == null ? null : input.get(FieldKey.APP_VERSION_ID.key()));
+            String conversationId = string(input == null ? null : input.get(FieldKey.CONVERSATION_ID.key()));
             run = runtime.startRun(
                             new AiRunContext(
                                     new TenantId(tenant),
@@ -81,7 +82,7 @@ final class AgentRuntimeEventBridge {
             if (startedEventAppended) {
                 throw new IllegalStateException("runtime run could not be loaded after admission", failure);
             }
-            if (input != null && input.get("__appId") != null) {
+            if (input != null && input.get(FieldKey.APP_ID.key()) != null) {
                 throw new IllegalStateException("runtime admission failed", failure);
             }
             return null;

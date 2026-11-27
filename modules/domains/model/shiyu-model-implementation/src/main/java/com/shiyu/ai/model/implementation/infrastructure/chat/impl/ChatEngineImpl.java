@@ -7,6 +7,7 @@ import com.shiyu.ai.model.contract.api.ChatEngine;
 import com.shiyu.ai.model.contract.model.ChatMessage;
 import com.shiyu.ai.model.contract.model.ChatRequest;
 import com.shiyu.ai.model.contract.model.ChatResponse;
+import com.shiyu.ai.model.contract.model.PlatformCode;
 import com.shiyu.ai.model.implementation.domain.event.ModelCallEvent;
 import com.shiyu.ai.model.implementation.infrastructure.chat.cancellation.ProviderRequestCancellation;
 import com.shiyu.ai.model.implementation.infrastructure.service.ModelManager;
@@ -811,7 +812,7 @@ public class ChatEngineImpl implements ChatEngine {
     }
 
     private boolean isDeepSeekPlatform(ChatRequest request) {
-        return request != null && "DEEPSEEK".equalsIgnoreCase(request.getPlatform());
+        return request != null && PlatformCode.DEEPSEEK.matches(request.getPlatform());
     }
 
     private TenantId routeTenant(ChatRequest request) {

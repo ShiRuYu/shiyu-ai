@@ -24,6 +24,7 @@ import org.springframework.stereotype.Service;
 import reactor.core.Disposable;
 import reactor.core.Disposables;
 import reactor.core.publisher.Flux;
+import com.shiyu.ai.agent.contract.node.NodeFields.FieldKey;
 
 /** 将已发布 Agent 应用的执行关联到已登录用户的会话。 */
 @Service
@@ -155,17 +156,17 @@ public class AgentConversationService implements AgentConversationCompletionPort
         });
         Map<String, Object> graphInput = new LinkedHashMap<>();
         graphInput.put("prompt", prompt);
-        graphInput.put("query", prompt);
-        graphInput.put("chatType", "STREAM");
+        graphInput.put(FieldKey.QUERY.key(), prompt);
+        graphInput.put(FieldKey.CHAT_TYPE.key(), "STREAM");
         if (config.get("platform") instanceof String platform && !platform.isBlank()) {
-            graphInput.put("platform", platform);
+            graphInput.put(FieldKey.PLATFORM.key(), platform);
         }
         if (config.get("model") instanceof String model && !model.isBlank()) {
-            graphInput.put("model", model);
+            graphInput.put(FieldKey.MODEL.key(), model);
         }
-        graphInput.put("__appId", appId);
-        graphInput.put("__appVersionId", version.id());
-        graphInput.put("__conversationId", conversationId);
+        graphInput.put(FieldKey.APP_ID.key(), appId);
+        graphInput.put(FieldKey.APP_VERSION_ID.key(), version.id());
+        graphInput.put(FieldKey.CONVERSATION_ID.key(), conversationId);
         AtomicReference<String> executionId = new AtomicReference<>();
         AtomicReference<String> runId = new AtomicReference<>();
         AtomicBoolean terminalSaved = new AtomicBoolean();

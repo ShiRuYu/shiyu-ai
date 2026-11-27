@@ -189,8 +189,8 @@ public class ToolCallNode extends BaseNode {
 
             // 3. 调用工具服务
             ToolService.ToolExecutionResult result;
-            Object runtimeRun = input.getParameter("_aiRun", null);
-            Object runtimeRunId = input.getParameter("__aiRunId", null);
+            Object runtimeRun = input.getParameter(FieldKey.AI_RUN, null);
+            Object runtimeRunId = input.getParameter(FieldKey.AI_RUN_ID, null);
             boolean highRisk =
                     "HIGH".equalsIgnoreCase(config.getToolType())
                             || "HIGH_RISK".equalsIgnoreCase(config.getToolType())
@@ -212,7 +212,7 @@ public class ToolCallNode extends BaseNode {
                                 parameters,
                                 JSONUtils.toJsonString(redactArguments(parameters)),
                                 highRisk,
-                                input.getParameter("_toolApprovalId",
+                                input.getParameter(FieldKey.TOOL_APPROVAL_ID,
                                         input.getParameter(AgentGraphCheckpointSaver.APPROVAL_ID_KEY,
                                                 null)));
                 ToolExecutionPipeline.Result pipelineResult;
@@ -351,10 +351,13 @@ public class ToolCallNode extends BaseNode {
                 continue;
             }
 
-            // 展平 slots 为独立字段
-            if (FieldKey.SLOTS.key().equals(key) && value instanceof java.util.Map) {
-                java.util.Map<String, Object> slots = (java.util.Map<String, Object>) value;
-                raw.putAll(slots);
+            // 展平 slots 为独立字段；非 Map 的 slots 值按工具参数名 "slots" 原样传递（不随 state 键改名）。
+            if (FieldKey.SLOTS.key().equals(key)) {
+                if (value instanceof java.util.Map) {
+                    raw.putAll((java.util.Map<String, Object>) value);
+                } else {
+                    raw.put("slots", value);
+                }
                 continue;
             }
 

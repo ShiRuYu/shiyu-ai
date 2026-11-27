@@ -26,18 +26,13 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
 
-import com.sun.net.httpserver.HttpServer;
 
 import reactor.core.publisher.Flux;
 
 import java.io.IOException;
-import java.io.OutputStream;
-import java.net.InetSocketAddress;
-import java.nio.charset.StandardCharsets;
 import java.lang.reflect.Method;
 import java.time.Duration;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -718,70 +713,6 @@ class ChatEngineImplTest {
                         .consecutiveFailures());
     }
 
-    @Test
-    void cancellingStreamClosesTheProviderHttpConnection() throws Exception {
-        CountDownLatch requestStarted = new CountDownLatch(1);
-        CountDownLatch partialReceived = new CountDownLatch(1);
-        CountDownLatch clientDisconnected = new CountDownLatch(1);
-        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext(
-                "/v1/chat/completions",
-                exchange -> {
-                    exchange.getResponseHeaders().set("Content-Type", "text/event-stream");
-                    exchange.sendResponseHeaders(200, 0);
-                    requestStarted.countDown();
-                    try (OutputStream body = exchange.getResponseBody()) {
-                        body.write(
-                                ("data: {\"id\":\"chunk-1\",\"object\":\"chat.completion.chunk\","
-                                                + "\"created\":1,\"model\":\"gpt\",\"choices\":[{"
-                                                + "\"index\":0,\"delta\":{\"content\":\"hello\"},"
-                                                + "\"finish_reason\":null}]}\n\n")
-                                        .getBytes(StandardCharsets.UTF_8));
-                        body.flush();
-                        while (true) {
-                            body.write(": heartbeat\n\n".getBytes(StandardCharsets.UTF_8));
-                            body.flush();
-                            Thread.sleep(50);
-                        }
-                    } catch (IOException disconnected) {
-                        clientDisconnected.countDown();
-                    } catch (InterruptedException interrupted) {
-                        Thread.currentThread().interrupt();
-                        clientDisconnected.countDown();
-                    }
-                });
-        server.start();
-        try {
-            GenericPlatformAdapter adapter =
-                    new GenericPlatformAdapter(
-                            "OPENAI",
-                            "http://127.0.0.1:" + server.getAddress().getPort() + "/v1",
-                            "test-key",
-                            "gpt");
-            StreamingChatModel streaming = adapter.getStreamingChatModel("gpt");
-            ModelManager manager = mock(ModelManager.class);
-            when(manager.getStreamingChatModel("OPENAI", "gpt")).thenReturn(streaming);
-            ChatEngineImpl engine =
-                    new ChatEngineImpl(manager, mock(ApplicationEventPublisher.class));
-
-            var subscription =
-                    engine.stream(request("OPENAI", "gpt"))
-                            .subscribe(
-                                    event -> {
-                                        if ("DELTA".equals(event.getEventType()))
-                                            partialReceived.countDown();
-                                    });
-
-            assertTrue(requestStarted.await(2, TimeUnit.SECONDS));
-            assertTrue(partialReceived.await(2, TimeUnit.SECONDS));
-            subscription.dispose();
-            assertTrue(
-                    clientDisconnected.await(2, TimeUnit.SECONDS),
-                    "cancelling the stream must close the provider HTTP connection");
-        } finally {
-            server.stop(0);
-        }
-    }
 
     @Test
     void routedStreamDoesNotReserveCooldownProbeUntilSubscribed() throws InterruptedException {

@@ -1,5 +1,6 @@
 package com.shiyu.ai.model.implementation.infrastructure.service;
 
+import com.shiyu.ai.model.contract.model.PlatformCode;
 import com.shiyu.ai.model.implementation.infrastructure.port.ModelAdapter;
 
 import com.shiyu.ai.kernel.context.TenantId;
@@ -7,7 +8,7 @@ import com.shiyu.ai.kernel.context.TenantScope;
 import com.shiyu.ai.model.contract.api.ModelRoutingPort;
 import com.shiyu.ai.model.implementation.domain.model.AiModelBO;
 import com.shiyu.ai.model.implementation.domain.model.AiPlatformBO;
-import com.shiyu.ai.model.implementation.domain.model.PlatformAdapterType;
+import com.shiyu.ai.model.contract.model.PlatformAdapterType;
 import com.shiyu.ai.model.implementation.domain.port.repository.AiModelRepository;
 import com.shiyu.ai.model.implementation.domain.port.repository.AiPlatformRepository;
 import com.shiyu.ai.model.implementation.infrastructure.adapter.config.PlatformConfig;
@@ -85,7 +86,7 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
                         platformProperties.getDeepseek().getBaseUrl(),
                         StringUtils.getIfEmpty(
                                 platformProperties.getDeepseek().getApiKey(),
-                                () -> getExternalApiKey("DEEPSEEK")),
+                                () -> getExternalApiKey(PlatformCode.DEEPSEEK.code())),
                         platformProperties.getDeepseek().getModel());
         log.info("模型管理器已创建，等待启动后加载适配器");
     }
@@ -205,7 +206,7 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
             return new OllamaPlatformAdapter(baseUrl, defaultModelName, temperature, maxRetries);
         }
 
-        if ("DEEPSEEK".equals(code) && tenantId.equals(configuredTenant())) {
+        if (PlatformCode.DEEPSEEK.matches(code) && tenantId.equals(configuredTenant())) {
             deepSeekProvider =
                     new DeepSeekHttpProvider(
                             baseUrl,
@@ -228,46 +229,46 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
         deepSeekProvider =
                 new DeepSeekHttpProvider(
                         platformProperties.getDeepseek().getBaseUrl(),
-                        getExternalApiKey("DEEPSEEK"),
+                        getExternalApiKey(PlatformCode.DEEPSEEK.code()),
                         platformProperties.getDeepseek().getModel());
         adapterMap.put(
-                "OPENAI",
+                PlatformCode.OPENAI.code(),
                 new GenericPlatformAdapter(
-                        "OPENAI",
+                        PlatformCode.OPENAI.code(),
                         "https://api.openai.com/v1",
-                        StringUtils.getIfEmpty(getExternalApiKey("OPENAI"), () -> ""),
+                        StringUtils.getIfEmpty(getExternalApiKey(PlatformCode.OPENAI.code()), () -> ""),
                         "gpt-4o",
                         3));
 
         adapterMap.put(
-                "DEEPSEEK",
+                PlatformCode.DEEPSEEK.code(),
                 new GenericPlatformAdapter(
-                        "DEEPSEEK",
+                        PlatformCode.DEEPSEEK.code(),
                         platformProperties.getDeepseek().getBaseUrl(),
-                        StringUtils.getIfEmpty(getExternalApiKey("DEEPSEEK"), () -> ""),
+                        StringUtils.getIfEmpty(getExternalApiKey(PlatformCode.DEEPSEEK.code()), () -> ""),
                         platformProperties.getDeepseek().getModel(),
                         3));
 
         adapterMap.put(
-                "OPENROUTER",
+                PlatformCode.OPENROUTER.code(),
                 new GenericPlatformAdapter(
-                        "OPENROUTER",
+                        PlatformCode.OPENROUTER.code(),
                         "https://openrouter.ai/api",
-                        StringUtils.getIfEmpty(getExternalApiKey("OPENROUTER"), () -> ""),
+                        StringUtils.getIfEmpty(getExternalApiKey(PlatformCode.OPENROUTER.code()), () -> ""),
                         "x-ai/grok-4.1-fast",
                         3));
 
         adapterMap.put(
-                "SILICON_FLOW",
+                PlatformCode.SILICON_FLOW.code(),
                 new GenericPlatformAdapter(
-                        "SILICON_FLOW",
+                        PlatformCode.SILICON_FLOW.code(),
                         "https://api.siliconflow.cn",
-                        StringUtils.getIfEmpty(getExternalApiKey("SILICON_FLOW"), () -> ""),
+                        StringUtils.getIfEmpty(getExternalApiKey(PlatformCode.SILICON_FLOW.code()), () -> ""),
                         "THUDM/GLM-Z1-9B-0414",
                         3));
 
         adapterMap.put(
-                "OLLAMA", new OllamaPlatformAdapter("http://localhost:11434", "gemma3:4b", 0.7, 3));
+                PlatformCode.OLLAMA.code(), new OllamaPlatformAdapter("http://localhost:11434", "gemma3:4b", 0.7, 3));
 
         dbLoaded = false;
         log.info("已加载 {} 个硬编码默认平台适配器", adapterMap.size());
@@ -316,7 +317,7 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
     public DeepSeekHttpProvider getDeepSeekProvider() {
         TenantId scopedTenant = TenantScope.current().orElse(null);
         if (scopedTenant != null && !scopedTenant.equals(configuredTenant())) {
-            AiPlatformBO platform = requireTenantPlatform(scopedTenant, "DEEPSEEK");
+            AiPlatformBO platform = requireTenantPlatform(scopedTenant, PlatformCode.DEEPSEEK.code());
             AiModelBO defaultModel = TenantScope.withTenant(scopedTenant,
                     () -> modelRepository.selectDefaultByPlatformId(scopedTenant,
                             platform.getId()));
@@ -621,7 +622,7 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
             return availableAdapters.keySet().stream().sorted().findFirst().orElseThrow();
         }
 
-        return "SILICON_FLOW";
+        return PlatformCode.SILICON_FLOW.code();
     }
 
     private TenantId configuredTenant() {

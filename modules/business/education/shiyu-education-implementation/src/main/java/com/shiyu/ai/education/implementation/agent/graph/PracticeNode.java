@@ -22,6 +22,7 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.util.ArrayList;
 import java.util.List;
+import com.shiyu.ai.education.contract.agent.EduFieldKey;
 
 /**
  * 执行 Practice 相关流程节点的输入处理和状态转移。
@@ -103,10 +104,10 @@ public class PracticeNode extends BaseNode {
         log.info("PracticeNode: 智能出题");
 
         @SuppressWarnings("unchecked")
-        KnowledgeResponse knowledge = input.getParameter("knowledge", null);
-        Double overallScore = input.getParameter("overallScore", 0.0);
-        Integer count = input.getParameter("practiceCount", defaultCount);
-        Long studentId = input.getParameter("studentId", null);
+        KnowledgeResponse knowledge = input.getParameter(EduFieldKey.KNOWLEDGE.key(), null);
+        Double overallScore = input.getParameter(EduFieldKey.OVERALL_SCORE.key(), 0.0);
+        Integer count = input.getParameter(EduFieldKey.PRACTICE_COUNT.key(), defaultCount);
+        Long studentId = input.getParameter(EduFieldKey.STUDENT_ID.key(), null);
 
         if (knowledge == null) {
             NodeOutput err = new NodeOutput();
@@ -140,8 +141,8 @@ public class PracticeNode extends BaseNode {
         if (!resp.isSuccess()) {
             output.setSuccess(false);
             output.setMsg("AI 出题失败，请稍后重试");
-            output.addData("practiceQuestions", new ArrayList<QuestionBO>());
-            output.addData("questionCount", 0);
+            output.addData(EduFieldKey.PRACTICE_QUESTIONS.key(), new ArrayList<QuestionBO>());
+            output.addData(EduFieldKey.QUESTION_COUNT.key(), 0);
         } else {
             // 用 JSON 解析器解析 LLM 返回的题目，并落库。
             List<QuestionBO> questions =
@@ -149,18 +150,18 @@ public class PracticeNode extends BaseNode {
             List<QuestionBO> persisted = persistQuestions(tenantId, questions);
             output.setSuccess(true);
             output.setMsg("出题成功");
-            output.addData("practiceQuestions", persisted);
-            output.addData("questionCount", persisted.size());
-            output.addData("persistedCount", persisted.size());
+            output.addData(EduFieldKey.PRACTICE_QUESTIONS.key(), persisted);
+            output.addData(EduFieldKey.QUESTION_COUNT.key(), persisted.size());
+            output.addData(EduFieldKey.PERSISTED_COUNT.key(), persisted.size());
         }
-        output.addData("practiceDone", true);
-        output.addData("difficultyLevel", difficulty.getLevel());
-        output.addData("difficultyName", difficulty.getName());
-        output.addData("grade", grade);
+        output.addData(EduFieldKey.PRACTICE_DONE.key(), true);
+        output.addData(EduFieldKey.DIFFICULTY_LEVEL.key(), difficulty.getLevel());
+        output.addData(EduFieldKey.DIFFICULTY_NAME.key(), difficulty.getName());
+        output.addData(EduFieldKey.GRADE.key(), grade);
 
         log.info(
                 "PracticeNode: 生成 {} 道 {} 难度的题目",
-                output.getData("questionCount", 0),
+                output.getData(EduFieldKey.QUESTION_COUNT.key(), 0),
                 difficulty.getName());
         return output;
     }
@@ -198,7 +199,7 @@ public class PracticeNode extends BaseNode {
 
     /** 年级取自输入的 grade 参数；缺失或非法时用默认值。 */
     private int resolveGrade(NodeInput input) {
-        Object raw = input.getParameter("grade", null);
+        Object raw = input.getParameter(EduFieldKey.GRADE.key(), null);
         if (raw instanceof Number number) {
             int grade = number.intValue();
             if (grade >= 1 && grade <= 12) return grade;

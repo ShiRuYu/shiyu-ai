@@ -1,5 +1,7 @@
 package com.shiyu.ai.model.implementation.infrastructure.adapter.config;
 
+import com.shiyu.ai.model.contract.model.PlatformCode;
+import com.shiyu.ai.model.contract.model.PlatformAdapterType;
 import lombok.Data;
 
 /**
@@ -67,7 +69,7 @@ public class PlatformConfig {
             Integer maxRetries) {
         this(
                 platformType,
-                "OLLAMA".equalsIgnoreCase(platformType) ? "OLLAMA" : "OPENAI_COMPATIBLE",
+                PlatformCode.OLLAMA.matches(platformType) ? PlatformAdapterType.OLLAMA.name() : PlatformAdapterType.OPENAI_COMPATIBLE.name(),
                 baseUrl,
                 apiKey,
                 modelName,

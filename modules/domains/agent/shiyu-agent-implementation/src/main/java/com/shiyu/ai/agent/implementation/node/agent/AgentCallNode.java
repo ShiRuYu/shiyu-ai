@@ -34,7 +34,6 @@ public class AgentCallNode extends BaseNode {
      * 嵌套调用链在图输入中的键：调用链随子 Agent 的输入逐层传递，子 Agent 的
      * AgentCallNode 从图输入里读到它，从而跨线程、跨图识别环路与深度。
      */
-    static final String CALL_CHAIN_KEY = "__agentCallChain";
 
     /**
      * 嵌套 Agent 最大深度：调用链上最多同时存在 5 个 Agent（含当前 Agent）。
@@ -157,7 +156,7 @@ public class AgentCallNode extends BaseNode {
             // 3. 准备输入参数
             Map<String, Object> agentInput = prepareAgentInput(input);
             // 调用链必须显式带上：inputMapping 只透传映射字段时链会丢，子 Agent 将无从识别环路。
-            agentInput.put(CALL_CHAIN_KEY, List.copyOf(nestedChain));
+            agentInput.put(FieldKey.AGENT_CALL_CHAIN.key(), List.copyOf(nestedChain));
 
             // 4. 获取目标版本
             String targetVersion = getTargetVersion(input);
@@ -217,7 +216,7 @@ public class AgentCallNode extends BaseNode {
      */
     private List<String> currentCallChain(NodeInput input) {
         List<String> chain = new ArrayList<>();
-        Object stored = input.toMap().get(CALL_CHAIN_KEY);
+        Object stored = input.toMap().get(FieldKey.AGENT_CALL_CHAIN.key());
         if (stored instanceof List<?> list) {
             for (Object item : list) {
                 if (item != null) {
@@ -240,7 +239,7 @@ public class AgentCallNode extends BaseNode {
             return null;
         }
         Map<String, Object> visible = new HashMap<>(result);
-        visible.remove(CALL_CHAIN_KEY);
+        visible.remove(FieldKey.AGENT_CALL_CHAIN.key());
         return visible;
     }
 

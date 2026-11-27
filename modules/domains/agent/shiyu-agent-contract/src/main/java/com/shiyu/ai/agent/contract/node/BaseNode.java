@@ -278,7 +278,8 @@ public abstract class BaseNode {
      * @return 返回 Base 相关操作生成的结果数据。
      */
     protected Map<String, Object> createDefaultResult() {
-        return Map.of(NodeFields.FieldKey.ERROR.key(), "使用默认值处理", "status", "DEFAULT_APPLIED");
+        return Map.of(NodeFields.FieldKey.ERROR.key(), "使用默认值处理",
+                NodeFields.FieldKey.STATUS.key(), "DEFAULT_APPLIED");
     }
 
     private static int valueLength(String value) {

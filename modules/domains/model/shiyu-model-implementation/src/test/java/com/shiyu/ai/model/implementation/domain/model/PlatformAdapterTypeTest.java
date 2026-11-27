@@ -1,5 +1,6 @@
 package com.shiyu.ai.model.implementation.domain.model;
 
+import com.shiyu.ai.model.contract.model.PlatformAdapterType;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.junit.jupiter.api.Test;

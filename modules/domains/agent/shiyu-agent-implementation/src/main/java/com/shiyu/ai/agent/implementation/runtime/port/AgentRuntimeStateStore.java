@@ -178,7 +178,9 @@ public final class AgentRuntimeStateStore {
         Map<String, Object> input = parseData(bo.getInputData());
         if (bo.getTenantId() != null) {
             input = input == null ? new HashMap<>() : new HashMap<>(input);
-            input.put("tenantId", bo.getTenantId());
+            input.put(
+                    com.shiyu.ai.agent.contract.node.NodeFields.FieldKey.TENANT_ID.key(),
+                    bo.getTenantId());
         }
         Execution execution = Execution.restore(
                 bo.getExecutionId(),

@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
+import com.shiyu.ai.agent.contract.node.NodeFields;
 
 /**
  * 管理 Db Checkpoint 相关的运行时状态、注册信息或临时数据。
@@ -55,10 +56,10 @@ public class DbCheckpointStore implements CheckpointStore {
             doObj.setStateData(JSONUtils.toJsonString(publicState));
         } else {
             doObj.setStateData(JSONUtils.toJsonString(Map.of(
-                    "__agentCheckpointFormat", "langgraph4j-v2",
-                    "nextNodeId", checkpoint.getNextNodeId(),
-                    "state", publicState,
-                    "typeHints", CheckpointStateCodec.typeHints(publicState))));
+                    NodeFields.FieldKey.CHECKPOINT_FORMAT.key(), "langgraph4j-v2",
+                    NodeFields.FieldKey.CHECKPOINT_NEXT_NODE_ID.key(), checkpoint.getNextNodeId(),
+                    NodeFields.FieldKey.CHECKPOINT_STATE.key(), publicState,
+                    NodeFields.FieldKey.CHECKPOINT_TYPE_HINTS.key(), CheckpointStateCodec.typeHints(publicState))));
         }
         doObj.setCreateTime(LocalDateTime.now());
         checkpointRepository.insert(tenantId, doObj);
@@ -130,10 +131,10 @@ public class DbCheckpointStore implements CheckpointStore {
     private Checkpoint toCheckpoint(AgentCheckpointBO doObj) {
         Map<String, Object> data = JSONUtils.parseMap(doObj.getStateData());
         String nextNodeId = null;
-        Object format = data.get("__agentCheckpointFormat");
+        Object format = data.get(NodeFields.FieldKey.CHECKPOINT_FORMAT.key());
         if ("langgraph4j-v1".equals(format) || "langgraph4j-v2".equals(format)) {
-            Object next = data.get("nextNodeId");
-            Object state = data.get("state");
+            Object next = data.get(NodeFields.FieldKey.CHECKPOINT_NEXT_NODE_ID.key());
+            Object state = data.get(NodeFields.FieldKey.CHECKPOINT_STATE.key());
             if (!(next instanceof String value) || value.isBlank()
                     || !(state instanceof Map<?, ?> storedState)) {
                 throw new IllegalStateException("图检查点内容不完整");
@@ -149,7 +150,7 @@ public class DbCheckpointStore implements CheckpointStore {
                 restored.put(name, item);
             });
             if ("langgraph4j-v2".equals(format)) {
-                if (!(data.get("typeHints") instanceof Map<?, ?> storedHints)) {
+                if (!(data.get(NodeFields.FieldKey.CHECKPOINT_TYPE_HINTS.key()) instanceof Map<?, ?> storedHints)) {
                     throw new IllegalStateException("图检查点缺少类型信息");
                 }
                 Map<String, String> hints = new HashMap<>();

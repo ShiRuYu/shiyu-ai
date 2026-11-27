@@ -33,6 +33,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.ZoneId;
 import java.util.*;
+import com.shiyu.ai.agent.contract.node.NodeFields.FieldKey;
 
 /**
  * 实现 智能体 Loader 相关的业务处理、协作逻辑或基础设施能力。
@@ -329,12 +330,13 @@ public class AgentLoader {
                 .functionCondition(
                         state -> {
                             if ("SCORE_ROUTING".equals(conditionType)) {
-                                // 教育图评分路由：reviewNeeded=true → retry, false → pass
+                                // 教育图评分路由：reviewNeeded=true → retry, false → pass。
+                                // 该键归教育模块所有（EduFieldKey.REVIEW_NEEDED），框架侧只留这一个有注释的耦合点。
                                 Boolean reviewNeeded = (Boolean) state.get("reviewNeeded");
                                 return Boolean.TRUE.equals(reviewNeeded) ? "retry" : "pass";
                             }
                             // 默认：意图路由
-                            String intentCode = (String) state.getOrDefault("intentCode", "");
+                            String intentCode = (String) state.getOrDefault(FieldKey.INTENT_CODE.key(), "");
                             return intentCode.isEmpty() ? "UNKNOWN" : intentCode;
                         })
                 .build();

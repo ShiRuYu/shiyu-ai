@@ -1,6 +1,7 @@
 package com.shiyu.ai.model.implementation.infrastructure.adapter.impl;
 
-import com.shiyu.ai.model.implementation.domain.model.PlatformAdapterType;
+import com.shiyu.ai.model.contract.model.PlatformCode;
+import com.shiyu.ai.model.contract.model.PlatformAdapterType;
 import com.shiyu.ai.model.implementation.infrastructure.adapter.AbstractModelAdapter;
 import com.shiyu.ai.model.implementation.infrastructure.adapter.config.PlatformConfig;
 import com.shiyu.ai.model.implementation.infrastructure.chat.cancellation.CancellableJdkHttpClientBuilder;
@@ -62,7 +63,7 @@ public class OllamaPlatformAdapter extends AbstractModelAdapter {
      */
     @Override
     public String getPlatformType() {
-        return "OLLAMA";
+        return PlatformCode.OLLAMA.code();
     }
 
     /**

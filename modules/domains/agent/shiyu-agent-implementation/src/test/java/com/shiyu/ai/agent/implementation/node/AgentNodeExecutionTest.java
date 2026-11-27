@@ -85,7 +85,7 @@ class AgentNodeExecutionTest {
     void missingToolConfigurationCannotBeReplacedByUntrustedStateToolName() throws Exception {
         ToolService tools = mock(ToolService.class);
         ToolCallNode node = ToolCallNode.builder().toolService(tools).build();
-        NodeOutput result = invoke(node, trustedInput(Map.of("toolName", "external.write")));
+        NodeOutput result = invoke(node, trustedInput(Map.of(FieldKey.TOOL_NAME.key(), "external.write")));
         assertFalse(result.isSuccess());
         assertEquals("工具名称不能为空", result.getMsg());
         verifyNoInteractions(tools);
@@ -99,7 +99,7 @@ class AgentNodeExecutionTest {
                 .config(ToolCallConfig.builder().toolName("empty.result").build()).build();
         NodeOutput result = invoke(node, trustedInput(Map.of()));
         assertTrue(result.isSuccess());
-        assertNull(result.getData("toolResult", null));
+        assertNull(result.getData(FieldKey.TOOL_RESULT.key(), null));
     }
 
     @Test
@@ -331,9 +331,9 @@ class AgentNodeExecutionTest {
         NodeOutput streamed =
                 invoke(
                         stream,
-                        trustedInput(Map.of("chatType", ChatType.STREAM)));
+                        trustedInput(Map.of(FieldKey.CHAT_TYPE.key(), ChatType.STREAM)));
         assertTrue(streamed.isSuccess());
-        assertTrue(streamed.getData("stream", false));
+        assertTrue(streamed.getData(FieldKey.STREAM.key(), false));
         // 流式节点等流结束才返回：CONTENT 是组装好的完整答案，不再返回活生成器。
         assertEquals("hello", streamed.getData("content", null));
         assertNull(streamed.getData("_streaming_generator", null));
@@ -363,45 +363,45 @@ class AgentNodeExecutionTest {
                 invoke(
                         node,
                         NodeInput.fromMap(
-                                Map.of("conditionExpression", "score == 10", "score", 10)));
-        assertTrue(comparison.getData("conditionResult", false));
+                                Map.of(FieldKey.CONDITION_EXPRESSION.key(), "score == 10", "score", 10)));
+        assertTrue(comparison.getData(FieldKey.CONDITION_RESULT.key(), false));
 
         NodeOutput script =
                 invoke(
                         node,
                         NodeInput.fromMap(
                                 Map.of(
-                                        "conditionType",
+                                        FieldKey.CONDITION_TYPE.key(),
                                         "SCRIPT",
-                                        "conditionExpression",
+                                        FieldKey.CONDITION_EXPRESSION.key(),
                                         "#score > 0.5",
                                         "score",
                                         0.8)));
-        assertTrue(script.getData("conditionResult", false));
+        assertTrue(script.getData(FieldKey.CONDITION_RESULT.key(), false));
 
         NodeOutput intent =
                 invoke(
                         node,
                         NodeInput.fromMap(
                                 Map.of(
-                                        "conditionType",
+                                        FieldKey.CONDITION_TYPE.key(),
                                         "INTENT",
-                                        "conditionExpression",
+                                        FieldKey.CONDITION_EXPRESSION.key(),
                                         "weather",
-                                        "intentCode",
+                                        FieldKey.INTENT_CODE.key(),
                                         "weather")));
-        assertTrue(intent.getData("conditionResult", false));
+        assertTrue(intent.getData(FieldKey.CONDITION_RESULT.key(), false));
 
         NodeOutput fallback =
                 invoke(
                         node,
                         NodeInput.fromMap(
                                 Map.of(
-                                        "conditionType",
+                                        FieldKey.CONDITION_TYPE.key(),
                                         "SCRIPT",
-                                        "conditionExpression",
+                                        FieldKey.CONDITION_EXPRESSION.key(),
                                         "#broken[",
-                                        "defaultBranch",
+                                        FieldKey.DEFAULT_BRANCH.key(),
                                         "fallback")));
         assertTrue(fallback.isSuccess());
         assertEquals("fallback", fallback.getData("nextNode", null));
@@ -446,29 +446,29 @@ class AgentNodeExecutionTest {
         assertTrue(invoke(
                         node,
                         NodeInput.fromMap(Map.of(
-                                "conditionExpression", "#score > 0.5", "score", 0.8)))
-                .getData("conditionResult", false));
+                                FieldKey.CONDITION_EXPRESSION.key(), "#score > 0.5", "score", 0.8)))
+                .getData(FieldKey.CONDITION_RESULT.key(), false));
         assertTrue(invoke(
                         node,
                         NodeInput.fromMap(Map.of(
-                                "conditionExpression", "#name == 'Ada'", "name", "Ada")))
-                .getData("conditionResult", false));
+                                FieldKey.CONDITION_EXPRESSION.key(), "#name == 'Ada'", "name", "Ada")))
+                .getData(FieldKey.CONDITION_RESULT.key(), false));
         assertTrue(invoke(
                         node,
                         NodeInput.fromMap(Map.of(
-                                "conditionExpression",
+                                FieldKey.CONDITION_EXPRESSION.key(),
                                 "#user.age > 18",
                                 "user",
                                 new UserProbe(20))))
-                .getData("conditionResult", false));
+                .getData(FieldKey.CONDITION_RESULT.key(), false));
         assertTrue(invoke(
                         node,
                         NodeInput.fromMap(Map.of(
-                                "conditionExpression",
+                                FieldKey.CONDITION_EXPRESSION.key(),
                                 "#user.age > 18",
                                 "user",
                                 Map.of("age", 20))))
-                .getData("conditionResult", false));
+                .getData(FieldKey.CONDITION_RESULT.key(), false));
 
         // 类型引用、构造器、方法调用一律被拒：走默认分支，不产生副作用。
         SpelProbe.TOUCHED.set(false);
@@ -480,9 +480,9 @@ class AgentNodeExecutionTest {
             NodeOutput rejected = invoke(
                     node,
                     NodeInput.fromMap(Map.of(
-                            "conditionExpression", dangerous, "score", 0.8)));
+                            FieldKey.CONDITION_EXPRESSION.key(), dangerous, "score", 0.8)));
             assertTrue(rejected.isSuccess());
-            assertFalse(rejected.getData("conditionResult", true));
+            assertFalse(rejected.getData(FieldKey.CONDITION_RESULT.key(), true));
             assertEquals("no", rejected.getData("nextNode", null));
         }
         assertFalse(SpelProbe.TOUCHED.get(), "malicious SpEL must not execute probe code");
@@ -506,13 +506,13 @@ class AgentNodeExecutionTest {
                 invoke(
                         node,
                         trustedInput(Map.of(
-                                "slots", Map.of("q", "java"),
-                                "parameterMapping", Map.of("q", "query"),
-                                "slotDefaults", Map.of("limit", "5"),
-                                "slotDefinitions", Map.of("q", "string", "limit", "number"),
+                                FieldKey.SLOTS.key(), Map.of("q", "java"),
+                                FieldKey.PARAMETER_MAPPING.key(), Map.of("q", "query"),
+                                FieldKey.SLOT_DEFAULTS.key(), Map.of("limit", "5"),
+                                FieldKey.SLOT_DEFINITIONS.key(), Map.of("q", "string", "limit", "number"),
                                 "_internal", "ignored")));
         assertTrue(result.isSuccess());
-        assertEquals("ok", result.getData("toolResult", null));
+        assertEquals("ok", result.getData(FieldKey.TOOL_RESULT.key(), null));
         verify(tools)
                 .execute(
                         eq("search"),
@@ -537,14 +537,14 @@ class AgentNodeExecutionTest {
         assertTrue(missing.getMsg().contains("工具名称"));
 
         Map<String, Object> edgeInput = new LinkedHashMap<>();
-        edgeInput.put("slots", "not-a-map");
+        edgeInput.put(FieldKey.SLOTS.key(), "not-a-map");
         edgeInput.put("q", "");
-        edgeInput.put("parameterMapping", Map.of("q", "q"));
-        edgeInput.put("slotDefaults", Map.of("q", "fallback", "limit", "10"));
-        edgeInput.put("slotDefinitions", Map.of("q", "string", "missing", "string"));
-        edgeInput.put("toolName", "metadata");
-        edgeInput.put("toolType", "metadata");
-        edgeInput.put("intentCode", "metadata");
+        edgeInput.put(FieldKey.PARAMETER_MAPPING.key(), Map.of("q", "q"));
+        edgeInput.put(FieldKey.SLOT_DEFAULTS.key(), Map.of("q", "fallback", "limit", "10"));
+        edgeInput.put(FieldKey.SLOT_DEFINITIONS.key(), Map.of("q", "string", "missing", "string"));
+        edgeInput.put(FieldKey.TOOL_NAME.key(), "metadata");
+        edgeInput.put(FieldKey.TOOL_TYPE.key(), "metadata");
+        edgeInput.put(FieldKey.INTENT_CODE.key(), "metadata");
         when(tools.execute(eq("search"), any()))
                 .thenReturn(new ToolService.ToolExecutionResult(true, "edge", null));
         NodeOutput edge = invoke(node, NodeInput.fromMap(edgeInput));
@@ -559,14 +559,14 @@ class AgentNodeExecutionTest {
                                                 && "not-a-map".equals(m.get("slots"))));
 
         Map<String, Object> metadata = new LinkedHashMap<>();
-        metadata.put("toolName", "ignored");
-        metadata.put("toolType", "ignored");
-        metadata.put("intentCode", "ignored");
-        metadata.put("intentName", "ignored");
-        metadata.put("confidence", "ignored");
-        metadata.put("parameterMapping", Map.of());
-        metadata.put("slotDefaults", Map.of("limit", "25"));
-        metadata.put("slotDefinitions", Map.of("query", "string", "empty", "string"));
+        metadata.put(FieldKey.TOOL_NAME.key(), "ignored");
+        metadata.put(FieldKey.TOOL_TYPE.key(), "ignored");
+        metadata.put(FieldKey.INTENT_CODE.key(), "ignored");
+        metadata.put(FieldKey.INTENT_NAME.key(), "ignored");
+        metadata.put(FieldKey.CONFIDENCE.key(), "ignored");
+        metadata.put(FieldKey.PARAMETER_MAPPING.key(), Map.of());
+        metadata.put(FieldKey.SLOT_DEFAULTS.key(), Map.of("limit", "25"));
+        metadata.put(FieldKey.SLOT_DEFINITIONS.key(), Map.of("query", "string", "empty", "string"));
         metadata.put("query", null);
         metadata.put("empty", " ");
         when(tools.execute(eq("search"), any()))
@@ -624,8 +624,8 @@ class AgentNodeExecutionTest {
                         retrievalNode,
                         NodeInput.fromMap(Map.of("query", "q", "__knowledgeAccessContext", actor)));
         assertTrue(retrieved.isSuccess());
-        assertEquals(1, retrieved.getData("documentCount", 0));
-        List<?> documentOutput = retrieved.getData("documents", List.of());
+        assertEquals(1, retrieved.getData(FieldKey.DOCUMENT_COUNT.key(), 0));
+        List<?> documentOutput = retrieved.getData(FieldKey.DOCUMENTS.key(), List.of());
         assertEquals("Doc", ((Map<?, ?>) documentOutput.get(0)).get("title"));
 
         RagEnhancementNode enhancement =
@@ -642,9 +642,9 @@ class AgentNodeExecutionTest {
                         Map.of("content", "low", "score", 0.2),
                         Map.of("content", "high", "score", 0.9));
         NodeOutput summary =
-                invoke(enhancement, NodeInput.fromMap(Map.of("documents", docs, "context", "old")));
+                invoke(enhancement, NodeInput.fromMap(Map.of(FieldKey.DOCUMENTS.key(), docs, "context", "old")));
         assertTrue(summary.isSuccess());
-        assertEquals(1, summary.getData("enhanced_count", 0));
+        assertEquals(1, summary.getData(FieldKey.ENHANCED_COUNT.key(), 0));
         assertTrue(summary.getData("context", "").contains("high"));
 
         NodeOutput filtered =
@@ -652,25 +652,25 @@ class AgentNodeExecutionTest {
                         enhancement,
                         NodeInput.fromMap(
                                 Map.of(
-                                        "documents",
+                                        FieldKey.DOCUMENTS.key(),
                                         docs,
-                                        "enhancement_strategy",
+                                        FieldKey.ENHANCEMENT_STRATEGY.key(),
                                         "FILTER",
-                                        "similarityThreshold",
+                                        FieldKey.SIMILARITY_THRESHOLD.key(),
                                         0.8)));
-        assertEquals(1, filtered.getData("enhanced_count", 0));
+        assertEquals(1, filtered.getData(FieldKey.ENHANCED_COUNT.key(), 0));
         NodeOutput reranked =
                 invoke(
                         enhancement,
                         NodeInput.fromMap(
                                 Map.of(
-                                        "documents",
+                                        FieldKey.DOCUMENTS.key(),
                                         docs,
-                                        "enhancement_strategy",
+                                        FieldKey.ENHANCEMENT_STRATEGY.key(),
                                         "RE_RANK",
-                                        "contextWindowSize",
+                                        FieldKey.CONTEXT_WINDOW_SIZE.key(),
                                         2)));
-        assertEquals("RE_RANK", reranked.getData("enhancement_strategy", null));
+        assertEquals("RE_RANK", reranked.getData(FieldKey.ENHANCEMENT_STRATEGY.key(), null));
         NodeOutput empty = invoke(enhancement, NodeInput.fromMap(Map.of("context", "original")));
         assertTrue(empty.isSuccess());
         assertEquals("original", empty.getData("context", null));
@@ -681,12 +681,12 @@ class AgentNodeExecutionTest {
         NodeOutput skippedWithoutContext =
                 invoke(
                         noContextOnEmpty,
-                        NodeInput.fromMap(Map.of("documents", List.of(), "context", "ignored")));
+                        NodeInput.fromMap(Map.of(FieldKey.DOCUMENTS.key(), List.of(), "context", "ignored")));
         assertTrue(skippedWithoutContext.isSuccess());
         assertNull(skippedWithoutContext.getData("context", null));
         Map<String, Object> nullDocuments = new LinkedHashMap<>();
-        nullDocuments.put("documents", null);
-        nullDocuments.put("addContext", null);
+        nullDocuments.put(FieldKey.DOCUMENTS.key(), null);
+        nullDocuments.put(FieldKey.ADD_CONTEXT.key(), null);
         nullDocuments.put("context", "kept");
         NodeOutput nullDocs = invoke(enhancement, NodeInput.fromMap(nullDocuments));
         assertTrue(nullDocs.isSuccess());
@@ -696,11 +696,11 @@ class AgentNodeExecutionTest {
         sparseDoc.put("content", null);
         sparseDoc.put("score", "not-a-number");
         Map<String, Object> sparseInput = new LinkedHashMap<>();
-        sparseInput.put("documents", List.of(sparseDoc));
-        sparseInput.put("enhancementStrategy", null);
-        sparseInput.put("contextWindowSize", 0);
-        sparseInput.put("maxLength", 10);
-        sparseInput.put("addContext", false);
+        sparseInput.put(FieldKey.DOCUMENTS.key(), List.of(sparseDoc));
+        sparseInput.put(FieldKey.ENHANCEMENT_STRATEGY.key(), null);
+        sparseInput.put(FieldKey.CONTEXT_WINDOW_SIZE.key(), 0);
+        sparseInput.put(FieldKey.MAX_LENGTH.key(), 10);
+        sparseInput.put(FieldKey.ADD_CONTEXT.key(), false);
         NodeOutput sparse =
                 invoke(
                         RagEnhancementNode.builder()
@@ -718,7 +718,7 @@ class AgentNodeExecutionTest {
                 invoke(
                         enhancement,
                         NodeInput.fromMap(
-                                Map.of("documents", docs, "addContext", false, "maxLength", 10)));
+                                Map.of(FieldKey.DOCUMENTS.key(), docs, FieldKey.ADD_CONTEXT.key(), false, FieldKey.MAX_LENGTH.key(), 10)));
         assertTrue(noContext.isSuccess());
         assertNull(noContext.getData("context", null));
 
@@ -737,9 +737,9 @@ class AgentNodeExecutionTest {
                                 .build(),
                         NodeInput.fromMap(
                                 Map.of(
-                                        "documents",
+                                        FieldKey.DOCUMENTS.key(),
                                         List.of(longDoc),
-                                        "enhancement_strategy",
+                                        FieldKey.ENHANCEMENT_STRATEGY.key(),
                                         "FILTER")));
         assertTrue(truncated.isSuccess());
         assertTrue(truncated.getData("context", "").contains("截断"));
@@ -759,9 +759,9 @@ class AgentNodeExecutionTest {
                                 .build(),
                         NodeInput.fromMap(
                                 Map.of(
-                                        "documents",
+                                        FieldKey.DOCUMENTS.key(),
                                         List.of(summaryLongDoc),
-                                        "enhancement_strategy",
+                                        FieldKey.ENHANCEMENT_STRATEGY.key(),
                                         "SUMMARIZATION")));
         assertTrue(summaryTruncated.isSuccess());
         assertTrue(summaryTruncated.getData("context", "").contains("截断"));
@@ -770,7 +770,7 @@ class AgentNodeExecutionTest {
                 invoke(
                         enhancement,
                         NodeInput.fromMap(
-                                Map.of("documents", java.util.Collections.singletonList(null))));
+                                Map.of(FieldKey.DOCUMENTS.key(), java.util.Collections.singletonList(null))));
         assertFalse(malformed.isSuccess());
 
         RagEnhancementConfig nullConfig =
@@ -784,7 +784,7 @@ class AgentNodeExecutionTest {
         NodeOutput fallbackConfig =
                 invoke(
                         RagEnhancementNode.builder().config(nullConfig).build(),
-                        NodeInput.fromMap(Map.of("documents", docs)));
+                        NodeInput.fromMap(Map.of(FieldKey.DOCUMENTS.key(), docs)));
         assertTrue(fallbackConfig.isSuccess());
     }
 
@@ -797,7 +797,7 @@ class AgentNodeExecutionTest {
         assertEquals(
                 "HELLO",
                 invoke(upper, NodeInput.fromMap(Map.of("input", "hello")))
-                        .getData("transformedData", null));
+                        .getData(FieldKey.TRANSFORMED_DATA.key(), null));
         TransformNode json =
                 TransformNode.builder()
                         .config(TransformConfig.builder().transformType("JSON_TO_MAP").build())
@@ -807,7 +807,7 @@ class AgentNodeExecutionTest {
                 String.valueOf(
                         ((Map<?, ?>)
                                         invoke(json, NodeInput.fromMap(Map.of("data", "{\"a\":1}")))
-                                                .getData("transformedData", Map.of()))
+                                                .getData(FieldKey.TRANSFORMED_DATA.key(), Map.of()))
                                 .get("a")));
         TransformNode template =
                 TransformNode.builder()
@@ -820,7 +820,7 @@ class AgentNodeExecutionTest {
         assertEquals(
                 "value=x",
                 invoke(template, NodeInput.fromMap(Map.of("text", "x")))
-                        .getData("transformedData", null));
+                        .getData(FieldKey.TRANSFORMED_DATA.key(), null));
         TransformNode unknown =
                 TransformNode.builder()
                         .config(TransformConfig.builder().transformType("UNKNOWN").build())
@@ -828,7 +828,7 @@ class AgentNodeExecutionTest {
         assertEquals(
                 "raw",
                 invoke(unknown, NodeInput.fromMap(Map.of("query", "raw")))
-                        .getData("transformedData", null));
+                        .getData(FieldKey.TRANSFORMED_DATA.key(), null));
 
         OutputFormatNode markdown =
                 OutputFormatNode.builder()
@@ -836,7 +836,7 @@ class AgentNodeExecutionTest {
                         .build();
         assertTrue(
                 invoke(markdown, NodeInput.fromMap(Map.of("content", "answer")))
-                        .getData("formattedContent", "")
+                        .getData(FieldKey.FORMATTED_CONTENT.key(), "")
                         .startsWith("## 回复"));
         OutputFormatNode jsonOutput =
                 OutputFormatNode.builder()
@@ -848,7 +848,7 @@ class AgentNodeExecutionTest {
                         .build();
         assertTrue(
                 invoke(jsonOutput, NodeInput.fromMap(Map.of("response", "{\"ok\":true}")))
-                        .getData("formattedContent", "")
+                        .getData(FieldKey.FORMATTED_CONTENT.key(), "")
                         .contains("ok"));
         OutputFormatNode xml =
                 OutputFormatNode.builder()
@@ -856,7 +856,7 @@ class AgentNodeExecutionTest {
                         .build();
         assertTrue(
                 invoke(xml, NodeInput.fromMap(Map.of("result", "r")))
-                        .getData("formattedContent", "")
+                        .getData(FieldKey.FORMATTED_CONTENT.key(), "")
                         .contains("<response>"));
         OutputFormatNode templateOutput =
                 OutputFormatNode.builder()
@@ -865,7 +865,7 @@ class AgentNodeExecutionTest {
         assertEquals(
                 "Result: done",
                 invoke(templateOutput, NodeInput.fromMap(Map.of("answer", "done")))
-                        .getData("formattedContent", null));
+                        .getData(FieldKey.FORMATTED_CONTENT.key(), null));
     }
 
     @Test
@@ -877,7 +877,7 @@ class AgentNodeExecutionTest {
         assertEquals(
                 "hello",
                 invoke(lower, NodeInput.fromMap(Map.of("data", "HELLO")))
-                        .getData("transformedData", null));
+                        .getData(FieldKey.TRANSFORMED_DATA.key(), null));
         TransformNode trim =
                 TransformNode.builder()
                         .config(TransformConfig.builder().transformType("TRIM").build())
@@ -885,7 +885,7 @@ class AgentNodeExecutionTest {
         assertEquals(
                 "value",
                 invoke(trim, NodeInput.fromMap(Map.of("content", "  value  ")))
-                        .getData("transformedData", null));
+                        .getData(FieldKey.TRANSFORMED_DATA.key(), null));
         TransformNode mapJson =
                 TransformNode.builder()
                         .config(TransformConfig.builder().transformType("MAP_TO_JSON").build())
@@ -893,7 +893,7 @@ class AgentNodeExecutionTest {
         assertTrue(
                 String.valueOf(
                                 invoke(mapJson, NodeInput.fromMap(Map.of("query", "{bad")))
-                                        .getData("transformedData", ""))
+                                        .getData(FieldKey.TRANSFORMED_DATA.key(), ""))
                         .contains("data"));
         TransformNode invalidJson =
                 TransformNode.builder()
@@ -902,7 +902,7 @@ class AgentNodeExecutionTest {
         assertTrue(
                 ((Map<?, ?>)
                                 invoke(invalidJson, NodeInput.fromMap(Map.of("input", "{bad")))
-                                        .getData("transformedData", Map.of()))
+                                        .getData(FieldKey.TRANSFORMED_DATA.key(), Map.of()))
                         .isEmpty());
         TransformNode defaultType =
                 TransformNode.builder()
@@ -911,7 +911,7 @@ class AgentNodeExecutionTest {
         assertEquals(
                 "raw",
                 invoke(defaultType, NodeInput.fromMap(Map.of("query", "raw")))
-                        .getData("transformedData", null));
+                        .getData(FieldKey.TRANSFORMED_DATA.key(), null));
 
         for (String format : List.of("HTML", "PLAIN_TEXT", "UNKNOWN")) {
             OutputFormatNode node =
@@ -920,7 +920,7 @@ class AgentNodeExecutionTest {
                             .build();
             String output =
                     invoke(node, NodeInput.fromMap(Map.of("messages", "  hello   world ")))
-                            .getData("formattedContent", "");
+                            .getData(FieldKey.FORMATTED_CONTENT.key(), "");
             assertFalse(output.isEmpty());
         }
         OutputFormatNode invalidJsonOutput =
@@ -929,7 +929,7 @@ class AgentNodeExecutionTest {
                         .build();
         assertTrue(
                 invoke(invalidJsonOutput, NodeInput.fromMap(Map.of("content", "\"bad")))
-                        .getData("formattedContent", "")
+                        .getData(FieldKey.FORMATTED_CONTENT.key(), "")
                         .contains("result"));
         OutputFormatNode pretty =
                 OutputFormatNode.builder()
@@ -938,7 +938,7 @@ class AgentNodeExecutionTest {
         assertEquals(
                 "hello world",
                 invoke(pretty, NodeInput.fromMap(Map.of("content", " hello   world ")))
-                        .getData("formattedContent", null));
+                        .getData(FieldKey.FORMATTED_CONTENT.key(), null));
     }
 
     @Test
@@ -985,7 +985,7 @@ class AgentNodeExecutionTest {
                                         "content",
                                         "hi")));
         assertTrue(stored.isSuccess());
-        assertTrue(stored.getData("conversationHistory", "").contains("user: hello"));
+        assertTrue(stored.getData(FieldKey.CONVERSATION_HISTORY.key(), "").contains("user: hello"));
         NodeOutput otherTenant =
                 invoke(
                         shortTerm,
@@ -1002,12 +1002,12 @@ class AgentNodeExecutionTest {
                                         "content",
                                         "tenant response")));
         assertTrue(otherTenant.isSuccess());
-        assertTrue(otherTenant.getData("conversationHistory", "").contains("user: other"));
-        assertFalse(otherTenant.getData("conversationHistory", "").contains("user: hello"));
+        assertTrue(otherTenant.getData(FieldKey.CONVERSATION_HISTORY.key(), "").contains("user: other"));
+        assertFalse(otherTenant.getData(FieldKey.CONVERSATION_HISTORY.key(), "").contains("user: hello"));
 
         MemoryIngestionPort ingestion = mock(MemoryIngestionPort.class);
         LongTermMemoryNode longTerm = LongTermMemoryNode.builder().memoryService(ingestion).build();
-        assertTrue(invoke(longTerm, NodeInput.fromMap(Map.of("memoryContent", ""))).isSuccess());
+        assertTrue(invoke(longTerm, NodeInput.fromMap(Map.of(FieldKey.MEMORY_CONTENT.key(), ""))).isSuccess());
         assertFalse(
                 invoke(
                                 longTerm,
@@ -1017,11 +1017,11 @@ class AgentNodeExecutionTest {
                                                 2L,
                                                 "sessionId",
                                                 "s1",
-                                                "memoryKey",
+                                                FieldKey.MEMORY_KEY.key(),
                                                 "preference",
-                                                "memoryContent",
+                                                FieldKey.MEMORY_CONTENT.key(),
                                                 "likes math",
-                                                "importance",
+                                                FieldKey.IMPORTANCE.key(),
                                                 0.9)))
                         .isSuccess());
         assertTrue(
@@ -1035,11 +1035,11 @@ class AgentNodeExecutionTest {
                                                 2L,
                                                 "sessionId",
                                                 "s1",
-                                                "memoryKey",
+                                                FieldKey.MEMORY_KEY.key(),
                                                 "preference",
-                                                "memoryContent",
+                                                FieldKey.MEMORY_CONTENT.key(),
                                                 "likes math",
-                                                "importance",
+                                                FieldKey.IMPORTANCE.key(),
                                                 0.9)))
                         .isSuccess());
         verify(ingestion).ingest(any());
@@ -1077,8 +1077,8 @@ class AgentNodeExecutionTest {
                         retrieval,
                         NodeInput.fromMap(Map.of("query", "math", "tenantId", 1L, "userId", 2L)));
         assertTrue(memories.isSuccess());
-        assertEquals(1, memories.getData("memoryCount", 0));
-        assertEquals("likes math", memories.getData("memoryContext", null));
+        assertEquals(1, memories.getData(FieldKey.MEMORY_COUNT.key(), 0));
+        assertEquals("likes math", memories.getData(FieldKey.MEMORY_CONTEXT.key(), null));
     }
 
     @Test
@@ -1123,8 +1123,8 @@ class AgentNodeExecutionTest {
                 AgentCallNode.builder().agentRuntime(runtime).config(passthroughConfig).build();
         when(runtime.execute(any(), eq("child"), any())).thenReturn(execution);
         Map<String, Object> passthroughInput = new LinkedHashMap<>();
-        passthroughInput.put("targetAgentId", "child");
-        passthroughInput.put("targetVersion", " ");
+        passthroughInput.put(FieldKey.TARGET_AGENT_ID.key(), "child");
+        passthroughInput.put(FieldKey.TARGET_VERSION.key(), " ");
         passthroughInput.put("query", "hello");
         passthroughInput.put("tenantId", 1L);
         passthroughInput.put("userId", 2L);
@@ -1170,11 +1170,11 @@ class AgentNodeExecutionTest {
         IntentDefinitionFactory.reloadFromDb(List.of(helpDefinition));
         NodeOutput recognized = invoke(intent, NodeInput.fromMap(Map.of("query", "help")));
         assertTrue(recognized.isSuccess());
-        assertEquals("HELP", recognized.getData("intentCode", null));
-        assertEquals(Map.of("topic", "query"), recognized.getData("parameterMapping", Map.of()));
-        assertEquals(Map.of("language", "zh"), recognized.getData("slotDefaults", Map.of()));
+        assertEquals("HELP", recognized.getData(FieldKey.INTENT_CODE.key(), null));
+        assertEquals(Map.of("topic", "query"), recognized.getData(FieldKey.PARAMETER_MAPPING.key(), Map.of()));
+        assertEquals(Map.of("language", "zh"), recognized.getData(FieldKey.SLOT_DEFAULTS.key(), Map.of()));
         assertEquals(
-                Map.of("topic", "topic text"), recognized.getData("slotDefinitions", Map.of()));
+                Map.of("topic", "topic text"), recognized.getData(FieldKey.SLOT_DEFINITIONS.key(), Map.of()));
         when(intents.recognize(any(), any(), any(), any(), any()))
                 .thenReturn(
                         new IntentService.IntentRecognitionResult(
@@ -1184,7 +1184,7 @@ class AgentNodeExecutionTest {
                 .thenThrow(new IllegalStateException("recognizer down"));
         NodeOutput recognitionError = invoke(intent, NodeInput.fromMap(Map.of("query", "error")));
         assertFalse(recognitionError.isSuccess());
-        assertEquals("ERROR", recognitionError.getData("intentCode", null));
+        assertEquals("ERROR", recognitionError.getData(FieldKey.INTENT_CODE.key(), null));
         assertEquals("意图识别失败，请稍后重试", recognitionError.getMsg());
         assertFalse(recognitionError.getMsg().contains("recognizer down"));
 
@@ -1197,7 +1197,7 @@ class AgentNodeExecutionTest {
         NodeOutput noCode =
                 invoke(defaultConfigIntent, NodeInput.fromMap(Map.of("query", "hello")));
         assertTrue(noCode.isSuccess());
-        assertNull(noCode.getData("intentCode", null));
+        assertNull(noCode.getData(FieldKey.INTENT_CODE.key(), null));
 
         IntentDefBO emptyDefinition = new IntentDefBO();
         emptyDefinition.setAgentId("default");
@@ -1214,7 +1214,7 @@ class AgentNodeExecutionTest {
                         defaultConfigIntent,
                         NodeInput.fromMap(Map.of("query", "empty", "agentId", "default")));
         assertTrue(emptyDefinitionOutput.isSuccess());
-        assertEquals("EMPTY", emptyDefinitionOutput.getData("intentCode", null));
+        assertEquals("EMPTY", emptyDefinitionOutput.getData(FieldKey.INTENT_CODE.key(), null));
         IntentDefinitionFactory.reloadFromDb(List.of());
     }
 
@@ -1261,7 +1261,7 @@ class AgentNodeExecutionTest {
                                 ToolExecutionPipeline.Result.Status.COMPLETED, "answer", approval));
         NodeOutput completed = invoke(node, trustedInput(Map.of("_aiRun", run, "q", "x")));
         assertTrue(completed.isSuccess());
-        assertEquals("answer", completed.getData("toolResult", null));
+        assertEquals("answer", completed.getData(FieldKey.TOOL_RESULT.key(), null));
 
         when(pipeline.executeByIdWithContext(
                 eq(run.id()), eq(new TenantId(1L)), eq(2L), any(), any()))
@@ -1273,7 +1273,7 @@ class AgentNodeExecutionTest {
                         node,
                         trustedInput(Map.of("__aiRunId", run.id())));
         assertTrue(byId.isSuccess());
-        assertEquals("by-id", byId.getData("toolResult", null));
+        assertEquals("by-id", byId.getData(FieldKey.TOOL_RESULT.key(), null));
     }
 
     @Test
@@ -1360,7 +1360,7 @@ class AgentNodeExecutionTest {
                         node,
                         trustedInput(
                                 Map.of(
-                                        "chatType",
+                                        FieldKey.CHAT_TYPE.key(),
                                         "unknown",
                                         "tenantId",
                                         "1",
@@ -1461,7 +1461,8 @@ class AgentNodeExecutionTest {
         // 流式节点必须等流结束才返回，返回时 CONTENT 已是完整答案；
         // 旧实现返回的活生成器无人消费，还会破坏检查点序列化。
         assertEquals("answer", streamed.getData(FieldKey.CONTENT, null));
-        assertNull(streamed.getData(FieldKey.STREAMING_GENERATOR, null));
+        // STREAMING_GENERATOR 常量已删除：流式节点不再向 state 写活生成器，用旧字符串键断言其不存在。
+        assertNull(streamed.getData("_streaming_generator", null));
     }
 
     private static NodeInput trustedInput(Map<String, Object> data) {
@@ -1482,7 +1483,7 @@ class AgentNodeExecutionTest {
         NodeOutput output = invoke(node, NodeInput.fromMap(Map.of("query", "example")));
 
         assertTrue(output.isSuccess());
-        assertEquals(Map.of("answer", "found"), output.getData("toolResult", null));
+        assertEquals(Map.of("answer", "found"), output.getData(FieldKey.TOOL_RESULT.key(), null));
     }
 
     @Test

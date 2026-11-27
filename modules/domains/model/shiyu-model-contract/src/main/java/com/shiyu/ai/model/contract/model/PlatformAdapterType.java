@@ -1,4 +1,4 @@
-package com.shiyu.ai.model.implementation.domain.model;
+package com.shiyu.ai.model.contract.model;
 
 import java.util.Locale;
 

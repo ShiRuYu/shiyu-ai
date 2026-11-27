@@ -2,6 +2,7 @@ package com.shiyu.ai.model.implementation.infrastructure.config;
 
 import com.shiyu.ai.common.foundation.factory.YmlPropertySourceFactory;
 
+import com.shiyu.ai.model.contract.model.PlatformCode;
 import jakarta.annotation.PostConstruct;
 
 import lombok.Data;
@@ -110,17 +111,17 @@ public class PlatformProperties {
     /** ?????????????????? Map ? */
     @PostConstruct
     public void init() {
-        platformApiKeys.put("OPENAI", openai.getApiKey());
-        platformApiKeys.put("DEEPSEEK", deepseek.getApiKey());
-        platformApiKeys.put("OPENROUTER", openrouter.getApiKey());
-        platformApiKeys.put("SILICON_FLOW", siliconflow.getApiKey());
-        platformApiKeys.put("OLLAMA", ollama.getApiKey());
+        platformApiKeys.put(PlatformCode.OPENAI.code(), openai.getApiKey());
+        platformApiKeys.put(PlatformCode.DEEPSEEK.code(), deepseek.getApiKey());
+        platformApiKeys.put(PlatformCode.OPENROUTER.code(), openrouter.getApiKey());
+        platformApiKeys.put(PlatformCode.SILICON_FLOW.code(), siliconflow.getApiKey());
+        platformApiKeys.put(PlatformCode.OLLAMA.code(), ollama.getApiKey());
 
-        platformDefaultModels.put("OPENAI", openai.getModel());
-        platformDefaultModels.put("DEEPSEEK", deepseek.getModel());
-        platformDefaultModels.put("OPENROUTER", openrouter.getModel());
-        platformDefaultModels.put("SILICON_FLOW", siliconflow.getModel());
-        platformDefaultModels.put("OLLAMA", ollama.getModel());
+        platformDefaultModels.put(PlatformCode.OPENAI.code(), openai.getModel());
+        platformDefaultModels.put(PlatformCode.DEEPSEEK.code(), deepseek.getModel());
+        platformDefaultModels.put(PlatformCode.OPENROUTER.code(), openrouter.getModel());
+        platformDefaultModels.put(PlatformCode.SILICON_FLOW.code(), siliconflow.getModel());
+        platformDefaultModels.put(PlatformCode.OLLAMA.code(), ollama.getModel());
     }
 
     /**

@@ -41,6 +41,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicBoolean;
+import com.shiyu.ai.agent.contract.node.NodeFields.FieldKey;
 
 /** 验证数据库检查点在重新编译图后仍能从下一节点继续。 */
 class AgentGraphCheckpointSaverTest {
@@ -188,7 +189,7 @@ class AgentGraphCheckpointSaverTest {
                 .nodeName("consume").nodeType(NodeType.DEFAULT).timeout(0L).build()) {
             @Override
             protected NodeOutput doExecute(NodeInput input) {
-                assertEquals(Map.of("answer", "found"), input.getParameter("toolResult"));
+                assertEquals(Map.of("answer", "found"), input.getParameter(FieldKey.TOOL_RESULT));
                 NodeOutput output = new NodeOutput();
                 output.setSuccess(true);
                 output.addData("result", "done");

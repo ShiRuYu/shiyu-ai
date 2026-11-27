@@ -1,5 +1,6 @@
 package com.shiyu.ai.model.implementation.infrastructure.gateway.service;
 
+import com.shiyu.ai.model.contract.model.PlatformCode;
 import com.shiyu.ai.model.implementation.infrastructure.gateway.model.ModelRoutePolicy;
 
 import com.shiyu.ai.model.implementation.infrastructure.gateway.model.ProviderHealth;
@@ -68,7 +69,7 @@ public class ModelRouter {
         register(configured);
         ModelProviderCapabilities deepSeekFlash =
                 new ModelProviderCapabilities(
-                        "DEEPSEEK",
+                        PlatformCode.DEEPSEEK.code(),
                         "deepseek-flash",
                         java.util.Set.of(
                                 "chat",
@@ -101,7 +102,7 @@ public class ModelRouter {
                 deepSeekFlash.cacheUsage(), deepSeekFlash.cancellation()));
         register(
                 new ModelProviderCapabilities(
-                        "OPENAI",
+                        PlatformCode.OPENAI.code(),
                         "gpt-4o",
                         java.util.Set.of(
                                 "chat",

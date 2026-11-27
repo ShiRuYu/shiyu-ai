@@ -2,10 +2,11 @@ package com.shiyu.ai.model.implementation.application.service.impl;
 
 import com.shiyu.ai.common.foundation.vo.IdNameOptionVO;
 import com.shiyu.ai.kernel.context.ActorContext;
+import com.shiyu.ai.model.contract.model.PlatformCode;
 import com.shiyu.ai.model.implementation.application.assembler.AiPlatformAssembler;
 import com.shiyu.ai.model.implementation.application.service.AiPlatformService;
 import com.shiyu.ai.model.implementation.domain.model.AiPlatformBO;
-import com.shiyu.ai.model.implementation.domain.model.PlatformAdapterType;
+import com.shiyu.ai.model.contract.model.PlatformAdapterType;
 import com.shiyu.ai.model.implementation.domain.port.repository.AiPlatformRepository;
 import com.shiyu.ai.model.implementation.infrastructure.config.PlatformProperties;
 import com.shiyu.ai.model.implementation.web.request.AiPlatformRequest;
@@ -257,13 +258,13 @@ public class AiPlatformServiceImpl implements AiPlatformService {
         }
         String code = bo.getCode().toUpperCase();
         String externalApiKey =
-                switch (code) {
-                    case "OLLAMA" -> platformProperties.getOllama().getApiKey();
-                    case "DEEPSEEK" -> platformProperties.getDeepseek().getApiKey();
-                    case "OPENAI" -> platformProperties.getOpenai().getApiKey();
-                    case "OPENROUTER" -> platformProperties.getOpenrouter().getApiKey();
-                    case "SILICON_FLOW" -> platformProperties.getSiliconflow().getApiKey();
-                    default -> null;
+                switch (PlatformCode.parse(code)) {
+                    case null -> null;
+                    case OLLAMA -> platformProperties.getOllama().getApiKey();
+                    case DEEPSEEK -> platformProperties.getDeepseek().getApiKey();
+                    case OPENAI -> platformProperties.getOpenai().getApiKey();
+                    case OPENROUTER -> platformProperties.getOpenrouter().getApiKey();
+                    case SILICON_FLOW -> platformProperties.getSiliconflow().getApiKey();
                 };
         if (StringUtils.isNotBlank(externalApiKey)) {
             bo.setApiKey(externalApiKey);

@@ -4,6 +4,7 @@ import com.shiyu.ai.common.foundation.domain.BaseEntity;
 import com.shiyu.ai.common.foundation.validate.AddGroup;
 import com.shiyu.ai.common.foundation.validate.EditGroup;
 
+import com.shiyu.ai.model.contract.model.PlatformAdapterType;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;

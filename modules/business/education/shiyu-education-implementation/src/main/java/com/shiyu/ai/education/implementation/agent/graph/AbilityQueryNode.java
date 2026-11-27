@@ -17,6 +17,8 @@ import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.List;
+import com.shiyu.ai.agent.contract.node.NodeFields.FieldKey;
+import com.shiyu.ai.education.contract.agent.EduFieldKey;
 
 /**
  * 执行 Ability Query 相关流程节点的输入处理和状态转移。
@@ -69,8 +71,8 @@ public class AbilityQueryNode extends BaseNode {
     protected NodeOutput doExecute(NodeInput input) throws Exception {
         log.info("AbilityQueryNode: 查询能力值");
 
-        Long studentId = input.getParameter("studentId", null);
-        Long knowledgeId = input.getParameter("knowledgeId", null);
+        Long studentId = input.getParameter(EduFieldKey.STUDENT_ID.key(), null);
+        Long knowledgeId = input.getParameter(EduFieldKey.KNOWLEDGE_ID.key(), null);
 
         if (studentId == null || knowledgeId == null) {
             NodeOutput err = new NodeOutput();
@@ -80,7 +82,7 @@ public class AbilityQueryNode extends BaseNode {
         }
 
         // 1. 查询知识点
-        ActorContext actor = input.getParameter("__knowledgeAccessContext");
+        ActorContext actor = input.getParameter(FieldKey.KNOWLEDGE_ACCESS_CONTEXT);
         if (actor == null) {
             throw new IllegalStateException("actor context is required");
         }
@@ -103,14 +105,14 @@ public class AbilityQueryNode extends BaseNode {
         NodeOutput output = new NodeOutput();
         output.setSuccess(true);
         output.setMsg("能力值查询成功");
-        output.addData("knowledge", knowledge);
-        output.addData("knowledgeName", knowledge.name());
-        output.addData("knowledgeDesc", knowledge.description());
-        output.addData("prerequisites", prerequisites);
-        output.addData("ability", ability);
-        output.addData("overallScore", overallScore);
-        output.addData("studentId", studentId);
-        output.addData("knowledgeId", knowledgeId);
+        output.addData(EduFieldKey.KNOWLEDGE.key(), knowledge);
+        output.addData(EduFieldKey.KNOWLEDGE_NAME.key(), knowledge.name());
+        output.addData(EduFieldKey.KNOWLEDGE_DESC.key(), knowledge.description());
+        output.addData(EduFieldKey.PREREQUISITES.key(), prerequisites);
+        output.addData(EduFieldKey.ABILITY.key(), ability);
+        output.addData(EduFieldKey.OVERALL_SCORE.key(), overallScore);
+        output.addData(EduFieldKey.STUDENT_ID.key(), studentId);
+        output.addData(EduFieldKey.KNOWLEDGE_ID.key(), knowledgeId);
 
         log.info(
                 "AbilityQueryNode: 知识点={}, 掌握度={}%",

@@ -28,6 +28,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
+import com.shiyu.ai.agent.contract.node.NodeFields.FieldKey;
 
 /**
  * 处理 AI Runtime 相关的 Web 请求，并将请求转换为应用服务调用。
@@ -187,8 +188,8 @@ public class AiRuntimeController {
         Map<String, Object> input = new java.util.LinkedHashMap<>();
         if (request.input != null) input.putAll(request.input);
         input.put("prompt", request.prompt == null ? "" : request.prompt);
-        input.put("__appId", id);
-        input.put("__appVersionId", version.id());
+        input.put(FieldKey.APP_ID.key(), id);
+        input.put(FieldKey.APP_VERSION_ID.key(), version.id());
         Execution execution =
                 agents.execute(
                         actor(),

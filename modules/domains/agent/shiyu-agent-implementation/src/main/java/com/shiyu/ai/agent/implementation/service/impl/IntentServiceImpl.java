@@ -9,6 +9,7 @@ import com.shiyu.ai.model.contract.model.ChatMessage;
 import com.shiyu.ai.model.contract.model.ChatRequest;
 import com.shiyu.ai.model.contract.model.ChatResponse;
 
+import com.shiyu.ai.model.contract.model.PlatformCode;
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.stereotype.Service;
@@ -66,7 +67,7 @@ public class IntentServiceImpl implements IntentService {
             String prompt = buildIntentPrompt(query, supportedIntents);
 
             String actualPlatform =
-                    platform != null && !platform.isBlank() ? platform : "SILICON_FLOW";
+                    platform != null && !platform.isBlank() ? platform : PlatformCode.SILICON_FLOW.code();
             ChatResponse response =
                     chatEngine.chat(
                             ChatRequest.builder()
