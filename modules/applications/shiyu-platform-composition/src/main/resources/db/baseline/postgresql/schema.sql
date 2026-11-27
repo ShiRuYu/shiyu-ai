@@ -145,6 +145,7 @@ CREATE TABLE "auth_user"(
     "avatar" CHARACTER VARYING(255),
     "address" CHARACTER VARYING(255),
     "email" CHARACTER VARYING(128),
+    "email_verified" BOOLEAN,
     "phone" CHARACTER VARYING(20),
     "remark" CHARACTER VARYING(500),
     "ext_info" CHARACTER VARYING,

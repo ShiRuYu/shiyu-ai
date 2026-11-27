@@ -17,13 +17,12 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 
-import org.bsc.langgraph4j.langchain4j.generators.StreamingChatGenerator;
-import org.bsc.langgraph4j.state.AgentState;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * 执行 Llm Call 相关流程节点的输入处理和状态转移。
@@ -180,57 +179,61 @@ public class LlmCallNode extends BaseNode {
         return executeStructuredStream(request);
     }
 
+    /**
+     * 流式调用：等整条流结束才返回。
+     *
+     * <p>旧实现只订阅不等完成就返回，还把一个活的 {@code StreamingChatGenerator}
+     * 塞进节点输出：图会继续推进、做检查点，而流可能还没跑完——检查点序列化
+     * 一个未完成的生成器必然失败，流式答案也可能在图推进后才追加进来，
+     * 下游节点读到的是空答案。本方法用 latch 等流结束（成功或失败）再返回，
+     * 返回的输出里只有已组装好的完整内容，不再放任何活对象进图状态。
+     * 流本身的耗时受 BaseNode 的单节点超时约束，挂住时由超时中断本线程。
+     */
     private NodeOutput executeStructuredStream(ChatRequest request) {
-        StreamingChatGenerator<AgentState> generator =
-                StreamingChatGenerator.builder()
-                        .mapResult(
-                                r -> {
-                                    String content =
-                                            r != null && r.aiMessage() != null
-                                                    ? r.aiMessage().text()
-                                                    : "";
-                                    return Map.<String, Object>of(FieldKey.CONTENT.key(), content);
-                                })
-                        .build();
         StringBuilder answer = new StringBuilder();
-        StringBuilder reasoning = new StringBuilder();
+        CountDownLatch done = new CountDownLatch(1);
+        AtomicReference<Throwable> failure = new AtomicReference<>();
         chatEngine.stream(request)
                 .subscribe(
                         event -> {
                             if ("DELTA".equals(event.getEventType())
                                     && event.getContent() != null) {
                                 answer.append(event.getContent());
-                                generator.handler().onPartialResponse(event.getContent());
-                            } else if ("REASONING_DELTA".equals(event.getEventType())
-                                    && event.getReasoningContent() != null) {
-                                reasoning.append(event.getReasoningContent());
                             }
+                            // REASONING_DELTA 不进入节点输出：下游只消费 CONTENT，
+                            // 旧实现把它塞进无人读取的生成器里，同样到不了下游。
                         },
-                        generator.handler()::onError,
-                        () ->
-                                generator
-                                        .handler()
-                                        .onCompleteResponse(
-                                                dev.langchain4j.model.chat.response.ChatResponse
-                                                        .builder()
-                                                        .aiMessage(
-                                                                dev.langchain4j.data.message
-                                                                        .AiMessage.builder()
-                                                                        .text(answer.toString())
-                                                                        .thinking(
-                                                                                reasoning
-                                                                                        .toString())
-                                                                        .build())
-                                                        .modelName(request.getModel())
-                                                        .build()));
+                        error -> {
+                            failure.set(error);
+                            done.countDown();
+                        },
+                        done::countDown);
+        try {
+            done.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            log.warn("LLM 流式调用被中断");
+            NodeOutput output = new NodeOutput();
+            output.setSuccess(false);
+            output.setMsg("LLM 流式调用被中断，请稍后重试");
+            return output;
+        }
+        if (failure.get() != null) {
+            log.error("LLM 流式调用失败", failure.get());
+            NodeOutput output = new NodeOutput();
+            output.setSuccess(false);
+            output.setMsg("LLM 调用失败，请稍后重试");
+            return output;
+        }
         NodeOutput output = new NodeOutput();
         output.setSuccess(true);
-        output.setMsg("LLM 结构化流式调用成功");
+        output.setMsg("LLM 流式调用成功");
+        output.addData(FieldKey.CONTENT, answer.toString());
         output.addData(FieldKey.PLATFORM_OUTPUT, request.getPlatform());
         output.addData(FieldKey.MODEL_OUTPUT, request.getModel());
         output.addData(FieldKey.STREAM, true);
         output.addData(FieldKey.CHAT_TYPE, ChatType.STREAM.name());
-        output.addData(FieldKey.STREAMING_GENERATOR, generator);
+        log.info("LLM 流式调用节点执行完成, answerLength={}", answer.length());
         return output;
     }
 

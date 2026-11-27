@@ -1,5 +1,8 @@
 package com.shiyu.ai.knowledge.implementation.persistence.repository;
 
+import com.mybatisflex.core.constant.SqlOperator;
+import com.mybatisflex.core.query.QueryCondition;
+import com.mybatisflex.core.query.QueryMethods;
 import com.mybatisflex.core.query.QueryWrapper;
 import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
@@ -209,6 +212,43 @@ public class KnowledgeRepositoryImpl implements KnowledgeRepository {
                                 .eq(KnowledgeDO::getSpaceId, spaceId)
                                 .eq(KnowledgeDO::getCode, code))
                 > 0;
+    }
+
+    /**
+     * 查询 知识 相关业务数据，并返回处理结果。
+     *
+     * @param tenantId 当前操作涉及的租户标识。
+     * @param spaceId 用于定位space的标识。
+     * @param keyword 用于匹配名称或描述的关键词。
+     * @param limit 最多返回的数据数量。
+     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     */
+    @Override
+    public List<KnowledgeBO> searchBySpaceAndKeyword(
+            TenantId tenantId, Long spaceId, String keyword, int limit) {
+        if (keyword == null || keyword.isBlank() || limit < 1) return List.of();
+        // 大小写不敏感：原内存过滤是 lower-case 比较，数据库层 LIKE 在 PostgreSQL/H2 下是大小写敏感的，
+        // 直接用 LIKE 会丢掉大小写不一致的匹配；用 LOWER() 两边统一小写，与原行为一致。
+        String pattern = "%" + keyword.toLowerCase() + "%";
+        return convertList(
+                knowledgeMapper.selectListByQuery(
+                        base(tenantId)
+                                .eq(KnowledgeDO::getSpaceId, spaceId)
+                                .eq(KnowledgeDO::getStatus, 1)
+                                .and(
+                                        QueryCondition.create(
+                                                        QueryMethods.lower(
+                                                                KnowledgeDO::getName),
+                                                        SqlOperator.LIKE,
+                                                        pattern)
+                                                .or(
+                                                        QueryCondition.create(
+                                                                QueryMethods.lower(
+                                                                        KnowledgeDO::getDescription),
+                                                                SqlOperator.LIKE,
+                                                                pattern)))
+                                .orderBy(KnowledgeDO::getId, true)
+                                .limit(0, limit)));
     }
 
     /**

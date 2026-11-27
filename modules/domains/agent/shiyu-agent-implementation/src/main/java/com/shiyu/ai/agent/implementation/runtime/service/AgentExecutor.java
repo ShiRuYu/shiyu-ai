@@ -19,6 +19,7 @@ import com.shiyu.ai.agent.implementation.timeout.TimeoutConfig;
 import com.shiyu.ai.agent.implementation.timeout.TimeoutPolicy;
 import com.shiyu.ai.agent.implementation.timeout.TimeoutPolicyImpl;
 import com.shiyu.ai.kernel.context.TenantId;
+import com.shiyu.ai.kernel.context.TenantScope;
 import com.shiyu.ai.kernel.context.ActorContext;
 
 import lombok.extern.slf4j.Slf4j;
@@ -63,11 +64,57 @@ public class AgentExecutor implements AutoCloseable {
      * @param checkpointManager 用于完成本次业务处理的 checkpointManager 参数。
      */
     public AgentExecutor(CheckpointManager checkpointManager) {
+        this(checkpointManager, TimeoutConfig.defaultConfig());
+    }
+
+    /**
+     * 执行 智能体 Executor 相关业务操作，并维护必要的状态和协作关系。
+     *
+     * @param checkpointManager 用于完成本次业务处理的 checkpointManager 参数。
+     * @param timeoutConfig 超时配置；为空时使用默认配置（全局 5 分钟，节点 1 分钟）。
+     */
+    public AgentExecutor(CheckpointManager checkpointManager, TimeoutConfig timeoutConfig) {
         this.checkpointManager = checkpointManager;
         this.retryPolicy = new RetryPolicyImpl();
         this.timeoutPolicy = new TimeoutPolicyImpl();
         this.retryConfig = RetryConfig.defaultConfig();
-        this.timeoutConfig = TimeoutConfig.defaultConfig();
+        this.timeoutConfig = timeoutConfig != null ? timeoutConfig : TimeoutConfig.defaultConfig();
+    }
+
+    /** 全局超时（毫秒）：整次图执行从开始到结束的总耗时上限。 */
+    public long globalTimeoutMs() {
+        return timeoutConfig.getGlobalTimeoutMs();
+    }
+
+    /**
+     * 在超时调度线程上执行一次图调用，并受全局超时约束。
+     *
+     * <p>调用方的租户上下文会被带到执行线程上；任务结束时清除残留中断标记，
+     * 避免超时取消留下的中断状态污染调度线程池的下一次复用。
+     */
+    private Map<String, Object> invokeWithGlobalTimeout(
+            Callable<Map<String, Object>> invoke) throws Exception {
+        TenantId tenantId = TenantScope.current().orElse(null);
+        return timeoutPolicy.executeWithGlobalTimeout(
+                () -> {
+                    TenantId previous = TenantScope.current().orElse(null);
+                    if (tenantId == null) {
+                        TenantScope.clear();
+                    } else {
+                        TenantScope.set(tenantId);
+                    }
+                    try {
+                        return invoke.call();
+                    } finally {
+                        if (previous == null) {
+                            TenantScope.clear();
+                        } else {
+                            TenantScope.set(previous);
+                        }
+                        Thread.interrupted();
+                    }
+                },
+                timeoutConfig);
     }
 
     /**
@@ -124,9 +171,10 @@ public class AgentExecutor implements AutoCloseable {
                             checkpointRecorded)).build());
             RunnableConfig config = RunnableConfig.builder()
                     .threadId(execution.getExecutionId()).build();
-            Map<String, Object> result = NodeActorContext.publicData(compiled
-                    .invoke(GraphInput.args(input), config).orElseThrow(() ->
-                            new IllegalStateException("Graph执行返回空结果")).data());
+            Map<String, Object> result = invokeWithGlobalTimeout(
+                    () -> NodeActorContext.publicData(compiled
+                            .invoke(GraphInput.args(input), config).orElseThrow(() ->
+                                    new IllegalStateException("Graph执行返回空结果")).data()));
 
             if (!execution.awaitResumeOrCancellation()
                     || execution.getStatus()
@@ -235,13 +283,14 @@ public class AgentExecutor implements AutoCloseable {
                 RunnableConfig config = RunnableConfig.builder()
                         .threadId(execution.getExecutionId())
                         .checkPointId(checkpoint.getCheckpointId()).build();
-                result = NodeActorContext.publicData(compiled.invoke(
-                        GraphInput.resume(NodeActorContext.bind(actor,
-                                AgentExecutionLifecycle.withRuntime(
-                                        AgentExecutionLifecycle.withExecution(Map.of(), execution),
-                                        runtimeRun))), config)
-                        .orElseThrow(() -> new IllegalStateException("图续跑返回空结果"))
-                        .data());
+                result = invokeWithGlobalTimeout(
+                        () -> NodeActorContext.publicData(compiled.invoke(
+                                GraphInput.resume(NodeActorContext.bind(actor,
+                                        AgentExecutionLifecycle.withRuntime(
+                                                AgentExecutionLifecycle.withExecution(Map.of(), execution),
+                                                runtimeRun))), config)
+                                .orElseThrow(() -> new IllegalStateException("图续跑返回空结果"))
+                                .data()));
             }
 
             if (!execution.awaitResumeOrCancellation()

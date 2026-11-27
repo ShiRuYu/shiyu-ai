@@ -15,6 +15,7 @@ import com.shiyu.ai.iam.implementation.request.UserRequest;
 import com.shiyu.ai.iam.implementation.request.UserTenantRoleRequest;
 import com.shiyu.ai.iam.implementation.service.MenuService;
 import com.shiyu.ai.iam.implementation.service.UserService;
+import com.shiyu.ai.iam.implementation.utils.PasswordStrengthValidator;
 import com.shiyu.ai.iam.implementation.utils.SaTokenHelper;
 import com.shiyu.ai.iam.implementation.vo.UserTenantAssignmentVO;
 import com.shiyu.ai.iam.implementation.vo.UserVO;
@@ -365,6 +366,12 @@ public class UserServiceImpl implements UserService {
         if (userBO.getUsername() == null) userBO.setUsername(existingUser.getUsername());
         if (userBO.getPassword() == null || userBO.getPassword().isBlank()) {
             userBO.setPassword(existingUser.getPassword());
+        } else {
+            // 非空密码一律按明文处理并重新编码入库：旧逻辑直接透传，导致
+            // 管理员编辑用户时提交的明文密码原样存库，且该账号随后无法登录
+            // （PasswordUtils.matches 对非 BCrypt 串永远返回 false）。
+            PasswordStrengthValidator.validate(userBO.getPassword());
+            userBO.setPassword(PasswordUtils.encode(userBO.getPassword()));
         }
         if (userBO.getNickName() == null) userBO.setNickName(existingUser.getNickName());
         if (userBO.getGender() == null) userBO.setGender(existingUser.getGender());
@@ -372,6 +379,11 @@ public class UserServiceImpl implements UserService {
         if (userBO.getAddress() == null) userBO.setAddress(existingUser.getAddress());
         if (userBO.getEmail() == null) userBO.setEmail(existingUser.getEmail());
         if (userBO.getPhone() == null) userBO.setPhone(existingUser.getPhone());
+        // 邮箱验证标记不传时保持原值；管理员显式传 TRUE/FALSE 时才改，用于线下核实后
+        // 标记已验证，或锁定可疑账号。NULL 无法通过这里写回（只表示老账号 grandfather）。
+        if (userBO.getEmailVerified() == null) {
+            userBO.setEmailVerified(existingUser.getEmailVerified());
+        }
         if (userBO.getRemark() == null) userBO.setRemark(existingUser.getRemark());
         if (userBO.getStatus() == null) userBO.setStatus(existingUser.getStatus());
         if (userBO.getDelFlag() == null) userBO.setDelFlag(existingUser.getDelFlag());
@@ -408,11 +420,17 @@ public class UserServiceImpl implements UserService {
             return null;
         }
 
-        String newPassword =
-                (password == null || password.isBlank())
-                        ? PasswordUtils.generateRandomPassword()
-                        : password;
+        String newPassword;
+        if (password == null || password.isBlank()) {
+            // 未指定新密码时自动生成随机强密码，不走强度校验。
+            newPassword = PasswordUtils.generateRandomPassword();
+        } else {
+            PasswordStrengthValidator.validate(password);
+            newPassword = password;
+        }
         userBO.setPassword(PasswordUtils.encode(newPassword));
+        // 重置密码不碰邮箱验证标记：密码重置不改变邮箱所有权。
+        // 找回密码（用户凭邮箱验证码自助重置）是另一条路径，成功后置 TRUE。
         boolean success = userRepository.update(userBO);
 
         if (success) {
@@ -430,11 +448,17 @@ public class UserServiceImpl implements UserService {
         actor = requireActor(actor);
         validateRequestedRoles(actor, roleIds, targetTenantId);
         log.info("新增用户: usernamePresent={}", userBO.getUsername() != null);
+        // 邮箱验证标记默认不设（NULL=老账号 grandfather，建号后可直接登录）。
+        // 理由：管理员建号是可信的线下核实行为，密码由管理员直接设定或系统生成后交付，
+        // 邮箱所有权不是这条路径的信任锚；且目前没有针对已建账号的自助邮箱验证流程，
+        // 默认 FALSE 会把账号锁死，只能再由管理员改回来。管理员仍可在建号时显式指定
+        // TRUE/FALSE（UserRequest.emailVerified），显式值会原样入库。
         String plainPassword = null;
         if (userBO.getPassword() == null || userBO.getPassword().isBlank()) {
             plainPassword = PasswordUtils.generateDefaultPassword();
             userBO.setPassword(PasswordUtils.encode(plainPassword));
         } else {
+            PasswordStrengthValidator.validate(userBO.getPassword());
             userBO.setPassword(PasswordUtils.encode(userBO.getPassword()));
         }
         UserBO createdUser = userRepository.insert(userBO);
@@ -696,6 +720,7 @@ public class UserServiceImpl implements UserService {
             log.warn("旧密码错误，userIdPresent={}", userId != null);
             return false;
         }
+        PasswordStrengthValidator.validate(newPassword);
         userBO.setPassword(PasswordUtils.encode(newPassword));
         boolean success = userRepository.update(userBO);
 

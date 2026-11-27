@@ -197,16 +197,10 @@ public class EmbeddedKnowledgeRetrievalService implements KnowledgeRetrievalServ
 
     private List<KnowledgeRetrievalHit> searchKnowledgeEntries(
             KnowledgeRetrievalRequest request, KnowledgeSpaceService.SpaceView space) {
+        int limit = Math.max(request.candidateTopK(), request.topK());
         List<KnowledgeBO> entries =
-                knowledgeRepository
-                        .findBySpace(request.accessContext().tenantId(), space.id())
-                        .stream()
-                        .filter(
-                                k ->
-                                        contains(k.getName(), request.query())
-                                                || contains(k.getDescription(), request.query()))
-                        .limit(Math.max(request.candidateTopK(), request.topK()))
-                        .toList();
+                knowledgeRepository.searchBySpaceAndKeyword(
+                        request.accessContext().tenantId(), space.id(), request.query(), limit);
         return entries.stream()
                 .map(
                         k ->
@@ -223,11 +217,41 @@ public class EmbeddedKnowledgeRetrievalService implements KnowledgeRetrievalServ
                                         null,
                                         null,
                                         null,
-                                        1D,
+                                        entryScore(k, request.query()),
                                         0D,
-                                        1D,
+                                        0D,
                                         0D))
+                .sorted(Comparator.comparingDouble(KnowledgeRetrievalHit::bm25Score).reversed())
                 .toList();
+    }
+
+    /**
+     * 知识点命中分数：按查询词在名称 / 描述中的覆盖度计算，不再写死 1.0。
+     * 名称权重 0.7，描述权重 0.3；只有名称与描述都完整命中查询词时才得 1.0，
+     * 弱匹配不再系统性压过真实文档命中。
+     */
+    private double entryScore(KnowledgeBO entry, String query) {
+        List<String> terms = queryTerms(query);
+        if (terms.isEmpty()) return 0D;
+        double score =
+                0.7D * termCoverage(entry.getName(), terms)
+                        + 0.3D * termCoverage(entry.getDescription(), terms);
+        return Math.min(1D, score);
+    }
+
+    private List<String> queryTerms(String query) {
+        if (query == null) return List.of();
+        return java.util.Arrays.stream(query.toLowerCase().split("\\s+"))
+                .filter(term -> !term.isBlank())
+                .toList();
+    }
+
+    /** 查询词命中给定文本的比例（大小写不敏感，子串匹配）。 */
+    private double termCoverage(String value, List<String> terms) {
+        if (value == null || terms.isEmpty()) return 0D;
+        String lower = value.toLowerCase();
+        long matched = terms.stream().filter(lower::contains).count();
+        return (double) matched / terms.size();
     }
 
     private Long knowledgeId(KnowledgeChunkBO chunk) {
@@ -259,9 +283,5 @@ public class EmbeddedKnowledgeRetrievalService implements KnowledgeRetrievalServ
     private String excerpt(String content) {
         if (content == null) return "";
         return content.length() <= 300 ? content : content.substring(0, 300);
-    }
-
-    private boolean contains(String value, String query) {
-        return value != null && value.toLowerCase().contains(query.toLowerCase());
     }
 }

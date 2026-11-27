@@ -40,7 +40,12 @@ class MagmaMemoryServiceTest {
     private static final Instant OCCURRED_AT = Instant.parse("2026-08-25T00:00:00Z");
     private final MagmaMemoryRepository repository = mock(MagmaMemoryRepository.class);
     private final MemorySemanticIndex semanticIndex = mock(MemorySemanticIndex.class);
-    private final MagmaMemoryService service = new MagmaMemoryService(repository, semanticIndex);
+    // 未配置策略时默认拒绝（fail-closed）：需要读到记忆的测试必须显式传入策略。
+    private final MagmaMemoryService service =
+            new MagmaMemoryService(
+                    repository,
+                    semanticIndex,
+                    request -> true);
 
     @Test
     void memoryCommandsCarryARequiredTenantId() {
@@ -84,16 +89,16 @@ class MagmaMemoryServiceTest {
         MemoryEvent event = event("event-1", MemoryEventStatus.CANDIDATE);
         when(repository.findEvent(TENANT, "event-1")).thenReturn(Optional.of(event));
 
-        service.confirm(TENANT, "event-1");
+        service.confirm(TENANT, "event-1", "USER", "7");
         verify(repository).updateEventStatus(TENANT, "event-1", MemoryEventStatus.ACTIVE);
 
-        service.revoke(TENANT, "event-1");
+        service.revoke(TENANT, "event-1", "USER", "7");
         verify(repository).updateEventStatus(TENANT, "event-1", MemoryEventStatus.REVOKED);
         verify(repository).deactivateEdgesForNode(TENANT, "event-1");
         verify(semanticIndex).delete("event-1");
 
         when(repository.findEvent(TENANT, "missing")).thenReturn(Optional.empty());
-        assertThrows(IllegalArgumentException.class, () -> service.confirm(TENANT, "missing"));
+        assertThrows(IllegalArgumentException.class, () -> service.confirm(TENANT, "missing", "USER", "7"));
     }
 
     @Test
@@ -104,10 +109,10 @@ class MagmaMemoryServiceTest {
                 new MagmaMemoryService(
                         repository,
                         semanticIndex,
-                        (tenant, namespace, subjectType, subjectId, sourceType, sourceId) -> false);
+                        request -> false);
         assertThrows(
                 IllegalArgumentException.class,
-                () -> denied.requireAccessibleEvent(TENANT, "event-1"));
+                () -> denied.requireAccessibleEvent(TENANT, "event-1", "USER", "7"));
 
         MemoryQuery query =
                 new MemoryQuery(
@@ -185,11 +190,11 @@ class MagmaMemoryServiceTest {
                 .delete(anyString());
         when(repository.findEvent(TENANT, "event-1"))
                 .thenReturn(Optional.of(event("event-1", MemoryEventStatus.ACTIVE)));
-        service.revoke(TENANT, "event-1");
+        service.revoke(TENANT, "event-1", "USER", "7");
         verify(repository).deactivateEdgesForNode(TENANT, "event-1");
         when(repository.findEvent(TENANT, "old"))
                 .thenReturn(Optional.of(event("old", MemoryEventStatus.ACTIVE)));
-        service.supersede(TENANT, "old", command(ConfirmationPolicy.AUTO));
+        service.supersede(TENANT, "old", command(ConfirmationPolicy.AUTO), "USER", "7");
         verify(repository).updateEventStatus(TENANT, "old", MemoryEventStatus.SUPERSEDED);
     }
 
@@ -293,8 +298,8 @@ class MagmaMemoryServiceTest {
         when(repository.findEvent(TENANT, "event-filter")).thenReturn(Optional.of(event));
         when(repository.findEdges(eq(TENANT), eq("event-filter"), any(GraphType.class), anyInt()))
                 .thenReturn(List.of());
-        assertTrue(service.relations(TENANT, "event-filter", GraphType.ENTITY, 0).isEmpty());
-        assertTrue(service.relations(TENANT, "event-filter", GraphType.ENTITY, 500).isEmpty());
+        assertTrue(service.relations(TENANT, "event-filter", GraphType.ENTITY, 0, "USER", "7").isEmpty());
+        assertTrue(service.relations(TENANT, "event-filter", GraphType.ENTITY, 500, "USER", "7").isEmpty());
 
         for (MemoryQueryIntent intent :
                 List.of(
@@ -410,7 +415,7 @@ class MagmaMemoryServiceTest {
                 new MagmaMemoryService(
                         repository,
                         semanticIndex,
-                        (tenant, namespace, subjectType, subjectId, sourceType, sourceId) -> false);
+                        request -> false);
         assertThrows(IllegalArgumentException.class, () -> denied.trace(TENANT, "denied-trace"));
     }
 
@@ -530,16 +535,25 @@ class MagmaMemoryServiceTest {
                 new MagmaMemoryService(
                         repository,
                         semanticIndex,
-                        (tenant, namespace, subjectType, subjectId, sourceType, sourceId) -> false);
+                        request -> false);
         assertTrue(denied.retrieve(unrestricted).isEmpty());
     }
 
     @Test
-    void treatsMatchingTemporalEdgesAsIdempotentAndDefaultsNullPolicyToAllow() throws Exception {
-        MagmaMemoryService permissive = new MagmaMemoryService(repository, semanticIndex, null);
+    void treatsMatchingTemporalEdgesAsIdempotentAndDefaultsNullPolicyToDeny() throws Exception {
+        // 未配置访问策略时默认拒绝（fail-closed），而不是放行。
+        MagmaMemoryService denied = new MagmaMemoryService(repository, semanticIndex, null);
         MemoryEvent event = event("event-policy", MemoryEventStatus.ACTIVE);
         when(repository.findEvent(TENANT, "event-policy")).thenReturn(Optional.of(event));
-        assertEquals(event, permissive.requireAccessibleEvent(TENANT, "event-policy"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> denied.requireAccessibleEvent(TENANT, "event-policy", "USER", "7"));
+
+        // 两参构造同样默认拒绝。
+        MagmaMemoryService deniedByDefault = new MagmaMemoryService(repository, semanticIndex);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> deniedByDefault.requireAccessibleEvent(TENANT, "event-policy", "USER", "7"));
 
         when(repository.findEdges(TENANT, "source", GraphType.TEMPORAL, 200))
                 .thenReturn(List.of(edge("edge", "source", "target", "after")));
@@ -674,6 +688,8 @@ class MagmaMemoryServiceTest {
         tokenCount.setAccessible(true);
         assertEquals(1, tokenCount.invoke(service, new Object[] {null}));
         assertEquals(1, tokenCount.invoke(service, "abcd"));
+        // 中文按中文感知口径估算：4 个汉字 ceil(4/1.5)=3，不再是 length()/4 的 1。
+        assertEquals(3, tokenCount.invoke(service, "你好世界"));
     }
 
     private static MemoryEdge edge(String id, String source, String target, String relation) {

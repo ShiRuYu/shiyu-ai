@@ -12,6 +12,9 @@ import java.util.List;
 public interface QuestionRepository {
     /** 返回当前租户题目关联的主要有效知识点标识。 */
     Long primaryKnowledgeId(TenantId tenantId, Long questionId);
+
+    /** 按知识点取题：只返回关联了该知识点的有效题目。 */
+    List<QuestionBO> selectByKnowledgeId(TenantId tenantId, Long knowledgeId);
     /**
      * 查询 题目 相关业务数据，并返回处理结果。
      *

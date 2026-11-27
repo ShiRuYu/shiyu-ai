@@ -24,25 +24,35 @@ class UsageServiceImplTest {
     void delegatesAllUsageQueriesWithoutChangingTheRepositoryContract() {
         Map<String, Object> overview = Map.of("total_calls", 1L);
         List<Map<String, Object>> rows = List.of(Map.of("call_count", 1L));
-        when(repository.getOverview()).thenReturn(overview);
+        when(repository.getOverview(30)).thenReturn(overview);
+        when(repository.getOverview(7)).thenReturn(overview);
         when(repository.aggregateByDay(1)).thenReturn(rows);
         when(repository.aggregateByWeek(2)).thenReturn(rows);
         when(repository.aggregateByMonth(3)).thenReturn(rows);
-        when(repository.aggregateByModel()).thenReturn(rows);
+        when(repository.aggregateByModel(30)).thenReturn(rows);
+        when(repository.aggregateByModel(7)).thenReturn(rows);
         when(repository.aggregateLlmByDay(4)).thenReturn(rows);
         when(repository.aggregateLlmByWeek(5)).thenReturn(rows);
         when(repository.aggregateLlmByMonth(6)).thenReturn(rows);
-        when(repository.getEmbeddingOverview()).thenReturn(overview);
+        when(repository.getEmbeddingOverview(30)).thenReturn(overview);
+        when(repository.getEmbeddingOverview(7)).thenReturn(overview);
 
         assertEquals(overview, service.overview());
+        assertEquals(overview, service.overview(7));
         assertEquals(rows, service.byDay(1));
         assertEquals(rows, service.byWeek(2));
         assertEquals(rows, service.byMonth(3));
         assertEquals(rows, service.byModel());
+        assertEquals(rows, service.byModel(7));
         assertEquals(rows, service.llmByDay(4));
         assertEquals(rows, service.llmByWeek(5));
         assertEquals(rows, service.llmByMonth(6));
         assertEquals(overview, service.embeddingOverview());
+        assertEquals(overview, service.embeddingOverview(7));
         verify(repository).aggregateLlmByMonth(6);
+        // 无参入口默认只查最近 30 天，不再无界。
+        verify(repository).getOverview(30);
+        verify(repository).aggregateByModel(30);
+        verify(repository).getEmbeddingOverview(30);
     }
 }

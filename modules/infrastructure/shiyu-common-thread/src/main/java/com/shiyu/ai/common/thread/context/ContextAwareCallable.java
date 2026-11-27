@@ -23,7 +23,7 @@ public class ContextAwareCallable<T> implements Callable<T> {
      */
     public ContextAwareCallable(Callable<T> delegate) {
         this.delegate = delegate;
-        this.contextSnapshot = TaskContext.current().snapshot();
+        this.contextSnapshot = TaskContext.capture();
     }
 
     /**
@@ -33,12 +33,6 @@ public class ContextAwareCallable<T> implements Callable<T> {
      */
     @Override
     public T call() throws Exception {
-        TaskContext originalContext = TaskContext.current();
-        try {
-            TaskContext.current().restore(contextSnapshot);
-            return delegate.call();
-        } finally {
-            TaskContext.current().restore(originalContext);
-        }
+        return TaskContext.runWith(contextSnapshot, delegate);
     }
 }

@@ -19,7 +19,8 @@ class SaTokenDaoImplTest {
     private SaTokenUserRepository users;
     private SaTokenDaoImpl dao;
     private UserBO user;
-    private final String key = "Authorization:login:token:NDI_test-token-value";
+    private final String tokenValue = "7f3a2c1e-9b4d-4a6f-8c2e-1d5f6a7b8c9d";
+    private final String key = "Authorization:login:token:" + tokenValue;
 
     @BeforeEach
     void setUp() {
@@ -41,6 +42,8 @@ class SaTokenDaoImplTest {
                     user.setExtInfo(update.getExtInfo());
                     return true;
                 });
+        // token 与 userId 的对应关系只存在服务端：DAO 不再从 token 前缀解析 userId。
+        when(users.findUserIdByToken(tokenValue)).thenReturn(42L);
         dao = new SaTokenDaoImpl(users);
     }
 

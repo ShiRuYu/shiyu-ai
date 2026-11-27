@@ -44,9 +44,10 @@ public final class PlatformUsageController {
     @Operation(summary = "平台用量概览")
     @SaCheckPermission("platform:usage:read")
     @GetMapping("/overview")
-    public Result<Map<String, Object>> overview() {
+    public Result<Map<String, Object>> overview(
+            @RequestParam(defaultValue = "30") int days) {
         authorize();
-        return Result.success(service.overview());
+        return Result.success(service.overview(days));
     }
 
     @Operation(summary = "平台按日用量")
@@ -79,9 +80,10 @@ public final class PlatformUsageController {
     @Operation(summary = "平台按模型用量")
     @SaCheckPermission("platform:usage:read")
     @GetMapping("/by-model")
-    public Result<List<Map<String, Object>>> byModel() {
+    public Result<List<Map<String, Object>>> byModel(
+            @RequestParam(defaultValue = "30") int days) {
         authorize();
-        return Result.success(service.byModel());
+        return Result.success(service.byModel(days));
     }
 
     @Operation(summary = "平台 LLM 按日用量")
@@ -114,9 +116,10 @@ public final class PlatformUsageController {
     @Operation(summary = "平台 Embedding 用量概览")
     @SaCheckPermission("platform:usage:read")
     @GetMapping("/embedding/overview")
-    public Result<Map<String, Object>> embeddingOverview() {
+    public Result<Map<String, Object>> embeddingOverview(
+            @RequestParam(defaultValue = "30") int days) {
         authorize();
-        return Result.success(service.embeddingOverview());
+        return Result.success(service.embeddingOverview(days));
     }
 
     private void authorize() {

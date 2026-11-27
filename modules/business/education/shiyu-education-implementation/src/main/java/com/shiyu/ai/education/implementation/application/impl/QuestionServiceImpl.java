@@ -88,6 +88,20 @@ public class QuestionServiceImpl implements QuestionService {
     }
 
     /**
+     * 按知识点查询题目，只返回关联了该知识点的题目。
+     *
+     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
+     * @param knowledgeId 知识点标识。
+     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     */
+    @Override
+    public List<QuestionResponse> listByKnowledgeId(ActorContext actor, Long knowledgeId) {
+        List<QuestionBO> boList =
+                questionRepository.selectByKnowledgeId(actor.tenantId(), knowledgeId);
+        return MapstructUtils.convert(boList, QuestionResponse.class);
+    }
+
+    /**
      * 查询 题目 相关业务数据，并返回处理结果。
      *
      * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。

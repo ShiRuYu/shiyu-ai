@@ -4,6 +4,7 @@ import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.model.contract.model.ChatMessage;
 import com.shiyu.ai.model.contract.model.ChatRequest;
 import com.shiyu.ai.model.contract.model.ChatResponse;
+import com.shiyu.ai.common.foundation.utils.TokenEstimator;
 
 import reactor.core.publisher.Flux;
 
@@ -111,7 +112,7 @@ public final class DeepSeekHttpProvider {
         boolean estimated = usage.isEmpty();
         if (estimated) {
             input = estimateInput(request);
-            output = Math.max(1, content.length() / 4);
+            output = Math.max(1, TokenEstimator.estimateTokens(content));
             total = input + output;
         }
         String finish = string(choice.get("finish_reason"));
@@ -551,9 +552,8 @@ public final class DeepSeekHttpProvider {
                                         m.content().stream()
                                                         .map(ChatMessage.ContentPart::text)
                                                         .filter(Objects::nonNull)
-                                                        .mapToInt(String::length)
-                                                        .sum()
-                                                / 4)
+                                                        .mapToInt(TokenEstimator::estimateTokens)
+                                                        .sum())
                         .sum());
     }
 

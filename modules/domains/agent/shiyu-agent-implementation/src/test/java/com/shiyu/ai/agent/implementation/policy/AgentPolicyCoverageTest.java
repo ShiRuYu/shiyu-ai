@@ -112,4 +112,27 @@ class AgentPolicyCoverageTest {
             timeout.close();
         }
     }
+
+    @Test
+    void globalTimeoutUsesGlobalBudgetInsteadOfNodeBudget() throws Exception {
+        TimeoutPolicyImpl timeout = new TimeoutPolicyImpl();
+        try {
+            // 全局 200ms、节点 60 秒：跑 1 秒的任务必须按全局超时失败。
+            TimeoutException globalTimeout = assertThrows(
+                    TimeoutException.class,
+                    () -> timeout.executeWithGlobalTimeout(
+                            () -> {
+                                Thread.sleep(1000);
+                                return "late";
+                            },
+                            new TimeoutConfig(200, 60000)));
+            assertTrue(globalTimeout.getMessage().contains("全局执行超时"));
+            // 全局预算内完成时正常返回。
+            assertEquals(
+                    "ok",
+                    timeout.executeWithGlobalTimeout(() -> "ok", new TimeoutConfig(5000, 1000)));
+        } finally {
+            timeout.close();
+        }
+    }
 }

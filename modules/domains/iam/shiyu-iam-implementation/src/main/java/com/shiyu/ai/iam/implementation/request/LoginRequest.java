@@ -48,6 +48,12 @@ public class LoginRequest implements Serializable {
     private String captchaKey;
 
     /**
+     * emailCode 属性，保存当前对象中的业务数据或协作依赖。
+     */
+    @Schema(description = "邮箱验证码（注册时必填）")
+    private String emailCode;
+
+    /**
      * 角色标识，表示当前对象中的对应属性。
      */
     @Schema(description = "登录后默认角色ID（可选）")

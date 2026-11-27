@@ -6,6 +6,7 @@ import com.shiyu.ai.agent.contract.node.NodeType;
 import com.shiyu.ai.education.contract.agent.EducationNodeTypes;
 import com.shiyu.ai.agent.contract.node.creator.NodeCreator;
 import com.shiyu.ai.education.implementation.agent.graph.PracticeNode;
+import com.shiyu.ai.education.implementation.domain.port.repository.QuestionRepository;
 import com.shiyu.ai.model.contract.api.ChatEngine;
 
 import org.springframework.stereotype.Component;
@@ -21,13 +22,18 @@ public class PracticeNodeCreator implements NodeCreator {
      */
     private final ChatEngine chatEngine;
 
+    /** 题目仓储，用于落库练习题。 */
+    private final QuestionRepository questionRepository;
+
     /**
      * 执行 Practice Node 相关业务操作，并维护必要的状态和协作关系。
      *
      * @param chatEngine 用于完成本次业务处理的 chatEngine 参数。
+     * @param questionRepository 用于完成本次业务处理的 questionRepository 参数。
      */
-    public PracticeNodeCreator(ChatEngine chatEngine) {
+    public PracticeNodeCreator(ChatEngine chatEngine, QuestionRepository questionRepository) {
         this.chatEngine = chatEngine;
+        this.questionRepository = questionRepository;
     }
 
     /**
@@ -48,7 +54,7 @@ public class PracticeNodeCreator implements NodeCreator {
      */
     @Override
     public BaseNode create(NodeConfig config) {
-        PracticeNode node = new PracticeNode(chatEngine);
+        PracticeNode node = new PracticeNode(chatEngine, questionRepository);
         node.setConfig(config);
         return node;
     }

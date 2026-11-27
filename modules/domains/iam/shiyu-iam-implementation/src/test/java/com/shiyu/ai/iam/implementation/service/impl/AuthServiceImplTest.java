@@ -11,6 +11,8 @@ import com.shiyu.ai.iam.implementation.domain.model.UserScopeRoleBO;
 import com.shiyu.ai.iam.implementation.port.repository.*;
 import com.shiyu.ai.iam.implementation.service.CaptchaService;
 import com.shiyu.ai.iam.implementation.service.MenuService;
+import com.shiyu.ai.iam.implementation.service.VerificationCodeChannel;
+import com.shiyu.ai.iam.implementation.service.VerificationCodeService;
 import com.shiyu.ai.iam.implementation.utils.SaTokenHelper;
 import com.shiyu.ai.iam.implementation.vo.LoginResponseVO;
 import com.shiyu.ai.kernel.context.ActorContext;
@@ -54,8 +56,12 @@ class AuthServiceImplTest {
     private final TenantRepository tenants = mock(TenantRepository.class);
     private final MenuService menus = mock(MenuService.class);
     private final CaptchaService captcha = mock(CaptchaService.class);
+    private final VerificationCodeService verificationCodes =
+            mock(VerificationCodeService.class);
     private final AuthServiceImpl service =
-            new AuthServiceImpl(auth, users, assignments, tenantRoles, tenants, menus, captcha);
+            new AuthServiceImpl(
+                    auth, users, assignments, tenantRoles, tenants, menus, captcha,
+                    verificationCodes);
 
     @Test
     void selectsPermissionCodesForUsernameAndActorModes() {
@@ -322,13 +328,16 @@ class AuthServiceImplTest {
         when(tenantRoles.selectRoleById(3L))
                 .thenReturn(role(3L, 10L, "member", "Member"));
         assertEquals(1, service.getUserTenants(actor, 20L).size());
+        // 邮箱验证码不对：拒绝，且不泄露邮箱是否注册。
         assertThrows(
                 IllegalArgumentException.class,
-                () -> service.forgetPassword("a@b.test", "new", "bad", "captcha"));
-        when(captcha.validateCaptcha("captcha", "ok")).thenReturn(true);
+                () -> service.forgetPassword("a@b.test", "NewPass123", "bad", "captcha"));
+        // 邮箱验证码对了，但该邮箱根本没注册：同样拒绝，不在报错里带邮箱地址。
+        when(verificationCodes.verifyCode(VerificationCodeChannel.EMAIL, "a@b.test", "ok"))
+                .thenReturn(true);
         assertThrows(
                 IllegalArgumentException.class,
-                () -> service.forgetPassword("a@b.test", "new", "ok", "captcha"));
+                () -> service.forgetPassword("a@b.test", "NewPass123", "ok", "captcha"));
     }
 
     @Test
@@ -368,7 +377,7 @@ class AuthServiceImplTest {
     @Test
     void registersAndCodeLogsInWithDefaultScopeRole() {
         RoleBO defaultRole = role(3L, 1L, "user", "User");
-        UserBO registered = user(21L, "new-user", "secret", 1);
+        UserBO registered = user(21L, "new-user", "Secret123", 1);
         when(users.selectByUsername("new-user")).thenReturn(null);
         doAnswer(
                         invocation -> {
@@ -390,37 +399,116 @@ class AuthServiceImplTest {
         SaTokenHelper helper = mock(SaTokenHelper.class);
         when(helper.loginWithKickout(21L)).thenReturn("registered-token");
         when(helper.getTokenTimeout()).thenReturn(7200L);
+        when(captcha.validateCaptcha("k", "ok")).thenReturn(true);
+        when(verificationCodes.isChannelConfigured(VerificationCodeChannel.EMAIL))
+                .thenReturn(true);
+        when(verificationCodes.verifyCode(VerificationCodeChannel.EMAIL, "new@test.local", "123456"))
+                .thenReturn(true);
         try (var mocked = mockStatic(SaTokenHelper.class)) {
             mocked.when(SaTokenHelper::getInstance).thenReturn(helper);
-            LoginResponseVO response = service.register("new-user", "secret", "new@test.local");
+            LoginResponseVO response =
+                    service.register("new-user", "Secret123", "new@test.local", "k", "ok", "123456");
             assertNotNull(response);
             assertEquals("registered-token", response.getAccessToken());
             verify(assignments).insert(any(UserScopeRoleBO.class));
 
-            when(captcha.validateCaptcha("key", "code")).thenReturn(false);
+            when(verificationCodes.verifyCode(VerificationCodeChannel.SMS, "phone", "code"))
+                    .thenReturn(false);
             assertThrows(
                     IllegalArgumentException.class,
                     () -> service.codeLogin("phone", "code", "key"));
-            when(captcha.validateCaptcha("key", "code")).thenReturn(true);
-            when(users.selectByUsername("phone")).thenReturn(null);
+            when(verificationCodes.verifyCode(VerificationCodeChannel.SMS, "phone", "code"))
+                    .thenReturn(true);
             UserBO phoneUser = user(22L, "phone", "unused", 1);
-            doAnswer(
-                            invocation -> {
-                                UserBO value = invocation.getArgument(0);
-                                value.setId(22L);
-                                return value;
-                            })
-                    .when(users)
-                    .insert(argThat(value -> "phone".equals(value.getUsername())));
-            when(users.selectById(22L)).thenReturn(phoneUser);
-            when(tenantRoles.selectEnabledRoleByCode(new TenantId(1L), "user"))
-                    .thenReturn(defaultRole);
+            when(users.selectByUsername("phone")).thenReturn(phoneUser);
             when(users.selectRolesByUserId(22L)).thenReturn(List.of(defaultRole));
             when(assignments.selectByUserId(22L)).thenReturn(List.of(assignment(22L, 1L, 3L)));
             LoginResponseVO codeResponse = service.codeLogin("phone", "code", "key");
             assertNotNull(codeResponse);
             assertEquals(22L, codeResponse.getId());
         }
+    }
+
+    @Test
+    void codeLoginRejectsUnregisteredPhoneInsteadOfCreatingAnAccount() {
+        // 未注册的手机号不再自动建号：知道手机号 + 解一道图形验证码就能冒充
+        // 登录的旧逻辑已移除。
+        when(verificationCodes.verifyCode(VerificationCodeChannel.SMS, "ghost", "code"))
+                .thenReturn(true);
+        when(users.selectByUsername("ghost")).thenReturn(null);
+        assertThrows(
+                IllegalArgumentException.class, () -> service.codeLogin("ghost", "code", "key"));
+        verify(users, never()).insert(any(UserBO.class));
+    }
+
+    @Test
+    void registerRequiresStrongPasswordCaptchaAndEmailCode() {
+        // 弱密码直接拒绝，且不消耗图形验证码与邮箱验证码。
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        service.register(
+                                "new-user", "weak", "new@test.local", "k", "ok", "123456"));
+        verify(captcha, never()).validateCaptcha(anyString(), anyString());
+        verify(verificationCodes, never()).verifyCode(any(), anyString(), anyString());
+        verify(users, never()).insert(any(UserBO.class));
+
+        // 图形验证码不对：拒绝，且不消耗邮箱验证码。
+        when(verificationCodes.isChannelConfigured(VerificationCodeChannel.EMAIL))
+                .thenReturn(true);
+        when(captcha.validateCaptcha("k", "bad")).thenReturn(false);
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        service.register(
+                                "new-user", "Strong123", "new@test.local", "k", "bad", "123456"));
+        verify(verificationCodes, never()).verifyCode(any(), anyString(), anyString());
+        verify(users, never()).insert(any(UserBO.class));
+
+        // 邮箱验证码不对：拒绝，且不建号。
+        when(captcha.validateCaptcha("k", "ok")).thenReturn(true);
+        when(verificationCodes.verifyCode(
+                                VerificationCodeChannel.EMAIL, "new@test.local", "000000"))
+                .thenReturn(false);
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        service.register(
+                                "new-user", "Strong123", "new@test.local", "k", "ok", "000000"));
+        verify(users, never()).insert(any(UserBO.class));
+
+        // 邮箱验证码通道未接通：明确报通道未配置，而不是拿“验证码错误”搪塞，更不建号。
+        when(verificationCodes.isChannelConfigured(VerificationCodeChannel.EMAIL))
+                .thenReturn(false);
+        assertThrows(
+                IllegalStateException.class,
+                () ->
+                        service.register(
+                                "new-user", "Strong123", "new@test.local", "k", "ok", "123456"));
+        verify(users, never()).insert(any(UserBO.class));
+    }
+
+    @Test
+    void forgetPasswordRejectsWeakNewPasswordWithoutConsumingEmailCode() {
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> service.forgetPassword("a@b.test", "weak", "123456", "key"));
+        verify(verificationCodes, never()).verifyCode(any(), anyString(), anyString());
+    }
+
+    @Test
+    void sendVerificationCodeRequiresCaptchaBeforeIssuing() {
+        when(captcha.validateCaptcha("k", "bad")).thenReturn(false);
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        service.sendVerificationCode(
+                                VerificationCodeChannel.EMAIL, "a@b.test", "k", "bad"));
+        verify(verificationCodes, never())
+                .sendCode(any(VerificationCodeChannel.class), anyString());
+        when(captcha.validateCaptcha("k", "ok")).thenReturn(true);
+        service.sendVerificationCode(VerificationCodeChannel.EMAIL, "a@b.test", "k", "ok");
+        verify(verificationCodes).sendCode(VerificationCodeChannel.EMAIL, "a@b.test");
     }
 
     @Test
@@ -807,8 +895,14 @@ class AuthServiceImplTest {
         assertNull(service.login("null-status", "secret"));
 
         when(users.selectByUsername("taken")).thenReturn(user(51L, "taken", "secret", 1));
+        when(captcha.validateCaptcha("k", "ok")).thenReturn(true);
+        when(verificationCodes.isChannelConfigured(VerificationCodeChannel.EMAIL))
+                .thenReturn(true);
+        when(verificationCodes.verifyCode(VerificationCodeChannel.EMAIL, "x@y", "123456"))
+                .thenReturn(true);
         assertThrows(
-                IllegalArgumentException.class, () -> service.register("taken", "secret", "x@y"));
+                IllegalArgumentException.class,
+                () -> service.register("taken", "TakenPass123", "x@y", "k", "ok", "123456"));
 
         when(users.selectByUsername("new")).thenReturn(null);
         doAnswer(
@@ -821,25 +915,30 @@ class AuthServiceImplTest {
         when(users.selectById(52L)).thenReturn(user(52L, "new", "secret", 1));
         when(tenantRoles.selectEnabledRoleByCode(new TenantId(1L), "user")).thenReturn(null);
         when(users.selectActiveUserByUsername("new")).thenReturn(null);
-        assertThrows(IllegalStateException.class, () -> service.register("new", "secret", "x@y"));
+        assertThrows(
+                IllegalStateException.class,
+                () -> service.register("new", "NewPass123", "x@y", "k", "ok", "123456"));
 
-        when(captcha.validateCaptcha("key", "code")).thenReturn(true);
+        when(verificationCodes.verifyCode(VerificationCodeChannel.SMS, "phone", "code"))
+                .thenReturn(true);
         UserBO existing = user(53L, "phone", "secret", 1);
         when(users.selectByUsername("phone")).thenReturn(existing);
         assertNull(service.codeLogin("phone", "code", "key"));
         when(users.selectByEmail("missing@y")).thenReturn(null);
         assertThrows(
                 IllegalArgumentException.class,
-                () -> service.forgetPassword("missing@y", "new", "code", "key"));
+                () -> service.forgetPassword("missing@y", "NewPass123", "code", "key"));
 
         UserBO recover = user(54L, "recover", "secret", 1);
         when(users.selectByEmail("recover@y")).thenReturn(recover);
+        when(verificationCodes.verifyCode(VerificationCodeChannel.EMAIL, "recover@y", "code"))
+                .thenReturn(true);
         when(users.update(recover)).thenReturn(false, true);
-        assertFalse(service.forgetPassword("recover@y", "new", "code", "key"));
+        assertFalse(service.forgetPassword("recover@y", "NewPass123", "code", "key"));
         SaTokenHelper helper = mock(SaTokenHelper.class);
         try (var mocked = mockStatic(SaTokenHelper.class)) {
             mocked.when(SaTokenHelper::getInstance).thenReturn(helper);
-            assertTrue(service.forgetPassword("recover@y", "new", "code", "key"));
+            assertTrue(service.forgetPassword("recover@y", "NewPass123", "code", "key"));
             verify(helper).logout(54L);
         }
 

@@ -28,15 +28,7 @@ public class ContextTaskDecorator implements TaskDecorator {
      */
     @Override
     public <V> Callable<V> decorate(Callable<V> callable) {
-        TaskContext snapshot = TaskContext.current().snapshot();
-        return () -> {
-            TaskContext original = TaskContext.current().snapshot();
-            try {
-                TaskContext.current().restore(snapshot);
-                return callable.call();
-            } finally {
-                TaskContext.current().restore(original);
-            }
-        };
+        TaskContext snapshot = TaskContext.capture();
+        return () -> TaskContext.runWith(snapshot, callable);
     }
 }

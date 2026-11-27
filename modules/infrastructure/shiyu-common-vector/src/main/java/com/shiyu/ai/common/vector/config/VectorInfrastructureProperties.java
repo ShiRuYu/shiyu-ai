@@ -19,10 +19,14 @@ public class VectorInfrastructureProperties {
     private String provider;
 
     /**
-     * 解析或路由 向量 Infrastructure 相关业务数据，并返回处理结果。
+     * 解析最终生效的向量 provider。
      *
-     * @param legacyType 用于完成本次业务处理的 legacyType 参数。
-     * @return 返回 向量 Infrastructure 相关操作生成的结果数据。
+     * <p>优先级是明确的：{@code shiyu.infrastructure.vector.provider} 非空时胜出，否则沿用 legacy 的
+     * {@code shiyu.vector-store.type}。两个来源都配了不同值时，以 infrastructure 的为准，装配时
+     * {@code VectorStoreAutoConfiguration} 会记一条 WARN 日志，不再静默覆盖。
+     *
+     * @param legacyType 旧配置 {@code shiyu.vector-store.type} 的取值。
+     * @return 最终生效的 provider；两个来源都未配置时返回 {@code legacyType} 本身（可能为 null）。
      */
     public String resolveProvider(String legacyType) {
         return provider == null || provider.isBlank() ? legacyType : provider.trim();

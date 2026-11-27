@@ -47,11 +47,18 @@ class FileControllerSecurityTest {
                 FileController.class.getMethod("config").getAnnotation(SaCheckPermission.class);
         SaCheckPermission listPermission =
                 FileController.class.getMethod("list").getAnnotation(SaCheckPermission.class);
+        SaCheckPermission downloadPermission =
+                FileController.class
+                        .getMethod("download", String.class)
+                        .getAnnotation(SaCheckPermission.class);
 
         assertThat(configPermission).isNotNull();
         assertThat(configPermission.value()).containsExactly("file:list");
         assertThat(listPermission).isNotNull();
         assertThat(listPermission.value()).containsExactly("file:list");
+        // 下载以前是唯一没有权限注解的端点：同租户任意登录用户都能读任意文件。
+        assertThat(downloadPermission).isNotNull();
+        assertThat(downloadPermission.value()).containsExactly("file:download");
     }
 
     @Test

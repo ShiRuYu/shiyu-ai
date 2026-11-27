@@ -60,8 +60,9 @@ public class PlatformExecutorFactory implements ExecutorFactory {
             case PRIORITY:
                 return createPriorityExecutor(name);
             case VIRTUAL:
-                // 平台线程工厂不支持虚拟线程，使用默认实现
-                return createDefaultExecutor(name);
+                // 平台线程工厂不支持虚拟线程：静默回落到平台线程会让调用方误以为拿到的是虚拟线程，
+                // 必须显式失败，需要虚拟线程请使用 VirtualExecutorFactory 或 DefaultExecutorFactory。
+                throw new UnsupportedOperationException("平台线程工厂不支持虚拟线程");
             case CUSTOM:
             default:
                 return createDefaultExecutor(name);

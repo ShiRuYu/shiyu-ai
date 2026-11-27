@@ -31,7 +31,7 @@ class FileControllerErrorHandlingTest {
     void hidesStorageDetailsWhenListingFilesFails() throws Exception {
         FileStorageManager storage = mock(FileStorageManager.class);
         when(storage.list("tenant/7")).thenThrow(new IOException("/var/lib/shiyu/secret.db"));
-        FileController controller = new FileController(storage);
+        FileController controller = new FileController(storage, mock(ContentSecurityScanner.class));
 
         try (MockedStatic<ActorContextHttpAdapter> context =
                 mockStatic(ActorContextHttpAdapter.class)) {
@@ -50,7 +50,7 @@ class FileControllerErrorHandlingTest {
         FileStorageManager storage = mock(FileStorageManager.class);
         when(storage.upload(eq("tenant/7"), anyString(), anyString(), anyLong(), any()))
                 .thenThrow(new IOException("s3://private-bucket/access-token"));
-        FileController controller = new FileController(storage);
+        FileController controller = new FileController(storage, mock(ContentSecurityScanner.class));
         MockMultipartFile file =
                 new MockMultipartFile(
                         "file",
@@ -76,7 +76,7 @@ class FileControllerErrorHandlingTest {
         doThrow(new IOException("/var/lib/shiyu/secret.db"))
                 .when(storage)
                 .delete("tenant/7/secret.txt");
-        FileController controller = new FileController(storage);
+        FileController controller = new FileController(storage, mock(ContentSecurityScanner.class));
 
         try (MockedStatic<ActorContextHttpAdapter> context =
                 mockStatic(ActorContextHttpAdapter.class)) {

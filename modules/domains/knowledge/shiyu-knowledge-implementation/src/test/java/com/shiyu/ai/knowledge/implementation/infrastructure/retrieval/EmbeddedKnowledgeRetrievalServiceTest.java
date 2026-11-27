@@ -54,7 +54,8 @@ class EmbeddedKnowledgeRetrievalServiceTest {
         entry.setSpaceId(10L);
         entry.setName("Math");
         entry.setDescription("math entry");
-        when(knowledge.findBySpace(ACTOR.tenantId(), 10L)).thenReturn(List.of(entry));
+        when(knowledge.searchBySpaceAndKeyword(ACTOR.tenantId(), 10L, "math", 10))
+                .thenReturn(List.of(entry));
         KnowledgeChunkBO chunk = new KnowledgeChunkBO();
         chunk.setId(11L);
         chunk.setVersionId(12L);
@@ -163,7 +164,8 @@ class EmbeddedKnowledgeRetrievalServiceTest {
         entry.setSpaceId(10L);
         entry.setName("other");
         entry.setDescription(null);
-        when(knowledge.findBySpace(ACTOR.tenantId(), 10L)).thenReturn(List.of(entry));
+        when(knowledge.searchBySpaceAndKeyword(ACTOR.tenantId(), 10L, "other", 1))
+                .thenReturn(List.of(entry));
         EmbeddedKnowledgeRetrievalService service =
                 new EmbeddedKnowledgeRetrievalService(spaces, index, knowledge, chunks, documents);
 
@@ -241,7 +243,8 @@ class EmbeddedKnowledgeRetrievalServiceTest {
         entry.setSpaceId(10L);
         entry.setName("Math");
         entry.setDescription(null);
-        when(knowledge.findBySpace(ACTOR.tenantId(), 10L)).thenReturn(List.of(entry));
+        when(knowledge.searchBySpaceAndKeyword(ACTOR.tenantId(), 10L, "math", 1000))
+                .thenReturn(List.of(entry));
         when(index.hybridSearch(
                         eq(ACTOR),
                         eq(10L),
@@ -276,9 +279,10 @@ class EmbeddedKnowledgeRetrievalServiceTest {
 
         assertTrue(result.success());
         assertEquals(2, result.hits().size());
-        assertEquals("Math", result.hits().get(0).title());
-        assertEquals("Math", result.hits().get(0).content());
-        assertEquals("文档 13", result.hits().get(1).title());
+        // 文档命中 rerank 0.9 高于知识点仅名称命中 0.7：弱知识点命中不再系统性排在前面。
+        assertEquals("文档 13", result.hits().get(0).title());
+        assertEquals("Math", result.hits().get(1).title());
+        assertEquals("Math", result.hits().get(1).content());
         assertTrue(result.context().contains("[c1]"));
         verify(spaces, times(1)).requireAccess(10L, KnowledgeSpaceService.SpaceRole.VIEWER, ACTOR);
     }
@@ -331,13 +335,26 @@ class EmbeddedKnowledgeRetrievalServiceTest {
                                 10L, 1L, null, null, null, "title", "content", null, null, null,
                                 0.1D, 0.2D, 0D, 0D)));
 
-        Method contains =
+        Method entryScore =
                 EmbeddedKnowledgeRetrievalService.class.getDeclaredMethod(
-                        "contains", String.class, String.class);
-        contains.setAccessible(true);
-        assertFalse((Boolean) contains.invoke(service, new Object[] {null, "q"}));
-        assertTrue((Boolean) contains.invoke(service, "Math", "mat"));
-        assertFalse((Boolean) contains.invoke(service, "Math", "bio"));
+                        "entryScore", KnowledgeBO.class, String.class);
+        entryScore.setAccessible(true);
+        KnowledgeBO bothMatch = new KnowledgeBO();
+        bothMatch.setName("Math");
+        bothMatch.setDescription("math entry");
+        assertEquals(1.0D, (Double) entryScore.invoke(service, bothMatch, "math"), 1e-9);
+        KnowledgeBO nameOnly = new KnowledgeBO();
+        nameOnly.setName("Math");
+        assertEquals(0.7D, (Double) entryScore.invoke(service, nameOnly, "math"), 1e-9);
+        KnowledgeBO descOnly = new KnowledgeBO();
+        descOnly.setDescription("math notes");
+        assertEquals(0.3D, (Double) entryScore.invoke(service, descOnly, "math"), 1e-9);
+        assertEquals(0.0D, (Double) entryScore.invoke(service, nameOnly, "bio"), 1e-9);
+        assertEquals(0.0D, (Double) entryScore.invoke(service, new KnowledgeBO(), "math"), 1e-9);
+        KnowledgeBO partial = new KnowledgeBO();
+        partial.setName("Linear Geometry");
+        assertEquals(
+                0.35D, (Double) entryScore.invoke(service, partial, "linear algebra"), 1e-9);
     }
 
     @Test
@@ -355,18 +372,14 @@ class EmbeddedKnowledgeRetrievalServiceTest {
         byDescription.setSpaceId(10L);
         byDescription.setName("unrelated");
         byDescription.setDescription("Physics reference");
-        KnowledgeBO noMatch = new KnowledgeBO();
-        noMatch.setId(2L);
-        noMatch.setSpaceId(10L);
-        noMatch.setName("history");
-        noMatch.setDescription(null);
         KnowledgeBO nullTitle = new KnowledgeBO();
         nullTitle.setId(3L);
         nullTitle.setSpaceId(10L);
         nullTitle.setName(null);
         nullTitle.setDescription("Physics notes");
-        when(knowledge.findBySpace(ACTOR.tenantId(), 10L))
-                .thenReturn(List.of(byDescription, noMatch, nullTitle));
+        // 名称 / 描述过滤已下推到仓储层：桩只返回数据库会返回的命中行。
+        when(knowledge.searchBySpaceAndKeyword(ACTOR.tenantId(), 10L, "physics", 10))
+                .thenReturn(List.of(byDescription, nullTitle));
         KnowledgeDocumentBO untitled = new KnowledgeDocumentBO();
         untitled.setId(21L);
         untitled.setTitle(null);
@@ -420,5 +433,78 @@ class EmbeddedKnowledgeRetrievalServiceTest {
                                 0D,
                                 false));
         assertEquals("文档 21", documentResult.hits().getFirst().title());
+    }
+
+    @Test
+    void knowledgeEntryScoresReflectMatchQualityAndDoNotOutrankStrongDocuments() {
+        KnowledgeSpaceService spaces = mock(KnowledgeSpaceService.class);
+        KnowledgeIndexService index = mock(KnowledgeIndexService.class);
+        KnowledgeRepository knowledge = mock(KnowledgeRepository.class);
+        KnowledgeChunkRepository chunks = mock(KnowledgeChunkRepository.class);
+        KnowledgeDocumentRepository documents = mock(KnowledgeDocumentRepository.class);
+        KnowledgeSpaceService.SpaceView space =
+                new KnowledgeSpaceService.SpaceView(
+                        10L, "s", "d", "Space", "", "PUBLIC", "", "", null, "", "", "", 200, 20,
+                        null, 1, null, null);
+        when(spaces.accessibleSpaces(ACTOR)).thenReturn(List.of(space));
+        KnowledgeBO nameMatch = new KnowledgeBO();
+        nameMatch.setId(1L);
+        nameMatch.setSpaceId(10L);
+        nameMatch.setName("Linear Algebra");
+        KnowledgeBO descMatch = new KnowledgeBO();
+        descMatch.setId(2L);
+        descMatch.setSpaceId(10L);
+        descMatch.setName("Geometry");
+        descMatch.setDescription("linear algebra notes");
+        when(knowledge.searchBySpaceAndKeyword(
+                        ACTOR.tenantId(), 10L, "linear algebra", 10))
+                .thenReturn(List.of(nameMatch, descMatch));
+        when(index.hybridSearch(
+                        any(ActorContext.class),
+                        eq(10L),
+                        eq("linear algebra"),
+                        anyString(),
+                        anyInt(),
+                        anyDouble(),
+                        anyBoolean()))
+                .thenReturn(
+                        List.of(
+                                new KnowledgeIndexService.HybridHit(
+                                        7L, 21L, "chunk", "", 0.5D, 0.1D, 0.9D, 0D)));
+        KnowledgeChunkBO chunk = new KnowledgeChunkBO();
+        chunk.setId(7L);
+        chunk.setDocumentId(21L);
+        when(chunks.getById(ACTOR.tenantId(), 7L)).thenReturn(chunk);
+        KnowledgeDocumentBO document = new KnowledgeDocumentBO();
+        document.setId(21L);
+        document.setTitle("Doc");
+        when(documents.selectById(ACTOR.tenantId(), 21L)).thenReturn(document);
+        EmbeddedKnowledgeRetrievalService service =
+                new EmbeddedKnowledgeRetrievalService(spaces, index, knowledge, chunks, documents);
+
+        KnowledgeRetrievalResult result =
+                service.retrieve(
+                        new KnowledgeRetrievalRequest(
+                                ACTOR,
+                                List.of(),
+                                Set.of(
+                                        KnowledgeSourceType.DOCUMENT,
+                                        KnowledgeSourceType.KNOWLEDGE_ENTRY),
+                                RetrievalMode.HYBRID,
+                                "linear algebra",
+                                10,
+                                10,
+                                0D,
+                                false));
+
+        assertTrue(result.success());
+        assertEquals(3, result.hits().size());
+        // 文档命中 rrf 0.9 排第一；名称全命中 0.7 第二；仅描述命中 0.3 第三。
+        assertEquals("Doc", result.hits().get(0).title());
+        assertEquals("Linear Algebra", result.hits().get(1).title());
+        assertEquals("Geometry", result.hits().get(2).title());
+        // 检索走数据库层过滤，不再全量拉取。
+        verify(knowledge).searchBySpaceAndKeyword(ACTOR.tenantId(), 10L, "linear algebra", 10);
+        verify(knowledge, never()).findBySpace(any(), any());
     }
 }

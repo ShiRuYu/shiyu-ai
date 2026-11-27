@@ -7,9 +7,12 @@ import com.shiyu.ai.kernel.context.TenantScope;
 import com.shiyu.ai.kernel.event.DomainEventEnvelope;
 
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -25,6 +28,10 @@ public class JdbcOutboxEventPublisher implements InfrastructureEventPublisher {
      * 配置属性，表示当前对象中的对应属性。
      */
     protected final EventInfrastructureProperties properties;
+    /**
+     * 实例标识，用于 relay 认领行的 claimed_by，便于排查哪台实例持有租约。
+     */
+    protected final String instanceId = UUID.randomUUID().toString();
 
     /**
      * 执行 Jdbc Outbox 事件 相关业务操作，并维护必要的状态和协作关系。
@@ -41,15 +48,19 @@ public class JdbcOutboxEventPublisher implements InfrastructureEventPublisher {
     /**
      * 发布或发送 Jdbc Outbox 事件 相关业务操作，并维护必要的状态和协作关系。
      *
+     * <p>写入参与调用方事务（REQUIRED）：调用方在事务内时 outbox 行随业务写一起提交或回滚；
+     * 无调用方事务时本次写入自成一个事务。
+     *
      * @param event 本次流程携带的事件或业务数据。
      */
     @Override
+    @Transactional
     public void publish(DomainEventEnvelope<?> event) {
         if (event == null || event.tenantId() == null) {
             throw new IllegalArgumentException("event tenantId is required");
         }
         TenantScope.requireMatches(event.tenantId());
-        String eventId = UUID.randomUUID().toString();
+        String eventId = event.eventId();
         jdbc.update(
                 """
                 INSERT INTO shiyu_event_outbox
@@ -65,6 +76,97 @@ public class JdbcOutboxEventPublisher implements InfrastructureEventPublisher {
                 Timestamp.from(event.occurredAt()),
                 JSONUtils.toJsonString(event),
                 Timestamp.from(Instant.now()));
+    }
+
+    // ======================== relay 共享机制 ========================
+    // Kafka 与 postgres-outbox 两路 relay 共用同一套认领/退避/行状态逻辑：
+    // 取行、认领、退避秒数、投递成功/重试/死信终态的更新语句都在这里，两路只差“投递到哪”。
+
+    /**
+     * 取一批待 relay 的行：未发布、未进死信终态、已到重试时间且当前无人持有租约，按创建时间排序。
+     */
+    protected List<Map<String, Object>> fetchPendingRows(int batchSize) {
+        Timestamp nowTs = Timestamp.from(Instant.now());
+        return jdbc.queryForList(
+                """
+                SELECT event_id, event_type, tenant_id, user_id, correlation_id,
+                       occurred_at, payload, attempts
+                FROM shiyu_event_outbox
+                WHERE published_at IS NULL AND dead_lettered_at IS NULL
+                  AND (next_attempt_at IS NULL OR next_attempt_at <= ?)
+                  AND (claimed_until IS NULL OR claimed_until <= ?)
+                ORDER BY created_at
+                LIMIT ?
+                """,
+                nowTs,
+                nowTs,
+                Math.max(1, batchSize));
+    }
+
+    /**
+     * 原子认领一行：只有 claimed_until 为空或已过期的行才能被认领，认领时 attempts + 1；
+     * 返回 false 说明该行已被其他实例抢先，调用方应跳过。
+     */
+    protected boolean tryClaim(String eventId, Timestamp leaseUntil, Timestamp nowTs) {
+        int claimed =
+                jdbc.update(
+                        "UPDATE shiyu_event_outbox SET attempts = attempts + 1, claimed_by = ?,"
+                                + " claimed_until = ? WHERE event_id = ? AND (claimed_until IS"
+                                + " NULL OR claimed_until <= ?)",
+                        instanceId,
+                        leaseUntil,
+                        eventId,
+                        nowTs);
+        return claimed == 1;
+    }
+
+    /**
+     * 指数退避秒数：base * 2^(attempts-1)，封顶 relayBackoffMaxSeconds。
+     */
+    protected long backoffSeconds(int attempts) {
+        long base = Math.max(1, properties.getRelayBackoffBaseSeconds());
+        long max = Math.max(base, properties.getRelayBackoffMaxSeconds());
+        long backoff = base;
+        for (int i = 1; i < attempts && backoff < max; i++) {
+            backoff = Math.min(max, backoff * 2);
+        }
+        return backoff;
+    }
+
+    /**
+     * 投递成功：置 published_at 并释放认领。
+     */
+    protected void markPublished(String eventId, Instant now) {
+        jdbc.update(
+                "UPDATE shiyu_event_outbox SET published_at = ?, claimed_by = NULL,"
+                        + " claimed_until = NULL WHERE event_id = ?",
+                Timestamp.from(now),
+                eventId);
+    }
+
+    /**
+     * 投递失败：记错、写下次重试时间（指数退避）、释放认领。
+     */
+    protected void markRetry(String eventId, String errorName, Instant nextAttemptAt) {
+        jdbc.update(
+                "UPDATE shiyu_event_outbox SET last_error = ?, next_attempt_at = ?,"
+                        + " claimed_by = NULL, claimed_until = NULL WHERE event_id = ?",
+                errorName,
+                Timestamp.from(nextAttemptAt),
+                eventId);
+    }
+
+    /**
+     * 进入死信终态：置 dead_lettered_at 并释放认领，payload 仍保留在行内供人工恢复。
+     * errorName 为 null 时同时清空上一次的 last_error（死信投递成功时用）。
+     */
+    protected void markDeadLettered(String eventId, String errorName, Instant now) {
+        jdbc.update(
+                "UPDATE shiyu_event_outbox SET last_error = ?, dead_lettered_at = ?,"
+                        + " claimed_by = NULL, claimed_until = NULL WHERE event_id = ?",
+                errorName,
+                Timestamp.from(now),
+                eventId);
     }
 
     private void initializeSchema() {
@@ -87,6 +189,16 @@ public class JdbcOutboxEventPublisher implements InfrastructureEventPublisher {
                 """);
         jdbc.execute(
                 "ALTER TABLE shiyu_event_outbox ADD COLUMN IF NOT EXISTS dead_lettered_at TIMESTAMP"
+                        + " NULL");
+        // relay 认领与退避字段：claimed_by/claimed_until 构成租约，next_attempt_at 是下次重试时间。
+        jdbc.execute(
+                "ALTER TABLE shiyu_event_outbox ADD COLUMN IF NOT EXISTS claimed_by VARCHAR(64)"
+                        + " NULL");
+        jdbc.execute(
+                "ALTER TABLE shiyu_event_outbox ADD COLUMN IF NOT EXISTS claimed_until TIMESTAMP"
+                        + " NULL");
+        jdbc.execute(
+                "ALTER TABLE shiyu_event_outbox ADD COLUMN IF NOT EXISTS next_attempt_at TIMESTAMP"
                         + " NULL");
     }
 }

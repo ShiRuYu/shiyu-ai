@@ -9,6 +9,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 
@@ -41,9 +42,13 @@ class LoginRateLimiterTest {
         LoginRateLimiter limiter = new LoginRateLimiter();
         assertEquals("unknown", limiter.getClientIp());
         MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRemoteAddr("127.0.0.1");
         request.addHeader("X-Forwarded-For", " 192.0.2.1, 192.0.2.2");
-        LoginRateLimiter requestLimiter = new LoginRateLimiter(new HttpClientIpResolver(request));
-        assertEquals("192.0.2.1", requestLimiter.getClientIp());
+        // 直连方 127.0.0.1 是可信代理才采信代理头；沿链从右向左找第一个
+        // 不可信地址作为客户端 IP（192.0.2.2），而不是旧行为的取最左端。
+        LoginRateLimiter requestLimiter =
+                new LoginRateLimiter(new HttpClientIpResolver(request, List.of("127.0.0.1")));
+        assertEquals("192.0.2.2", requestLimiter.getClientIp());
         limiter.destroy();
         requestLimiter.destroy();
     }
@@ -56,7 +61,8 @@ class LoginRateLimiterTest {
         request.addHeader("Proxy-Client-IP", "unknown");
         request.addHeader("WL-Proxy-Client-IP", "198.51.100.7");
         request.setRemoteAddr("192.0.2.8");
-        LoginRateLimiter requestLimiter = new LoginRateLimiter(new HttpClientIpResolver(request));
+        LoginRateLimiter requestLimiter =
+                new LoginRateLimiter(new HttpClientIpResolver(request, List.of("192.0.2.8")));
         assertEquals("198.51.100.7", requestLimiter.getClientIp());
         request.removeHeader("WL-Proxy-Client-IP");
         assertEquals("192.0.2.8", requestLimiter.getClientIp());
@@ -70,7 +76,8 @@ class LoginRateLimiterTest {
         request.addHeader("X-Real-IP", "203.0.113.11");
         request.setRemoteAddr("192.0.2.8");
 
-        LoginRateLimiter requestLimiter = new LoginRateLimiter(new HttpClientIpResolver(request));
+        LoginRateLimiter requestLimiter =
+                new LoginRateLimiter(new HttpClientIpResolver(request, List.of("192.0.2.8")));
 
         assertEquals("203.0.113.11", requestLimiter.getClientIp());
         requestLimiter.destroy();
@@ -86,7 +93,8 @@ class LoginRateLimiterTest {
         request.setRemoteAddr("198.51.100.9");
         assertEquals(
                 "198.51.100.9",
-                new LoginRateLimiter(new HttpClientIpResolver(request)).getClientIp());
+                new LoginRateLimiter(new HttpClientIpResolver(request, List.of("198.51.100.9")))
+                        .getClientIp());
         limiter.destroy();
     }
 

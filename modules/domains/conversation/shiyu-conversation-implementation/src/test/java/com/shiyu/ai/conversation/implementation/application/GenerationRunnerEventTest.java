@@ -14,18 +14,14 @@ import com.shiyu.ai.conversation.implementation.domain.model.*;
 import com.shiyu.ai.conversation.implementation.domain.port.*;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.UserId;
-import com.shiyu.ai.model.contract.api.ChatEngine;
 import com.shiyu.ai.model.contract.model.ChatResponse;
 
 import org.junit.jupiter.api.Test;
 
-import java.lang.reflect.Method;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * 验证 生成 Runner 事件 相关功能、边界条件、异常路径和协作行为。
@@ -33,7 +29,6 @@ import java.util.concurrent.atomic.AtomicReference;
 class GenerationRunnerEventTest {
     @Test
     void projectsEveryProviderEventAndUpdatesUsage() throws Exception {
-        ChatEngine engine = mock(ChatEngine.class);
         GenerationRepository generations = mock(GenerationRepository.class);
         ConversationRepository conversations = mock(ConversationRepository.class);
         GenerationAdmission admission = mock(GenerationAdmission.class);
@@ -43,66 +38,39 @@ class GenerationRunnerEventTest {
         when(conversations.transitionRunningGeneration(
                         any(GenerationRun.class), anyLong(), anyLong(), anyList()))
                 .thenReturn(1);
-        GenerationRunner runner =
-                new GenerationRunner(
-                        engine,
+        GenerationFinisher finisher =
+                new GenerationFinisher(
                         generations,
                         conversations,
                         new GenerationUsageSink() {},
-                        admission);
-        Method onEvent =
-                GenerationRunner.class.getDeclaredMethod(
-                        "onEvent",
-                        ChatResponse.class,
-                        AtomicReference.class,
-                        AtomicReference.class,
-                        StringBuilder.class,
-                        long.class,
-                        long.class,
-                        AtomicInteger.class);
-        onEvent.setAccessible(true);
-        AtomicReference<GenerationRun> state = new AtomicReference<>(running);
-        AtomicReference<com.shiyu.ai.agent.contract.runtime.AiRun> runtime =
-                new AtomicReference<>();
+                        admission,
+                        null);
+        GenerationStreamProcessor processor =
+                new GenerationStreamProcessor(generations, null, finisher);
+        GenerationExecutionContext context =
+                new GenerationExecutionContext(generations, null, running, 7L, 8L);
         StringBuilder answer = new StringBuilder();
-        AtomicInteger sequence = new AtomicInteger();
-        onEvent.invoke(
-                runner,
+        processor.onEvent(
                 ChatResponse.builder().eventType("DELTA").content("hello").build(),
-                state,
-                runtime,
-                answer,
-                7L,
-                8L,
-                sequence);
-        onEvent.invoke(
-                runner,
+                context,
+                answer);
+        processor.onEvent(
                 ChatResponse.builder()
                         .eventType("REASONING_DELTA")
                         .reasoningContent("think")
                         .build(),
-                state,
-                runtime,
-                answer,
-                7L,
-                8L,
-                sequence);
-        onEvent.invoke(
-                runner,
+                context,
+                answer);
+        processor.onEvent(
                 ChatResponse.builder()
                         .eventType("TOOL_CALL")
                         .toolCallId("t1")
                         .toolName("search")
                         .toolArguments("{}")
                         .build(),
-                state,
-                runtime,
-                answer,
-                7L,
-                8L,
-                sequence);
-        onEvent.invoke(
-                runner,
+                context,
+                answer);
+        processor.onEvent(
                 ChatResponse.builder()
                         .eventType("USAGE")
                         .promptTokens(2)
@@ -110,53 +78,22 @@ class GenerationRunnerEventTest {
                         .totalTokens(5)
                         .estimatedUsage(true)
                         .build(),
-                state,
-                runtime,
-                answer,
-                7L,
-                8L,
-                sequence);
-        onEvent.invoke(
-                runner,
-                ChatResponse.builder().eventType("BLOCK_STARTED").build(),
-                state,
-                runtime,
-                answer,
-                7L,
-                8L,
-                sequence);
-        onEvent.invoke(
-                runner,
-                ChatResponse.builder().eventType("BLOCK_COMPLETED").build(),
-                state,
-                runtime,
-                answer,
-                7L,
-                8L,
-                sequence);
-        onEvent.invoke(
-                runner,
-                ChatResponse.builder().eventType("UNKNOWN").build(),
-                state,
-                runtime,
-                answer,
-                7L,
-                8L,
-                sequence);
+                context,
+                answer);
+        processor.onEvent(
+                ChatResponse.builder().eventType("BLOCK_STARTED").build(), context, answer);
+        processor.onEvent(
+                ChatResponse.builder().eventType("BLOCK_COMPLETED").build(), context, answer);
+        processor.onEvent(
+                ChatResponse.builder().eventType("UNKNOWN").build(), context, answer);
         assertEquals("hello", answer.toString());
         verify(generations, atLeast(6))
                 .appendEvent(any(GenerationEvent.class), eq(new TenantId(7L)));
 
-        AtomicReference<GenerationRun> cancelled = new AtomicReference<>(running);
-        onEvent.invoke(
-                runner,
+        processor.onEvent(
                 ChatResponse.builder().eventType("CANCELLED").build(),
-                cancelled,
-                runtime,
-                new StringBuilder(),
-                7L,
-                8L,
-                new AtomicInteger());
+                new GenerationExecutionContext(generations, null, running, 7L, 8L),
+                new StringBuilder());
         verify(conversations)
                 .transitionRunningGeneration(
                         argThat(run -> run.status() == GenerationStatus.CANCELLED),
@@ -172,34 +109,21 @@ class GenerationRunnerEventTest {
         GenerationAdmission admission = mock(GenerationAdmission.class);
         GenerationRun cancelled = generation(GenerationStatus.CANCELLED);
         when(generations.find("g1", new TenantId(7), 8)).thenReturn(Optional.of(cancelled));
-        GenerationRunner runner =
-                new GenerationRunner(
-                        mock(ChatEngine.class),
+        GenerationFinisher finisher =
+                new GenerationFinisher(
                         generations,
                         conversations,
                         new GenerationUsageSink() {},
-                        admission);
-        Method onEvent =
-                GenerationRunner.class.getDeclaredMethod(
-                        "onEvent",
-                        ChatResponse.class,
-                        AtomicReference.class,
-                        AtomicReference.class,
-                        StringBuilder.class,
-                        long.class,
-                        long.class,
-                        AtomicInteger.class);
-        onEvent.setAccessible(true);
-        AtomicReference<GenerationRun> state = new AtomicReference<>(cancelled);
-        onEvent.invoke(
-                runner,
+                        admission,
+                        null);
+        GenerationStreamProcessor processor =
+                new GenerationStreamProcessor(generations, null, finisher);
+        GenerationExecutionContext context =
+                new GenerationExecutionContext(generations, null, cancelled, 7L, 8L);
+        processor.onEvent(
                 ChatResponse.builder().eventType("DELTA").content("ignored").build(),
-                state,
-                new AtomicReference<>(),
-                new StringBuilder(),
-                7L,
-                8L,
-                new AtomicInteger());
+                context,
+                new StringBuilder());
         verify(generations, never()).appendEvent(any(), any(TenantId.class));
     }
 
@@ -257,27 +181,10 @@ class GenerationRunnerEventTest {
         when(conversations.transitionRunningGeneration(
                         any(GenerationRun.class), anyLong(), anyLong(), anyList()))
                 .thenReturn(1);
-        GenerationRunner runner =
-                new GenerationRunner(
-                        mock(ChatEngine.class), generations, conversations, usage, admission);
-        Method finish =
-                GenerationRunner.class.getDeclaredMethod(
-                        "finishSuccess",
-                        AtomicReference.class,
-                        AtomicReference.class,
-                        long.class,
-                        long.class,
-                        AtomicInteger.class,
-                        String.class);
-        finish.setAccessible(true);
-        finish.invoke(
-                runner,
-                new AtomicReference<>(running),
-                new AtomicReference<>(),
-                7L,
-                8L,
-                new AtomicInteger(),
-                "answer");
+        GenerationFinisher finisher =
+                new GenerationFinisher(generations, conversations, usage, admission, null);
+        finisher.finishSuccess(
+                new GenerationExecutionContext(generations, null, running, 7L, 8L), "answer");
         verify(conversations)
                 .completeGeneration(
                         argThat(run -> run.status() == GenerationStatus.COMPLETED),
@@ -293,14 +200,8 @@ class GenerationRunnerEventTest {
                 .settle(any(), argThat(value -> value.status() == GenerationStatus.COMPLETED));
         verify(usage).completed(any(), eq(new TenantId(7L)), eq(new UserId(8L)));
 
-        finish.invoke(
-                runner,
-                new AtomicReference<>(running),
-                new AtomicReference<>(),
-                7L,
-                8L,
-                new AtomicInteger(),
-                "answer");
+        finisher.finishSuccess(
+                new GenerationExecutionContext(generations, null, running, 7L, 8L), "answer");
         verify(conversations)
                 .transitionRunningGeneration(
                         argThat(run -> run.status() == GenerationStatus.FAILED),
@@ -320,40 +221,18 @@ class GenerationRunnerEventTest {
         when(conversations.transitionRunningGeneration(
                         any(GenerationRun.class), anyLong(), anyLong(), anyList()))
                 .thenReturn(1, 0);
-        GenerationRunner runner =
-                new GenerationRunner(
-                        mock(ChatEngine.class), generations, conversations, usage, admission);
-        Method finish =
-                GenerationRunner.class.getDeclaredMethod(
-                        "finishFailure",
-                        AtomicReference.class,
-                        AtomicReference.class,
-                        long.class,
-                        long.class,
-                        AtomicInteger.class,
-                        Throwable.class);
-        finish.setAccessible(true);
-        AtomicReference<GenerationRun> state = new AtomicReference<>(running);
-        finish.invoke(
-                runner,
-                state,
-                new AtomicReference<>(),
-                7L,
-                8L,
-                new AtomicInteger(),
-                new IllegalStateException("provider down"));
-        assertEquals(GenerationStatus.FAILED, state.get().status());
+        GenerationFinisher finisher =
+                new GenerationFinisher(generations, conversations, usage, admission, null);
+        GenerationExecutionContext context =
+                new GenerationExecutionContext(generations, null, running, 7L, 8L);
+        finisher.finishFailure(context, new IllegalStateException("provider down"));
+        assertEquals(GenerationStatus.FAILED, context.currentRun().status());
         verify(admission)
                 .release(any(), argThat(value -> value.status() == GenerationStatus.FAILED));
         verify(usage).failed(any());
 
-        finish.invoke(
-                runner,
-                new AtomicReference<>(running),
-                new AtomicReference<>(),
-                7L,
-                8L,
-                new AtomicInteger(),
+        finisher.finishFailure(
+                new GenerationExecutionContext(generations, null, running, 7L, 8L),
                 new RuntimeException("lost"));
         verify(admission, times(1)).release(any(), any());
     }
@@ -413,82 +292,44 @@ class GenerationRunnerEventTest {
         when(conversations.transitionRunningGeneration(
                         any(GenerationRun.class), anyLong(), anyLong(), anyList()))
                 .thenReturn(1);
-        GenerationRunner runner =
-                new GenerationRunner(
-                        mock(ChatEngine.class),
+        GenerationFinisher finisher =
+                new GenerationFinisher(
                         generations,
                         conversations,
                         new GenerationUsageSink() {},
                         mock(GenerationAdmission.class),
-                        runtime,
-                        new ConversationPromptService(null));
-        Method onEvent =
-                GenerationRunner.class.getDeclaredMethod(
-                        "onEvent",
-                        ChatResponse.class,
-                        AtomicReference.class,
-                        AtomicReference.class,
-                        StringBuilder.class,
-                        long.class,
-                        long.class,
-                        AtomicInteger.class);
-        onEvent.setAccessible(true);
-        AtomicReference<GenerationRun> state = new AtomicReference<>(running);
-        AtomicReference<AiRun> runtimeState = new AtomicReference<>(run);
-        AtomicInteger sequence = new AtomicInteger();
-        onEvent.invoke(
-                runner,
+                        null);
+        GenerationStreamProcessor processor =
+                new GenerationStreamProcessor(generations, runtime, finisher);
+        GenerationExecutionContext context =
+                new GenerationExecutionContext(generations, runtime, running, 7L, 8L);
+        context.setRuntimeRun(run);
+        processor.onEvent(
                 ChatResponse.builder()
                         .eventType("TOOL_CALL")
                         .toolCallId("t")
                         .toolName("search")
                         .toolArguments("{}")
                         .build(),
-                state,
-                runtimeState,
-                new StringBuilder(),
-                7L,
-                8L,
-                sequence);
-        onEvent.invoke(
-                runner,
+                context,
+                new StringBuilder());
+        processor.onEvent(
                 ChatResponse.builder()
                         .eventType("REASONING_DELTA")
                         .reasoningContent("think")
                         .build(),
-                state,
-                runtimeState,
-                new StringBuilder(),
-                7L,
-                8L,
-                sequence);
-        onEvent.invoke(
-                runner,
+                context,
+                new StringBuilder());
+        processor.onEvent(
                 ChatResponse.builder().eventType("BLOCK_STARTED").build(),
-                state,
-                runtimeState,
-                new StringBuilder(),
-                7L,
-                8L,
-                sequence);
-        onEvent.invoke(
-                runner,
+                context,
+                new StringBuilder());
+        processor.onEvent(
                 ChatResponse.builder().eventType("BLOCK_COMPLETED").build(),
-                state,
-                runtimeState,
-                new StringBuilder(),
-                7L,
-                8L,
-                sequence);
-        onEvent.invoke(
-                runner,
-                ChatResponse.builder().eventType("USAGE").build(),
-                state,
-                runtimeState,
-                new StringBuilder(),
-                7L,
-                8L,
-                sequence);
+                context,
+                new StringBuilder());
+        processor.onEvent(
+                ChatResponse.builder().eventType("USAGE").build(), context, new StringBuilder());
 
         verify(runtime, atLeast(5))
                 .append(eq(run), any(), anyString(), eq(true), anyString(), any(), any());

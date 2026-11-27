@@ -37,6 +37,32 @@ public class QuestionRepositoryImpl
                 .map(QuestionKnowledgeDO::getKnowledgeId).findFirst().orElse(null);
     }
 
+    @Override
+    public List<QuestionBO> selectByKnowledgeId(TenantId tenantId, Long knowledgeId) {
+        if (knowledgeId == null) return List.of();
+        List<Long> questionIds =
+                questionKnowledgeMapper
+                        .selectListByQuery(
+                                QueryWrapper.create()
+                                        .eq("tenant_id", tenantId.value())
+                                        .eq("knowledge_id", knowledgeId)
+                                        .eq("status", 1)
+                                        .eq("del_flag", 0))
+                        .stream()
+                        .map(QuestionKnowledgeDO::getQuestionId)
+                        .filter(id -> id != null)
+                        .distinct()
+                        .toList();
+        if (questionIds.isEmpty()) return List.of();
+        return MapstructUtils.convert(
+                questionMapper.selectListByQuery(
+                        QueryWrapper.create()
+                                .eq("tenant_id", tenantId.value())
+                                .in("id", questionIds)
+                                .eq("del_flag", 0)),
+                QuestionBO.class);
+    }
+
     public QuestionBO selectById(TenantId tenantId, Long id) {
         return MapstructUtils.convert(
                 questionMapper.selectOneByQuery(

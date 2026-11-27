@@ -30,11 +30,16 @@ public class DataRetentionService {
      */
     private final DataRetentionProperties properties;
 
+    /**
+     * 必须是 public：{@code @Transactional} 只对代理可拦截的 public 方法生效，包级可见方法上的注解
+     * 会被 Spring 代理静默忽略（此前 8 张表的删除各跑各的自动提交事务）。定时调度经代理调用本方法，
+     * public 后 8 张表删除共享同一个事务。
+     */
     @Scheduled(
             fixedDelayString = "${shiyu.retention.data.interval-ms:3600000}",
             initialDelayString = "${shiyu.retention.data.initial-delay-ms:180000}")
     @Transactional
-    void cleanup() {
+    public void cleanup() {
         if (!properties.isEnabled()) return;
         Instant now = Instant.now();
         Instant executionCutoff =
@@ -69,7 +74,7 @@ public class DataRetentionService {
             int deleted = jdbcTemplate.update(sql, Timestamp.from(cutoff));
             if (deleted > 0) log.info("Retention cleanup deleted {} rows from {}", deleted, table);
         } catch (DataAccessException exception) {
-            log.debug("Retention table {} is unavailable or cleanup failed", table, exception);
+            log.error("Retention cleanup failed for table {}", table, exception);
         }
     }
 }

@@ -1,7 +1,5 @@
 package com.shiyu.ai.web.config;
 
-import com.shiyu.ai.common.foundation.context.UserContextHolder;
-
 import com.shiyu.ai.common.foundation.context.UserGlobalContext;
 
 import cn.dev33.satoken.interceptor.SaInterceptor;

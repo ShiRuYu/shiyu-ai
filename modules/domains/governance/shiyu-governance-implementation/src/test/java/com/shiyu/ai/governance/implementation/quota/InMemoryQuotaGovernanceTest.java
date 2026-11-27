@@ -219,6 +219,97 @@ class InMemoryQuotaGovernanceTest {
         assertThrows(IllegalArgumentException.class, () -> quota.renew(ACTOR, null));
     }
 
+    @Test
+    void perTenantDailyLimitsDoNotLeakAcrossTenants() {
+        TenantQuotaLimitProperties properties = new TenantQuotaLimitProperties();
+        properties.getTenants().put("7", tenantLimit(10L, null, null));
+        InMemoryQuotaGovernance quota = new InMemoryQuotaGovernance(
+                100, 2, 100, 300_000L, CLOCK, newDataSource(), properties);
+        ActorContext otherTenant = new ActorContext(new TenantId(8), new UserId(11), false);
+
+        // 租户 7 被自己的 10 token 上限卡住。
+        var first = quota.reserve(ACTOR, new QuotaRequest(6, 0));
+        assertTrue(first.allowed());
+        quota.settle(ACTOR, first.reservationId(), new QuotaUsage(6, 2));
+        assertEquals("QUOTA_TOKENS", quota.reserve(ACTOR, new QuotaRequest(3, 0)).errorCode());
+        assertEquals(10L, quota.limitsForTenant(7L).dailyTokenLimit());
+
+        // 租户 8 不受租户 7 的限额和用量影响，仍按全局 100 执行。
+        assertTrue(quota.reserve(otherTenant, new QuotaRequest(50, 0)).allowed());
+        assertEquals(100L, quota.limitsForTenant(8L).dailyTokenLimit());
+    }
+
+    @Test
+    void perTenantConcurrentAndRpmLimitsAreIndependent() {
+        TenantQuotaLimitProperties properties = new TenantQuotaLimitProperties();
+        properties.getTenants().put("7", tenantLimit(1000L, 1, 100L));
+        InMemoryQuotaGovernance quota = new InMemoryQuotaGovernance(
+                100, 2, 100, 300_000L, CLOCK, newDataSource(), properties);
+        ActorContext otherTenant = new ActorContext(new TenantId(8), new UserId(11), false);
+
+        assertTrue(quota.reserve(ACTOR, new QuotaRequest(1, 0)).allowed());
+        assertEquals("QUOTA_CONCURRENT", quota.reserve(ACTOR, new QuotaRequest(1, 0)).errorCode());
+        // 租户 8 仍按全局并发 2 执行。
+        assertTrue(quota.reserve(otherTenant, new QuotaRequest(1, 0)).allowed());
+        assertTrue(quota.reserve(otherTenant, new QuotaRequest(1, 0)).allowed());
+        assertEquals("QUOTA_CONCURRENT",
+                quota.reserve(otherTenant, new QuotaRequest(1, 0)).errorCode());
+
+        TenantQuotaLimitProperties rpmProperties = new TenantQuotaLimitProperties();
+        rpmProperties.getTenants().put("7", tenantLimit(null, null, 1L));
+        InMemoryQuotaGovernance rpmQuota = new InMemoryQuotaGovernance(
+                100, 2, 100, 300_000L, CLOCK, newDataSource(), rpmProperties);
+        assertTrue(rpmQuota.reserve(ACTOR, new QuotaRequest(1, 0)).allowed());
+        assertEquals("QUOTA_RPM", rpmQuota.reserve(ACTOR, new QuotaRequest(1, 0)).errorCode());
+        assertTrue(rpmQuota.reserve(otherTenant, new QuotaRequest(1, 0)).allowed());
+    }
+
+    @Test
+    void partialTenantOverrideFallsBackToGlobalDefaultsPerField() {
+        TenantQuotaLimitProperties properties = new TenantQuotaLimitProperties();
+        properties.getTenants().put("7", tenantLimit(10L, null, null));
+        InMemoryQuotaGovernance quota = new InMemoryQuotaGovernance(
+                100, 2, 100, 300_000L, CLOCK, newDataSource(), properties);
+
+        assertEquals(new InMemoryQuotaGovernance.TenantQuotaLimits(10L, 2, 100L),
+                quota.limitsForTenant(7L));
+        assertEquals(new InMemoryQuotaGovernance.TenantQuotaLimits(100L, 2, 100L),
+                quota.limitsForTenant(8L));
+
+        // 未接入租户级配置时，所有租户都按全局默认值执行。
+        InMemoryQuotaGovernance globalOnly = new InMemoryQuotaGovernance(
+                100, 2, 100, 300_000L, CLOCK, newDataSource());
+        assertEquals(new InMemoryQuotaGovernance.TenantQuotaLimits(100L, 2, 100L),
+                globalOnly.limitsForTenant(7L));
+    }
+
+    @Test
+    void bindsTenantLimitsFromConfigurationProperties() {
+        org.springframework.boot.context.properties.source.MapConfigurationPropertySource source =
+                new org.springframework.boot.context.properties.source.MapConfigurationPropertySource(
+                        java.util.Map.of(
+                                "shiyu.usage.quota.tenants.7.daily-token-limit", "5000",
+                                "shiyu.usage.quota.tenants.7.concurrent-limit", "3",
+                                "shiyu.usage.quota.tenants.8.rpm-limit", "10"));
+        TenantQuotaLimitProperties bound =
+                new org.springframework.boot.context.properties.bind.Binder(source)
+                        .bind("shiyu.usage.quota", TenantQuotaLimitProperties.class)
+                        .orElseThrow(() -> new IllegalStateException("tenant quota properties did not bind"));
+        assertEquals(5000L, bound.getTenants().get("7").getDailyTokenLimit());
+        assertEquals(3, bound.getTenants().get("7").getConcurrentLimit());
+        assertEquals(10L, bound.getTenants().get("8").getRpmLimit());
+        assertNull(bound.getTenants().get("7").getRpmLimit());
+    }
+
+    private static TenantQuotaLimitProperties.TenantLimit tenantLimit(
+            Long dailyTokenLimit, Integer concurrentLimit, Long rpmLimit) {
+        TenantQuotaLimitProperties.TenantLimit limit = new TenantQuotaLimitProperties.TenantLimit();
+        limit.setDailyTokenLimit(dailyTokenLimit);
+        limit.setConcurrentLimit(concurrentLimit);
+        limit.setRpmLimit(rpmLimit);
+        return limit;
+    }
+
     /** 创建加载实际配额表结构的独立 H2 数据源，避免测试之间共享持久状态。 */
     private static org.h2.jdbcx.JdbcDataSource newDataSource() {
         org.h2.jdbcx.JdbcDataSource dataSource = new org.h2.jdbcx.JdbcDataSource();

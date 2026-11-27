@@ -56,16 +56,44 @@ public interface UsageRecordRepository {
     /**
      * 查询 用量 Record 相关业务数据，并返回处理结果。
      *
+     * <p>只统计最近 {@code days} 天内的记录；单次查询窗口上限为 366 天。
+     *
+     * @param days 向前统计的天数。
      * @return 返回 用量 Record 相关操作生成的结果数据。
      */
-    Map<String, Object> getOverview();
+    Map<String, Object> getOverview(int days);
+
+    /**
+     * 查询 用量 Record 相关业务数据，并返回处理结果。
+     *
+     * <p>默认只统计最近 30 天，见 {@link #getOverview(int)}。
+     *
+     * @return 返回 用量 Record 相关操作生成的结果数据。
+     */
+    default Map<String, Object> getOverview() {
+        return getOverview(30);
+    }
 
     /**
      * 执行 用量 Record 相关业务数据，并返回处理结果。
      *
+     * <p>只统计最近 {@code days} 天内的记录；单次查询窗口上限为 366 天。
+     *
+     * @param days 向前统计的天数。
      * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
      */
-    List<Map<String, Object>> aggregateByModel();
+    List<Map<String, Object>> aggregateByModel(int days);
+
+    /**
+     * 执行 用量 Record 相关业务数据，并返回处理结果。
+     *
+     * <p>默认只统计最近 30 天，见 {@link #aggregateByModel(int)}。
+     *
+     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     */
+    default List<Map<String, Object>> aggregateByModel() {
+        return aggregateByModel(30);
+    }
 
     /**
      * 执行 用量 Record 相关业务数据，并返回处理结果。
@@ -94,9 +122,23 @@ public interface UsageRecordRepository {
     /**
      * 查询 用量 Record 相关业务数据，并返回处理结果。
      *
+     * <p>只统计最近 {@code days} 天内的记录；单次查询窗口上限为 366 天。
+     *
+     * @param days 向前统计的天数。
      * @return 返回 用量 Record 相关操作生成的结果数据。
      */
-    Map<String, Object> getEmbeddingOverview();
+    Map<String, Object> getEmbeddingOverview(int days);
+
+    /**
+     * 查询 用量 Record 相关业务数据，并返回处理结果。
+     *
+     * <p>默认只统计最近 30 天，见 {@link #getEmbeddingOverview(int)}。
+     *
+     * @return 返回 用量 Record 相关操作生成的结果数据。
+     */
+    default Map<String, Object> getEmbeddingOverview() {
+        return getEmbeddingOverview(30);
+    }
 
     /**
      * 统计符合条件的数据。

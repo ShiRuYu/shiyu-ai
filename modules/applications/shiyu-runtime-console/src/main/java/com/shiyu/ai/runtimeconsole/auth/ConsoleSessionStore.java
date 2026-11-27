@@ -14,21 +14,36 @@ import java.util.concurrent.ConcurrentHashMap;
 /** 管理内存中的一次性浏览器授权凭据和非持久化控制台会话。 */
 public final class ConsoleSessionStore {
 
+    /** 浏览器会话的默认绝对有效期：签发后 8 小时过期，过期后必须重新换发授权。 */
+    public static final Duration DEFAULT_SESSION_LIFETIME = Duration.ofHours(8);
+
     private static final Duration GRANT_LIFETIME = Duration.ofMinutes(2);
     private static final int SECRET_BYTES = 32;
 
     private final Clock clock;
     private final SecureRandom secureRandom;
+    private final Duration sessionLifetime;
     private final Map<String, Instant> oneTimeCodeDigests = new ConcurrentHashMap<>();
     private final Map<String, Session> sessions = new ConcurrentHashMap<>();
 
     public ConsoleSessionStore(Clock clock) {
-        this(clock, new SecureRandom());
+        this(clock, new SecureRandom(), DEFAULT_SESSION_LIFETIME);
+    }
+
+    public ConsoleSessionStore(Clock clock, Duration sessionLifetime) {
+        this(clock, new SecureRandom(), sessionLifetime);
     }
 
     ConsoleSessionStore(Clock clock, SecureRandom secureRandom) {
+        this(clock, secureRandom, DEFAULT_SESSION_LIFETIME);
+    }
+
+    ConsoleSessionStore(Clock clock, SecureRandom secureRandom, Duration sessionLifetime) {
         this.clock = clock;
         this.secureRandom = secureRandom;
+        this.sessionLifetime = sessionLifetime == null || sessionLifetime.isNegative() || sessionLifetime.isZero()
+                ? DEFAULT_SESSION_LIFETIME
+                : sessionLifetime;
     }
 
     /** 创建 URL 片段凭据，服务端只保留其摘要。 */
@@ -63,8 +78,23 @@ public final class ConsoleSessionStore {
         return session;
     }
 
+    /**
+     * 按会话标识查找未过期的浏览器会话。已超过签发后有效期的会话返回 null，
+     * 并从内存中清除，调用方必须让浏览器重新换发授权。
+     */
     public Session findSession(String sessionId) {
-        return sessionId == null || sessionId.isBlank() ? null : sessions.get(sessionId);
+        if (sessionId == null || sessionId.isBlank()) {
+            return null;
+        }
+        Session session = sessions.get(sessionId);
+        if (session == null) {
+            return null;
+        }
+        if (!session.issuedAt().plus(sessionLifetime).isAfter(clock.instant())) {
+            sessions.remove(sessionId, session);
+            return null;
+        }
+        return session;
     }
 
     public boolean revoke(String sessionId) {

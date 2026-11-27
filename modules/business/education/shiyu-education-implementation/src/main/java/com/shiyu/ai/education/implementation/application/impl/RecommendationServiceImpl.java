@@ -116,9 +116,11 @@ public class RecommendationServiceImpl implements RecommendationService {
     @Override
     public List<QuestionRecommendResponse> recommendQuestions(
             ActorContext actor, Long studentId, int count) {
+        // 最薄弱的知识点优先。
         List<AbilityBO> weak =
                 abilityRepository.selectByStudent(actor.tenantId(), studentId).stream()
                         .filter(a -> a.getOverallMastery() != null && a.getOverallMastery() < 60)
+                        .sorted(Comparator.comparingDouble(AbilityBO::getOverallMastery))
                         .toList();
         if (weak.isEmpty()) return List.of();
 
@@ -126,8 +128,18 @@ public class RecommendationServiceImpl implements RecommendationService {
         for (AbilityBO a : weak) {
             if (result.size() >= count) break;
             int difficulty = a.getOverallMastery() < 40 ? 1 : 2;
-            List<QuestionResponse> questions = questionService.listByDifficulty(actor, difficulty);
-            for (QuestionResponse q : questions) {
+            // 只取真正关联该薄弱知识点的题；该知识点下无题时不拿别的知识点题充数。
+            List<QuestionResponse> matched =
+                    new ArrayList<>(
+                            questionService.listByKnowledgeId(actor, a.getKnowledgeId()));
+            // 难度作为二次排序：越接近该薄弱点目标难度的题越靠前。
+            matched.sort(
+                    Comparator.comparingInt(
+                            q ->
+                                    Math.abs(
+                                            (q.difficulty() == null ? difficulty : q.difficulty())
+                                                    - difficulty)));
+            for (QuestionResponse q : matched) {
                 if (result.size() >= count) break;
                 result.add(
                         new QuestionRecommendResponse(

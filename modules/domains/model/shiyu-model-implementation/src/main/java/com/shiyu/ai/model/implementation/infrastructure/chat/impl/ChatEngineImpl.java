@@ -13,6 +13,7 @@ import com.shiyu.ai.model.implementation.infrastructure.service.ModelManager;
 import com.shiyu.ai.model.implementation.infrastructure.gateway.model.ModelProviderCapabilities;
 import com.shiyu.ai.model.implementation.infrastructure.gateway.model.ModelRoutePolicy;
 import com.shiyu.ai.model.implementation.infrastructure.gateway.service.ModelRouter;
+import com.shiyu.ai.common.foundation.utils.TokenEstimator;
 
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.langchain4j.agent.tool.ToolSpecification;
@@ -647,6 +648,7 @@ public class ChatEngineImpl implements ChatEngine {
                 .generationRunId(request.getGenerationRunId())
                 .modelRouteId(request.getModelRouteId())
                 .tenantId(request.getTenantId())
+                .userId(request.getUserId())
                 .messages(request.getMessages())
                 .chatType(request.getChatType())
                 .temperature(request.getTemperature())
@@ -863,6 +865,6 @@ public class ChatEngineImpl implements ChatEngine {
     }
 
     private int estimate(String value) {
-        return Math.max(1, Objects.toString(value, "").length() / 4);
+        return Math.max(1, TokenEstimator.estimateTokens(value));
     }
 }

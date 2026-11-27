@@ -9,6 +9,8 @@ import com.shiyu.ai.common.foundation.enums.BizResultCode;
 
 import lombok.extern.slf4j.Slf4j;
 
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -16,6 +18,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  * 处理 Sa Token Exception 相关事件或请求，并推进后续业务流程。
  */
 @Slf4j
+@Order(Ordered.HIGHEST_PRECEDENCE + 1)
 @RestControllerAdvice
 public class SaTokenExceptionHandler {
 

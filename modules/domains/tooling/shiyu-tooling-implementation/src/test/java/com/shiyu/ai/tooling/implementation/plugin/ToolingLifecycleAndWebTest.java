@@ -7,10 +7,11 @@ import static org.mockito.Mockito.*;
 
 import com.shiyu.ai.tooling.contract.api.ToolService;
 import com.shiyu.ai.tooling.implementation.plugin.lifecycle.PluginManager;
+import com.shiyu.ai.tooling.implementation.plugin.lifecycle.TestPluginJars;
 import com.shiyu.ai.tooling.implementation.plugin.registry.PluginRegistry;
 import com.shiyu.ai.tooling.implementation.plugin.sandbox.PluginSandbox;
-import com.shiyu.ai.tooling.implementation.plugin.spi.Plugin;
-import com.shiyu.ai.tooling.implementation.plugin.spi.PluginDescriptor;
+import com.shiyu.ai.tooling.contract.plugin.spi.Plugin;
+import com.shiyu.ai.tooling.contract.plugin.spi.PluginDescriptor;
 import com.shiyu.ai.tooling.implementation.plugin.worker.PluginWorkerLauncher;
 import com.shiyu.ai.tooling.implementation.plugin.worker.PluginWorkerPolicy;
 import com.shiyu.ai.tooling.implementation.plugin.worker.PluginWorkerRpcClient;
@@ -88,8 +89,8 @@ class ToolingLifecycleAndWebTest {
         assertEquals("meta", metadata.getId());
         metadata.setState(PluginDescriptor.PluginState.ACTIVE);
         assertEquals(PluginDescriptor.PluginState.ACTIVE, metadata.getState());
-        com.shiyu.ai.tooling.implementation.plugin.spi.PluginContext context =
-                new com.shiyu.ai.tooling.implementation.plugin.spi.PluginContext(
+        com.shiyu.ai.tooling.contract.plugin.spi.PluginContext context =
+                new com.shiyu.ai.tooling.contract.plugin.spi.PluginContext(
                         "meta", "plugins/meta", Map.of("x", 1));
         assertEquals("meta", context.getPluginId());
         assertEquals("plugins/meta", context.getPluginDir());
@@ -163,6 +164,38 @@ class ToolingLifecycleAndWebTest {
                                 () -> {
                                     throw new SecurityException("blocked");
                                 }));
+        // 超时未返回的回调会被中断并抛错，不会卡住调用线程。
+        assertThrows(
+                RuntimeException.class,
+                () ->
+                        sandbox.executeInSandbox(
+                                "demo",
+                                () -> {
+                                    Thread.sleep(5000);
+                                    return "slow";
+                                },
+                                Duration.ofMillis(200)));
+    }
+
+    @Test
+    void sandboxTimeoutStopsHungPluginStart() {
+        PluginManager manager =
+                new PluginManager("plugins", new PluginSandbox(Duration.ofMillis(200)));
+        PluginDescriptor descriptor = descriptor("hung");
+        manager.install(
+                descriptor,
+                new RecordingPlugin("hung") {
+                    @Override
+                    public void start() {
+                        try {
+                            Thread.sleep(60_000);
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                        }
+                    }
+                });
+        assertThrows(RuntimeException.class, () -> manager.start("hung"));
+        assertEquals(PluginDescriptor.PluginState.FAILED, descriptor.getState());
     }
 
     @Test
@@ -225,7 +258,7 @@ class ToolingLifecycleAndWebTest {
         try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(jar))) {
             output.putNextEntry(
                     new JarEntry(
-                            "META-INF/services/com.shiyu.ai.tooling.implementation.plugin.spi.Plugin"));
+                            "META-INF/services/com.shiyu.ai.tooling.contract.plugin.spi.Plugin"));
             output.write((JarPlugin.class.getName() + "\n").getBytes(StandardCharsets.UTF_8));
             output.closeEntry();
         }
@@ -246,7 +279,27 @@ class ToolingLifecycleAndWebTest {
         Path directory = Files.createTempDirectory("plugin-dir");
         Files.copy(jar, directory.resolve("jar-demo.jar"));
         PluginManager manager = new PluginManager(directory.toString());
+        // 未签名的 JAR 会被目录加载拒绝，不再静默安装。
         loader.loadFromDirectory(directory, manager);
+        assertEquals(0, manager.listPlugins().size());
+
+        // 签名有效且发布者受信的 JAR 才能从目录加载。
+        java.security.KeyPair pair = TestPluginJars.newKeyPair();
+        TestPluginJars.writeSignedJar(
+                directory,
+                "signed-demo.jar",
+                Map.of(
+                        "id",
+                        "jar-demo",
+                        "name",
+                        "Jar Demo",
+                        "version",
+                        "1.0.0",
+                        "author",
+                        "test"),
+                pair,
+                JarPlugin.class.getName());
+        TestPluginJars.trustedLoader(pair).loadFromDirectory(directory, manager);
         assertEquals(1, manager.listPlugins().size());
 
         PluginDescriptor reflected =
@@ -308,6 +361,40 @@ class ToolingLifecycleAndWebTest {
         assertNotNull(plugins.rescan());
         doThrow(new IllegalStateException("boom")).when(registry).start("broken");
         assertNotNull(plugins.startPlugin("broken"));
+    }
+
+    @Test
+    void httpExecutionRefusesToolsRequiringApproval() {
+        McpToolRegistry tools = new McpToolRegistry();
+        tools.register(
+                new McpToolDescriptor(
+                        "external.write", "Write", "mcp", Map.of(), List.of(), "custom", false));
+        tools.register(
+                new McpToolDescriptor(
+                        "CALCULATOR",
+                        "Calc",
+                        "builtin",
+                        Map.of(),
+                        List.of("builtin"),
+                        "builtin",
+                        true));
+        ToolService toolService = mock(ToolService.class);
+        when(toolService.requiresApproval("external.write")).thenReturn(true);
+        when(toolService.requiresApproval("CALCULATOR")).thenReturn(false);
+        when(toolService.execute(eq("CALCULATOR"), any()))
+                .thenReturn(new ToolService.ToolExecutionResult(true, Map.of("ok", true), null));
+        McpToolController mcp = new McpToolController(tools, toolService);
+
+        // 需要审批的工具：HTTP 入口直接拒绝，且不调用执行器。
+        var refused = mcp.executeTool("external.write", Map.of());
+        assertFalse(refused.isSuccess());
+        assertTrue(refused.getMessage().contains("审批"));
+        verify(toolService, never()).execute(eq("external.write"), any());
+
+        // 内置工具不受影响。
+        var allowed = mcp.executeTool("CALCULATOR", Map.of());
+        assertTrue(allowed.isSuccess());
+        verify(toolService).execute(eq("CALCULATOR"), any());
     }
 
     private static PluginDescriptor descriptor(String id) {

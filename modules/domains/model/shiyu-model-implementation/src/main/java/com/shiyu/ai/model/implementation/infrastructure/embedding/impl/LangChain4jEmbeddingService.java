@@ -5,6 +5,7 @@ import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.UserId;
 import com.shiyu.ai.model.contract.api.EmbeddingService;
 import com.shiyu.ai.model.implementation.domain.event.EmbeddingCallEvent;
+import com.shiyu.ai.common.foundation.utils.TokenEstimator;
 
 import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.data.segment.TextSegment;
@@ -97,7 +98,7 @@ public class LangChain4jEmbeddingService implements EmbeddingService {
         Embedding embedding = embeddingModel.embed(text).content();
         long latencyMs = System.currentTimeMillis() - startMs;
 
-        int estimatedTokens = estimateTokens(text);
+        int estimatedTokens = TokenEstimator.estimateTokens(text);
         eventPublisher.publishEvent(
                 new EmbeddingCallEvent(
                         "BGE-small-zh-v1.5",
@@ -132,7 +133,7 @@ public class LangChain4jEmbeddingService implements EmbeddingService {
         long latencyMs = System.currentTimeMillis() - startMs;
 
         int totalTextLen = texts.stream().mapToInt(String::length).sum();
-        int estimatedTokens = estimateTokens(String.join("", texts));
+        int estimatedTokens = TokenEstimator.estimateTokens(String.join("", texts));
         eventPublisher.publishEvent(
                 new EmbeddingCallEvent(
                         "BGE-small-zh-v1.5",
@@ -183,18 +184,4 @@ public class LangChain4jEmbeddingService implements EmbeddingService {
         }
     }
 
-    /** 估算 Token 数量（中文约 1 token/1.5 字，英文约 1 token/4 字符） */
-    private int estimateTokens(String text) {
-        if (text == null || text.isEmpty()) return 0;
-        int chineseChars = 0;
-        int otherChars = 0;
-        for (char c : text.toCharArray()) {
-            if (c >= 0x4E00 && c <= 0x9FFF) {
-                chineseChars++;
-            } else {
-                otherChars++;
-            }
-        }
-        return (int) Math.ceil(chineseChars / 1.5 + otherChars / 4.0);
-    }
 }

@@ -6,10 +6,12 @@ import static org.mockito.Mockito.*;
 
 import com.shiyu.ai.common.foundation.api.Result;
 import com.shiyu.ai.common.web.auth.ActorContextHttpAdapter;
+import com.shiyu.ai.iam.implementation.application.authentication.EmailNotVerifiedException;
 import com.shiyu.ai.iam.implementation.handler.LoginRateLimiter;
 import com.shiyu.ai.iam.implementation.request.*;
 import com.shiyu.ai.iam.implementation.service.AuthService;
 import com.shiyu.ai.iam.implementation.service.UserService;
+import com.shiyu.ai.iam.implementation.service.VerificationCodeChannel;
 import com.shiyu.ai.iam.implementation.vo.LoginResponseVO;
 import com.shiyu.ai.iam.implementation.vo.UserVO;
 import com.shiyu.ai.kernel.context.ActorContext;
@@ -63,18 +65,48 @@ class AuthControllerCoverageTest {
     }
 
     @Test
+    void loginReturnsClearMessageWhenEmailNotVerified() {
+        when(limiter.getClientIp()).thenReturn("10.0.0.1");
+        when(limiter.isAllowed("10.0.0.1")).thenReturn(true);
+        LoginRequest request = new LoginRequest();
+        request.setUsername("alice");
+        request.setPassword("secret");
+        when(auth.login("alice", "secret", null, "10.0.0.1"))
+                .thenThrow(new EmailNotVerifiedException());
+        Result<LoginResponseVO> result = controller.login(request);
+        assertFalse(result.isSuccess());
+        assertEquals("邮箱未验证，请先完成邮箱验证", result.getMessage());
+
+        CodeLoginRequest codeRequest = new CodeLoginRequest();
+        codeRequest.setPhone("13800000000");
+        codeRequest.setCode("123456");
+        when(auth.codeLogin("13800000000", "123456", null))
+                .thenThrow(new EmailNotVerifiedException());
+        Result<LoginResponseVO> codeResult = controller.codeLogin(codeRequest);
+        assertFalse(codeResult.isSuccess());
+        assertEquals("邮箱未验证，请先完成邮箱验证", codeResult.getMessage());
+    }
+
+    @Test
     void authMutationAndTokenEndpointsMapSuccessAndFailures() {
         LoginRequest login = new LoginRequest();
         login.setUsername("alice");
         login.setPassword("secret");
         login.setEmail("a@example.com");
-        when(auth.register("alice", "secret", "a@example.com")).thenReturn(new LoginResponseVO());
+        login.setCaptchaKey("k");
+        login.setCaptcha("ok");
+        login.setEmailCode("123456");
+        when(limiter.getClientIp()).thenReturn("10.0.0.1");
+        when(limiter.isAllowed("10.0.0.1")).thenReturn(true);
+        when(auth.register("alice", "secret", "a@example.com", "k", "ok", "123456"))
+                .thenReturn(new LoginResponseVO());
         assertTrue(controller.register(login).isSuccess());
-        when(auth.register(anyString(), anyString(), anyString()))
-                .thenThrow(new IllegalArgumentException("用户名已存在: alice"));
+        when(auth.register(anyString(), anyString(), anyString(), anyString(), anyString(),
+                        anyString()))
+                .thenThrow(new IllegalArgumentException("用户名已存在"));
         Result<LoginResponseVO> registerFailure = controller.register(login);
         assertFalse(registerFailure.isSuccess());
-        assertEquals("注册失败，请检查输入", registerFailure.getMessage());
+        assertEquals("用户名已存在", registerFailure.getMessage());
         assertFalse(registerFailure.getMessage().contains("alice"));
 
         CodeLoginRequest code = new CodeLoginRequest();
@@ -112,7 +144,7 @@ class AuthControllerCoverageTest {
                 .thenThrow(new IllegalArgumentException("invalid"));
         Result<Boolean> forgetFailure = controller.forgetPassword(forget);
         assertFalse(forgetFailure.isSuccess());
-        assertEquals("找回密码失败，请检查输入", forgetFailure.getMessage());
+        assertEquals("invalid", forgetFailure.getMessage());
 
         RefreshTokenRequest refresh = new RefreshTokenRequest();
         refresh.setAccessToken("old");
@@ -122,6 +154,52 @@ class AuthControllerCoverageTest {
         assertFalse(controller.refreshToken(refresh).isSuccess());
         when(auth.refreshToken("old")).thenThrow(new IllegalStateException("expired"));
         assertFalse(controller.refreshToken(refresh).isSuccess());
+    }
+
+    @Test
+    void registerIsRateLimited() {
+        when(limiter.getClientIp()).thenReturn("10.0.0.1");
+        when(limiter.isAllowed("10.0.0.1")).thenReturn(false);
+        LoginRequest request = new LoginRequest();
+        request.setUsername("alice");
+        request.setPassword("Secret123");
+        request.setEmail("a@example.com");
+        request.setCaptchaKey("k");
+        request.setCaptcha("ok");
+        request.setEmailCode("123456");
+        Result<LoginResponseVO> result = controller.register(request);
+        assertFalse(result.isSuccess());
+        assertEquals("注册尝试过于频繁，请稍后再试", result.getMessage());
+        verify(auth, never())
+                .register(anyString(), anyString(), anyString(), anyString(), anyString(),
+                        anyString());
+    }
+
+    @Test
+    void sendVerificationCodeIsRateLimitedAndReportsUnconfiguredChannel() {
+        when(limiter.getClientIp()).thenReturn("10.0.0.1");
+        SendVerificationCodeRequest request = new SendVerificationCodeRequest();
+        request.setChannel(VerificationCodeChannel.EMAIL);
+        request.setRecipient("a@example.com");
+        request.setCaptchaKey("k");
+        request.setCaptchaCode("ok");
+
+        when(limiter.isAllowed("10.0.0.1")).thenReturn(false);
+        assertFalse(controller.sendVerificationCode(request).isSuccess());
+
+        when(limiter.isAllowed("10.0.0.1")).thenReturn(true);
+        doNothing()
+                .when(auth)
+                .sendVerificationCode(VerificationCodeChannel.EMAIL, "a@example.com", "k", "ok");
+        assertTrue(controller.sendVerificationCode(request).isSuccess());
+
+        // 未接通邮件 / 短信投递器时明确报“通道未配置”，而不是静默失败。
+        doThrow(new IllegalStateException("verification channel not configured"))
+                .when(auth)
+                .sendVerificationCode(any(), anyString(), anyString(), anyString());
+        Result<Boolean> unconfigured = controller.sendVerificationCode(request);
+        assertFalse(unconfigured.isSuccess());
+        assertEquals("验证码通道未配置，请联系管理员", unconfigured.getMessage());
     }
 
     @Test

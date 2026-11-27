@@ -13,6 +13,7 @@ import com.shiyu.ai.education.implementation.application.TrustedScoreAnalysisSer
 import com.shiyu.ai.education.implementation.domain.AbilityValue;
 import com.shiyu.ai.education.implementation.domain.ReviewScheduler;
 import com.shiyu.ai.education.implementation.domain.model.QuestionBO;
+import com.shiyu.ai.education.implementation.domain.port.repository.QuestionRepository;
 import com.shiyu.ai.education.implementation.domain.port.repository.ReviewTaskRepository;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.TenantId;
@@ -51,7 +52,15 @@ class EducationAgentNodeTest {
     @Test
     void practiceNodeCoversValidationDifficultyAndJsonParsing() throws Exception {
         ChatEngine engine = mock(ChatEngine.class);
-        TestPracticeNode node = new TestPracticeNode(engine, 2);
+        QuestionRepository questions = mock(QuestionRepository.class);
+        doAnswer(
+                        invocation -> {
+                            ((QuestionBO) invocation.getArgument(1)).setId(100L);
+                            return 1;
+                        })
+                .when(questions)
+                .insert(eq(new TenantId(1L)), any(QuestionBO.class));
+        TestPracticeNode node = new TestPracticeNode(engine, 2, questions);
 
         NodeOutput missing = node.execute(NodeInput.fromMap(Map.of()));
         assertFalse(missing.isSuccess());
@@ -81,9 +90,22 @@ class EducationAgentNodeTest {
                                         2L)));
         assertTrue(result.isSuccess());
         assertEquals(1, result.getData("questionCount", -1));
+        assertEquals(1, result.getData("persistedCount", -1));
         assertEquals(3, result.getData("difficultyLevel", -1));
         assertTrue(result.getData("practiceDone", false));
         verify(engine).chat(any());
+        // 解析出的练习题已落库：公开练习题，年级取默认值（输入未提供年级）。
+        verify(questions)
+                .insert(
+                        eq(new TenantId(1L)),
+                        argThat(
+                                q ->
+                                        "PRACTICE".equals(q.getPurpose())
+                                                && "CHOICE".equals(q.getType())
+                                                && Integer.valueOf(PracticeNode.DEFAULT_GRADE)
+                                                        .equals(q.getGrade())
+                                                && Integer.valueOf(1).equals(q.getStatus())
+                                                && "x".equals(q.getTitle())));
 
         when(engine.chat(any()))
                 .thenReturn(ChatResponse.builder().success(false).errorMessage("down").build());
@@ -183,7 +205,9 @@ class EducationAgentNodeTest {
                                         "userId",
                                         2L)));
         assertTrue(malformed.isSuccess());
-        assertEquals(3, malformed.getData("questionCount", 0));
+        // JSON 解析器会丢弃这三行畸形内容（缺题干、非合法 JSON），不再像旧的手写解析那样产出空字段题目。
+        assertEquals(0, malformed.getData("questionCount", -1));
+        assertEquals(0, malformed.getData("persistedCount", -1));
         assertThrows(
                 IllegalArgumentException.class,
                 () ->
@@ -198,6 +222,62 @@ class EducationAgentNodeTest {
                                                 1L,
                                                 "userId",
                                                 0L))));
+    }
+
+    @Test
+    void practiceNodeUsesSuppliedGradeAndDropsQuestionsThatFailToPersist() throws Exception {
+        ChatEngine engine = mock(ChatEngine.class);
+        QuestionRepository questions = mock(QuestionRepository.class);
+        TestPracticeNode node = new TestPracticeNode(engine, 2, questions);
+        when(engine.chat(any()))
+                .thenReturn(
+                        ChatResponse.builder()
+                                .success(true)
+                                .content(
+                                        "{\"type\":\"CHOICE\",\"title\":\"graded\",\"options\":[\"A\",\"B\"],\"answer\":\"A\"}")
+                                .build());
+
+        // 输入提供年级 9 时落库题目年级为 9，不再写死 8 年级。
+        NodeOutput graded =
+                node.execute(
+                        NodeInput.fromMap(
+                                Map.of(
+                                        "knowledge",
+                                        KNOWLEDGE,
+                                        "overallScore",
+                                        45.0,
+                                        "grade",
+                                        9,
+                                        "tenantId",
+                                        1L,
+                                        "userId",
+                                        2L)));
+        assertTrue(graded.isSuccess());
+        assertEquals(1, graded.getData("questionCount", -1));
+        assertEquals(9, graded.getData("grade", -1));
+        verify(questions)
+                .insert(
+                        eq(new TenantId(1L)),
+                        argThat(q -> Integer.valueOf(9).equals(q.getGrade())));
+
+        // 落库失败的题目被丢弃，不返回给下游，节点仍成功。
+        when(questions.insert(eq(new TenantId(1L)), any(QuestionBO.class)))
+                .thenThrow(new RuntimeException("db down"));
+        NodeOutput dropped =
+                node.execute(
+                        NodeInput.fromMap(
+                                Map.of(
+                                        "knowledge",
+                                        KNOWLEDGE,
+                                        "overallScore",
+                                        45.0,
+                                        "tenantId",
+                                        1L,
+                                        "userId",
+                                        2L)));
+        assertTrue(dropped.isSuccess());
+        assertEquals(0, dropped.getData("questionCount", -1));
+        assertEquals(0, dropped.getData("persistedCount", -1));
     }
 
     @Test
@@ -420,6 +500,10 @@ class EducationAgentNodeTest {
     private static final class TestPracticeNode extends PracticeNode {
         private TestPracticeNode(ChatEngine engine, int count) {
             super(engine, count);
+        }
+
+        private TestPracticeNode(ChatEngine engine, int count, QuestionRepository questions) {
+            super(engine, questions, count);
         }
 
         private NodeOutput execute(NodeInput input) throws Exception {

@@ -137,6 +137,19 @@ public interface KnowledgeRepository {
     boolean existsBySpaceAndCode(TenantId tenantId, Long spaceId, String code);
 
     /**
+     * 在数据库层按空间与关键词检索知识点：仅返回名称或描述包含关键词的行，
+     * 不再全量拉回内存过滤；返回行数不超过 limit。
+     *
+     * @param tenantId 当前操作涉及的租户标识。
+     * @param spaceId 用于定位space的标识。
+     * @param keyword 用于匹配名称或描述的关键词。
+     * @param limit 最多返回的数据数量。
+     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     */
+    List<KnowledgeBO> searchBySpaceAndKeyword(
+            TenantId tenantId, Long spaceId, String keyword, int limit);
+
+    /**
      * 查询 知识 相关业务数据，并返回处理结果。
      *
      * @param tenantId 当前操作涉及的租户标识。

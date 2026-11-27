@@ -76,15 +76,15 @@ class ModelManagerDeepCoverageTest {
         ModelManager manager = new ModelManager(platforms, models, properties);
         manager.reloadFromDb();
         assertFalse(manager.isDbLoaded());
-        assertTrue(
-                List.of("OPENAI", "DEEPSEEK", "OPENROUTER", "SILICON_FLOW", "OLLAMA")
-                        .contains(manager.getDefaultPlatform()));
+        // 未配置默认平台时，按平台标识排序取第一个：硬编码的 5 个默认平台中 DEEPSEEK 排最前。
+        assertEquals("DEEPSEEK", manager.getDefaultPlatform());
         assertTrue(manager.availableModels().size() >= 5);
         manager.getAdapter("OPENAI");
         verify(platforms, times(1)).selectAllEnabled(new TenantId(4L));
 
         PlatformProperties noTenant = new PlatformProperties();
         ModelManager empty = new ModelManager(platforms, models, noTenant);
+        // 该管理器从未加载过适配器（构造器不调 reloadFromDb），无任何可用平台时返回固定兜底。
         assertEquals("SILICON_FLOW", empty.getDefaultPlatform());
         assertThrows(IllegalArgumentException.class, () -> empty.getAdapter("missing"));
     }

@@ -390,11 +390,12 @@ class DatabaseInitializerTest {
                 1, scalar(dataSource, "SELECT COUNT(*) FROM AUTH_USER WHERE USERNAME='admin'"));
         assertEquals(3, scalar(dataSource, "SELECT COUNT(*) FROM AUTH_ROLE"));
         assertEquals(38, scalar(dataSource, "SELECT COUNT(*) FROM AUTH_MENU"));
-        assertEquals(116, scalar(dataSource, "SELECT COUNT(*) FROM AUTH_AUTH_CODE"));
+        // 117 = 116 个原有权限码 + P0-6 新增的 file:download（ID 123）；角色授权 234 = 232 + 该码的 2 条授权。
+        assertEquals(117, scalar(dataSource, "SELECT COUNT(*) FROM AUTH_AUTH_CODE"));
         assertEquals(38, scalar(dataSource, "SELECT COUNT(*) FROM AUTH_TENANT_MENU"));
-        assertEquals(116, scalar(dataSource, "SELECT COUNT(*) FROM AUTH_TENANT_AUTH_CODE"));
+        assertEquals(117, scalar(dataSource, "SELECT COUNT(*) FROM AUTH_TENANT_AUTH_CODE"));
         assertTrue(scalar(dataSource, "SELECT COUNT(*) FROM AUTH_ROLE_SCOPE_MENU") >= 99);
-        assertEquals(232, scalar(dataSource, "SELECT COUNT(*) FROM AUTH_ROLE_SCOPE_AUTH_CODE"));
+        assertEquals(234, scalar(dataSource, "SELECT COUNT(*) FROM AUTH_ROLE_SCOPE_AUTH_CODE"));
         assertEquals(1, scalar(dataSource,
                 "SELECT COUNT(*) FROM AUTH_AUTH_CODE WHERE CODE='plugin:market'"));
         assertEquals(2, scalar(dataSource,
@@ -723,7 +724,36 @@ class DatabaseInitializerTest {
     }
 
     @Test
-    void refusesOldBaselineWithoutChangingExistingData() throws Exception {
+    void migratesOldBaselineToCurrentWhilePreservingExistingData() throws Exception {
+        DataSource dataSource = newDataSource();
+        DatabaseInitializer initializer = newInitializer(dataSource);
+        initializer.initialize();
+
+        execute(
+                dataSource,
+                "INSERT INTO COMMON_DICT"
+                    + " (ID,DICT_TYPE,DICT_LABEL,DICT_VALUE,TENANT_ID,REMARK,CREATE_BY,UPDATE_BY)"
+                    + " VALUES (9999,'migration-check','保留业务数据','kept',1,'must survive"
+                    + " migration','test','test')");
+        execute(dataSource, "UPDATE COMMON_SCHEMA_BASELINE SET BASELINE_VERSION='3'");
+
+        initializer.initialize();
+
+        assertEquals(
+                1,
+                scalar(
+                        dataSource,
+                        "SELECT COUNT(*) FROM COMMON_SCHEMA_BASELINE WHERE BASELINE_VERSION='4'"));
+        assertEquals(
+                1,
+                scalar(
+                        dataSource,
+                        "SELECT COUNT(*) FROM COMMON_DICT WHERE ID=9999 AND DICT_VALUE='kept'"));
+        assertEquals(117, scalar(dataSource, "SELECT COUNT(*) FROM AUTH_AUTH_CODE"));
+    }
+
+    @Test
+    void refusesLegacyTablesAfterMigratingOldBaseline() throws Exception {
         DataSource dataSource = newDataSource();
         DatabaseInitializer initializer = newInitializer(dataSource);
         initializer.initialize();
@@ -746,12 +776,14 @@ class DatabaseInitializerTest {
         IllegalStateException error =
                 assertThrows(IllegalStateException.class, initializer::initialize);
 
-        assertTrue(error.getMessage().contains("manual rebuild required"));
+        // 迁移本身已执行（标记已升到 4），但遗留表让最终的 schema 校验仍然拒绝启动，业务数据原样保留。
+        assertTrue(error.getMessage().contains("schema does not match baseline"));
+        assertTrue(error.getMessage().contains("MEMORY_LONG_TERM_MEMORY"));
         assertEquals(
                 1,
                 scalar(
                         dataSource,
-                        "SELECT COUNT(*) FROM COMMON_SCHEMA_BASELINE WHERE BASELINE_VERSION='3'"));
+                        "SELECT COUNT(*) FROM COMMON_SCHEMA_BASELINE WHERE BASELINE_VERSION='4'"));
         assertEquals(
                 1,
                 scalar(

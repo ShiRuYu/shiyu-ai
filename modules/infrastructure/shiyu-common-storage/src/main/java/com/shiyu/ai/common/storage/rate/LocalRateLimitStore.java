@@ -8,7 +8,7 @@ import com.shiyu.ai.common.storage.metadata.*;
 import com.shiyu.ai.common.storage.security.*;
 import com.shiyu.ai.common.storage.vector.*;
 
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import com.shiyu.ai.common.storage.config.ConditionalOnRedisProvider;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
@@ -18,11 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 管理 Local Rate Limit 相关的运行时状态、注册信息或临时数据。
  */
 @Component
-@ConditionalOnProperty(
-        prefix = "shiyu.infrastructure.redis",
-        name = "provider",
-        havingValue = "disabled",
-        matchIfMissing = true)
+@ConditionalOnRedisProvider("disabled")
 public class LocalRateLimitStore implements RateLimitStore {
     private final ConcurrentHashMap<String, Window> windows = new ConcurrentHashMap<>();
 

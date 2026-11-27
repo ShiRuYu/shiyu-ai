@@ -18,6 +18,8 @@ mybatis-flex:
       driver-class-name: org.postgresql.Driver
       url: ${SHIYU_DB_URL:jdbc:postgresql://localhost:5433/postgres}
       username: ${SHIYU_DB_USERNAME:postgres}
-      ## 本地数据库，不要删除这个密码
-      password: ${SHIYU_DB_PASSWORD:FjEdY+0ShHBJNTHuNl5cyQVmWlG23vaC}
+      # 数据库密码必须由环境变量 SHIYU_DB_PASSWORD 提供，不设默认值。
+      # 旧默认密码保留在此作记录（已注释，不生效；本地调试可临时取消注释，提交前务必恢复）：
+      # password: FjEdY+0ShHBJNTHuNl5cyQVmWlG23vaC
+      password: ${SHIYU_DB_PASSWORD:}
       validation-query: SELECT 1

@@ -11,6 +11,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -29,6 +30,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.h2.jdbcx.JdbcDataSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.dao.DuplicateKeyException;
 
@@ -52,13 +54,13 @@ class UsageRecordRepositoryImplTest {
         dataSource.setURL("jdbc:h2:mem:platform-usage-test;DB_CLOSE_DELAY=-1");
         PlatformUsageRepositoryImpl platform =
                 new PlatformUsageRepositoryImpl(mapper, modelCatalog, dataSource);
-        when(mapper.getOverviewAllTenants()).thenReturn(Map.of("total_calls", 3L));
-        when(mapper.selectAllLlmRecords()).thenReturn(List.of());
+        when(mapper.getOverviewSinceAllTenants(any())).thenReturn(Map.of("total_calls", 3L));
+        when(mapper.selectAllLlmRecordsSince(any())).thenReturn(List.of());
 
         TenantScope.clear();
         assertEquals(3L, platform.getOverview().get("total_calls"));
-        verify(mapper).getOverviewAllTenants();
-        verify(mapper).selectAllLlmRecords();
+        verify(mapper).getOverviewSinceAllTenants(any());
+        verify(mapper).selectAllLlmRecordsSince(any());
     }
 
     @BeforeEach
@@ -78,7 +80,7 @@ class UsageRecordRepositoryImplTest {
 
     @Test
     void aggregatesLlmRecordsWithoutDatabaseJsonFunctions() {
-        when(mapper.selectLlmRecords(anyLong()))
+        when(mapper.selectLlmRecordsSince(any(), anyLong()))
                 .thenReturn(
                         List.of(
                                 record(
@@ -113,7 +115,7 @@ class UsageRecordRepositoryImplTest {
                 record("LLM", "{\"platform\":\"deepseek\",\"model\":\"deepseek-flash\"}", 10);
         record.setInputTokens(49L);
         record.setOutputTokens(45L);
-        when(mapper.selectLlmRecords(anyLong())).thenReturn(List.of(record));
+        when(mapper.selectLlmRecordsSince(any(), anyLong())).thenReturn(List.of(record));
 
         assertEquals(94L, repository.aggregateByModel().getFirst().get("total_tokens"));
         assertEquals(94L, repository.getOverview().get("total_tokens"));
@@ -121,7 +123,7 @@ class UsageRecordRepositoryImplTest {
 
     @Test
     void excludesUnknownConversationCostsFromTotalsAndReportsTheirCount() {
-        when(mapper.selectLlmRecords(anyLong()))
+        when(mapper.selectLlmRecordsSince(any(), anyLong()))
                 .thenReturn(
                         List.of(
                                 record(
@@ -142,7 +144,7 @@ class UsageRecordRepositoryImplTest {
 
     @Test
     void treatsLegacyConversationRecordsWithoutPricingMetadataAsUnknown() {
-        when(mapper.selectLlmRecords(anyLong()))
+        when(mapper.selectLlmRecordsSince(any(), anyLong()))
                 .thenReturn(
                         List.of(
                                 record(
@@ -159,7 +161,7 @@ class UsageRecordRepositoryImplTest {
 
     @Test
     void treatsLegacyZeroFallbackPricingAsUnknownWhenTokensWereUsed() {
-        when(mapper.selectLlmRecords(anyLong()))
+        when(mapper.selectLlmRecordsSince(any(), anyLong()))
                 .thenReturn(
                         List.of(
                                 record(
@@ -177,8 +179,8 @@ class UsageRecordRepositoryImplTest {
 
     @Test
     void normalizesOverviewAliasesAndIncludesConfiguredCatalogCounts() {
-        when(mapper.getOverview(anyLong())).thenReturn(Map.of("TOTAL_CALLS", 3L, "AVG_LATENCY_MS", 12.5));
-        when(mapper.selectLlmRecords(anyLong()))
+        when(mapper.getOverviewSince(anyLong(), any())).thenReturn(Map.of("TOTAL_CALLS", 3L, "AVG_LATENCY_MS", 12.5));
+        when(mapper.selectLlmRecordsSince(any(), anyLong()))
                 .thenReturn(
                         List.of(
                                 record("LLM", "{\"totalTokens\":20,\"cost\":0.25}", 10),
@@ -201,7 +203,7 @@ class UsageRecordRepositoryImplTest {
                         List.of(
                                 record("LLM", "{\"totalTokens\":7,\"cost\":0.2}", 14, now),
                                 record("LLM", "{\"totalTokens\":3,\"cost\":0.1}", 6, now)));
-        when(mapper.selectEmbeddingRecords(anyLong()))
+        when(mapper.selectEmbeddingRecordsSince(any(), anyLong()))
                 .thenReturn(
                         List.of(
                                 record(
@@ -330,8 +332,8 @@ class UsageRecordRepositoryImplTest {
         UsageRecordDO blank = record("LLM", "", 0);
         malformed.setCreateTime(null);
         blank.setCreateTime(null);
-        when(mapper.selectLlmRecords(anyLong())).thenReturn(List.of(malformed, blank));
-        when(mapper.getOverview(anyLong())).thenReturn(null);
+        when(mapper.selectLlmRecordsSince(any(), anyLong())).thenReturn(List.of(malformed, blank));
+        when(mapper.getOverviewSince(anyLong(), any())).thenReturn(null);
 
         Map<String, Object> overview = repository.getOverview();
         assertEquals(0L, overview.get("total_calls"));
@@ -356,7 +358,7 @@ class UsageRecordRepositoryImplTest {
         assertEquals("2026-02", rows.getFirst().get("usage_month"));
         assertEquals(4L, rows.getFirst().get("total_tokens"));
 
-        when(mapper.selectLlmRecords(anyLong()))
+        when(mapper.selectLlmRecordsSince(any(), anyLong()))
                 .thenReturn(List.of(record("LLM", "{\"totalTokens\":1,\"cost\":\"0.1\"}", 1)));
         Map<String, Object> fallback = repository.aggregateByModel().getFirst();
         assertEquals("UNKNOWN", fallback.get("platform"));
@@ -374,8 +376,8 @@ class UsageRecordRepositoryImplTest {
         assertEquals(rows, repository.aggregateByMonth(1));
         verify(mapper, never()).selectRecordsSince(any(), anyLong());
 
-        when(mapper.getOverview(anyLong())).thenReturn(Map.of("total_calls", "5"));
-        when(mapper.selectLlmRecords(anyLong()))
+        when(mapper.getOverviewSince(anyLong(), any())).thenReturn(Map.of("total_calls", "5"));
+        when(mapper.selectLlmRecordsSince(any(), anyLong()))
                 .thenReturn(
                         List.of(
                                 record(
@@ -392,7 +394,7 @@ class UsageRecordRepositoryImplTest {
 
         when(mapper.selectLlmTodayByTenantId(eq(9L), any())).thenReturn(null);
         assertEquals(0L, repository.sumLlmTodayTokensByTenantId(new TenantId(9L)));
-        when(mapper.selectEmbeddingRecords(anyLong())).thenReturn(null);
+        when(mapper.selectEmbeddingRecordsSince(any(), anyLong())).thenReturn(null);
         assertEquals(0L, repository.getEmbeddingOverview().get("total_calls"));
     }
 
@@ -458,9 +460,9 @@ class UsageRecordRepositoryImplTest {
         when(mapper.aggregateByDayAllTenants(1)).thenReturn(periodRows);
         when(mapper.aggregateByWeekAllTenants(1)).thenReturn(periodRows);
         when(mapper.aggregateByMonthAllTenants(1)).thenReturn(periodRows);
-        when(mapper.selectAllLlmRecords()).thenReturn(List.of(first, second));
         when(mapper.selectAllLlmRecordsSince(any())).thenReturn(List.of(first, second));
-        when(mapper.selectAllEmbeddingRecords()).thenReturn(List.of(
+        when(mapper.selectAllLlmRecordsSince(any())).thenReturn(List.of(first, second));
+        when(mapper.selectAllEmbeddingRecordsSince(any())).thenReturn(List.of(
                 record("EMBEDDING", "{\"estimatedTokens\":3,\"vectorCount\":2}", 12, today)));
 
         TenantScope.clear();
@@ -473,7 +475,7 @@ class UsageRecordRepositoryImplTest {
         assertEquals(10L, platform.aggregateLlmByMonth(1).getFirst().get("total_tokens"));
         assertEquals(3L, platform.getEmbeddingOverview().get("total_estimated_tokens"));
         verify(mapper, never()).selectRecordsSince(any(), anyLong());
-        verify(mapper, never()).selectLlmRecords(anyLong());
+        verify(mapper, never()).selectLlmRecordsSince(any(), anyLong());
     }
 
     @Test
@@ -491,6 +493,73 @@ class UsageRecordRepositoryImplTest {
         verify(mapper).aggregateByDay(1, 9L);
         verify(mapper).aggregateByWeek(1, 9L);
         verify(mapper).aggregateByMonth(1, 9L);
+    }
+
+    @Test
+    void overviewDefaultsToThirtyDays() {
+        when(mapper.getOverviewSince(anyLong(), any())).thenReturn(Map.of("total_calls", 1L));
+        when(mapper.selectLlmRecordsSince(any(), anyLong())).thenReturn(List.of());
+
+        repository.getOverview();
+
+        ArgumentCaptor<LocalDateTime> start = ArgumentCaptor.forClass(LocalDateTime.class);
+        verify(mapper).getOverviewSince(eq(9L), start.capture());
+        assertWindowIsDaysAgo(start.getValue(), 30);
+        verify(mapper).selectLlmRecordsSince(any(), eq(9L));
+    }
+
+    @Test
+    void overviewAndModelAndEmbeddingRespectTheRequestedWindow() {
+        when(mapper.getOverviewSince(anyLong(), any())).thenReturn(Map.of("total_calls", 1L));
+        when(mapper.selectLlmRecordsSince(any(), anyLong())).thenReturn(List.of());
+        when(mapper.selectEmbeddingRecordsSince(any(), anyLong())).thenReturn(List.of());
+
+        repository.getOverview(7);
+        repository.aggregateByModel(7);
+        repository.getEmbeddingOverview(7);
+
+        ArgumentCaptor<LocalDateTime> start = ArgumentCaptor.forClass(LocalDateTime.class);
+        verify(mapper).getOverviewSince(eq(9L), start.capture());
+        assertWindowIsDaysAgo(start.getValue(), 7);
+        verify(mapper, times(2)).selectLlmRecordsSince(any(), eq(9L));
+        verify(mapper).selectEmbeddingRecordsSince(any(), eq(9L));
+    }
+
+    @Test
+    void overviewWindowIsCappedAt366Days() {
+        when(mapper.getOverviewSince(anyLong(), any())).thenReturn(Map.of("total_calls", 0L));
+        when(mapper.selectLlmRecordsSince(any(), anyLong())).thenReturn(List.of());
+
+        repository.getOverview(10_000);
+
+        ArgumentCaptor<LocalDateTime> start = ArgumentCaptor.forClass(LocalDateTime.class);
+        verify(mapper).getOverviewSince(eq(9L), start.capture());
+        assertWindowIsDaysAgo(start.getValue(), 366);
+    }
+
+    @Test
+    void platformOverviewDefaultsToThirtyDays() {
+        JdbcDataSource dataSource = new JdbcDataSource();
+        dataSource.setURL("jdbc:h2:mem:platform-overview-window;DB_CLOSE_DELAY=-1");
+        PlatformUsageRepositoryImpl platform =
+                new PlatformUsageRepositoryImpl(mapper, modelCatalog, dataSource);
+        when(mapper.getOverviewSinceAllTenants(any())).thenReturn(Map.of("total_calls", 3L));
+        when(mapper.selectAllLlmRecordsSince(any())).thenReturn(List.of());
+
+        TenantScope.clear();
+        assertEquals(3L, platform.getOverview().get("total_calls"));
+        ArgumentCaptor<LocalDateTime> start = ArgumentCaptor.forClass(LocalDateTime.class);
+        verify(mapper).getOverviewSinceAllTenants(start.capture());
+        assertWindowIsDaysAgo(start.getValue(), 30);
+    }
+
+    private static void assertWindowIsDaysAgo(LocalDateTime start, int days) {
+        assertTrue(
+                start.isAfter(LocalDateTime.now().minusDays(days).minusMinutes(1)),
+                "window should start about " + days + " days ago, was " + start);
+        assertTrue(
+                start.isBefore(LocalDateTime.now().minusDays(days - 1)),
+                "window should start about " + days + " days ago, was " + start);
     }
 
     /** 无需连接实际 PostgreSQL，即可验证可移植 SQL 聚合路径。 */

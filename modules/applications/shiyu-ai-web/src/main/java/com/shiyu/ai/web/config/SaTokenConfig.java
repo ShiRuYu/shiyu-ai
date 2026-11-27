@@ -17,8 +17,6 @@ import jakarta.annotation.PostConstruct;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-import java.nio.charset.StandardCharsets;
-import java.util.Base64;
 import java.util.List;
 
 /**
@@ -44,20 +42,20 @@ public class SaTokenConfig {
     /**
      * 重写 Sa-Token 框架内部算法策略
      *
-     * <p>格式：Base64(userId)_{random50} - 前缀是 userId 的 Base64 编码（可逆），不含原始 userId 明文 - 服务器重启后仍能从 token
-     * 字符串中恢复 userId - 后缀是 50 位随机字符串，保证 token 不可预测
+     * <p>格式：64 位随机不透明字符串（{@code [A-Za-z0-9]{64}}），不含任何用户信息。
+     * token 与 userId 的对应关系只存在服务端（登录时写入用户 ext_info 的 tokens
+     * 映射，校验时由 {@code SaTokenDaoImpl} 经该映射反查），拿到 token 本身
+     * 反推不出 userId，伪造的 token 也查不到对应关系、通不过校验。
+     *
+     * <p>旧格式 {@code Base64(userId)_{random50}} 是可逆的：前缀解码即 userId，
+     * 任何人都能从 token 里读出用户 id 并拼出“合法形态”的 token。该格式已不再
+     * 被接受：{@code SaTokenDaoImpl} 不再从 token 前缀解析 userId，已签发的旧
+     * token 在部署后立即失效，持有旧 token 的用户需重新登录。
      */
     @PostConstruct
     public void rewriteSaStrategy() {
         SaStrategy.instance.createToken =
-                (loginId, loginType) -> {
-                    String encoded =
-                            Base64.getUrlEncoder()
-                                    .withoutPadding()
-                                    .encodeToString(
-                                            loginId.toString().getBytes(StandardCharsets.UTF_8));
-                    return encoded + "_" + SaFoxUtil.getRandomString(50);
-                };
+                (loginId, loginType) -> SaFoxUtil.getRandomString(64);
     }
 
     /**

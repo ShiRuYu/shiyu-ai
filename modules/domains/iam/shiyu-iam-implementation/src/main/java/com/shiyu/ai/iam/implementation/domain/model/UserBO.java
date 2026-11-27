@@ -55,6 +55,12 @@ public class UserBO implements Serializable {
     /** 邮箱 */
     private String email;
 
+    /**
+     * 邮箱是否已验证（NULL=老账号 grandfather，登录放行；TRUE=已验证；FALSE=未验证，登录拒绝）。
+     * 注册与找回密码凭邮箱验证码成功后置 TRUE；管理员建号默认 NULL；管理员更新可显式改值。
+     */
+    private Boolean emailVerified;
+
     /** 手机号 */
     private String phone;
 

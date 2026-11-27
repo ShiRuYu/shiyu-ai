@@ -4,6 +4,7 @@ import com.shiyu.ai.tooling.contract.api.ToolService;
 import com.shiyu.ai.tooling.contract.api.ToolService.ToolExecutionContext;
 import com.shiyu.ai.tooling.implementation.tool.mcp.McpToolDescriptor;
 import com.shiyu.ai.tooling.implementation.tool.mcp.McpToolDescriptor.ParameterInfo;
+import com.shiyu.ai.tooling.implementation.tool.mcp.McpToolRegistry;
 
 import jakarta.annotation.PostConstruct;
 
@@ -21,17 +22,26 @@ import java.util.stream.Collectors;
 
 /**
  * 提供 工具 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ *
+ * <p>工具描述符的唯一事实来源是 {@link #descriptorRegistry}（即 MCP 工具市场看到
+ * 的同一注册表）：注册/注销同时写描述符与执行器，查询直接读注册表，不再另维护
+ * 一份快照，避免两边静默漂移。
  */
 @Slf4j
 @Service
 public class ToolServiceImpl implements ToolService {
 
-    /** 工具名 → 工具描述 */
-    private final Map<String, McpToolDescriptor> toolRegistry = new ConcurrentHashMap<>();
+    /** 工具描述符的唯一事实来源；同时是 MCP 工具市场读到的注册表。 */
+    private final McpToolRegistry descriptorRegistry = new McpToolRegistry();
 
     /** 工具名 → 执行器 */
     private final Map<String, BiFunction<Map<String, Object>, ToolExecutionContext, Object>> executorRegistry =
             new ConcurrentHashMap<>();
+
+    /** 获取工具描述符的唯一事实来源（MCP 工具市场共用同一实例）。 */
+    public McpToolRegistry getDescriptorRegistry() {
+        return descriptorRegistry;
+    }
 
     /**
      * 执行 工具 相关业务操作，并维护必要的状态和协作关系。
@@ -40,7 +50,7 @@ public class ToolServiceImpl implements ToolService {
     public void init() {
         log.info("初始化内存 Tool 服务，注册内置工具");
         registerBuiltinTools();
-        log.info("内存 Tool 服务初始化完成，已注册 {} 个工具", toolRegistry.size());
+        log.info("内存 Tool 服务初始化完成，已注册 {} 个工具", descriptorRegistry.size());
     }
 
     // ======================== 兼容旧接口的工具定义包装 ========================
@@ -92,7 +102,7 @@ public class ToolServiceImpl implements ToolService {
                         List.of("custom"),
                         "custom",
                         false);
-        toolRegistry.put(name, descriptor);
+        descriptorRegistry.register(descriptor);
         executorRegistry.put(name, (toolArguments, context) -> executor.apply(toolArguments));
         log.info("工具已注册: {} - {}", name, description);
     }
@@ -112,7 +122,7 @@ public class ToolServiceImpl implements ToolService {
                         List.of("custom"),
                         "custom",
                         false);
-        toolRegistry.put(name, descriptor);
+        descriptorRegistry.register(descriptor);
         executorRegistry.put(name, executor);
         log.info("带执行上下文的工具已注册: {} - {}", name, description);
     }
@@ -132,45 +142,46 @@ public class ToolServiceImpl implements ToolService {
                         List.of("builtin"),
                         "builtin",
                         true);
-        toolRegistry.put(name, descriptor);
+        descriptorRegistry.register(descriptor);
         executorRegistry.put(name, (toolArguments, context) -> executor.apply(toolArguments));
     }
 
     /** 注销工具 */
     public void unregisterTool(String name) {
-        toolRegistry.remove(name);
+        descriptorRegistry.unregister(name);
         executorRegistry.remove(name);
         log.info("工具已注销: {}", name);
     }
 
     /** 获取所有已注册的工具定义（兼容旧接口） */
     public List<ToolDefinition> listTools() {
-        return toolRegistry.values().stream()
+        return descriptorRegistry.listTools().stream()
                 .map(this::toToolDefinition)
                 .collect(Collectors.toList());
     }
 
     /** 获取所有已注册的工具描述符 */
     public List<McpToolDescriptor> listToolDescriptors() {
-        return new ArrayList<>(toolRegistry.values());
+        return descriptorRegistry.listTools();
     }
 
     /** 获取单个工具定义 */
     public ToolDefinition getToolDefinition(String name) {
-        McpToolDescriptor desc = toolRegistry.get(name);
+        McpToolDescriptor desc = descriptorRegistry.getTool(name);
         return desc != null ? toToolDefinition(desc) : null;
     }
 
     /** 获取单个工具描述符 */
     public McpToolDescriptor getToolDescriptor(String name) {
-        return toolRegistry.get(name);
+        return descriptorRegistry.getTool(name);
     }
 
     // ======================== 工具执行 ========================
 
     @Override
     public boolean requiresApproval(String toolName) {
-        McpToolDescriptor descriptor = toolName == null ? null : toolRegistry.get(toolName);
+        McpToolDescriptor descriptor =
+                toolName == null ? null : descriptorRegistry.getTool(toolName);
         return descriptor == null || !descriptor.isBuiltin();
     }
 
@@ -202,10 +213,17 @@ public class ToolServiceImpl implements ToolService {
             return new ToolExecutionResult(false, null, "工具名称不能为空");
         }
 
-        McpToolDescriptor def = toolRegistry.get(toolName);
+        McpToolDescriptor def = descriptorRegistry.getTool(toolName);
         if (def == null) {
             return new ToolExecutionResult(
-                    false, null, "未知工具: " + toolName + "，可用工具: " + toolRegistry.keySet());
+                    false,
+                    null,
+                    "未知工具: "
+                            + toolName
+                            + "，可用工具: "
+                            + descriptorRegistry.listTools().stream()
+                                    .map(McpToolDescriptor::getName)
+                                    .collect(Collectors.toSet()));
         }
 
         // 参数校验
@@ -395,7 +413,7 @@ public class ToolServiceImpl implements ToolService {
                             "char_count",
                             text.length(),
                             "word_count",
-                            text.split("\\s+").length,
+                            countWords(text),
                             "chinese_char_count",
                             text.replaceAll("[^\\u4e00-\\u9fa5]", "").length(),
                             "line_count",
@@ -404,6 +422,26 @@ public class ToolServiceImpl implements ToolService {
     }
 
     // ======================== 简易表达式求值器 ========================
+
+    /**
+     * 中文感知的词数：每个中文字符计 1 词，ASCII 字母数字连续串计 1 词。
+     * 旧实现按空白切分，无空白的中文恒为 1。
+     */
+    private static int countWords(String text) {
+        int count = 0;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c >= '\u4e00' && c <= '\u9fa5') {
+                count++;
+            }
+        }
+        java.util.regex.Matcher matcher =
+                java.util.regex.Pattern.compile("[A-Za-z0-9]+").matcher(text);
+        while (matcher.find()) {
+            count++;
+        }
+        return count;
+    }
 
     private static double evaluateSimpleExpression(String expr) {
         expr = expr.replaceAll("\\s+", "");

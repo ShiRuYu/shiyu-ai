@@ -28,7 +28,7 @@ public class ContextAwareRunnable implements Runnable {
      */
     public ContextAwareRunnable(Runnable delegate) {
         this.delegate = delegate;
-        this.contextSnapshot = TaskContext.current().snapshot();
+        this.contextSnapshot = TaskContext.capture();
     }
 
     /**
@@ -36,15 +36,11 @@ public class ContextAwareRunnable implements Runnable {
      */
     @Override
     public void run() {
-        TaskContext originalContext = TaskContext.current().snapshot();
         try {
-            TaskContext.current().restore(contextSnapshot);
-            delegate.run();
+            TaskContext.runWith(contextSnapshot, delegate);
         } catch (Exception e) {
             logger.error("任务执行异常", e);
             throw e;
-        } finally {
-            TaskContext.current().restore(originalContext);
         }
     }
 
@@ -66,16 +62,8 @@ public class ContextAwareRunnable implements Runnable {
      * @return CompletableFuture
      */
     public static <T> CompletableFuture<T> supplyAsync(java.util.function.Supplier<T> supplier) {
-        TaskContext contextSnapshot = TaskContext.current().snapshot();
+        TaskContext contextSnapshot = TaskContext.capture();
         return CompletableFuture.supplyAsync(
-                () -> {
-                    TaskContext originalContext = TaskContext.current();
-                    try {
-                        TaskContext.current().restore(contextSnapshot);
-                        return supplier.get();
-                    } finally {
-                        TaskContext.current().restore(originalContext);
-                    }
-                });
+                () -> TaskContext.runWith(contextSnapshot, supplier));
     }
 }

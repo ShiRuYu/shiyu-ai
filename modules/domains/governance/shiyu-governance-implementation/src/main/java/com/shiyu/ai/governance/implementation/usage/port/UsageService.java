@@ -8,11 +8,21 @@ import java.util.Map;
  */
 public interface UsageService {
     /**
-     * 查询当前租户用量概览。
+     * 查询当前租户用量概览，只统计最近 {@code days} 天。
+     *
+     * @param days 向前统计的天数。
+     * @return 当前租户的用量概览。
+     */
+    Map<String, Object> overview(int days);
+
+    /**
+     * 查询当前租户用量概览，默认最近 30 天。
      *
      * @return 当前租户的用量概览。
      */
-    Map<String, Object> overview();
+    default Map<String, Object> overview() {
+        return overview(30);
+    }
 
     /**
      * 查询当前租户按日用量。
@@ -39,11 +49,21 @@ public interface UsageService {
     List<Map<String, Object>> byMonth(int months);
 
     /**
-     * 查询当前租户按模型用量。
+     * 查询当前租户按模型用量，只统计最近 {@code days} 天。
+     *
+     * @param days 向前统计的天数。
+     * @return 按模型聚合的用量。
+     */
+    List<Map<String, Object>> byModel(int days);
+
+    /**
+     * 查询当前租户按模型用量，默认最近 30 天。
      *
      * @return 按模型聚合的用量。
      */
-    List<Map<String, Object>> byModel();
+    default List<Map<String, Object>> byModel() {
+        return byModel(30);
+    }
 
     /**
      * 查询当前租户按日 LLM 用量。
@@ -70,9 +90,19 @@ public interface UsageService {
     List<Map<String, Object>> llmByMonth(int months);
 
     /**
-     * 查询当前租户 Embedding 用量概览。
+     * 查询当前租户 Embedding 用量概览，只统计最近 {@code days} 天。
+     *
+     * @param days 向前统计的天数。
+     * @return Embedding 用量概览。
+     */
+    Map<String, Object> embeddingOverview(int days);
+
+    /**
+     * 查询当前租户 Embedding 用量概览，默认最近 30 天。
      *
      * @return Embedding 用量概览。
      */
-    Map<String, Object> embeddingOverview();
+    default Map<String, Object> embeddingOverview() {
+        return embeddingOverview(30);
+    }
 }

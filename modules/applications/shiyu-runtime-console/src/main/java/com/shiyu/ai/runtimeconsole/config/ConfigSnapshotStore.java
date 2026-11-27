@@ -31,10 +31,15 @@ public final class ConfigSnapshotStore {
 
     ConfigSnapshotStore(
             Path appHome, ObjectMapper objectMapper, ConfigSecretProtector secretProtector, Clock clock) {
-        this.directory = appHome.toAbsolutePath().normalize().resolve("data/runtime-console/config");
+        this.directory = configDirectory(appHome);
         this.objectMapper = objectMapper;
         this.secretProtector = secretProtector;
         this.clock = clock;
+    }
+
+    /** 返回给定应用运行目录下的控制台配置快照目录，与密钥文件共用同一目录。 */
+    static Path configDirectory(Path appHome) {
+        return appHome.toAbsolutePath().normalize().resolve("data/runtime-console/config");
     }
 
     public synchronized Snapshot current() {

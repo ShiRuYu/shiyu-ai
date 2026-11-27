@@ -3,7 +3,6 @@ package com.shiyu.ai.common.storage.config;
 import com.shiyu.ai.common.storage.api.IdempotencyStore;
 import com.shiyu.ai.common.storage.idempotency.LocalIdempotencyStore;
 
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -11,11 +10,7 @@ import org.springframework.context.annotation.Configuration;
  * 定义 Redis Fallback 基础设施或应用能力的配置项及装配规则。
  */
 @Configuration(proxyBeanMethods = false)
-@ConditionalOnProperty(
-        prefix = "shiyu.infrastructure.redis",
-        name = "provider",
-        havingValue = "disabled",
-        matchIfMissing = true)
+@ConditionalOnRedisProvider("disabled")
 public class RedisFallbackConfiguration {
 
     /**

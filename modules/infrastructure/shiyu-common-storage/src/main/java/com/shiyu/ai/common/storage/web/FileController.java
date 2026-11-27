@@ -58,6 +58,12 @@ public class FileController {
      * storageManager 属性，保存当前对象中的业务数据或协作依赖。
      */
     private final FileStorageManager storageManager;
+    /**
+     * 内容安全扫描器：主上传路径以前从不调用它，任意类型文件都能入库。
+     * 现在上传前必须先过扫描（类型白名单、大小、PDF/Office 签名），
+     * 不通过直接拒绝，不落盘。
+     */
+    private final ContentSecurityScanner securityScanner;
 
     /**
      * 执行 文件 相关业务操作，并维护必要的状态和协作关系。
@@ -109,20 +115,32 @@ public class FileController {
         if (file == null || file.isEmpty()) {
             return Result.fail("上传文件不能为空");
         }
-        try (var inputStream = file.getInputStream()) {
+        try {
+            // 先读入内存再扫描：扫描器按字节数组校验签名，且应用层 multipart
+            // 上限为 200MB，与扫描器上限一致，不会无界吃内存。
+            byte[] content = file.getBytes();
+            securityScanner.validate(file.getOriginalFilename(), file.getContentType(), content);
             StoredFile storedFile =
                     storageManager.upload(
                             tenantNamespace(),
                             file.getOriginalFilename(),
                             file.getContentType(),
                             file.getSize(),
-                            inputStream);
+                            new java.io.ByteArrayInputStream(content));
             log.info(
                     "文件上传成功: keyLength={}, size={}, contentType={}",
                     storedFile.key() == null ? 0 : storedFile.key().length(),
                     file.getSize(),
                     file.getContentType());
             return Result.success(toView(storedFile));
+        } catch (com.shiyu.ai.common.foundation.exception.ServiceException ex) {
+            // 扫描拒绝（类型不在白名单、超大、签名不对）：直接把原因返回调用方，
+            // 不落盘、不走到存储层。
+            log.warn(
+                    "文件上传被安全扫描拒绝: errorType={}, errorMessageLength={}",
+                    ex.getClass().getSimpleName(),
+                    messageLength(ex));
+            return Result.fail(ex.getMessage());
         } catch (IOException ex) {
             log.error(
                     "文件上传失败: errorType={}, errorMessageLength={}",
@@ -138,6 +156,7 @@ public class FileController {
      * @param summary 用于完成本次业务处理的 summary 参数。
      */
     @Operation(summary = "下载文件")
+    @SaCheckPermission("file:download")
     @GetMapping("/download")
     public ResponseEntity<InputStreamResource> download(@RequestParam String key)
             throws IOException {
@@ -199,11 +218,12 @@ public class FileController {
     }
 
     private FileView toView(StoredFile file) {
+        // 一律走带权限校验的 /download 接口返回文件，不直接暴露 S3 公开直链：
+        // 公开直链是永久有效的未鉴权 URL，浏览器还会按 Content-Type 内联渲染
+        // （上传过 HTML 时即存储型 XSS）。下载接口强制 attachment，不内联。
         String url =
-                file.url() == null
-                        ? "/api/iam/files/download?key="
-                                + URLEncoder.encode(file.key(), StandardCharsets.UTF_8)
-                        : file.url();
+                "/api/iam/files/download?key="
+                        + URLEncoder.encode(file.key(), StandardCharsets.UTF_8);
         return new FileView(
                 file.key(),
                 file.name(),

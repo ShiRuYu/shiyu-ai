@@ -49,8 +49,13 @@ public class RuntimeConsoleAutoConfiguration {
     }
 
     @Bean
-    public ConsoleSessionStore consoleSessionStore(Clock consoleClock) {
-        return new ConsoleSessionStore(consoleClock);
+    public ConsoleSessionStore consoleSessionStore(Clock consoleClock, Environment environment) {
+        return new ConsoleSessionStore(
+                consoleClock,
+                environment.getProperty(
+                        "shiyu.console.session-lifetime",
+                        java.time.Duration.class,
+                        ConsoleSessionStore.DEFAULT_SESSION_LIFETIME));
     }
 
     @Bean
@@ -112,7 +117,7 @@ public class RuntimeConsoleAutoConfiguration {
     @Bean
     public ConfigSnapshotStore configSnapshotStore(ObjectMapper objectMapper) {
         Path appHome = Path.of(System.getProperty("app.home", ".")).toAbsolutePath().normalize();
-        return new ConfigSnapshotStore(appHome, objectMapper, new DpapiSecretProtector());
+        return new ConfigSnapshotStore(appHome, objectMapper, SecretProtectorFactory.forPlatform(appHome));
     }
 
     @Bean

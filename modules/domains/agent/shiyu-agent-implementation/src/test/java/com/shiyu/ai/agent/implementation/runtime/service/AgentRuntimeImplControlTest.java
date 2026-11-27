@@ -2,6 +2,10 @@ package com.shiyu.ai.agent.implementation.runtime.service;
 import com.shiyu.ai.agent.implementation.event.model.AgentExecutionCompletedEvent;
 import com.shiyu.ai.agent.implementation.event.model.AgentExecutionFailedEvent;
 import com.shiyu.ai.agent.implementation.event.model.AgentExecutionStartedEvent;
+import com.shiyu.ai.agent.implementation.runtime.port.AgentRuntimeStateStore;
+import com.shiyu.ai.agent.implementation.runtime.service.AgentExecutionLifecycle;
+import com.shiyu.ai.agent.implementation.runtime.service.AgentExecutor;
+import com.shiyu.ai.agent.implementation.runtime.service.AgentRuntimeEventBridge;
 import com.shiyu.ai.agent.implementation.runtime.service.AgentRuntimeImpl;
 import com.shiyu.ai.agent.implementation.runtime.service.AiRuntimeService;
 
@@ -43,6 +47,8 @@ import com.shiyu.ai.agent.contract.runtime.AiRunSource;
 import com.shiyu.ai.agent.contract.runtime.AiRunStatus;
 import com.shiyu.ai.agent.implementation.cache.AgentCacheManager;
 import com.shiyu.ai.agent.implementation.cache.AgentLoader;
+import com.shiyu.ai.agent.implementation.checkpoint.CheckpointManager;
+import com.shiyu.ai.agent.implementation.checkpoint.DbCheckpointStore;
 import com.shiyu.ai.agent.implementation.domain.model.AgentExecutionBO;
 import com.shiyu.ai.agent.implementation.domain.model.AgentCheckpointBO;
 import com.shiyu.ai.agent.implementation.event.publisher.EventPublisher;
@@ -260,7 +266,7 @@ class AgentRuntimeImplControlTest {
     private Disposable disposable;
 
     @Test
-    void modelChunksReachRuntimeSubscribersBeforeModelCompletes() throws Exception {
+    void streamingModelContentIsDeliveredOnlyAfterModelCompletes() throws Exception {
         ChatEngine engine = mock(ChatEngine.class);
         Sinks.Many<ChatResponse> model = Sinks.many().unicast().onBackpressureBuffer();
         when(engine.stream(any())).thenReturn(model.asFlux());
@@ -276,17 +282,19 @@ class AgentRuntimeImplControlTest {
                     if ("DELTA".equals(event.get("status"))) firstChunk.countDown();
                 }, error -> terminal.countDown(), terminal::countDown);
 
-        verify(engine, timeout(2000)).stream(any());
+        verify(engine, timeout(10000)).stream(any());
         model.tryEmitNext(ChatResponse.builder().eventType("DELTA").content("answer").build());
         try {
-            assertTrue(firstChunk.await(2, TimeUnit.SECONDS), "model chunk must reach subscriber");
-            assertEquals("answer", events.stream()
-                    .filter(event -> "DELTA".equals(event.get("status")))
-                    .findFirst().orElseThrow().get("content"));
+            // P0-4 后的约定：流式节点等整条模型流结束才返回，chunk 只组装不逐条转发；
+            // 模型完成前不应有 DELTA 事件到达订阅者。
+            assertFalse(firstChunk.await(2, TimeUnit.SECONDS),
+                    "streaming node must not forward chunks before the model completes");
         } finally {
             model.tryEmitComplete();
         }
-        assertTrue(terminal.await(2, TimeUnit.SECONDS));
+        assertTrue(terminal.await(10, TimeUnit.SECONDS));
+        assertTrue(events.stream().noneMatch(event -> "DELTA".equals(event.get("status"))),
+                "no incremental DELTA is expected after the P0-4 streaming fix");
         Map<String, Object> completed = events.stream()
                 .filter(event -> "COMPLETED".equals(event.get("status")))
                 .findFirst().orElseThrow();
@@ -2076,6 +2084,255 @@ class AgentRuntimeImplControlTest {
         bo.setEndTime(endTime);
         bo.setDurationMs(1L);
         return bo;
+    }
+
+    @Test
+    void disconnectInterruptsDefaultTimeoutNodeWorker() throws Exception {
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch nodeInterrupted = new CountDownLatch(1);
+        AtomicReference<String> nodeThreadName = new AtomicReference<>();
+        // 注意：这里故意不设 timeout(0L)，走 BaseNode 默认 30 秒节点超时，
+        // 此时 doExecute 跑在 BaseNode 新建的线程池线程上，而不是流的 worker 线程。
+        BaseNode node = new BaseNode(NodeConfig.builder().nodeId("block").nodeName("block")
+                .nodeType(NodeType.DEFAULT).build()) {
+            @Override
+            public NodeOutput doExecute(NodeInput input) {
+                nodeThreadName.set(Thread.currentThread().getName());
+                entered.countDown();
+                try {
+                    new CountDownLatch(1).await(10, TimeUnit.SECONDS);
+                } catch (InterruptedException cancellation) {
+                    nodeInterrupted.countDown();
+                    Thread.currentThread().interrupt();
+                }
+                NodeOutput output = new NodeOutput();
+                output.setSuccess(true);
+                return output;
+            }
+
+            @Override
+            public List<NodeInputParam> getRequiredInputs() {
+                return List.of();
+            }
+        };
+        AgentExecutionRepository repository = newRecordingExecutionRepository();
+        ExecutionRecorder recorder = new ExecutionRecorder(repository);
+        AgentRuntimeImpl runtime = newRuntime(repository, node);
+        disposable = runtime.executeStream(ACTOR, "agent-1", Map.of())
+                .subscribe(ignored -> {}, ignored -> {});
+        assertTrue(entered.await(30, TimeUnit.SECONDS), "graph node should start");
+        assertTrue(nodeThreadName.get() != null
+                        && !nodeThreadName.get().contains("boundedElastic"),
+                "default-timeout node should run on a BaseNode pool thread, was: "
+                        + nodeThreadName.get());
+        String executionId = recorder.awaitExecutionId();
+
+        disposable.dispose();
+
+        assertTrue(nodeInterrupted.await(5, TimeUnit.SECONDS),
+                "disconnect must interrupt the node worker thread, not only the stream worker");
+        assertTrue(awaitCancelled(recorder, executionId, 5000),
+                "disconnect must persist the execution as CANCELLED");
+    }
+
+    /** 轮询已持久化的执行记录，直到其状态变为取消（4）或超时。 */
+    private static boolean awaitCancelled(
+            ExecutionRecorder recorder, String executionId, long timeoutMs)
+            throws InterruptedException {
+        long deadline = System.currentTimeMillis() + timeoutMs;
+        while (System.currentTimeMillis() < deadline) {
+            boolean cancelled = recorder.stored.stream()
+                    .anyMatch(record -> executionId.equals(record.getExecutionId())
+                            && Integer.valueOf(4).equals(record.getStatus()));
+            if (cancelled) return true;
+            Thread.sleep(100);
+        }
+        return false;
+    }
+
+    @Test
+    void globalTimeoutCheckRejectsOverdueStreamsAndAcceptsFreshOnes() {
+        assertThrows(
+                AgentExecutionLifecycle.GlobalTimeoutException.class,
+                () -> AgentExecutionLifecycle.checkGlobalTimeout(
+                        System.currentTimeMillis() - 1000, 500));
+        // 未超时与不设超时（0）时不抛错。
+        AgentExecutionLifecycle.checkGlobalTimeout(System.currentTimeMillis(), 5000);
+        AgentExecutionLifecycle.checkGlobalTimeout(System.currentTimeMillis() - 100000, 0);
+    }
+
+    @Test
+    void streamingExecutionFailsWhenGlobalTimeoutExceeded() throws Exception {
+        // 3 个节点串联，每节点睡 400ms；全局超时 500ms，第二节点输出后即应触发。
+        AgentExecutionRepository repository = newRecordingExecutionRepository();
+        ExecutionRecorder recorder = new ExecutionRecorder(repository);
+        AgentExecutor executor = mock(AgentExecutor.class);
+        when(executor.globalTimeoutMs()).thenReturn(500L);
+        AgentExecutionLifecycle lifecycle =
+                newLifecycleWithGraph(repository, chainGraph(3, 400), executor);
+        CountDownLatch terminal = new CountDownLatch(1);
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        long startedAt = System.currentTimeMillis();
+        disposable = lifecycle.executeStream(ACTOR, "agent-1", "v1", Map.of())
+                .subscribe(
+                        ignored -> {},
+                        error -> {
+                            failure.set(error);
+                            terminal.countDown();
+                        },
+                        terminal::countDown);
+
+        assertTrue(terminal.await(5, TimeUnit.SECONDS), "overdue stream should terminate promptly");
+        long elapsedMs = System.currentTimeMillis() - startedAt;
+        assertTrue(elapsedMs < 5000,
+                "global timeout must fire promptly, took " + elapsedMs + "ms");
+        assertTrue(failure.get() != null
+                        && failure.get().getMessage() != null
+                        && failure.get().getMessage().contains("全局执行超时"),
+                "stream failure was: " + failure.get());
+        String executionId = recorder.awaitExecutionId();
+        assertTrue(awaitStatus(recorder, executionId, 2, 5000),
+                "overdue stream must persist the execution as FAILED");
+    }
+
+    /** 轮询已持久化的执行记录，直到其状态变为给定值或超时。 */
+    private static boolean awaitStatus(
+            ExecutionRecorder recorder, String executionId, int status, long timeoutMs)
+            throws InterruptedException {
+        long deadline = System.currentTimeMillis() + timeoutMs;
+        while (System.currentTimeMillis() < deadline) {
+            boolean matched = recorder.stored.stream()
+                    .anyMatch(record -> executionId.equals(record.getExecutionId())
+                            && Integer.valueOf(status).equals(record.getStatus()));
+            if (matched) return true;
+            Thread.sleep(100);
+        }
+        return false;
+    }
+
+    /** 直接构造生命周期（用 mock 的 AgentExecutor 控制全局超时），绕过 AgentRuntimeImpl。 */
+    private static AgentExecutionLifecycle newLifecycleWithGraph(
+            AgentExecutionRepository repository, Graph graph, AgentExecutor executor) {
+        AgentAdminRepository adminRepository = mock(AgentAdminRepository.class);
+        AgentLoader loader = mock(AgentLoader.class);
+        AgentCacheManager cacheManager = new AgentCacheManager(adminRepository, loader);
+        AgentCheckpointRepository checkpointRepository = mock(AgentCheckpointRepository.class);
+        CheckpointManager checkpointManager =
+                new CheckpointManager(new DbCheckpointStore(checkpointRepository));
+        AgentVersion version =
+                AgentVersion.builder().versionNumber("v1").graph(graph).build();
+        AgentDefinition definition = AgentDefinition.builder().agentId("agent-1")
+                .name("control-test").currentVersion("v1").build();
+        definition.addVersion(version);
+        cacheManager.putSystem(definition);
+        return new AgentExecutionLifecycle(
+                cacheManager,
+                loader,
+                repository,
+                executor,
+                checkpointManager,
+                mock(EventPublisher.class),
+                new AgentRuntimeStateStore(repository, checkpointManager),
+                new AgentRuntimeEventBridge(null),
+                null);
+    }
+
+    /** 串联的慢节点图：每节点各睡 sleepMs，用于验证跨节点的总耗时约束。 */
+    private static Graph chainGraph(int nodeCount, long sleepMs) {
+        Map<String, BaseNode> nodes = new java.util.LinkedHashMap<>();
+        Map<String, List<String>> edges = new java.util.HashMap<>();
+        String previous = null;
+        for (int i = 0; i < nodeCount; i++) {
+            String nodeId = "slow-" + i;
+            nodes.put(nodeId, sleepNode(nodeId, sleepMs));
+            if (previous != null) {
+                edges.put(previous, List.of(nodeId));
+            }
+            previous = nodeId;
+        }
+        return Graph.builder().name("control-test").startNode("slow-0")
+                .endNode("slow-" + (nodeCount - 1)).nodes(nodes).edges(edges)
+                .conditionalEdges(Map.of()).build();
+    }
+
+    private static BaseNode sleepNode(String nodeId, long sleepMs) {
+        return new BaseNode(NodeConfig.builder().nodeId(nodeId).nodeName(nodeId)
+                .nodeType(NodeType.DEFAULT).timeout(0L).build()) {
+            @Override
+            public NodeOutput doExecute(NodeInput input) {
+                try {
+                    Thread.sleep(sleepMs);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+                NodeOutput output = new NodeOutput();
+                output.setSuccess(true);
+                output.addData(nodeId, "done");
+                return output;
+            }
+
+            @Override
+            public List<NodeInputParam> getRequiredInputs() {
+                return List.of();
+            }
+        };
+    }
+
+    @Test
+    void apiCancelInterruptsSyncExecutionThread() throws Exception {
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch nodeInterrupted = new CountDownLatch(1);
+        BaseNode node = new BaseNode(NodeConfig.builder().nodeId("block").nodeName("block")
+                .nodeType(NodeType.DEFAULT).build()) {
+            @Override
+            public NodeOutput doExecute(NodeInput input) {
+                entered.countDown();
+                try {
+                    new CountDownLatch(1).await(10, TimeUnit.SECONDS);
+                } catch (InterruptedException cancellation) {
+                    nodeInterrupted.countDown();
+                    Thread.currentThread().interrupt();
+                }
+                NodeOutput output = new NodeOutput();
+                output.setSuccess(true);
+                return output;
+            }
+
+            @Override
+            public List<NodeInputParam> getRequiredInputs() {
+                return List.of();
+            }
+        };
+        AgentExecutionRepository repository = newRecordingExecutionRepository();
+        ExecutionRecorder recorder = new ExecutionRecorder(repository);
+        AgentRuntimeImpl runtime = newRuntime(repository, node);
+        AtomicReference<Execution> result = new AtomicReference<>();
+        AtomicReference<Throwable> httpFailure = new AtomicReference<>();
+        Thread httpThread = new Thread(
+                () -> {
+                    try {
+                        result.set(runtime.execute(ACTOR, "agent-1", Map.of()));
+                    } catch (Throwable failure) {
+                        httpFailure.set(failure);
+                    }
+                });
+        httpThread.setDaemon(true);
+        httpThread.setUncaughtExceptionHandler((thread, failure) -> httpFailure.set(failure));
+        httpThread.start();
+        assertTrue(entered.await(30, TimeUnit.SECONDS),
+                "graph node should start, http failure: " + httpFailure.get());
+        String executionId = recorder.awaitExecutionId();
+
+        long cancelStart = System.currentTimeMillis();
+        runtime.cancel(ACTOR, executionId);
+        httpThread.join(5000);
+        long cancelElapsed = System.currentTimeMillis() - cancelStart;
+
+        assertFalse(httpThread.isAlive(), "sync execution thread must stop promptly after cancel");
+        assertTrue(cancelElapsed < 5000, "cancel took too long: " + cancelElapsed + "ms");
+        assertTrue(nodeInterrupted.await(1, TimeUnit.SECONDS),
+                "cancel must interrupt the thread running the node");
+        assertEquals(ExecutionStatus.CANCELLED, result.get().getStatus());
     }
 
     private static AgentExecutionRepository newRecordingExecutionRepository() {

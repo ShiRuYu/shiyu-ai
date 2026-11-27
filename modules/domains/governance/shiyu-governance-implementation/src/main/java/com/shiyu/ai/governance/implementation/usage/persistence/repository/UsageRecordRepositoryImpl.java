@@ -203,18 +203,23 @@ public class UsageRecordRepositoryImpl implements UsageRecordRepository {
     /**
      * 查询 用量 Record 相关业务数据，并返回处理结果。
      *
+     * <p>只统计最近 {@code days} 天内的记录；窗口上限 366 天，token / 费用等
+     * 口径与原来一致，只是不再全表扫描。
+     *
+     * @param days 向前统计的天数。
      * @return 返回 用量 Record 相关操作生成的结果数据。
      */
     @Override
-    public Map<String, Object> getOverview() {
+    public Map<String, Object> getOverview(int days) {
         if (!allTenants) TenantScope.require();
+        LocalDateTime start = daysBefore(days);
         Map<String, Object> databaseOverview =
                 allTenants
-                        ? usageRecordMapper.getOverviewAllTenants()
-                        : usageRecordMapper.getOverview(currentTenantValue());
+                        ? usageRecordMapper.getOverviewSinceAllTenants(start)
+                        : usageRecordMapper.getOverviewSince(currentTenantValue(), start);
         Map<String, Object> raw = databaseOverview == null ? Map.of() : databaseOverview;
         UsageMetrics llmMetrics = new UsageMetrics();
-        for (UsageRecordDO record : safeRecords(selectLlmRecords())) {
+        for (UsageRecordDO record : safeRecords(selectLlmRecordsSince(start))) {
             llmMetrics.addLlm(record, parseExtInfo(record));
         }
         Map<String, Object> llmOverview = llmMetrics.toLlmRow();
@@ -233,13 +238,16 @@ public class UsageRecordRepositoryImpl implements UsageRecordRepository {
     /**
      * 执行 用量 Record 相关业务数据，并返回处理结果。
      *
+     * <p>只统计最近 {@code days} 天内的记录；窗口上限 366 天，分组与排序口径与原来一致。
+     *
+     * @param days 向前统计的天数。
      * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
      */
     @Override
-    public List<Map<String, Object>> aggregateByModel() {
+    public List<Map<String, Object>> aggregateByModel(int days) {
         if (!allTenants) TenantScope.require();
         Map<String, ModelMetrics> groups = new TreeMap<>();
-        for (UsageRecordDO record : safeRecords(selectLlmRecords())) {
+        for (UsageRecordDO record : safeRecords(selectLlmRecordsSince(daysBefore(days)))) {
             Map<String, Object> extInfo = parseExtInfo(record);
             String platform = textValue(extInfo.get("platform"), "UNKNOWN");
             String model = textValue(extInfo.get("model"), "UNKNOWN");
@@ -307,13 +315,16 @@ public class UsageRecordRepositoryImpl implements UsageRecordRepository {
     /**
      * 查询 用量 Record 相关业务数据，并返回处理结果。
      *
+     * <p>只统计最近 {@code days} 天内的记录；窗口上限 366 天。
+     *
+     * @param days 向前统计的天数。
      * @return 返回 用量 Record 相关操作生成的结果数据。
      */
     @Override
-    public Map<String, Object> getEmbeddingOverview() {
+    public Map<String, Object> getEmbeddingOverview(int days) {
         if (!allTenants) TenantScope.require();
         UsageMetrics metrics = new UsageMetrics();
-        for (UsageRecordDO record : safeRecords(selectEmbeddingRecords())) {
+        for (UsageRecordDO record : safeRecords(selectEmbeddingRecordsSince(daysBefore(days)))) {
             metrics.addEmbedding(record, parseExtInfo(record));
         }
         Map<String, Object> result = new LinkedHashMap<>();
@@ -372,22 +383,16 @@ public class UsageRecordRepositoryImpl implements UsageRecordRepository {
                 : usageRecordMapper.selectRecordsSince(start, currentTenantValue());
     }
 
-    private List<UsageRecordDO> selectLlmRecords() {
-        return allTenants
-                ? usageRecordMapper.selectAllLlmRecords()
-                : usageRecordMapper.selectLlmRecords(currentTenantValue());
-    }
-
     private List<UsageRecordDO> selectLlmRecordsSince(LocalDateTime start) {
         return allTenants
                 ? usageRecordMapper.selectAllLlmRecordsSince(start)
                 : usageRecordMapper.selectLlmRecordsSince(start, currentTenantValue());
     }
 
-    private List<UsageRecordDO> selectEmbeddingRecords() {
+    private List<UsageRecordDO> selectEmbeddingRecordsSince(LocalDateTime start) {
         return allTenants
-                ? usageRecordMapper.selectAllEmbeddingRecords()
-                : usageRecordMapper.selectEmbeddingRecords(currentTenantValue());
+                ? usageRecordMapper.selectAllEmbeddingRecordsSince(start)
+                : usageRecordMapper.selectEmbeddingRecordsSince(start, currentTenantValue());
     }
 
     private long currentTenantValue() {
@@ -479,8 +484,16 @@ public class UsageRecordRepositoryImpl implements UsageRecordRepository {
         }
     }
 
+    /**
+     * 概览类聚合的单次查询窗口上限：366 天。窗口计算统一经此处钳制，
+     * 调用方传入再大的范围也不会触发无界全表扫描进内存。
+     */
+    private static final int MAX_OVERVIEW_DAYS = 366;
+    private static final int MAX_OVERVIEW_WEEKS = 52;
+    private static final int MAX_OVERVIEW_MONTHS = 12;
+
     private LocalDateTime daysBefore(int days) {
-        return LocalDateTime.now().minusDays(Math.max(0, days));
+        return LocalDateTime.now().minusDays(Math.min(Math.max(0, days), MAX_OVERVIEW_DAYS));
     }
 
     private boolean usesPortableAggregation() {
@@ -489,11 +502,11 @@ public class UsageRecordRepositoryImpl implements UsageRecordRepository {
     }
 
     private LocalDateTime weeksBefore(int weeks) {
-        return LocalDateTime.now().minusWeeks(Math.max(0, weeks));
+        return LocalDateTime.now().minusWeeks(Math.min(Math.max(0, weeks), MAX_OVERVIEW_WEEKS));
     }
 
     private LocalDateTime monthsBefore(int months) {
-        return LocalDateTime.now().minusMonths(Math.max(0, months));
+        return LocalDateTime.now().minusMonths(Math.min(Math.max(0, months), MAX_OVERVIEW_MONTHS));
     }
 
     private String weekKey(LocalDateTime time) {

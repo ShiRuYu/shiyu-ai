@@ -616,7 +616,9 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
 
         Map<String, ModelAdapter> availableAdapters = getAllAdapters();
         if (!availableAdapters.isEmpty()) {
-            return availableAdapters.keySet().iterator().next();
+            // ConcurrentHashMap 的迭代顺序不保证，取首个元素作默认平台在多次调用或重启后可能变化；
+            // 按平台标识排序后取第一个，保证默认平台确定。
+            return availableAdapters.keySet().stream().sorted().findFirst().orElseThrow();
         }
 
         return "SILICON_FLOW";

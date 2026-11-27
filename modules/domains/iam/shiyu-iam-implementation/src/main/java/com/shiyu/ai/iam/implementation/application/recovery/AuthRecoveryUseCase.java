@@ -3,7 +3,9 @@ package com.shiyu.ai.iam.implementation.application.recovery;
 import com.shiyu.ai.common.foundation.utils.PasswordUtils;
 import com.shiyu.ai.iam.implementation.domain.model.UserBO;
 import com.shiyu.ai.iam.implementation.port.repository.UserRepository;
-import com.shiyu.ai.iam.implementation.service.CaptchaService;
+import com.shiyu.ai.iam.implementation.service.VerificationCodeChannel;
+import com.shiyu.ai.iam.implementation.service.VerificationCodeService;
+import com.shiyu.ai.iam.implementation.utils.PasswordStrengthValidator;
 import com.shiyu.ai.iam.implementation.utils.SaTokenHelper;
 
 import lombok.extern.slf4j.Slf4j;
@@ -18,41 +20,52 @@ public final class AuthRecoveryUseCase {
      */
     private final UserRepository userRepository;
     /**
-     * captchaService 属性，保存当前对象中的业务数据或协作依赖。
+     * 邮箱验证码服务：找回密码必须凭发到注册邮箱的验证码才能继续。图形验证码
+     * 只在签发验证码时做人机校验（见 AuthServiceImpl.sendVerificationCode），
+     * 不能证明操作者拥有这个邮箱，所以这里只认邮箱验证码。
      */
-    private final CaptchaService captchaService;
+    private final VerificationCodeService verificationCodeService;
 
     /**
      * 执行 认证 Recovery 相关业务操作，并维护必要的状态和协作关系。
      *
      * @param userRepository 用于完成本次业务处理的 userRepository 参数。
-     * @param captchaService 用于完成本次业务处理的 captchaService 参数。
+     * @param verificationCodeService 邮箱验证码服务。
      */
-    public AuthRecoveryUseCase(UserRepository userRepository, CaptchaService captchaService) {
+    public AuthRecoveryUseCase(
+            UserRepository userRepository, VerificationCodeService verificationCodeService) {
         this.userRepository = userRepository;
-        this.captchaService = captchaService;
+        this.verificationCodeService = verificationCodeService;
     }
 
     /**
-     * 执行 认证 Recovery 相关业务数据，并返回处理结果。
+     * 找回密码：凭发到注册邮箱的 6 位验证码证明邮箱所有权，通过才能改密码。
+     * 图形验证码只在签发邮箱验证码时校验，不在这里重复校验（code 参数本身
+     * 就是邮箱验证码，不是图形验证码）。
      *
      * @param email 用于完成本次业务处理的 email 参数。
      * @param newPassword 用于完成本次业务处理的 newPassword 参数。
-     * @param code 用于定位或筛选目标业务对象的业务值。
-     * @param captchaKey 用于完成本次业务处理的 captchaKey 参数。
+     * @param code 发到该邮箱的 6 位验证码。
+     * @param captchaKey 保留参数（兼容旧调用），本次流程不再使用。
      * @return 返回本次条件判断是否成立。
      */
     public boolean forgetPassword(
             String email, String newPassword, String code, String captchaKey) {
         log.info("忘记密码: emailPresent={}", email != null);
-        if (!captchaService.validateCaptcha(captchaKey, code)) {
-            throw new IllegalArgumentException("验证码错误或已过期");
+        // 先校验新密码强度：弱密码直接拒绝，不消耗一次性的邮箱验证码。
+        PasswordStrengthValidator.validate(newPassword);
+        if (!verificationCodeService.verifyCode(VerificationCodeChannel.EMAIL, email, code)) {
+            throw new IllegalArgumentException("邮箱验证码错误或已过期");
         }
         UserBO user = userRepository.selectByEmail(email);
         if (user == null) {
-            throw new IllegalArgumentException("该邮箱未注册: " + email);
+            // 不把邮箱地址写进异常信息，避免用报错反推某个邮箱是否注册过。
+            throw new IllegalArgumentException("该邮箱未注册或验证码无效");
         }
         user.setPassword(PasswordUtils.encode(newPassword));
+        // 找回密码已凭发到该邮箱的 6 位验证码证明邮箱所有权，成功后即已验证。
+        // 不置 TRUE 的话，FALSE 的账号即使证明了邮箱也永远登不进，是死锁。
+        user.setEmailVerified(Boolean.TRUE);
         boolean updated = userRepository.update(user);
         if (updated) {
             SaTokenHelper.getInstance().logout(user.getId());

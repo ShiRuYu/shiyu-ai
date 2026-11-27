@@ -36,6 +36,26 @@ class ToolServiceImplTest {
     }
 
     @Test
+    void descriptorRegistryIsTheSingleSourceOfTruth() {
+        // 注册/注销同时写描述符注册表：MCP 市场与 ToolService 读到同一份数据，不再漂移。
+        service.registerTool("external.write", "external action", Map.of(), args -> "done");
+        assertNotNull(service.getDescriptorRegistry().getTool("external.write"));
+        assertEquals(
+                service.listToolDescriptors().size(),
+                service.getDescriptorRegistry().listTools().size());
+        assertTrue(
+                service.getDescriptorRegistry().listTools().stream()
+                        .anyMatch(t -> t.getName().equals("external.write")));
+
+        service.unregisterTool("external.write");
+        assertNull(service.getDescriptorRegistry().getTool("external.write"));
+        assertNull(service.getToolDefinition("external.write"));
+        assertEquals(
+                service.listToolDescriptors().size(),
+                service.getDescriptorRegistry().listTools().size());
+    }
+
+    @Test
     void forwardsOperationIdToContextAwareToolExecutors() {
         AtomicReference<ToolExecutionContext> received = new AtomicReference<>();
         service.registerToolWithContext("REMOTE_WRITE", "remote write", Map.of(),
@@ -77,6 +97,7 @@ class ToolServiceImplTest {
         Map<?, ?> textResult = (Map<?, ?>) ((Map<?, ?>) text.result()).get("result");
         assertEquals(2, textResult.get("line_count"));
         assertEquals(5, textResult.get("chinese_char_count"));
+        assertEquals(6, textResult.get("word_count"));
 
         var date = service.execute("DATETIME", Map.of("timezone", "Asia/Shanghai"));
         assertTrue(date.success());

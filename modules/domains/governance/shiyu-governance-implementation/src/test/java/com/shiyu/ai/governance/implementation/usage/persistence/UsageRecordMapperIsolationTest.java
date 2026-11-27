@@ -49,7 +49,9 @@ class UsageRecordMapperIsolationTest {
                             + "(id, tenant_id, usage_type, latency_ms, user_id, session_id, "
                             + "ext_info, create_time, input_tokens, output_tokens) VALUES "
                             + "('one', 1, 'LLM', 10, 7, NULL, NULL, CURRENT_TIMESTAMP, 49, 45),"
-                            + "('two', 2, 'LLM', 20, 8, NULL, NULL, CURRENT_TIMESTAMP, 10, 20)");
+                            + "('two', 2, 'LLM', 20, 8, NULL, NULL, CURRENT_TIMESTAMP, 10, 20),"
+                            + "('old', 1, 'LLM', 30, 7, NULL, NULL,"
+                            + " DATEADD('DAY', -40, CURRENT_TIMESTAMP), 100, 200)");
         }
 
         Configuration configuration =
@@ -59,12 +61,30 @@ class UsageRecordMapperIsolationTest {
         SqlSessionFactory sessionFactory = new SqlSessionFactoryBuilder().build(configuration);
 
         TenantScope.set(new TenantId(1L));
+        java.time.LocalDateTime windowStart = java.time.LocalDateTime.now().minusDays(30);
         try (var session = sessionFactory.openSession()) {
-            Map<String, Object> overview = session.getMapper(UsageRecordMapper.class).getOverview(1L);
+            Map<String, Object> overview =
+                    session.getMapper(UsageRecordMapper.class).getOverviewSince(1L, windowStart);
             assertEquals(1L, ((Number) overview.get("TOTAL_CALLS")).longValue());
-            var record = session.getMapper(UsageRecordMapper.class).selectLlmRecords(1L).getFirst();
+            var record =
+                    session.getMapper(UsageRecordMapper.class)
+                            .selectLlmRecordsSince(windowStart, 1L)
+                            .getFirst();
             assertEquals(49L, record.getInputTokens());
             assertEquals(45L, record.getOutputTokens());
+            // 窗口外的旧记录不计入：租户 1 在 30 天窗口内只有 1 条。
+            assertEquals(
+                    1,
+                    session.getMapper(UsageRecordMapper.class)
+                            .selectLlmRecordsSince(windowStart, 1L)
+                            .size());
+            assertEquals(
+                    2L,
+                    ((Number)
+                                    session.getMapper(UsageRecordMapper.class)
+                                            .getOverviewSinceAllTenants(windowStart)
+                                            .get("TOTAL_CALLS"))
+                            .longValue());
         }
     }
 }

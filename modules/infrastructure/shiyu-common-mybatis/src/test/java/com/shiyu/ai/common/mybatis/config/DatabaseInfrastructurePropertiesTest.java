@@ -28,4 +28,22 @@ class DatabaseInfrastructurePropertiesTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("oracle");
     }
+
+    @Test
+    void validateOnStartupRejectsUnknownProvider() {
+        DatabaseInfrastructureProperties properties = new DatabaseInfrastructureProperties();
+        properties.setProvider("oracle");
+
+        assertThatThrownBy(properties::validateOnStartup)
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("oracle");
+    }
+
+    @Test
+    void validateOnStartupAcceptsSupportedProvider() {
+        DatabaseInfrastructureProperties properties = new DatabaseInfrastructureProperties();
+        properties.setProvider("mysql");
+
+        properties.validateOnStartup();
+    }
 }

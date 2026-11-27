@@ -118,6 +118,9 @@ final class AgentExecutionLifecycle {
                 NodeActorContext.bind(actor,
                         withRuntime(withExecution(actorInput, execution), runtimeRun));
         Execution result;
+        // 同步执行的调用线程也要登记为执行线程，否则 cancel() 中断不到它，
+        // 节点会在后台继续跑完（并继续产生费用），直到节点自身超时。
+        executionWorkers.put(execution.getExecutionId(), Thread.currentThread());
         try {
             result =
                     agentExecutor.executeAgent(
@@ -178,6 +181,8 @@ final class AgentExecutionLifecycle {
                     throw e;
                 }
             }
+        } finally {
+            executionWorkers.remove(execution.getExecutionId(), Thread.currentThread());
         }
         try {
             AiRun finishedRun = result.getStatus() == ExecutionStatus.PAUSED
@@ -234,6 +239,9 @@ final class AgentExecutionLifecycle {
             AtomicReference<Execution> executionRef = new AtomicReference<>();
             AtomicReference<AiRun> runtimeRunRef = new AtomicReference<>();
             AtomicBoolean cancellationRequested = new AtomicBoolean();
+            // 流式执行同样受全局超时约束：从流开始到结束的总耗时上限。
+            // 审批暂停期间不产生节点输出，不会触发检查；恢复后续跑时按总耗时判定。
+            long streamStartMs = System.currentTimeMillis();
             return Flux.<Map<String, Object>>create(
                     sink -> TenantScope.withTenant(actor.tenantId(), () -> {
                             Thread worker = Thread.currentThread();
@@ -355,6 +363,9 @@ final class AgentExecutionLifecycle {
                                                 .build());
                                 RunnableConfig config = RunnableConfig.builder()
                                         .threadId(execution.getExecutionId()).build();
+                                // 图已编译通过才读取全局超时：畸形图在编译处失败，不触碰同步执行器。
+                                long globalTimeoutMs = agentExecutor.globalTimeoutMs();
+                                checkGlobalTimeout(streamStartMs, globalTimeoutMs);
                                 if (!awaitActiveExecution(actor, execution)
                                         || execution.getStatus() != ExecutionStatus.RUNNING) {
                                     throw new ExecutionCancelledException();
@@ -362,6 +373,8 @@ final class AgentExecutionLifecycle {
                                 compiled.stream(GraphInput.args(graphInput), config)
                                         .forEach(
                                                 nodeOutput -> {
+                                                    checkGlobalTimeout(
+                                                            streamStartMs, globalTimeoutMs);
                                                     if (!awaitActiveExecution(actor, execution)) {
                                                         throw new ExecutionCancelledException();
                                                     }
@@ -593,9 +606,16 @@ final class AgentExecutionLifecycle {
         execution.claimForLocalResume();
         execution.resume();
         stateStore.put(execution);
-        Execution result = agentExecutor.resumeFromCheckpoint(
-                actor, execution, definition, agentVersion, checkpoint,
-                checkpointRecorder(actor, execution), runtimeRun);
+        // 续跑的调用线程同样登记为执行线程，使取消能中断它。
+        executionWorkers.put(execution.getExecutionId(), Thread.currentThread());
+        Execution result;
+        try {
+            result = agentExecutor.resumeFromCheckpoint(
+                    actor, execution, definition, agentVersion, checkpoint,
+                    checkpointRecorder(actor, execution), runtimeRun);
+        } finally {
+            executionWorkers.remove(execution.getExecutionId(), Thread.currentThread());
+        }
         result = stateStore.save(actor, result);
         if (result.getStatus().isTerminal()) {
             AiRun finishedRun = eventBridge.finish(runtimeRun, result);
@@ -1019,5 +1039,21 @@ final class AgentExecutionLifecycle {
      */
     static final class ExecutionCancelledException extends RuntimeException {
         @java.io.Serial private static final long serialVersionUID = 1L;
+    }
+
+    /** 流式执行超过全局超时（总耗时）时抛出，由流的异常分支转为执行失败。 */
+    static final class GlobalTimeoutException extends RuntimeException {
+        @java.io.Serial private static final long serialVersionUID = 1L;
+
+        GlobalTimeoutException(String message) {
+            super(message);
+        }
+    }
+
+    /** 检查流式执行是否超过全局超时；超时返回时不再继续产生费用。 */
+    static void checkGlobalTimeout(long startMs, long timeoutMs) {
+        if (timeoutMs > 0 && System.currentTimeMillis() - startMs > timeoutMs) {
+            throw new GlobalTimeoutException("全局执行超时: " + timeoutMs + "ms");
+        }
     }
 }

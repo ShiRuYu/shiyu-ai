@@ -2,6 +2,7 @@ package com.shiyu.ai.runtimeconsole.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -22,6 +23,7 @@ class ConsoleBootstrapConfigurationTest {
         System.clearProperty("app.home");
         System.clearProperty("shiyu.infrastructure.database.provider");
         System.clearProperty("mybatis-flex.datasource.agent.url");
+        System.clearProperty("shiyu.ai.openai.api-key");
         System.clearProperty("spring.profiles.active");
         System.clearProperty("spring.profiles.include");
         ConsoleBootstrapConfiguration.resetForTests();
@@ -30,7 +32,7 @@ class ConsoleBootstrapConfigurationTest {
     @Test
     void savedDatabaseProviderSelectsItsRealProfileWithoutDiscardingLauncherArguments() {
         System.setProperty("app.home", appHome.toString());
-        ConfigSnapshotStore store = new ConfigSnapshotStore(appHome, new ObjectMapper(), new DpapiSecretProtector());
+        ConfigSnapshotStore store = new ConfigSnapshotStore(appHome, new ObjectMapper(), SecretProtectorFactory.forPlatform(appHome));
         store.save(0,
                 Map.of(
                         "shiyu.infrastructure.database.provider", "postgresql",
@@ -49,9 +51,27 @@ class ConsoleBootstrapConfigurationTest {
     }
 
     @Test
+    void savedSecretsAreNotWrittenToSystemProperties() {
+        System.setProperty("app.home", appHome.toString());
+        ConfigSnapshotStore store = new ConfigSnapshotStore(appHome, new ObjectMapper(), SecretProtectorFactory.forPlatform(appHome));
+        store.save(0,
+                Map.of("mybatis-flex.datasource.agent.url", "jdbc:postgresql://127.0.0.1/shiyu"),
+                Map.of("shiyu.ai.openai.api-key", "sk-must-stay-out-of-system-properties"),
+                Set.of());
+
+        ConsoleBootstrapConfiguration.loadPersistedValues(new String[0]);
+
+        assertEquals("jdbc:postgresql://127.0.0.1/shiyu", System.getProperty("mybatis-flex.datasource.agent.url"),
+                "non-secret values still reach Spring through system properties");
+        assertNull(System.getProperty("shiyu.ai.openai.api-key"),
+                "decrypted secrets must never be written to JVM system properties");
+        assertEquals("控制台配置", ConsoleBootstrapConfiguration.sourceOf("shiyu.ai.openai.api-key"));
+    }
+
+    @Test
     void explicitlySelectedDatabaseProfileOverridesTheSavedProvider() {
         System.setProperty("app.home", appHome.toString());
-        ConfigSnapshotStore store = new ConfigSnapshotStore(appHome, new ObjectMapper(), new DpapiSecretProtector());
+        ConfigSnapshotStore store = new ConfigSnapshotStore(appHome, new ObjectMapper(), SecretProtectorFactory.forPlatform(appHome));
         store.save(0, Map.of("shiyu.infrastructure.database.provider", "mysql"), Map.of(), Set.of());
 
         String[] prepared = ConsoleBootstrapConfiguration.loadPersistedValues(
@@ -65,7 +85,7 @@ class ConsoleBootstrapConfigurationTest {
     @Test
     void derivedDatabaseProfilePreservesOtherExplicitIncludedProfiles() {
         System.setProperty("app.home", appHome.toString());
-        ConfigSnapshotStore store = new ConfigSnapshotStore(appHome, new ObjectMapper(), new DpapiSecretProtector());
+        ConfigSnapshotStore store = new ConfigSnapshotStore(appHome, new ObjectMapper(), SecretProtectorFactory.forPlatform(appHome));
         store.save(0, Map.of("shiyu.infrastructure.database.provider", "mysql"), Map.of(), Set.of());
 
         String[] prepared = ConsoleBootstrapConfiguration.loadPersistedValues(new String[] {

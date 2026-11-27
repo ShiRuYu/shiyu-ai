@@ -2,8 +2,8 @@ package com.shiyu.ai.tooling.implementation.plugin.registry;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import com.shiyu.ai.tooling.implementation.plugin.spi.Plugin;
-import com.shiyu.ai.tooling.implementation.plugin.spi.PluginDescriptor;
+import com.shiyu.ai.tooling.contract.plugin.spi.Plugin;
+import com.shiyu.ai.tooling.contract.plugin.spi.PluginDescriptor;
 
 import org.junit.jupiter.api.Test;
 

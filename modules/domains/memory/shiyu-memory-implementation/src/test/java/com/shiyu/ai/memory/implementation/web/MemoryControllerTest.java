@@ -83,12 +83,12 @@ class MemoryControllerTest {
         when(memory.retrieveWithTrace(any(MemoryQuery.class)))
                 .thenReturn(mock(MemoryRetrievalResult.class));
         assertNotNull(controller.query(query));
-        when(memory.requireAccessibleEvent(TENANT, "event-1")).thenReturn(event);
+        when(memory.requireAccessibleEvent(TENANT, "event-1", null, "8")).thenReturn(event);
         assertNotNull(controller.confirm("event-1"));
         assertNotNull(controller.revoke("event-1"));
-        when(memory.relations(TENANT, "event-1", GraphType.TEMPORAL, 50)).thenReturn(List.of());
+        when(memory.relations(TENANT, "event-1", GraphType.TEMPORAL, 50, null, "8")).thenReturn(List.of());
         assertNotNull(controller.relations("event-1", GraphType.TEMPORAL, 50));
-        when(memory.supersede(eq(TENANT), eq("event-1"), any(IngestMemoryCommand.class)))
+        when(memory.supersede(eq(TENANT), eq("event-1"), any(IngestMemoryCommand.class), isNull(), eq("8")))
                 .thenReturn(event);
         assertNotNull(controller.supersede("event-1", request));
         assertNotNull(controller.trace("trace-1"));

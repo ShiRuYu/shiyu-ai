@@ -80,12 +80,17 @@ public class UserController {
     @SaCheckPermission("system:user:create")
     @PostMapping
     public Result<Map<String, Object>> createUser(@Valid @RequestBody UserRequest r) {
-        return Result.success(
-                userService.createUser(
-                        ActorContextHttpAdapter.currentActor(),
-                        r,
-                        r.getRoleIds(),
-                        r.getTenantId()));
+        try {
+            return Result.success(
+                    userService.createUser(
+                            ActorContextHttpAdapter.currentActor(),
+                            r,
+                            r.getRoleIds(),
+                            r.getTenantId()));
+        } catch (IllegalArgumentException e) {
+            // 密码强度不足等校验失败直接返回具体原因。
+            return Result.fail(e.getMessage());
+        }
     }
 
     /**
@@ -97,14 +102,19 @@ public class UserController {
     @PutMapping("/{id}")
     public Result<Void> updateUser(
             @PathVariable("id") Long userId, @Valid @RequestBody UserRequest r) {
-        return userService.updateUser(
-                        ActorContextHttpAdapter.currentActor(),
-                        userId,
-                        r,
-                        r.getRoleIds(),
-                        r.getTenantId())
-                ? Result.success()
-                : Result.fail("用户不存在");
+        try {
+            return userService.updateUser(
+                            ActorContextHttpAdapter.currentActor(),
+                            userId,
+                            r,
+                            r.getRoleIds(),
+                            r.getTenantId())
+                    ? Result.success()
+                    : Result.fail("用户不存在");
+        } catch (IllegalArgumentException e) {
+            // 密码强度不足等校验失败直接返回具体原因。
+            return Result.fail(e.getMessage());
+        }
     }
 
     /**
@@ -156,11 +166,16 @@ public class UserController {
     @PostMapping("/password/reset")
     public Result<Void> resetPassword(
             @RequestParam Long userId, @Valid @RequestBody ResetPasswordRequest r) {
-        return userService.resetUserPassword(
-                                ActorContextHttpAdapter.currentActor(), userId, r.getPassword())
-                        == null
-                ? Result.fail("用户不存在")
-                : Result.success();
+        try {
+            return userService.resetUserPassword(
+                                    ActorContextHttpAdapter.currentActor(), userId, r.getPassword())
+                            == null
+                    ? Result.fail("用户不存在")
+                    : Result.success();
+        } catch (IllegalArgumentException e) {
+            // 密码强度不足等校验失败直接返回具体原因。
+            return Result.fail(e.getMessage());
+        }
     }
 
     /**
@@ -171,12 +186,17 @@ public class UserController {
     @PostMapping("/password/change")
     public Result<Void> changePassword(
             @RequestParam Long userId, @Valid @RequestBody ChangePasswordRequest r) {
-        return userService.changePassword(
-                        ActorContextHttpAdapter.currentActor(),
-                        userId,
-                        r.getOldPassword(),
-                        r.getNewPassword())
-                ? Result.success()
-                : Result.fail("密码修改失败");
+        try {
+            return userService.changePassword(
+                            ActorContextHttpAdapter.currentActor(),
+                            userId,
+                            r.getOldPassword(),
+                            r.getNewPassword())
+                    ? Result.success()
+                    : Result.fail("密码修改失败");
+        } catch (IllegalArgumentException e) {
+            // 密码强度不足等校验失败直接返回具体原因。
+            return Result.fail(e.getMessage());
+        }
     }
 }

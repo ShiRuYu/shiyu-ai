@@ -33,14 +33,25 @@ public class RedisInfrastructureProperties {
     private String keyPrefix = "shiyu";
 
     /**
+     * 归一化 provider 取值：去空白、转小写，未配置或空白时视为 disabled。
+     * 校验与装配两边共用这一个方法，避免“校验认 Redis、装配只认 redis”的分叉。
+     *
+     * @param provider 原始配置值。
+     * @return 归一化后的 provider 取值。
+     */
+    public static String normalizeProvider(String provider) {
+        return provider == null || provider.isBlank()
+                ? "disabled"
+                : provider.trim().toLowerCase(Locale.ROOT);
+    }
+
+    /**
      * 执行 Redis Infrastructure 相关业务数据，并返回处理结果。
      *
      * @return 返回 Redis Infrastructure 相关操作生成的结果数据。
      */
     public String normalizedProvider() {
-        return provider == null || provider.isBlank()
-                ? "disabled"
-                : provider.trim().toLowerCase(Locale.ROOT);
+        return normalizeProvider(provider);
     }
 
     /**

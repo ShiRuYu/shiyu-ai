@@ -57,6 +57,9 @@ public class UserVO implements Serializable {
     /** 邮箱 */
     private String email;
 
+    /** 邮箱是否已验证（NULL=老账号 grandfather，TRUE=已验证，FALSE=未验证） */
+    private Boolean emailVerified;
+
     /** 手机号 */
     private String phone;
 

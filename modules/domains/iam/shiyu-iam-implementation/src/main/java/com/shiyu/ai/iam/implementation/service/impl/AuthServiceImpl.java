@@ -17,6 +17,8 @@ import com.shiyu.ai.iam.implementation.port.repository.UserScopeRoleRepository;
 import com.shiyu.ai.iam.implementation.service.AuthService;
 import com.shiyu.ai.iam.implementation.service.CaptchaService;
 import com.shiyu.ai.iam.implementation.service.MenuService;
+import com.shiyu.ai.iam.implementation.service.VerificationCodeChannel;
+import com.shiyu.ai.iam.implementation.service.VerificationCodeService;
 import com.shiyu.ai.iam.implementation.vo.LoginResponseVO;
 import com.shiyu.ai.iam.implementation.vo.TenantContextVO;
 import com.shiyu.ai.iam.implementation.vo.TenantInfoVO;
@@ -59,6 +61,14 @@ public class AuthServiceImpl implements AuthService {
      * contextSupport 属性，保存当前对象中的业务数据或协作依赖。
      */
     private final AuthTenantContextSupport contextSupport;
+    /**
+     * 图形验证码服务：只在签发邮箱 / 短信验证码时做人机校验。
+     */
+    private final CaptchaService captchaService;
+    /**
+     * 邮箱 / 短信验证码服务。
+     */
+    private final VerificationCodeService verificationCodeService;
 
     /**
      * 处理认证serviceimpl。
@@ -70,6 +80,7 @@ public class AuthServiceImpl implements AuthService {
      * @param tenantRepository tenantRepository 参数。
      * @param menuService menuService 参数。
      * @param captchaService captchaService 参数。
+     * @param verificationCodeService 邮箱 / 短信验证码服务。
      *
      * @return 处理结果。
      */
@@ -80,14 +91,18 @@ public class AuthServiceImpl implements AuthService {
             TenantRoleRepository tenantRoleRepository,
             TenantRepository tenantRepository,
             MenuService menuService,
-            CaptchaService captchaService) {
+            CaptchaService captchaService,
+            VerificationCodeService verificationCodeService) {
         this.contextSupport = new AuthTenantContextSupport(tenantRepository, tenantRoleRepository);
+        this.captchaService = captchaService;
+        this.verificationCodeService = verificationCodeService;
         this.authentication =
                 new AuthAuthenticationUseCase(
                         userRepository,
                         userScopeRoleRepository,
                         tenantRoleRepository,
                         captchaService,
+                        verificationCodeService,
                         contextSupport);
         this.permissions = new AuthPermissionUseCase(authRepository);
         this.identity =
@@ -99,7 +114,7 @@ public class AuthServiceImpl implements AuthService {
                         menuService,
                         contextSupport);
         this.sessions = new AuthSessionUseCase();
-        this.recovery = new AuthRecoveryUseCase(userRepository, captchaService);
+        this.recovery = new AuthRecoveryUseCase(userRepository, verificationCodeService);
     }
 
     /**
@@ -228,11 +243,20 @@ public class AuthServiceImpl implements AuthService {
      * @param username 用于完成本次业务处理的 username 参数。
      * @param password 用于完成本次业务处理的 password 参数。
      * @param email 用于完成本次业务处理的 email 参数。
+     * @param captchaKey 图形验证码 key。
+     * @param captchaCode 用户输入的图形验证码。
+     * @param emailCode 发到注册邮箱的 6 位验证码。
      * @return 返回 认证 相关操作生成的结果数据。
      */
     @Override
-    public LoginResponseVO register(String username, String password, String email) {
-        return authentication.register(username, password, email);
+    public LoginResponseVO register(
+            String username,
+            String password,
+            String email,
+            String captchaKey,
+            String captchaCode,
+            String emailCode) {
+        return authentication.register(username, password, email, captchaKey, captchaCode, emailCode);
     }
 
     /**
@@ -249,12 +273,34 @@ public class AuthServiceImpl implements AuthService {
     }
 
     /**
+     * 签发邮箱 / 短信验证码。先过图形验证码（人机校验 + 限流由调用方控制），
+     * 再由验证码服务签发并投递。没有接通邮件 / 短信投递器时直接抛错，
+     * 绝不签发一个无人能收到的码。
+     *
+     * @param channel 投递渠道（邮箱 / 短信）。
+     * @param recipient 收件人（邮箱地址或手机号）。
+     * @param captchaKey 图形验证码 key。
+     * @param captchaCode 用户输入的图形验证码。
+     */
+    @Override
+    public void sendVerificationCode(
+            VerificationCodeChannel channel,
+            String recipient,
+            String captchaKey,
+            String captchaCode) {
+        if (!captchaService.validateCaptcha(captchaKey, captchaCode)) {
+            throw new IllegalArgumentException("验证码错误或已过期");
+        }
+        verificationCodeService.sendCode(channel, recipient);
+    }
+
+    /**
      * 执行 认证 相关业务数据，并返回处理结果。
      *
      * @param email 用于完成本次业务处理的 email 参数。
      * @param newPassword 用于完成本次业务处理的 newPassword 参数。
-     * @param code 用于定位或筛选目标业务对象的业务值。
-     * @param captchaKey 用于完成本次业务处理的 captchaKey 参数。
+     * @param code 发到该邮箱的 6 位验证码。
+     * @param captchaKey 保留参数（兼容旧调用），本次流程不再使用。
      * @return 返回本次条件判断是否成立。
      */
     @Override

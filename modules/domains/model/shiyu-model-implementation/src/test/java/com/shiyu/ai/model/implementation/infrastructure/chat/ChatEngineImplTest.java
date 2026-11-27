@@ -7,6 +7,7 @@ import static org.mockito.Mockito.*;
 import com.shiyu.ai.model.contract.model.*;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.TenantScope;
+import com.shiyu.ai.model.implementation.domain.event.ModelCallEvent;
 import com.shiyu.ai.model.implementation.infrastructure.service.ModelManager;
 import com.shiyu.ai.model.implementation.infrastructure.adapter.impl.DeepSeekHttpProvider;
 import com.shiyu.ai.model.implementation.infrastructure.adapter.impl.GenericPlatformAdapter;
@@ -22,6 +23,7 @@ import dev.langchain4j.model.chat.response.PartialToolCall;
 import dev.langchain4j.model.output.FinishReason;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
 
 import com.sun.net.httpserver.HttpServer;
@@ -584,6 +586,46 @@ class ChatEngineImplTest {
         assertEquals(
                 0,
                 router.health("OPENAI", "gpt-4o", new TenantId(7)).consecutiveFailures());
+    }
+
+    @Test
+    void routedChatKeepsUserIdAndRunContextInUsageEvent() {
+        ModelManager manager = mock(ModelManager.class);
+        ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
+        ModelRouter router = new ModelRouter();
+        router.savePolicy(
+                new ModelRoutePolicy(
+                        "route-1", 7L, "Primary", List.of("OPENAI:gpt-4o"), 1000, true, 1000));
+        ChatModel chat = mock(ChatModel.class);
+        when(manager.getChatModel("OPENAI", "gpt-4o")).thenReturn(chat);
+        when(chat.chat(any(dev.langchain4j.model.chat.request.ChatRequest.class)))
+                .thenReturn(
+                        dev.langchain4j.model.chat.response.ChatResponse.builder()
+                                .aiMessage(AiMessage.from("routed"))
+                                .tokenUsage(new dev.langchain4j.model.output.TokenUsage(3, 2, 5))
+                                .build());
+        ChatRequest request =
+                ChatRequest.builder()
+                        .modelRouteId("route-1")
+                        .tenantId(7)
+                        .userId(8)
+                        .generationRunId("run-9")
+                        .platform("OPENAI")
+                        .model("ignored")
+                        .messages(List.of(ChatMessage.text("user", "hello")))
+                        .build();
+        ChatEngineImpl engine = new ChatEngineImpl(manager, publisher, router);
+        assertTrue(engine.chat(request).isSuccess());
+
+        // 路由复制请求时必须保留 userId，否则用量事件拿不到用户，按用户统计会漏记。
+        ArgumentCaptor<ModelCallEvent> events = ArgumentCaptor.forClass(ModelCallEvent.class);
+        verify(publisher, atLeastOnce()).publishEvent(events.capture());
+        assertFalse(events.getAllValues().isEmpty());
+        ModelCallEvent usage = events.getAllValues().get(0);
+        assertNotNull(usage.getUserId());
+        assertEquals(8L, usage.getUserId().value());
+        assertEquals("run-9", usage.getGenerationRunId());
+        assertEquals(7L, usage.getTenantId().value());
     }
 
     @Test

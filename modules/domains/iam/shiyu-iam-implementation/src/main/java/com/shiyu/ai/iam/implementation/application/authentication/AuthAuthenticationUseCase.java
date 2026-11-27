@@ -11,6 +11,9 @@ import com.shiyu.ai.iam.implementation.port.repository.TenantRoleRepository;
 import com.shiyu.ai.iam.implementation.port.repository.UserRepository;
 import com.shiyu.ai.iam.implementation.port.repository.UserScopeRoleRepository;
 import com.shiyu.ai.iam.implementation.service.CaptchaService;
+import com.shiyu.ai.iam.implementation.service.VerificationCodeChannel;
+import com.shiyu.ai.iam.implementation.service.VerificationCodeService;
+import com.shiyu.ai.iam.implementation.utils.PasswordStrengthValidator;
 import com.shiyu.ai.iam.implementation.utils.SaTokenHelper;
 import com.shiyu.ai.iam.implementation.vo.LoginResponseVO;
 import com.shiyu.ai.iam.implementation.vo.TenantContextVO;
@@ -25,7 +28,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
@@ -46,9 +48,15 @@ public final class AuthAuthenticationUseCase {
      */
     private final TenantRoleRepository tenantRoleRepository;
     /**
-     * captchaService 属性，保存当前对象中的业务数据或协作依赖。
+     * 图形验证码服务：注册必须先过图形验证码做人机校验，再凭邮箱验证码
+     * 证明邮箱所有权，两者缺一不可。
      */
     private final CaptchaService captchaService;
+    /**
+     * 短信验证码服务：验证码登录必须凭发到该手机号的验证码才能继续。图形
+     * 验证码只在签发短信验证码时做人机校验，不能证明操作者拥有这个手机号。
+     */
+    private final VerificationCodeService verificationCodeService;
     /**
      * contextSupport 属性，保存当前对象中的业务数据或协作依赖。
      */
@@ -60,7 +68,8 @@ public final class AuthAuthenticationUseCase {
      * @param userRepository 用于完成本次业务处理的 userRepository 参数。
      * @param userScopeRoleRepository 用于完成本次业务处理的 userScopeRoleRepository 参数。
      * @param tenantRoleRepository 用于完成本次业务处理的 tenantRoleRepository 参数。
-     * @param captchaService 用于完成本次业务处理的 captchaService 参数。
+     * @param captchaService 图形验证码服务，注册时做人机校验。
+     * @param verificationCodeService 短信验证码服务。
      * @param contextSupport 用于完成本次业务处理的 contextSupport 参数。
      */
     public AuthAuthenticationUseCase(
@@ -68,11 +77,13 @@ public final class AuthAuthenticationUseCase {
             UserScopeRoleRepository userScopeRoleRepository,
             TenantRoleRepository tenantRoleRepository,
             CaptchaService captchaService,
+            VerificationCodeService verificationCodeService,
             AuthTenantContextSupport contextSupport) {
         this.userRepository = userRepository;
         this.userScopeRoleRepository = userScopeRoleRepository;
         this.tenantRoleRepository = tenantRoleRepository;
         this.captchaService = captchaService;
+        this.verificationCodeService = verificationCodeService;
         this.contextSupport = contextSupport;
     }
 
@@ -102,6 +113,9 @@ public final class AuthAuthenticationUseCase {
                 return null;
             }
             return completeLogin(user, roleId, loginIp);
+        } catch (EmailNotVerifiedException e) {
+            // 邮箱未验证是明确的拒绝原因，必须原样抛给调用方，不能吞成通用登录失败。
+            throw e;
         } catch (Exception e) {
             log.error(
                     "用户登录异常, usernamePresent={}, errorType={}, errorMessageLength={}",
@@ -126,6 +140,9 @@ public final class AuthAuthenticationUseCase {
             if (user == null || user.getId() == null) {
                 return null;
             }
+            // 邮箱验证门禁：唯一的登录校验点，密码登录与验证码登录都走这里。
+            // NULL=老账号 grandfather 放行；TRUE 放行；FALSE 拒绝并抛明确异常。
+            requireEmailVerified(user);
             List<RoleBO> roles = userRepository.selectRolesByUserId(user.getId());
             List<UserScopeRoleBO> assignments =
                     userScopeRoleRepository.selectByUserId(user.getId());
@@ -267,6 +284,9 @@ public final class AuthAuthenticationUseCase {
                     currentTenantId != null,
                     response.getRoles() == null ? 0 : response.getRoles().size());
             return response;
+        } catch (EmailNotVerifiedException e) {
+            // 邮箱未验证是明确的拒绝原因，必须原样抛给调用方，不能吞成通用登录失败。
+            throw e;
         } catch (Exception e) {
             log.error(
                     "完成登录上下文构建异常, userIdPresent={}, errorType={}, errorMessageLength={}",
@@ -278,23 +298,69 @@ public final class AuthAuthenticationUseCase {
     }
 
     /**
-     * 创建或保存 认证 Authentication 相关业务数据，并返回处理结果。
+     * 邮箱验证门禁：NULL 是老账号 grandfather（放行），TRUE 已验证（放行），
+     * 只有明确为 FALSE 的账号拒绝登录。校验放在各登录路径的凭证校验之后
+     * （密码登录是密码比对之后，验证码登录是短信验证码校验之后），
+     * 避免仅凭用户名或手机号就能探知账号的验证状态。
+     */
+    static void requireEmailVerified(UserBO user) {
+        if (Boolean.FALSE.equals(user.getEmailVerified())) {
+            log.warn("用户登录失败, reason=EMAIL_NOT_VERIFIED");
+            throw new EmailNotVerifiedException();
+        }
+    }
+
+    /**
+     * 注册：先校验密码强度，再过图形验证码（人机校验），最后凭发到注册
+     * 邮箱的一次性验证码证明邮箱所有权，三关都过才能建号。邮箱验证码通
+     * 道未接通时直接抛错，绝不静默放行；弱密码直接拒绝，不消耗一次性
+     * 的邮箱验证码。
      *
      * @param username 用于完成本次业务处理的 username 参数。
      * @param password 用于完成本次业务处理的 password 参数。
      * @param email 用于完成本次业务处理的 email 参数。
+     * @param captchaKey 图形验证码 key。
+     * @param captchaCode 用户输入的图形验证码。
+     * @param emailCode 发到注册邮箱的 6 位验证码。
      * @return 返回 认证 Authentication 相关操作生成的结果数据。
      */
-    public LoginResponseVO register(String username, String password, String email) {
+    public LoginResponseVO register(
+            String username,
+            String password,
+            String email,
+            String captchaKey,
+            String captchaCode,
+            String emailCode) {
         log.info("用户注册: usernamePresent={}, emailPresent={}", username != null, email != null);
+        if (username == null || username.isBlank()) {
+            throw new IllegalArgumentException("用户名不能为空");
+        }
+        if (email == null || email.isBlank()) {
+            throw new IllegalArgumentException("注册邮箱不能为空");
+        }
+        // 先校验密码强度：弱密码直接拒绝，不消耗一次性的邮箱验证码。
+        PasswordStrengthValidator.validate(password);
+        // 邮箱验证码通道没接通时明确报错，绝不静默放行（fail-closed）。
+        if (!verificationCodeService.isChannelConfigured(VerificationCodeChannel.EMAIL)) {
+            throw new IllegalStateException("验证码通道未配置，请联系管理员");
+        }
+        if (!captchaService.validateCaptcha(captchaKey, captchaCode)) {
+            throw new IllegalArgumentException("图形验证码错误或已过期");
+        }
+        if (!verificationCodeService.verifyCode(VerificationCodeChannel.EMAIL, email, emailCode)) {
+            throw new IllegalArgumentException("邮箱验证码错误或已过期");
+        }
         UserBO existing = userRepository.selectByUsername(username);
         if (existing != null) {
-            throw new IllegalArgumentException("用户名已存在: " + username);
+            // 不把用户名写进异常信息，避免用报错反推用户名是否已被注册。
+            throw new IllegalArgumentException("用户名已存在");
         }
         UserBO user = new UserBO();
         user.setUsername(username);
         user.setPassword(PasswordUtils.encode(password));
         user.setEmail(email);
+        // 注册已凭发到该邮箱的 6 位验证码证明邮箱所有权，建号即已验证。
+        user.setEmailVerified(Boolean.TRUE);
         user.setStatus(1);
         userRepository.insert(user);
         assignDefaultTenantScopeRole(user.getId());
@@ -303,26 +369,24 @@ public final class AuthAuthenticationUseCase {
     }
 
     /**
-     * 执行 认证 Authentication 相关业务数据，并返回处理结果。
+     * 验证码登录：凭发到该手机号的 6 位短信验证码登录。手机号未注册时直接
+     * 拒绝，不再自动创建账号（旧逻辑会让任何人用他人手机号 + 图形验证码
+     * 冒充登录，还会永久占用该手机号的用户名）。图形验证码只在签发短信
+     * 验证码时校验，不在这里重复校验（code 参数本身就是短信验证码）。
      *
      * @param phone 用于完成本次业务处理的 phone 参数。
-     * @param code 用于定位或筛选目标业务对象的业务值。
-     * @param captchaKey 用于完成本次业务处理的 captchaKey 参数。
+     * @param code 发到该手机号的 6 位短信验证码。
+     * @param captchaKey 保留参数（兼容旧调用），本次流程不再使用。
      * @return 返回 认证 Authentication 相关操作生成的结果数据。
      */
     public LoginResponseVO codeLogin(String phone, String code, String captchaKey) {
         log.info("验证码登录: phonePresent={}", phone != null);
-        if (!captchaService.validateCaptcha(captchaKey, code)) {
-            throw new IllegalArgumentException("验证码错误或已过期");
+        if (!verificationCodeService.verifyCode(VerificationCodeChannel.SMS, phone, code)) {
+            throw new IllegalArgumentException("短信验证码错误或已过期");
         }
         UserBO user = userRepository.selectByUsername(phone);
         if (user == null) {
-            user = new UserBO();
-            user.setUsername(phone);
-            user.setPassword(PasswordUtils.encode(UUID.randomUUID().toString()));
-            user.setStatus(1);
-            userRepository.insert(user);
-            assignDefaultTenantScopeRole(user.getId());
+            throw new IllegalArgumentException("该手机号未注册，请先注册");
         }
         return completeLogin(user, null, null);
     }

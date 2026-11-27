@@ -5,8 +5,11 @@ import com.shiyu.ai.agent.contract.node.NodeInput;
 import com.shiyu.ai.agent.contract.node.NodeInputParam;
 import com.shiyu.ai.agent.contract.node.NodeOutput;
 import com.shiyu.ai.agent.contract.node.NodeType;
+import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.education.implementation.domain.DifficultyLevel;
 import com.shiyu.ai.education.implementation.domain.model.QuestionBO;
+import com.shiyu.ai.education.implementation.domain.port.repository.QuestionRepository;
+import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.knowledge.contract.model.KnowledgeResponse;
 import com.shiyu.ai.model.contract.api.ChatEngine;
 import com.shiyu.ai.model.contract.model.ChatMessage;
@@ -34,8 +37,14 @@ public class PracticeNode extends BaseNode {
      */
     private final ChatEngine chatEngine;
 
+    /** 题目仓储：为 null 时只返回解析结果，不落库（兼容直接构造）。 */
+    private final QuestionRepository questionRepository;
+
     /** 默认出题数量 */
     private int defaultCount = 5;
+
+    /** 调用方未提供年级时的回退值（初中起始年级）；上游应传入学生实际年级。 */
+    static final int DEFAULT_GRADE = 7;
 
     /**
      * 执行 Practice 相关业务操作，并维护必要的状态和协作关系。
@@ -43,10 +52,21 @@ public class PracticeNode extends BaseNode {
      * @param chatEngine 用于完成本次业务处理的 chatEngine 参数。
      */
     public PracticeNode(ChatEngine chatEngine) {
+        this(chatEngine, null);
+    }
+
+    /**
+     * 执行 Practice 相关业务操作，并维护必要的状态和协作关系。
+     *
+     * @param chatEngine 用于完成本次业务处理的 chatEngine 参数。
+     * @param questionRepository 题目仓储，为 null 时只返回解析结果，不落库。
+     */
+    public PracticeNode(ChatEngine chatEngine, QuestionRepository questionRepository) {
         super();
         this.getConfig().setNodeType(NodeType.LLM_CALL);
         this.getConfig().setNodeName("practice");
         this.chatEngine = chatEngine;
+        this.questionRepository = questionRepository;
     }
 
     /**
@@ -56,7 +76,19 @@ public class PracticeNode extends BaseNode {
      * @param defaultCount 用于完成本次业务处理的 defaultCount 参数。
      */
     public PracticeNode(ChatEngine chatEngine, int defaultCount) {
-        this(chatEngine);
+        this(chatEngine, null, defaultCount);
+    }
+
+    /**
+     * 执行 Practice 相关业务操作，并维护必要的状态和协作关系。
+     *
+     * @param chatEngine 用于完成本次业务处理的 chatEngine 参数。
+     * @param questionRepository 题目仓储，为 null 时只返回解析结果，不落库。
+     * @param defaultCount 用于完成本次业务处理的 defaultCount 参数。
+     */
+    public PracticeNode(
+            ChatEngine chatEngine, QuestionRepository questionRepository, int defaultCount) {
+        this(chatEngine, questionRepository);
         this.defaultCount = defaultCount;
     }
 
@@ -86,6 +118,9 @@ public class PracticeNode extends BaseNode {
         // 能力值 → 难度映射
         DifficultyLevel difficulty = mapDifficulty(overallScore);
 
+        // 年级取自输入，未提供时用默认值（不再写死 8 年级）。
+        int grade = resolveGrade(input);
+
         // 构建 Prompt
         String prompt = buildPracticePrompt(knowledge, difficulty, count);
 
@@ -108,16 +143,20 @@ public class PracticeNode extends BaseNode {
             output.addData("practiceQuestions", new ArrayList<QuestionBO>());
             output.addData("questionCount", 0);
         } else {
-            // 解析 LLM 返回的 JSON 题目
-            List<QuestionBO> questions = parseQuestions(resp.getContent(), knowledge, difficulty);
+            // 用 JSON 解析器解析 LLM 返回的题目，并落库。
+            List<QuestionBO> questions =
+                    parseQuestions(resp.getContent(), knowledge, difficulty, grade);
+            List<QuestionBO> persisted = persistQuestions(tenantId, questions);
             output.setSuccess(true);
             output.setMsg("出题成功");
-            output.addData("practiceQuestions", questions);
-            output.addData("questionCount", questions.size());
+            output.addData("practiceQuestions", persisted);
+            output.addData("questionCount", persisted.size());
+            output.addData("persistedCount", persisted.size());
         }
         output.addData("practiceDone", true);
         output.addData("difficultyLevel", difficulty.getLevel());
         output.addData("difficultyName", difficulty.getName());
+        output.addData("grade", grade);
 
         log.info(
                 "PracticeNode: 生成 {} 道 {} 难度的题目",
@@ -157,61 +196,107 @@ public class PracticeNode extends BaseNode {
         return DifficultyLevel.COMPETITION;
     }
 
+    /** 年级取自输入的 grade 参数；缺失或非法时用默认值。 */
+    private int resolveGrade(NodeInput input) {
+        Object raw = input.getParameter("grade", null);
+        if (raw instanceof Number number) {
+            int grade = number.intValue();
+            if (grade >= 1 && grade <= 12) return grade;
+            log.warn("PracticeNode: 输入年级 {} 非法，使用默认值 {}", grade, DEFAULT_GRADE);
+        }
+        return DEFAULT_GRADE;
+    }
+
+    /**
+     * 把解析出的练习题落库为公开练习题；未配仓储时只返回解析结果。
+     *
+     * <p>落库失败的题目会被丢弃并记日志，只返回成功落库的题，避免下游拿到库里不存在的题目。
+     */
+    private List<QuestionBO> persistQuestions(long tenantId, List<QuestionBO> questions) {
+        if (questionRepository == null) {
+            log.debug("PracticeNode: 未配置题目仓储，跳过落库");
+            return questions;
+        }
+        List<QuestionBO> persisted = new ArrayList<>();
+        for (QuestionBO question : questions) {
+            try {
+                questionRepository.insert(new TenantId(tenantId), question);
+                persisted.add(question);
+            } catch (RuntimeException e) {
+                log.warn(
+                        "PracticeNode: 练习题落库失败，已丢弃: title={}, errorType={}",
+                        question.getTitle(),
+                        e.getClass().getSimpleName());
+            }
+        }
+        return persisted;
+    }
+
     private List<QuestionBO> parseQuestions(
-            String content, KnowledgeResponse knowledge, DifficultyLevel difficulty) {
+            String content, KnowledgeResponse knowledge, DifficultyLevel difficulty, int grade) {
         List<QuestionBO> questions = new ArrayList<>();
+        if (content == null || content.isBlank()) return questions;
         for (String line : content.split("\n")) {
             line = line.trim();
             if (line.isEmpty() || line.startsWith("```")) continue;
             try {
-                QuestionBO q = parseJsonLine(line, knowledge, difficulty);
-                if (q != null) questions.add(q);
-            } catch (Exception e) {
+                GeneratedPracticeQuestion parsed =
+                        JSONUtils.parseObject(line, GeneratedPracticeQuestion.class);
+                QuestionBO question = toQuestion(parsed, knowledge, difficulty, grade);
+                if (question != null) questions.add(question);
+            } catch (RuntimeException e) {
                 log.warn(
-                        "解析题目行失败: errorType={}, errorMessageLength={}",
-                        e.getClass().getSimpleName(),
-                        e.getMessage() == null ? 0 : e.getMessage().length());
+                        "解析题目行失败: errorType={}",
+                        e.getClass().getSimpleName());
             }
         }
         return questions;
     }
 
-    private QuestionBO parseJsonLine(
-            String json, KnowledgeResponse knowledge, DifficultyLevel difficulty) {
-        if (!json.startsWith("{") || !json.endsWith("}")) return null;
-        QuestionBO q = new QuestionBO();
-        q.setDifficulty(difficulty.getLevel());
-        q.setSubjectCode(parseSubjectCode(knowledge.code()));
-        q.setGrade(8);
-        q.setType(extract(json, "type"));
-        q.setTitle(extract(json, "title"));
-        q.setOptions(extract(json, "options"));
-        q.setAnswer(extract(json, "answer"));
-        q.setAnalysis(extract(json, "analysis"));
-        q.setAbilityDimension(extract(json, "ability_dimension"));
-        q.setTags("[\"" + knowledge.name() + "\"]");
-        return q;
-    }
-
-    private String extract(String json, String key) {
-        int idx = json.indexOf("\"" + key + "\"");
-        if (idx < 0) return null;
-        int colon = json.indexOf(':', idx);
-        if (colon < 0) return null;
-        int start = colon + 1;
-        while (start < json.length() && Character.isWhitespace(json.charAt(start))) start++;
-        if (start >= json.length()) return null;
-        if (json.charAt(start) == '[') {
-            int end = json.indexOf(']', start);
-            return end > start ? json.substring(start, end + 1) : null;
+    /**
+     * 校验并转换一道 LLM 生成的练习题；题干或答案缺失、选择题选项/答案非法时返回 null（丢弃该行）。
+     */
+    private QuestionBO toQuestion(
+            GeneratedPracticeQuestion parsed,
+            KnowledgeResponse knowledge,
+            DifficultyLevel difficulty,
+            int grade) {
+        if (parsed == null || parsed.title() == null || parsed.title().isBlank()) return null;
+        if (parsed.answer() == null || parsed.answer().isBlank()) return null;
+        String type =
+                parsed.type() == null || parsed.type().isBlank()
+                        ? (parsed.options() != null && !parsed.options().isEmpty()
+                                ? "CHOICE"
+                                : "FILL")
+                        : parsed.type().strip().toUpperCase();
+        if ("CHOICE".equals(type)) {
+            if (parsed.options() == null || parsed.options().size() < 2 || parsed.options().size() > 26) {
+                return null;
+            }
+            if (parsed.options().stream().anyMatch(o -> o == null || o.isBlank())) {
+                return null;
+            }
+            String answer = parsed.answer().strip().toUpperCase();
+            if (!answer.matches("[A-Z]") || answer.charAt(0) - 'A' >= parsed.options().size()) {
+                return null;
+            }
         }
-        if (json.charAt(start) == '"') {
-            int end = json.indexOf('"', start + 1);
-            return end > start ? json.substring(start + 1, end) : null;
-        }
-        int end = json.indexOf(',', start);
-        if (end < 0) end = json.indexOf('}', start);
-        return end > start ? json.substring(start, end).trim() : null;
+        QuestionBO question = new QuestionBO();
+        question.setType(type);
+        question.setPurpose("PRACTICE");
+        question.setSubjectCode(parseSubjectCode(knowledge.code()));
+        question.setGrade(grade);
+        question.setDifficulty(difficulty.getLevel());
+        question.setTitle(parsed.title());
+        question.setOptions(
+                parsed.options() == null ? null : JSONUtils.toJsonString(parsed.options()));
+        question.setAnswer(parsed.answer().strip());
+        question.setAnalysis(parsed.analysis());
+        question.setAbilityDimension(parsed.ability_dimension());
+        question.setSource("AI_GENERATED");
+        question.setTags("[\"" + knowledge.name() + "\"]");
+        question.setStatus(1);
+        return question;
     }
 
     private String parseSubjectCode(String code) {
@@ -242,6 +327,17 @@ public class PracticeNode extends BaseNode {
         return java.util.List.of(
                 NodeInputParam.previous("knowledge", "object", "知识点详情"),
                 NodeInputParam.previous("overallScore", "number", "总体掌握度（用于自动适配难度）"),
-                NodeInputParam.apiOptional("practiceCount", "number", "题目数量（默认5）", 5));
+                NodeInputParam.apiOptional("practiceCount", "number", "题目数量（默认5）", 5),
+                NodeInputParam.apiOptional(
+                        "grade", "number", "年级（1-12，未提供时默认 " + DEFAULT_GRADE + "）", DEFAULT_GRADE));
     }
+
+    /** LLM 返回的单行练习题 JSON 结构（每行一个 JSON）。 */
+    record GeneratedPracticeQuestion(
+            String type,
+            String title,
+            List<String> options,
+            String answer,
+            String analysis,
+            String ability_dimension) {}
 }

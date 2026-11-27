@@ -28,6 +28,8 @@ public class EmbeddedContentSecurityScanner implements ContentSecurityScanner {
 
     private static final Set<String> DANGEROUS =
             Set.of("exe", "dll", "com", "bat", "cmd", "ps1", "sh", "jar", "msi", "js");
+    // 白名单不含 html/htm：浏览器会内联渲染 HTML，上传的 HTML 经公开直链
+    // 或被嵌进页面即存储型 XSS；知识库等场景请用 md/txt/pdf。
     private static final Set<String> ALLOWED =
             Set.of(
                     "pdf",
@@ -35,8 +37,6 @@ public class EmbeddedContentSecurityScanner implements ContentSecurityScanner {
                     "md",
                     "markdown",
                     "txt",
-                    "html",
-                    "htm",
                     "png",
                     "jpg",
                     "jpeg",

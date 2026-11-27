@@ -4,6 +4,7 @@ import com.shiyu.ai.common.vector.api.VectorStore;
 import com.shiyu.ai.common.vector.config.VectorStoreProperties;
 import com.shiyu.ai.common.vector.implementation.InMemoryVectorStore;
 import com.shiyu.ai.common.vector.implementation.JVectorStore;
+import com.shiyu.ai.kernel.context.TenantScope;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -46,7 +47,7 @@ public class VectorStoreFactory {
                                     "pgvector requires JdbcTemplate and a PostgreSQL DataSource");
                         }
                         yield new com.shiyu.ai.common.vector.implementation.PgVectorStore(
-                                jdbcTemplate, "global/default", properties.getDimension());
+                                jdbcTemplate, resolveTenantNamespace(), properties.getDimension());
                     }
                     default ->
                             throw new IllegalArgumentException(
@@ -59,5 +60,15 @@ public class VectorStoreFactory {
                 store.type(),
                 store.getClass().getSimpleName());
         return store;
+    }
+
+    /**
+     * 工厂创建的 pgvector 存储按当前租户确定命名空间。
+     *
+     * <p>调用线程未绑定租户时明确失败，绝不静默回落到全局命名空间，避免不同租户的数据
+     * 写进同一个向量空间。命名空间格式与上层业务一致（{@code tenant/<tenantId>}）。
+     */
+    private static String resolveTenantNamespace() {
+        return "tenant/" + TenantScope.require().value();
     }
 }

@@ -3,9 +3,11 @@ import com.shiyu.ai.memory.implementation.domain.magma.model.MemoryRetrievalResu
 import com.shiyu.ai.memory.implementation.domain.magma.model.MemoryRetrievalTrace;
 import com.shiyu.ai.memory.implementation.domain.magma.port.MagmaMemoryRepository;
 import com.shiyu.ai.memory.implementation.domain.magma.port.MemoryAccessPolicy;
+import com.shiyu.ai.memory.implementation.domain.magma.port.MemoryAccessRequest;
 import com.shiyu.ai.memory.implementation.domain.magma.port.MemoryGovernancePort;
 import com.shiyu.ai.memory.implementation.domain.magma.port.MemorySemanticIndex;
 import com.shiyu.ai.memory.implementation.domain.magma.port.MemorySemanticIndexUnavailableException;
+import com.shiyu.ai.common.foundation.utils.TokenEstimator;
 
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.memory.contract.api.MemoryIngestionPort;
@@ -14,6 +16,7 @@ import com.shiyu.ai.memory.contract.model.*;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -42,11 +45,16 @@ public class MagmaMemoryService
      */
     private final MemoryAccessPolicy accessPolicy;
 
+    /**
+     * 未配置访问策略时的默认策略：fail-closed，拒绝一切读取。
+     *
+     * <p>记忆是租户内的敏感数据，没有显式授权规则时默认放行等于越权；
+     * 只有显式配置 {@link MemoryAccessPolicy} Bean 才放行。
+     */
+    private static final MemoryAccessPolicy DENY_ALL = request -> false;
+
     public MagmaMemoryService(MagmaMemoryRepository repository, MemorySemanticIndex semanticIndex) {
-        this(
-                repository,
-                semanticIndex,
-                (tenantId, namespace, subjectType, subjectId, sourceType, sourceId) -> true);
+        this(repository, semanticIndex, null);
     }
 
     public MagmaMemoryService(
@@ -55,14 +63,23 @@ public class MagmaMemoryService
             MemoryAccessPolicy accessPolicy) {
         this.repository = repository;
         this.semanticIndex = semanticIndex;
-        this.accessPolicy =
-                accessPolicy == null
-                        ? (tenantId, namespace, subjectType, subjectId, sourceType, sourceId) ->
-                                true
-                        : accessPolicy;
+        if (accessPolicy == null) {
+            log.warn(
+                    "no MemoryAccessPolicy configured; memory reads are denied by default"
+                            + " (fail-closed). Configure a MemoryAccessPolicy bean to allow reads.");
+            this.accessPolicy = DENY_ALL;
+        } else {
+            this.accessPolicy = accessPolicy;
+        }
     }
 
+    /**
+     * 事件入库、时序边、入队整理在同一个事务里：中途失败整体回滚，
+     * 不留“事件已入库、边没建上”的半完成态。语义索引与入队失败仍是
+     * best-effort（方法内已捕获），不触发回滚。
+     */
     @Override
+    @Transactional
     public MemoryEvent ingest(IngestMemoryCommand command) {
         TenantId tenantId = command.tenantId();
         MemoryEventStatus status =
@@ -163,8 +180,9 @@ public class MagmaMemoryService
                             createdAt));
     }
 
-    public void confirm(TenantId tenantId, String eventId) {
-        MemoryEvent event = requireEvent(tenantId, eventId);
+    public void confirm(
+            TenantId tenantId, String eventId, String requesterSubjectType, String requesterSubjectId) {
+        MemoryEvent event = requireEvent(tenantId, eventId, requesterSubjectType, requesterSubjectId);
         repository.updateEventStatus(tenantId, eventId, MemoryEventStatus.ACTIVE);
         if (event.status() != MemoryEventStatus.ACTIVE) {
             try {
@@ -181,8 +199,9 @@ public class MagmaMemoryService
         }
     }
 
-    public void revoke(TenantId tenantId, String eventId) {
-        requireEvent(tenantId, eventId);
+    public void revoke(
+            TenantId tenantId, String eventId, String requesterSubjectType, String requesterSubjectId) {
+        requireEvent(tenantId, eventId, requesterSubjectType, requesterSubjectId);
         repository.updateEventStatus(tenantId, eventId, MemoryEventStatus.REVOKED);
         repository.deactivateEdgesForNode(tenantId, eventId);
         try {
@@ -200,13 +219,19 @@ public class MagmaMemoryService
      *
      * @return 处理结果。
      */
-    public MemoryEvent requireAccessibleEvent(TenantId tenantId, String eventId) {
-        return requireEvent(tenantId, eventId);
+    public MemoryEvent requireAccessibleEvent(
+            TenantId tenantId, String eventId, String requesterSubjectType, String requesterSubjectId) {
+        return requireEvent(tenantId, eventId, requesterSubjectType, requesterSubjectId);
     }
 
     public List<MemoryEdge> relations(
-            TenantId tenantId, String eventId, GraphType graphType, int limit) {
-        requireEvent(tenantId, eventId);
+            TenantId tenantId,
+            String eventId,
+            GraphType graphType,
+            int limit,
+            String requesterSubjectType,
+            String requesterSubjectId) {
+        requireEvent(tenantId, eventId, requesterSubjectType, requesterSubjectId);
         return repository.findEdges(
                 tenantId, eventId, graphType, Math.min(Math.max(limit, 1), 200));
     }
@@ -242,12 +267,16 @@ public class MagmaMemoryService
                                         .ifPresent(
                                                 event -> {
                                                     if (!accessPolicy.canRead(
-                                                            tenantId,
-                                                            event.namespace(),
-                                                            event.subjectType(),
-                                                            event.subjectId(),
-                                                            event.sourceType(),
-                                                            event.sourceId())) {
+                                                            new MemoryAccessRequest(
+                                                                    tenantId,
+                                                                    subjectType,
+                                                                    subjectId,
+                                                                    event.tenantId(),
+                                                                    event.namespace(),
+                                                                    event.subjectType(),
+                                                                    event.subjectId(),
+                                                                    event.sourceType(),
+                                                                    event.sourceId()))) {
                                                         throw new MemoryAccessDeniedException();
                                                     }
                                                     if (subjectType != null
@@ -384,12 +413,16 @@ public class MagmaMemoryService
                 && !query.subjectId().isBlank()
                 && !query.subjectId().equals(event.subjectId())) return false;
         if (!accessPolicy.canRead(
-                query.tenantId(),
-                event.namespace(),
-                event.subjectType(),
-                event.subjectId(),
-                event.sourceType(),
-                event.sourceId())) return false;
+                new MemoryAccessRequest(
+                        query.tenantId(),
+                        query.subjectType(),
+                        query.subjectId(),
+                        event.tenantId(),
+                        event.namespace(),
+                        event.subjectType(),
+                        event.subjectId(),
+                        event.sourceType(),
+                        event.sourceId()))) return false;
         return (query.from() == null || !event.occurredAt().isBefore(query.from()))
                 && (query.to() == null || !event.occurredAt().isAfter(query.to()));
     }
@@ -464,7 +497,7 @@ public class MagmaMemoryService
     }
 
     private int tokenCount(String text) {
-        return Math.max(1, (text == null ? 0 : text.length()) / 4);
+        return Math.max(1, TokenEstimator.estimateTokens(text));
     }
 
     private List<MemoryEdge> concat(List<MemoryEdge> current, MemoryEdge next) {
@@ -473,10 +506,20 @@ public class MagmaMemoryService
         return result;
     }
 
+    /**
+     * 与 {@link #ingest} 同一个事务边界：supersede 经自调用 ingest，
+     * 代理拦截不到内层调用，自身也需要事务，否则状态更新、边停用与
+     * 新事件入库会在不同事务里提交。
+     */
     @Override
+    @Transactional
     public MemoryEvent supersede(
-            TenantId tenantId, String oldEventId, IngestMemoryCommand replacement) {
-        requireEvent(tenantId, oldEventId);
+            TenantId tenantId,
+            String oldEventId,
+            IngestMemoryCommand replacement,
+            String requesterSubjectType,
+            String requesterSubjectId) {
+        requireEvent(tenantId, oldEventId, requesterSubjectType, requesterSubjectId);
         repository.updateEventStatus(tenantId, oldEventId, MemoryEventStatus.SUPERSEDED);
         repository.deactivateEdgesForNode(tenantId, oldEventId);
         MemoryEvent next = ingest(replacement);
@@ -488,18 +531,23 @@ public class MagmaMemoryService
         return next;
     }
 
-    private MemoryEvent requireEvent(TenantId tenantId, String eventId) {
+    private MemoryEvent requireEvent(
+            TenantId tenantId, String eventId, String requesterSubjectType, String requesterSubjectId) {
         MemoryEvent event =
                 repository
                         .findEvent(tenantId, eventId)
                         .orElseThrow(() -> new IllegalArgumentException("memory event not found"));
         if (!accessPolicy.canRead(
-                tenantId,
-                event.namespace(),
-                event.subjectType(),
-                event.subjectId(),
-                event.sourceType(),
-                event.sourceId())) {
+                new MemoryAccessRequest(
+                        tenantId,
+                        requesterSubjectType,
+                        requesterSubjectId,
+                        event.tenantId(),
+                        event.namespace(),
+                        event.subjectType(),
+                        event.subjectId(),
+                        event.sourceType(),
+                        event.sourceId()))) {
             throw new IllegalArgumentException("memory access denied");
         }
         return event;

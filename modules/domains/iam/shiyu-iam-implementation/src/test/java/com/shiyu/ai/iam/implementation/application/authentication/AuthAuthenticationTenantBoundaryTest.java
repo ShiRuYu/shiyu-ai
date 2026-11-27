@@ -23,6 +23,7 @@ import com.shiyu.ai.iam.implementation.port.repository.TenantRoleRepository;
 import com.shiyu.ai.iam.implementation.port.repository.UserRepository;
 import com.shiyu.ai.iam.implementation.port.repository.UserScopeRoleRepository;
 import com.shiyu.ai.iam.implementation.service.CaptchaService;
+import com.shiyu.ai.iam.implementation.service.VerificationCodeService;
 import com.shiyu.ai.iam.implementation.utils.SaTokenHelper;
 import com.shiyu.ai.iam.implementation.vo.TenantContextVO;
 import com.shiyu.ai.iam.implementation.vo.TenantInfoVO;
@@ -42,7 +43,7 @@ class AuthAuthenticationTenantBoundaryTest {
         TenantRoleRepository tenantRoles = mock(TenantRoleRepository.class);
         AuthTenantContextSupport contexts = mock(AuthTenantContextSupport.class);
         AuthAuthenticationUseCase authentication = new AuthAuthenticationUseCase(
-                users, assignments, tenantRoles, mock(CaptchaService.class), contexts);
+                users, assignments, tenantRoles, mock(CaptchaService.class), mock(VerificationCodeService.class), contexts);
         UserBO user = new UserBO();
         user.setId(20L);
         user.setExtInfo("{\"currentTenantId\":10}");
@@ -72,7 +73,7 @@ class AuthAuthenticationTenantBoundaryTest {
         UserScopeRoleRepository assignments = mock(UserScopeRoleRepository.class);
         TenantRoleRepository tenantRoles = mock(TenantRoleRepository.class);
         AuthAuthenticationUseCase authentication = new AuthAuthenticationUseCase(
-                users, assignments, tenantRoles, mock(CaptchaService.class),
+                users, assignments, tenantRoles, mock(CaptchaService.class), mock(VerificationCodeService.class),
                 mock(AuthTenantContextSupport.class));
         UserBO user = new UserBO();
         user.setId(20L);
@@ -105,7 +106,7 @@ class AuthAuthenticationTenantBoundaryTest {
         TenantRoleRepository tenantRoles = mock(TenantRoleRepository.class);
         AuthTenantContextSupport contexts = mock(AuthTenantContextSupport.class);
         AuthAuthenticationUseCase authentication = new AuthAuthenticationUseCase(
-                users, assignments, tenantRoles, mock(CaptchaService.class), contexts);
+                users, assignments, tenantRoles, mock(CaptchaService.class), mock(VerificationCodeService.class), contexts);
         UserBO user = new UserBO();
         user.setId(20L);
         user.setExtInfo("{\"homeTenantId\":10,\"currentTenantId\":20,"
@@ -133,7 +134,7 @@ class AuthAuthenticationTenantBoundaryTest {
         TenantRoleRepository tenantRoles = mock(TenantRoleRepository.class);
         AuthTenantContextSupport contexts = mock(AuthTenantContextSupport.class);
         AuthAuthenticationUseCase authentication = new AuthAuthenticationUseCase(
-                users, assignments, tenantRoles, mock(CaptchaService.class), contexts);
+                users, assignments, tenantRoles, mock(CaptchaService.class), mock(VerificationCodeService.class), contexts);
         UserBO user = new UserBO();
         user.setId(20L);
         user.setUsername("member");
@@ -176,7 +177,7 @@ class AuthAuthenticationTenantBoundaryTest {
         TenantRoleRepository tenantRoles = mock(TenantRoleRepository.class);
         AuthTenantContextSupport contexts = mock(AuthTenantContextSupport.class);
         AuthAuthenticationUseCase authentication = new AuthAuthenticationUseCase(
-                users, assignments, tenantRoles, mock(CaptchaService.class), contexts);
+                users, assignments, tenantRoles, mock(CaptchaService.class), mock(VerificationCodeService.class), contexts);
         UserBO user = new UserBO();
         user.setId(20L);
         user.setUsername("member");
@@ -232,7 +233,7 @@ class AuthAuthenticationTenantBoundaryTest {
         TenantRoleRepository tenantRoles = mock(TenantRoleRepository.class);
         AuthTenantContextSupport contexts = mock(AuthTenantContextSupport.class);
         AuthAuthenticationUseCase authentication = new AuthAuthenticationUseCase(
-                users, assignments, tenantRoles, mock(CaptchaService.class), contexts);
+                users, assignments, tenantRoles, mock(CaptchaService.class), mock(VerificationCodeService.class), contexts);
         UserBO user = new UserBO();
         user.setId(20L);
         user.setUsername("member");
@@ -281,7 +282,7 @@ class AuthAuthenticationTenantBoundaryTest {
         TenantRoleRepository tenantRoles = mock(TenantRoleRepository.class);
         AuthTenantContextSupport contexts = mock(AuthTenantContextSupport.class);
         AuthAuthenticationUseCase authentication = new AuthAuthenticationUseCase(
-                users, assignments, tenantRoles, mock(CaptchaService.class), contexts);
+                users, assignments, tenantRoles, mock(CaptchaService.class), mock(VerificationCodeService.class), contexts);
         UserBO user = new UserBO();
         user.setId(20L);
         user.setUsername("member");

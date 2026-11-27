@@ -4,6 +4,8 @@ import com.shiyu.ai.knowledge.implementation.application.port.rag.ChunkSplitter;
 
 import lombok.extern.slf4j.Slf4j;
 
+import org.springframework.stereotype.Component;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -13,6 +15,7 @@ import java.util.regex.Pattern;
  * 提供 Chinese Chunk Splitter 所属基础设施的适配、存储或运行支持。
  */
 @Slf4j
+@Component
 public class ChineseChunkSplitter implements ChunkSplitter {
 
     /**
@@ -52,7 +55,97 @@ public class ChineseChunkSplitter implements ChunkSplitter {
             paragraphs = splitByParagraphs(text);
         }
 
-        return mergeChunks(paragraphs);
+        return mergeChunks(splitOversizedParagraphs(paragraphs));
+    }
+
+    /**
+     * 超大段落必须先切小：否则单个段落会原样成为一个超大分块，无论它有多少 token。
+     * 按句切分，单句仍超限时按 token 上限硬切；不超过上限的段落原样保留。
+     */
+    private List<String> splitOversizedParagraphs(List<String> paragraphs) {
+        List<String> pieces = new ArrayList<>();
+        for (String para : paragraphs) {
+            if (estimateTokens(para) <= MAX_TOKENS) {
+                pieces.add(para);
+                continue;
+            }
+            pieces.addAll(splitOversizedParagraph(para));
+        }
+        return pieces;
+    }
+
+    private static final Pattern SENTENCE_PATTERN =
+            Pattern.compile("[^。！？；.!?;\n]+[。！？；.!?;\n]?");
+
+    private List<String> splitOversizedParagraph(String para) {
+        List<String> pieces = new ArrayList<>();
+        Matcher sentences = SENTENCE_PATTERN.matcher(para);
+        StringBuilder current = new StringBuilder();
+        while (sentences.find()) {
+            String sentence = sentences.group();
+            if (estimateTokens(sentence) > MAX_TOKENS) {
+                if (!current.isEmpty()) {
+                    pieces.add(current.toString());
+                    current = new StringBuilder();
+                }
+                pieces.addAll(hardSplitByTokens(sentence));
+                continue;
+            }
+            if (!current.isEmpty()
+                    && estimateTokens(current.toString()) + estimateTokens(sentence)
+                            > MAX_TOKENS) {
+                pieces.add(current.toString());
+                current = new StringBuilder();
+            }
+            current.append(sentence);
+        }
+        if (!current.isEmpty()) {
+            pieces.add(current.toString());
+        }
+        if (pieces.isEmpty()) {
+            pieces.addAll(hardSplitByTokens(para));
+        }
+        return pieces;
+    }
+
+    /**
+     * 单句仍超限时按字符硬切，每片的 token 估算不超过上限；与 estimateTokens 共用同一计价口径。
+     */
+    private List<String> hardSplitByTokens(String text) {
+        List<String> pieces = new ArrayList<>();
+        int start = 0;
+        int tokens = 0;
+        boolean inWord = false;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            int cost = tokenCost(c, inWord);
+            if (tokens + cost > MAX_TOKENS && i > start) {
+                pieces.add(text.substring(start, i));
+                start = i;
+                tokens = 0;
+                inWord = false;
+                cost = tokenCost(c, false);
+            }
+            tokens += cost;
+            inWord = nextInWord(c, inWord);
+        }
+        if (start < text.length()) {
+            pieces.add(text.substring(start));
+        }
+        return pieces;
+    }
+
+    /** 与 estimateTokens 同口径的单字符 token 价：中文 1，ASCII 词首 1，词内与空白 0。 */
+    private static int tokenCost(char c, boolean inWord) {
+        if (c >= 0x4E00 && c <= 0x9FFF) return 1;
+        if (Character.isWhitespace(c)) return 0;
+        return inWord ? 0 : 1;
+    }
+
+    private static boolean nextInWord(char c, boolean inWord) {
+        if (c >= 0x4E00 && c <= 0x9FFF) return false;
+        if (Character.isWhitespace(c)) return false;
+        return true;
     }
 
     private List<String> splitByHeadings(String text) {
@@ -114,7 +207,9 @@ public class ChineseChunkSplitter implements ChunkSplitter {
                     chunkStart = Math.max(0, pos - getOverlapChars(current.toString()));
                     current = new StringBuilder();
                     if (chunkStart > 0) {
-                        String overlap = getOverlapText(paragraphs, chunkStart);
+                        String overlap =
+                                trimOverlapToTokenBudget(
+                                        getOverlapText(paragraphs, chunkStart, pos));
                         current.append(overlap);
                     }
                 }
@@ -142,39 +237,51 @@ public class ChineseChunkSplitter implements ChunkSplitter {
         return Math.min(OVERLAP_TOKENS * charsPerToken, text.length() / 2);
     }
 
-    private String getOverlapText(List<String> paragraphs, int startPos) {
+    /**
+     * 取上一分块尾部 [startPos, endPos) 这一段作为下一块的重叠区。
+     * 注意只能取已处理部分的切片：整片追加会把结束位置在 startPos 之后的片（含尚未处理到的后续片）
+     * 整个塞回来，导致分块比原段落还大、内容重复。
+     */
+    private String getOverlapText(List<String> paragraphs, int startPos, int endPos) {
         int pos = 0;
         StringBuilder overlap = new StringBuilder();
         for (String p : paragraphs) {
-            if (pos + p.length() > startPos) {
-                overlap.append(p).append("\n");
+            int end = pos + p.length();
+            if (end > startPos && pos < endPos) {
+                int from = Math.max(startPos - pos, 0);
+                int to = Math.min(p.length(), endPos - pos);
+                if (to > from) {
+                    overlap.append(p, from, to).append("\n");
+                }
             }
             pos += p.length() + 1;
         }
         return overlap.toString();
     }
 
-    private int estimateTokens(String text) {
-        if (text == null || text.isEmpty()) return 0;
-        int chineseChars = 0;
-        int asciiWords = 0;
-        boolean inWord = false;
+    /**
+     * 把重叠区裁到不超过 OVERLAP_TOKENS：按字符数估算的重叠区在中英文混排时可能超过预算
+     * （整块平均每个 token 多个字符，但尾部恰好是中文密集区），这里按实际 token 价从前往后裁掉多余部分。
+     */
+    private String trimOverlapToTokenBudget(String overlap) {
+        int start = 0;
+        while (start < overlap.length()
+                && estimateTokens(overlap.substring(start)) > OVERLAP_TOKENS) {
+            start++;
+        }
+        return overlap.substring(start);
+    }
 
+    @Override
+    public int estimateTokens(String text) {
+        if (text == null || text.isEmpty()) return 0;
+        int tokens = 0;
+        boolean inWord = false;
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
-            if (c >= 0x4E00 && c <= 0x9FFF) {
-                chineseChars++;
-                inWord = false;
-            } else if (Character.isWhitespace(c)) {
-                inWord = false;
-            } else {
-                if (!inWord) {
-                    asciiWords++;
-                    inWord = true;
-                }
-            }
+            tokens += tokenCost(c, inWord);
+            inWord = nextInWord(c, inWord);
         }
-
-        return chineseChars + asciiWords;
+        return tokens;
     }
 }

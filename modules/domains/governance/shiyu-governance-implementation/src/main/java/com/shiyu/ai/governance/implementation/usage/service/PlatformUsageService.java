@@ -24,6 +24,10 @@ public final class PlatformUsageService {
         this.repository = repository;
     }
 
+    public Map<String, Object> overview(int days) {
+        return repository.getOverview(days);
+    }
+
     public Map<String, Object> overview() {
         return repository.getOverview();
     }
@@ -40,6 +44,10 @@ public final class PlatformUsageService {
         return repository.aggregateByMonth(months);
     }
 
+    public List<Map<String, Object>> byModel(int days) {
+        return repository.aggregateByModel(days);
+    }
+
     public List<Map<String, Object>> byModel() {
         return repository.aggregateByModel();
     }
@@ -54,6 +62,10 @@ public final class PlatformUsageService {
 
     public List<Map<String, Object>> llmByMonth(int months) {
         return repository.aggregateLlmByMonth(months);
+    }
+
+    public Map<String, Object> embeddingOverview(int days) {
+        return repository.getEmbeddingOverview(days);
     }
 
     public Map<String, Object> embeddingOverview() {

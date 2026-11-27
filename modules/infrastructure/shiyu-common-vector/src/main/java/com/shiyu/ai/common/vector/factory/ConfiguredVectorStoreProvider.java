@@ -10,6 +10,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -25,6 +26,12 @@ public final class ConfiguredVectorStoreProvider implements VectorStoreProvider 
      * JDBC模板，表示当前对象中的对应属性。
      */
     private final JdbcTemplate jdbcTemplate;
+    /**
+     * 装配时解析出的最终生效类型（见 {@code VectorStoreAutoConfiguration}：infrastructure 的
+     * provider 优先于 legacy 的 {@code VectorStoreProperties.type}）。显式持有解析结果，不再反向
+     * 改写共享的 {@code defaults} Bean，避免“配置值被装配过程悄悄改掉”。
+     */
+    private final String resolvedType;
     private final Map<String, InMemoryHandle> inMemoryStores = new ConcurrentHashMap<>();
 
     /**
@@ -44,8 +51,25 @@ public final class ConfiguredVectorStoreProvider implements VectorStoreProvider 
      */
     public ConfiguredVectorStoreProvider(
             VectorStoreProperties defaults, JdbcTemplate jdbcTemplate) {
+        this(defaults, jdbcTemplate, defaults == null ? null : defaults.getType());
+    }
+
+    /**
+     * 用装配时已解析出的最终类型构造 provider。
+     *
+     * <p>调用方（{@code VectorStoreAutoConfiguration}）已经按“infrastructure 优先于 legacy”的规则
+     * 解析出类型，这里直接持有解析结果；不要再用 {@code defaults.getType()} 兜底，以免两个配置源的
+     * 优先级在 provider 内部又被绕过。
+     *
+     * @param defaults 维度与数据目录等默认值（类型以 {@code type} 为准，不再读 {@code defaults.getType()}）。
+     * @param jdbcTemplate 用于完成本次业务处理的 jdbcTemplate 参数。
+     * @param type 装配时解析出的最终生效类型。
+     */
+    public ConfiguredVectorStoreProvider(
+            VectorStoreProperties defaults, JdbcTemplate jdbcTemplate, String type) {
         this.defaults = defaults;
         this.jdbcTemplate = jdbcTemplate;
+        this.resolvedType = Objects.requireNonNull(type, "type is required");
     }
 
     /**
@@ -55,7 +79,7 @@ public final class ConfiguredVectorStoreProvider implements VectorStoreProvider 
      */
     @Override
     public String type() {
-        return defaults.getType().toLowerCase(Locale.ROOT);
+        return resolvedType.toLowerCase(Locale.ROOT);
     }
 
     /**

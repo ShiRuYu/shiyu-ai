@@ -2,8 +2,6 @@ package com.shiyu.ai.knowledge.implementation.application.service.rag;
 
 import com.shiyu.ai.knowledge.implementation.application.port.rag.ChunkSplitter;
 
-import com.shiyu.ai.knowledge.implementation.infrastructure.rag.ChineseChunkSplitter;
-
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.TenantId;
@@ -69,13 +67,14 @@ public class DocumentIngestionService {
             KnowledgeChunkRepository chunkRepository,
             KnowledgeEnterpriseRepository enterpriseRepository,
             @Qualifier("agentDataSource") javax.sql.DataSource dataSource,
-            List<DocumentParser> documentParsers) {
+            List<DocumentParser> documentParsers,
+            ChunkSplitter chunkSplitter) {
         this.embeddingService = embeddingService;
         this.chunkRepository = chunkRepository;
         this.enterpriseRepository = enterpriseRepository;
         this.transactionTemplate =
                 new TransactionTemplate(new DataSourceTransactionManager(dataSource));
-        this.chunkSplitter = new ChineseChunkSplitter();
+        this.chunkSplitter = chunkSplitter;
         this.documentParsers = documentParsers != null ? documentParsers : List.of();
     }
 
@@ -83,12 +82,13 @@ public class DocumentIngestionService {
             EmbeddingService embeddingService,
             KnowledgeChunkRepository chunkRepository,
             KnowledgeEnterpriseRepository enterpriseRepository,
-            List<DocumentParser> documentParsers) {
+            List<DocumentParser> documentParsers,
+            ChunkSplitter chunkSplitter) {
         this.embeddingService = embeddingService;
         this.chunkRepository = chunkRepository;
         this.enterpriseRepository = enterpriseRepository;
         this.transactionTemplate = null;
-        this.chunkSplitter = new ChineseChunkSplitter();
+        this.chunkSplitter = chunkSplitter;
         this.documentParsers = documentParsers != null ? documentParsers : List.of();
     }
 
@@ -96,8 +96,9 @@ public class DocumentIngestionService {
     public DocumentIngestionService(
             EmbeddingService embeddingService,
             KnowledgeChunkRepository chunkRepository,
-            List<DocumentParser> documentParsers) {
-        this(embeddingService, chunkRepository, null, documentParsers);
+            List<DocumentParser> documentParsers,
+            ChunkSplitter chunkSplitter) {
+        this(embeddingService, chunkRepository, null, documentParsers, chunkSplitter);
     }
 
     /** 根据文件格式获取对应的文档解析器 */
@@ -202,7 +203,7 @@ public class DocumentIngestionService {
             chunkDO.setChunkIndex(chunk.index());
             chunkDO.setStartOffset(chunk.startPos());
             chunkDO.setEndOffset(chunk.endPos());
-            chunkDO.setTokenCount(Math.max(1, chunk.content().length() / 2));
+            chunkDO.setTokenCount(Math.max(1, chunkSplitter.estimateTokens(chunk.content())));
             chunkDO.setStatus(1);
             chunkDO.setDelFlag(0);
             chunkDOs.add(chunkDO);

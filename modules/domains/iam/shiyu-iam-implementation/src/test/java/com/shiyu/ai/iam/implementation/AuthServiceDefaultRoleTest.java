@@ -17,6 +17,7 @@ import com.shiyu.ai.iam.implementation.port.repository.UserRepository;
 import com.shiyu.ai.iam.implementation.port.repository.UserScopeRoleRepository;
 import com.shiyu.ai.iam.implementation.service.CaptchaService;
 import com.shiyu.ai.iam.implementation.service.MenuService;
+import com.shiyu.ai.iam.implementation.service.VerificationCodeService;
 import com.shiyu.ai.iam.implementation.service.impl.AuthServiceImpl;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.TenantScope;
@@ -39,6 +40,7 @@ class AuthServiceDefaultRoleTest {
         TenantRepository tenantRepository = mock(TenantRepository.class);
         MenuService menuService = mock(MenuService.class);
         CaptchaService captchaService = mock(CaptchaService.class);
+        VerificationCodeService verificationCodeService = mock(VerificationCodeService.class);
         AuthServiceImpl service =
                 new AuthServiceImpl(
                         authRepository,
@@ -47,7 +49,8 @@ class AuthServiceDefaultRoleTest {
                         tenantRoleRepository,
                         tenantRepository,
                         menuService,
-                        captchaService);
+                        captchaService,
+                        verificationCodeService);
 
         UserBO user = new UserBO();
         user.setId(42L);
@@ -91,6 +94,7 @@ class AuthServiceDefaultRoleTest {
         TenantRepository tenantRepository = mock(TenantRepository.class);
         MenuService menuService = mock(MenuService.class);
         CaptchaService captchaService = mock(CaptchaService.class);
+        VerificationCodeService verificationCodeService = mock(VerificationCodeService.class);
         AuthServiceImpl service =
                 new AuthServiceImpl(
                         authRepository,
@@ -99,7 +103,8 @@ class AuthServiceDefaultRoleTest {
                         tenantRoleRepository,
                         tenantRepository,
                         menuService,
-                        captchaService);
+                        captchaService,
+                        verificationCodeService);
 
         UserBO user = new UserBO();
         user.setId(43L);

@@ -29,11 +29,13 @@ public final class ConsoleBootstrapConfiguration {
 
     public static String[] loadPersistedValues(String[] args) {
         Path appHome = Path.of(System.getProperty("app.home", ".")).toAbsolutePath().normalize();
-        ConfigSnapshotStore store = new ConfigSnapshotStore(appHome, new ObjectMapper(), new DpapiSecretProtector());
+        ConfigSnapshotStore store = new ConfigSnapshotStore(appHome, new ObjectMapper(), SecretProtectorFactory.forPlatform(appHome));
         ConfigSnapshotStore.Snapshot current = store.current();
         Map<String, String> allValues = new LinkedHashMap<>(current.values());
-        allValues.putAll(store.readSecrets(current));
         collectCommandLineOverrides(args).forEach(CLI_OVERRIDDEN_KEYS::add);
+        // 密钥只记录来源，不解密、不进系统属性：解密由 Spring 启动时的
+        // ConsoleSecretsEnvironmentPostProcessor 按需完成，见 ConsoleSecretsPropertySource。
+        current.encryptedSecrets().keySet().forEach(CONSOLE_LOADED_KEYS::add);
         String profileProvider = activeDatabaseProfile(args);
         boolean externalProvider = isExternalDatabaseProvider(args);
         if (profileProvider != null && !externalProvider) {

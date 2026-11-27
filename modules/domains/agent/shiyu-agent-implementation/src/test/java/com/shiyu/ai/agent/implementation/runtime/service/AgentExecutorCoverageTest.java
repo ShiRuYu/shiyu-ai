@@ -28,6 +28,7 @@ import com.shiyu.ai.agent.implementation.checkpoint.CheckpointManager;
 import com.shiyu.ai.agent.implementation.execution.Execution;
 import com.shiyu.ai.agent.implementation.execution.ExecutionStatus;
 import com.shiyu.ai.agent.implementation.graph.Graph;
+import com.shiyu.ai.agent.implementation.timeout.TimeoutConfig;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.UserId;
@@ -210,6 +211,37 @@ class AgentExecutorCoverageTest {
                         .executeWithRetryAndTimeout(
                                 DEFINITION, version(graph), Map.of("input", "x"));
         assertEquals(output, result);
+    }
+
+    @Test
+    void globalTimeoutFailsLongGraphInsteadOfHangingCallerThread() throws Exception {
+        CheckpointManager checkpoints = mock(CheckpointManager.class);
+        // 节点自身不设超时（timeout(0L) 走 doExecute 直跑），只睡 10 秒：
+        // 能让它停下来的只能是全局超时。
+        Graph graph = graph(
+                () -> {
+                    try {
+                        Thread.sleep(10000);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
+                },
+                "answer",
+                "late");
+        Execution execution = new Execution("agent-1", "v1", Map.of("input", "value"));
+        long startedAt = System.currentTimeMillis();
+        Execution result;
+        try (AgentExecutor executor =
+                new AgentExecutor(checkpoints, new TimeoutConfig(500, 60000))) {
+            result = executor.executeAgent(
+                    TENANT, DEFINITION, version(graph), execution.getInput(), execution);
+        }
+        long elapsedMs = System.currentTimeMillis() - startedAt;
+
+        assertEquals(ExecutionStatus.FAILED, result.getStatus());
+        assertTrue(result.getErrorMessage().contains("全局执行超时"),
+                "error was: " + result.getErrorMessage());
+        assertTrue(elapsedMs < 5000, "global timeout must return promptly, took " + elapsedMs + "ms");
     }
 
     private static AgentVersion version(Graph graph) {

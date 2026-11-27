@@ -96,9 +96,10 @@ public interface UsageRecordMapper extends BaseMapperFlex<UsageRecordDO> {
 
 
     /**
-     * 汇总当前租户的调用次数、平均延迟和用量类型数量。
+     * 汇总当前租户指定时间范围内的调用次数、平均延迟和用量类型数量。
      *
      * @param tenantId 当前租户标识。
+     * @param start 起始时间，不包含早于该时间的记录。
      * @return 当前租户的概览统计结果。
      */
     @Select(
@@ -106,16 +107,10 @@ public interface UsageRecordMapper extends BaseMapperFlex<UsageRecordDO> {
                     + "AVG(latency_ms) as avg_latency_ms, "
                     + "COUNT(DISTINCT usage_type) as type_count "
                     + "FROM governance_usage_record WHERE 1 = 1 "
-                    + "AND tenant_id = #{tenantId}")
-    Map<String, Object> getOverview(@Param("tenantId") long tenantId);
-
-    /**
-     * 根据条件查询并返回所需数据。
-     *
-     * @return 符合条件的结果集合。
-     */
-    @Select("SELECT " + RECORD_COLUMNS + " FROM governance_usage_record WHERE usage_type = 'LLM' AND tenant_id = #{tenantId}")
-    List<UsageRecordDO> selectLlmRecords(@Param("tenantId") long tenantId);
+                    + "AND tenant_id = #{tenantId} "
+                    + "AND create_time >= #{start}")
+    Map<String, Object> getOverviewSince(
+            @Param("tenantId") long tenantId, @Param("start") LocalDateTime start);
 
     /**
      * 查询指定时间之后当前租户的用量记录。
@@ -150,16 +145,20 @@ public interface UsageRecordMapper extends BaseMapperFlex<UsageRecordDO> {
             @Param("start") LocalDateTime start, @Param("tenantId") long tenantId);
 
     /**
-     * 根据条件查询并返回所需数据。
+     * 查询指定时间之后当前租户的 Embedding 用量记录。
      *
-     * @return 符合条件的结果集合。
+     * @param start 起始时间，不包含早于该时间的记录。
+     * @param tenantId 当前租户标识。
+     * @return 当前租户的 Embedding 用量记录。
      */
     @Select(
             "SELECT "
                     + RECORD_COLUMNS
-                     + " FROM governance_usage_record WHERE usage_type = 'EMBEDDING' "
-                     + "AND tenant_id = #{tenantId}")
-    List<UsageRecordDO> selectEmbeddingRecords(@Param("tenantId") long tenantId);
+                    + " FROM governance_usage_record WHERE usage_type = 'EMBEDDING' AND create_time >="
+                    + " #{start} "
+                    + "AND tenant_id = #{tenantId}")
+    List<UsageRecordDO> selectEmbeddingRecordsSince(
+            @Param("start") LocalDateTime start, @Param("tenantId") long tenantId);
 
     /**
      * 查询 用量 Record 相关业务操作，并维护必要的状态和协作关系。
@@ -182,14 +181,6 @@ public interface UsageRecordMapper extends BaseMapperFlex<UsageRecordDO> {
     List<UsageRecordDO> selectLlmTodayByTenantId(
             @Param("tenantId") Long tenantId, @Param("start") LocalDateTime start);
 
-    /** 查询平台统计所需的全部用量记录。 */
-    @Select("SELECT " + RECORD_COLUMNS + " FROM governance_usage_record")
-    List<UsageRecordDO> selectAllRecords();
-
-    /** 查询平台统计所需的全部 LLM 用量记录。 */
-    @Select("SELECT " + RECORD_COLUMNS + " FROM governance_usage_record WHERE usage_type = 'LLM'")
-    List<UsageRecordDO> selectAllLlmRecords();
-
     /** 查询平台统计所需的时间范围内全部记录。 */
     @Select(
             "SELECT " + RECORD_COLUMNS
@@ -203,11 +194,12 @@ public interface UsageRecordMapper extends BaseMapperFlex<UsageRecordDO> {
                     + " AND create_time >= #{start}")
     List<UsageRecordDO> selectAllLlmRecordsSince(@Param("start") LocalDateTime start);
 
-    /** 查询平台统计所需的全部 Embedding 记录。 */
+    /** 查询平台统计所需的时间范围内全部 Embedding 记录。 */
     @Select(
             "SELECT " + RECORD_COLUMNS
-                    + " FROM governance_usage_record WHERE usage_type = 'EMBEDDING'")
-    List<UsageRecordDO> selectAllEmbeddingRecords();
+                    + " FROM governance_usage_record WHERE usage_type = 'EMBEDDING'"
+                    + " AND create_time >= #{start}")
+    List<UsageRecordDO> selectAllEmbeddingRecordsSince(@Param("start") LocalDateTime start);
 
     /** 查询全部租户的按日统计。 */
     @Select(
@@ -241,10 +233,10 @@ public interface UsageRecordMapper extends BaseMapperFlex<UsageRecordDO> {
                     + "ORDER BY usage_month DESC")
     List<Map<String, Object>> aggregateByMonthAllTenants(@Param("months") int months);
 
-    /** 查询全部租户的概览。 */
+    /** 查询全部租户指定时间范围内的概览。 */
     @Select(
             "SELECT COUNT(*) as total_calls, AVG(latency_ms) as avg_latency_ms, "
                     + "COUNT(DISTINCT usage_type) as type_count "
-                    + "FROM governance_usage_record")
-    Map<String, Object> getOverviewAllTenants();
+                    + "FROM governance_usage_record WHERE create_time >= #{start}")
+    Map<String, Object> getOverviewSinceAllTenants(@Param("start") LocalDateTime start);
 }

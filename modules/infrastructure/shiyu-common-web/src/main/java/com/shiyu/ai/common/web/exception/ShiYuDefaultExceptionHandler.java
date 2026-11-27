@@ -9,6 +9,8 @@ import jakarta.validation.ConstraintViolationException;
 
 import lombok.extern.slf4j.Slf4j;
 
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindException;
 import org.springframework.validation.BindingResult;
@@ -26,7 +28,21 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
  * 处理 Shi Yu Default Exception 相关事件或请求，并推进后续业务流程。
+ *
+ * <p>异常处理优先级（数字越小越先响应）：{@code MybatisExceptionHandler}
+ *（{@link Ordered#HIGHEST_PRECEDENCE}，只处理数据库专属异常）先于本处理器，
+ * 本处理器先于未声明顺序的 {@code ApiExceptionHandler}。本处理器与
+ * {@code ApiExceptionHandler} 重叠的三种异常（{@link IllegalArgumentException}、
+ * {@link IllegalStateException}、{@link org.springframework.web.server.ResponseStatusException}）
+ * 一律由本处理器响应，不再靠 Spring 扫描顺序决定；本处理器的行为是正确的一方——
+ * 固定状态码加原始异常信息，而非按异常消息子串猜测状态码。
+ *
+ * <p>注意：{@code SaTokenExceptionHandler} 目前同样未声明顺序，完整定序还需在
+ * shiyu-ai-web 中给它 {@code HIGHEST_PRECEDENCE + 1}、给 {@code ApiExceptionHandler}
+ * 显式最低优先级；在此之前，Sa-Token 的未登录异常主要由 {@code SaServletFilter#setError}
+ * 在过滤器层直接处理，不经过此处。
  */
+@Order(Ordered.HIGHEST_PRECEDENCE + 2)
 @RestControllerAdvice
 @Slf4j
 public class ShiYuDefaultExceptionHandler {

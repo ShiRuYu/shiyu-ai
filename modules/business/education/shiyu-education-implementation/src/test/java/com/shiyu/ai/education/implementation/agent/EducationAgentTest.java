@@ -5,8 +5,11 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.shiyu.ai.education.implementation.domain.model.ExamBO;
+import com.shiyu.ai.education.implementation.domain.model.QuestionBO;
 import com.shiyu.ai.education.implementation.domain.model.StudyPlanBO;
 import com.shiyu.ai.education.implementation.domain.port.repository.ExamRepository;
+import com.shiyu.ai.education.implementation.domain.port.repository.ExamTakingRepository;
+import com.shiyu.ai.education.implementation.domain.port.repository.QuestionRepository;
 import com.shiyu.ai.education.implementation.domain.port.repository.StudyPlanItemRepository;
 import com.shiyu.ai.education.implementation.domain.port.repository.StudyPlanRepository;
 import com.shiyu.ai.kernel.context.ActorContext;
@@ -20,8 +23,11 @@ import com.shiyu.ai.model.contract.model.ChatResponse;
 
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * 验证 教育 智能体 相关功能、边界条件、异常路径和协作行为。
@@ -40,10 +46,12 @@ class EducationAgentTest {
         com.shiyu.ai.education.implementation.application.ExamService service =
                 mock(com.shiyu.ai.education.implementation.application.ExamService.class);
         ExamRepository repo = mock(ExamRepository.class);
+        ExamTakingRepository composition = mock(ExamTakingRepository.class);
+        QuestionRepository questions = mock(QuestionRepository.class);
         when(points.getResponse(ACTOR, 10L)).thenReturn(KNOWLEDGE);
         when(points.getResponse(ACTOR, 11L)).thenThrow(new RuntimeException("missing"));
         when(chat.chat(any()))
-                .thenReturn(ChatResponse.builder().success(true).content("ok").build());
+                .thenReturn(ChatResponse.builder().success(true).content(VALID_PAPER_JSON).build());
         doAnswer(
                         invocation -> {
                             ((ExamBO) invocation.getArgument(1)).setId(99L);
@@ -51,13 +59,48 @@ class EducationAgentTest {
                         })
                 .when(repo)
                 .insert(eq(new TenantId(1L)), any(ExamBO.class));
+        when(composition.insertSection(
+                        eq(new TenantId(1L)), eq(99L), anyString(), anyInt(), any(BigDecimal.class)))
+                .thenReturn(11L, 12L);
+        AtomicLong questionIds = new AtomicLong(100L);
+        doAnswer(
+                        invocation -> {
+                            ((QuestionBO) invocation.getArgument(1))
+                                    .setId(questionIds.getAndIncrement());
+                            return 1;
+                        })
+                .when(questions)
+                .insert(eq(new TenantId(1L)), any(QuestionBO.class));
 
-        ExamAgent agent = new ExamAgent(chat, points, service, repo);
+        ExamAgent agent = new ExamAgent(chat, points, service, repo, composition, questions);
         ExamBO exam = agent.generateExam(ACTOR, "MATH", 8, List.of(10L, 11L), 45, 7L);
         assertEquals(99L, exam.getId());
         assertEquals("MATH", exam.getSubjectCode());
-        assertEquals(100, exam.getTotalScore());
+        // 总分是 LLM 返回的各题分值之和，不再写死 100；起止时间已落库，可直接发布。
+        assertEquals(18, exam.getTotalScore());
+        assertEquals(0, exam.getStatus());
+        assertEquals("函数单元测验", exam.getName());
+        assertNotNull(exam.getStartTime());
+        assertNotNull(exam.getEndTime());
+        assertEquals(Duration.ofMinutes(45), Duration.between(exam.getStartTime(), exam.getEndTime()));
         verify(repo).insert(eq(new TenantId(1L)), any(ExamBO.class));
+        verify(composition, times(2))
+                .insertSection(eq(new TenantId(1L)), eq(99L), anyString(), anyInt(), any(BigDecimal.class));
+        verify(questions, times(4)).insert(eq(new TenantId(1L)), any(QuestionBO.class));
+        verify(composition, times(4))
+                .insertQuestionLink(
+                        eq(new TenantId(1L)), eq(99L), anyLong(), anyLong(), anyInt(), any(BigDecimal.class));
+        // 落库的题目均为同科、同年级的保密选择题，满足发布校验。
+        verify(questions, times(4))
+                .insert(
+                        eq(new TenantId(1L)),
+                        argThat(
+                                q ->
+                                        "CHOICE".equals(q.getType())
+                                                && "EXAM_PRIVATE".equals(q.getPurpose())
+                                                && "MATH".equals(q.getSubjectCode())
+                                                && Integer.valueOf(8).equals(q.getGrade())
+                                                && Integer.valueOf(1).equals(q.getStatus())));
 
         when(chat.chat(any()))
                 .thenReturn(ChatResponse.builder().success(false).errorMessage("down").build());
@@ -65,6 +108,54 @@ class EducationAgentTest {
                 RuntimeException.class,
                 () -> agent.generateExam(ACTOR, "MATH", 8, List.of(), 30, 7L));
     }
+
+    @Test
+    void examAgentFailsWithoutPersistingWhenLlmPaperIsUnusable() {
+        ChatEngine chat = mock(ChatEngine.class);
+        KnowledgePointPort points = mock(KnowledgePointPort.class);
+        com.shiyu.ai.education.implementation.application.ExamService service =
+                mock(com.shiyu.ai.education.implementation.application.ExamService.class);
+        ExamRepository repo = mock(ExamRepository.class);
+        ExamTakingRepository composition = mock(ExamTakingRepository.class);
+        QuestionRepository questions = mock(QuestionRepository.class);
+        ExamAgent agent = new ExamAgent(chat, points, service, repo, composition, questions);
+
+        // 非 JSON 内容：明确失败，不落空考试。
+        when(chat.chat(any()))
+                .thenReturn(ChatResponse.builder().success(true).content("ok").build());
+        assertThrows(
+                RuntimeException.class,
+                () -> agent.generateExam(ACTOR, "MATH", 8, List.of(), 30, 7L));
+
+        // 题目缺答案的 JSON：同样明确失败。
+        when(chat.chat(any()))
+                .thenReturn(
+                        ChatResponse.builder()
+                                .success(true)
+                                .content(
+                                        "{\"sections\":[{\"name\":\"选择题\",\"difficulty\":1,"
+                                                + "\"questions\":[{\"title\":\"题干\",\"options\":[\"1\",\"2\",\"3\",\"4\"],"
+                                                + "\"score\":3}]}]}")
+                                .build());
+        assertThrows(
+                RuntimeException.class,
+                () -> agent.generateExam(ACTOR, "MATH", 8, List.of(), 30, 7L));
+
+        verify(repo, never()).insert(any(), any());
+        verify(composition, never())
+                .insertSection(any(), anyLong(), anyString(), anyInt(), any(BigDecimal.class));
+        verify(questions, never()).insert(any(), any());
+    }
+
+    /** 两大题、共 4 道选择题的有效试卷 JSON，总分 3+4+5+6=18。 */
+    private static final String VALID_PAPER_JSON =
+            "{\"name\":\"函数单元测验\",\"sections\":["
+                    + "{\"name\":\"选择题（基础）\",\"difficulty\":1,\"questions\":["
+                    + "{\"title\":\"1+1=?\",\"options\":[\"1\",\"2\",\"3\",\"4\"],\"answer\":\"B\",\"score\":3,\"analysis\":\"基础加法\"},"
+                    + "{\"title\":\"2+2=?\",\"options\":[\"2\",\"3\",\"4\",\"5\"],\"answer\":\"C\",\"score\":4,\"analysis\":\"基础加法\"}]},"
+                    + "{\"name\":\"选择题（中等）\",\"difficulty\":2,\"questions\":["
+                    + "{\"title\":\"x+1=2，则 x=?\",\"options\":[\"0\",\"1\",\"2\",\"3\"],\"answer\":\"B\",\"score\":5,\"analysis\":\"移项\"},"
+                    + "{\"title\":\"2x=6，则 x=?\",\"options\":[\"1\",\"2\",\"3\",\"4\"],\"answer\":\"C\",\"score\":6,\"analysis\":\"系数化为 1\"}]}]}";
 
     @Test
     void plannerAgentValidatesTargetAndDistributesDailyItems() {

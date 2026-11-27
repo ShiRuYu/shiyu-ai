@@ -1,9 +1,10 @@
 package com.shiyu.ai.tooling.implementation.plugin.lifecycle;
 
-import com.shiyu.ai.tooling.implementation.plugin.spi.Plugin;
-import com.shiyu.ai.tooling.implementation.plugin.spi.PluginContext;
-import com.shiyu.ai.tooling.implementation.plugin.spi.PluginDescriptor;
-import com.shiyu.ai.tooling.implementation.plugin.spi.PluginDescriptor.PluginState;
+import com.shiyu.ai.tooling.implementation.plugin.sandbox.PluginSandbox;
+import com.shiyu.ai.tooling.contract.plugin.spi.Plugin;
+import com.shiyu.ai.tooling.contract.plugin.spi.PluginContext;
+import com.shiyu.ai.tooling.contract.plugin.spi.PluginDescriptor;
+import com.shiyu.ai.tooling.contract.plugin.spi.PluginDescriptor.PluginState;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -12,6 +13,10 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 管理 插件 相关的运行时状态、注册信息或临时数据。
+ *
+ * <p>插件生命周期调用（init/start/stop）经 {@link PluginSandbox} 执行：超时未返回会
+ * 中断并失败，插件异常不会直接拖垮调用线程。沙箱不做代码级隔离，同进程插件仍需
+ * 事先通过签名校验（见 {@code PluginLoader}），真正隔离的执行路径是 Worker 进程。
  */
 @Slf4j
 public class PluginManager {
@@ -22,6 +27,8 @@ public class PluginManager {
      * pluginsDir 属性，保存当前对象中的业务数据或协作依赖。
      */
     private final String pluginsDir;
+    /** 插件生命周期调用的超时与异常隔离。 */
+    private final PluginSandbox sandbox;
 
     /**
      * 执行 插件 相关业务操作，并维护必要的状态和协作关系。
@@ -29,7 +36,18 @@ public class PluginManager {
      * @param pluginsDir 用于完成本次业务处理的 pluginsDir 参数。
      */
     public PluginManager(String pluginsDir) {
+        this(pluginsDir, new PluginSandbox());
+    }
+
+    /**
+     * 执行 插件 相关业务操作，并维护必要的状态和协作关系。
+     *
+     * @param pluginsDir 用于完成本次业务处理的 pluginsDir 参数。
+     * @param sandbox 插件生命周期调用的超时与异常隔离。
+     */
+    public PluginManager(String pluginsDir, PluginSandbox sandbox) {
         this.pluginsDir = pluginsDir;
+        this.sandbox = sandbox == null ? new PluginSandbox() : sandbox;
     }
 
     /** 安装插件 */
@@ -58,8 +76,13 @@ public class PluginManager {
             desc.setState(PluginState.STARTING);
             PluginContext context =
                     new PluginContext(pluginId, pluginsDir + "/" + pluginId, desc.getConfig());
-            plugin.init(context);
-            plugin.start();
+            sandbox.executeInSandbox(
+                    pluginId,
+                    () -> {
+                        plugin.init(context);
+                        plugin.start();
+                        return null;
+                    });
             desc.setState(PluginState.ACTIVE);
             log.info("插件已启动: {} v{}", desc.getName(), desc.getVersion());
         } catch (Exception e) {
@@ -81,7 +104,12 @@ public class PluginManager {
 
         try {
             desc.setState(PluginState.STOPPING);
-            plugin.stop();
+            sandbox.executeInSandbox(
+                    pluginId,
+                    () -> {
+                        plugin.stop();
+                        return null;
+                    });
             desc.setState(PluginState.STOPPED);
             log.info("插件已停止: {}", pluginId);
         } catch (Exception e) {

@@ -56,6 +56,34 @@ class ConsoleSessionStoreTest {
         assertNull(store.findSession(session.sessionId()));
     }
 
+    @Test
+    void sessionExpiresAfterDefaultLifetimeAndIsRemoved() {
+        MutableClock clock = new MutableClock(Instant.parse("2026-01-01T00:00:00Z"));
+        ConsoleSessionStore store = new ConsoleSessionStore(clock);
+        ConsoleSessionStore.Session session = store.exchange(store.issueOneTimeCode());
+
+        clock.advance(Duration.ofHours(8).minusSeconds(1));
+        assertNotNull(store.findSession(session.sessionId()), "session must be valid before its lifetime ends");
+
+        clock.advance(Duration.ofSeconds(1));
+        assertNull(store.findSession(session.sessionId()), "session must be rejected once expired");
+        assertFalse(store.revoke(session.sessionId()), "expired session must already be removed");
+        assertNull(store.findSession(session.sessionId()));
+    }
+
+    @Test
+    void customSessionLifetimeIsHonoured() {
+        MutableClock clock = new MutableClock(Instant.parse("2026-01-01T00:00:00Z"));
+        ConsoleSessionStore store = new ConsoleSessionStore(clock, Duration.ofMinutes(30));
+        ConsoleSessionStore.Session session = store.exchange(store.issueOneTimeCode());
+
+        clock.advance(Duration.ofMinutes(29));
+        assertNotNull(store.findSession(session.sessionId()));
+
+        clock.advance(Duration.ofMinutes(1));
+        assertNull(store.findSession(session.sessionId()));
+    }
+
     /** 为会话生命周期测试提供可控的时间源。 */
     private static final class MutableClock extends Clock {
         private final AtomicReference<Instant> instant;

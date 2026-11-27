@@ -1,8 +1,8 @@
 package com.shiyu.ai.common.event.config;
 
 import com.shiyu.ai.common.event.api.InfrastructureEventPublisher;
-import com.shiyu.ai.common.event.outbox.JdbcOutboxEventPublisher;
 import com.shiyu.ai.common.event.outbox.KafkaOutboxEventPublisher;
+import com.shiyu.ai.common.event.outbox.PostgresOutboxEventPublisher;
 import com.shiyu.ai.common.event.publisher.InProcessEventPublisher;
 import com.shiyu.ai.common.event.support.EventConsumptionDeduplicator;
 
@@ -75,8 +75,10 @@ public class EventInfrastructureConfiguration {
             name = "provider",
             havingValue = "postgres-outbox")
    public InfrastructureEventPublisher jdbcOutboxEventPublisher(
-           JdbcTemplate jdbc, EventInfrastructureProperties properties) {
-        return new JdbcOutboxEventPublisher(jdbc, properties);
+           JdbcTemplate jdbc,
+           EventInfrastructureProperties properties,
+           ApplicationEventPublisher publisher) {
+        return new PostgresOutboxEventPublisher(jdbc, properties, publisher);
    }
 
     /**

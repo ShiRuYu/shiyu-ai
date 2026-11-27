@@ -9,7 +9,6 @@ import com.shiyu.ai.common.storage.rate.RedisRateLimitStore;
 
 import io.lettuce.core.RedisURI;
 
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -47,10 +46,7 @@ public class RedisInfrastructureConfiguration {
     * @return 返回当前操作产生的结果。
     */
     @Bean(destroyMethod = "destroy")
-    @ConditionalOnProperty(
-            prefix = "shiyu.infrastructure.redis",
-            name = "provider",
-            havingValue = "redis")
+    @ConditionalOnRedisProvider
    public LettuceConnectionFactory redisConnectionFactory(
            RedisInfrastructureProperties properties) {
         properties.validate();
@@ -78,10 +74,7 @@ public class RedisInfrastructureConfiguration {
     * @param redis 用于完成本次业务处理的 redis 参数。
     */
    @Bean
-   @ConditionalOnProperty(
-            prefix = "shiyu.infrastructure.redis",
-           name = "provider",
-           havingValue = "redis")
+    @ConditionalOnRedisProvider
     public StringRedisTemplate stringRedisTemplate(LettuceConnectionFactory connectionFactory) {
         return new StringRedisTemplate(connectionFactory);
     }
@@ -94,10 +87,7 @@ public class RedisInfrastructureConfiguration {
      * @param redis 用于完成本次业务处理的 redis 参数。
      */
     @Bean
-    @ConditionalOnProperty(
-            prefix = "shiyu.infrastructure.redis",
-            name = "provider",
-            havingValue = "redis")
+    @ConditionalOnRedisProvider
    public DistributedLeaseStore redisLeaseStore(
            StringRedisTemplate redis, RedisInfrastructureProperties properties) {
         return new RedisLeaseStore(redis, properties);
@@ -111,10 +101,7 @@ public class RedisInfrastructureConfiguration {
      * @param redis 用于完成本次业务处理的 redis 参数。
      */
     @Bean
-    @ConditionalOnProperty(
-            prefix = "shiyu.infrastructure.redis",
-            name = "provider",
-            havingValue = "redis")
+    @ConditionalOnRedisProvider
    public RateLimitStore redisRateLimitStore(
            StringRedisTemplate redis, RedisInfrastructureProperties properties) {
         return new RedisRateLimitStore(redis, properties);
@@ -128,10 +115,7 @@ public class RedisInfrastructureConfiguration {
      * @param redis 用于完成本次业务处理的 redis 参数。
      */
     @Bean
-    @ConditionalOnProperty(
-            prefix = "shiyu.infrastructure.redis",
-            name = "provider",
-            havingValue = "redis")
+    @ConditionalOnRedisProvider
    public IdempotencyStore redisIdempotencyStore(
            StringRedisTemplate redis, RedisInfrastructureProperties properties) {
         return new RedisIdempotencyStore(redis, properties);

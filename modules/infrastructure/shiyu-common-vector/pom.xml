@@ -20,6 +20,10 @@
             <artifactId>shiyu-common-foundation</artifactId>
         </dependency>
         <dependency>
+            <groupId>com.shiyu.ai</groupId>
+            <artifactId>shiyu-shared-kernel</artifactId>
+        </dependency>
+        <dependency>
             <groupId>io.github.jbellis</groupId>
             <artifactId>jvector</artifactId>
         </dependency>
@@ -50,6 +54,12 @@
                     <artifactId>spring-boot-starter-logging</artifactId>
                 </exclusion>
             </exclusions>
+        </dependency>
+        <!-- 仅测试需要：为日志断言提供 SLF4J 后端（生产仍不带日志实现） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-logging</artifactId>
+            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.testcontainers</groupId>

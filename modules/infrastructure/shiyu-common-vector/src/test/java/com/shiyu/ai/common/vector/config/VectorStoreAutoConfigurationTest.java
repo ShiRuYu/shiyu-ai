@@ -1,0 +1,216 @@
+package com.shiyu.ai.common.vector.config;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+
+import com.shiyu.ai.common.vector.api.VectorStoreProvider;
+import com.shiyu.ai.common.vector.factory.ConfiguredVectorStoreProvider;
+import com.shiyu.ai.common.vector.implementation.JVectorStore;
+import com.shiyu.ai.common.vector.model.VectorStoreOptions;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+
+import java.nio.file.Path;
+
+/**
+ * 验证 向量 Store Auto Configuration 相关功能、边界条件、异常路径和协作行为。
+ *
+ * <p>覆盖两个配置源的优先级：{@code shiyu.infrastructure.vector.provider} 非空时胜出，否则沿用
+ * legacy 的 {@code shiyu.vector-store.type}；覆盖发生时记 WARN 日志，非法值启动即失败。
+ */
+class VectorStoreAutoConfigurationTest {
+
+    @TempDir Path tempDir;
+
+    private final ApplicationContextRunner contextRunner =
+            new ApplicationContextRunner()
+                    .withUserConfiguration(VectorStoreAutoConfiguration.class);
+
+    @Test
+    void legacyTypeAppliesWhenInfrastructureProviderIsAbsent() {
+        ListAppender<ILoggingEvent> logs = attachLogCapture();
+        try {
+            contextRunner
+                    .withPropertyValues(
+                            "shiyu.vector-store.type=inmemory",
+                            "shiyu.vector-store.data-dir=" + tempDir)
+                    .run(
+                            context -> {
+                                assertThat(context).hasSingleBean(VectorStoreProvider.class);
+                                assertThat(context.getBean(VectorStoreProvider.class).type())
+                                        .isEqualTo("inmemory");
+                                assertThat(
+                                                context
+                                                        .getBean(VectorStoreProperties.class)
+                                                        .getType())
+                                        .isEqualTo("inmemory");
+                            });
+            assertThat(logs.list)
+                    .noneMatch(event -> event.getLevel().equals(Level.WARN));
+        } finally {
+            detachLogCapture(logs);
+        }
+    }
+
+    @Test
+    void infrastructureProviderOverridesLegacyTypeAndLogsWarning() {
+        ListAppender<ILoggingEvent> logs = attachLogCapture();
+        try {
+            contextRunner
+                    .withPropertyValues(
+                            "shiyu.vector-store.type=jvector",
+                            "shiyu.infrastructure.vector.provider=inmemory",
+                            "shiyu.vector-store.data-dir=" + tempDir)
+                    .run(
+                            context -> {
+                                assertThat(context.getBean(VectorStoreProvider.class).type())
+                                        .isEqualTo("inmemory");
+                                // 不再反向改写共享的 properties Bean：legacy 的配置值保持原样。
+                                assertThat(
+                                                context
+                                                        .getBean(VectorStoreProperties.class)
+                                                        .getType())
+                                        .isEqualTo("jvector");
+                            });
+            assertThat(
+                            logs.list.stream()
+                                    .filter(event -> event.getLevel().equals(Level.WARN))
+                                    .map(ILoggingEvent::getFormattedMessage)
+                                    .toList())
+                    .hasSize(1)
+                    .first()
+                    .satisfies(
+                            message -> {
+                                assertThat(message)
+                                        .contains("shiyu.infrastructure.vector.provider=inmemory")
+                                        .contains("shiyu.vector-store.type=jvector");
+                            });
+        } finally {
+            detachLogCapture(logs);
+        }
+    }
+
+    @Test
+    void sameValueInBothSourcesDoesNotWarn() {
+        ListAppender<ILoggingEvent> logs = attachLogCapture();
+        try {
+            contextRunner
+                    .withPropertyValues(
+                            "shiyu.vector-store.type=inmemory",
+                            "shiyu.infrastructure.vector.provider=inmemory",
+                            "shiyu.vector-store.data-dir=" + tempDir)
+                    .run(
+                            context ->
+                                    assertThat(context.getBean(VectorStoreProvider.class).type())
+                                            .isEqualTo("inmemory"));
+            assertThat(logs.list)
+                    .noneMatch(event -> event.getLevel().equals(Level.WARN));
+        } finally {
+            detachLogCapture(logs);
+        }
+    }
+
+    @Test
+    void blankInfrastructureProviderFallsBackToLegacyType() {
+        contextRunner
+                .withPropertyValues(
+                        "shiyu.vector-store.type=jvector",
+                        "shiyu.infrastructure.vector.provider=",
+                        "shiyu.vector-store.data-dir=" + tempDir)
+                .run(
+                        context ->
+                                assertThat(context.getBean(VectorStoreProvider.class).type())
+                                        .isEqualTo("jvector"));
+    }
+
+    @Test
+    void rejectsUnknownInfrastructureProvider() {
+        contextRunner
+                .withPropertyValues(
+                        "shiyu.vector-store.type=inmemory",
+                        "shiyu.infrastructure.vector.provider=foo",
+                        "shiyu.vector-store.data-dir=" + tempDir)
+                .run(
+                        context ->
+                                assertThat(context)
+                                        .hasFailed()
+                                        .getFailure()
+                                        .hasRootCauseInstanceOf(IllegalArgumentException.class)
+                                        .hasStackTraceContaining("foo")
+                                        .hasStackTraceContaining(
+                                                "shiyu.infrastructure.vector.provider"));
+    }
+
+    @Test
+    void rejectsUnknownLegacyType() {
+        contextRunner
+                .withPropertyValues(
+                        "shiyu.vector-store.type=foo",
+                        "shiyu.vector-store.data-dir=" + tempDir)
+                .run(
+                        context ->
+                                assertThat(context)
+                                        .hasFailed()
+                                        .getFailure()
+                                        .hasRootCauseInstanceOf(IllegalArgumentException.class)
+                                        .hasStackTraceContaining("foo")
+                                        .hasStackTraceContaining("shiyu.vector-store.type"));
+    }
+
+    @Test
+    void resolvedTypeWinsOverDefaultsInProvider() {
+        VectorStoreProperties defaults = new VectorStoreProperties();
+        defaults.setType("inmemory");
+        VectorStoreProvider provider =
+                new ConfiguredVectorStoreProvider(defaults, null, "jvector");
+
+        assertThat(provider.type()).isEqualTo("jvector");
+        assertThat(defaults.getType()).isEqualTo("inmemory");
+        try (JVectorStore store =
+                (JVectorStore)
+                        provider.open(
+                                VectorStoreOptions.of(
+                                        "ns", 3, tempDir.resolve("jvector").toString()))) {
+            assertThat(store.type()).isEqualTo("jvector");
+        }
+    }
+
+    @Test
+    void validateProviderAcceptsSupportedTypes() {
+        VectorStoreAutoConfiguration.validateProvider("pgvector", "shiyu.vector-store.type");
+        VectorStoreAutoConfiguration.validateProvider("PGVECTOR", "shiyu.vector-store.type");
+        VectorStoreAutoConfiguration.validateProvider("inmemory", "shiyu.vector-store.type");
+
+        assertThatThrownBy(
+                        () ->
+                                VectorStoreAutoConfiguration.validateProvider(
+                                        "foo", "shiyu.infrastructure.vector.provider"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("foo")
+                .hasMessageContaining("shiyu.infrastructure.vector.provider");
+    }
+
+    private ListAppender<ILoggingEvent> attachLogCapture() {
+        Logger logger =
+                (Logger) LoggerFactory.getLogger(VectorStoreAutoConfiguration.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        return appender;
+    }
+
+    private void detachLogCapture(ListAppender<ILoggingEvent> appender) {
+        Logger logger =
+                (Logger) LoggerFactory.getLogger(VectorStoreAutoConfiguration.class);
+        logger.detachAppender(appender);
+        appender.stop();
+    }
+}

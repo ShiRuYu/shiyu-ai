@@ -18,6 +18,7 @@ import com.shiyu.ai.education.implementation.application.AbilityService;
 import com.shiyu.ai.education.implementation.application.ReviewService;
 import com.shiyu.ai.education.implementation.application.TrustedScoreAnalysisService;
 import com.shiyu.ai.education.implementation.domain.ReviewScheduler;
+import com.shiyu.ai.education.implementation.domain.port.repository.QuestionRepository;
 import com.shiyu.ai.education.implementation.domain.port.repository.ReviewTaskRepository;
 import com.shiyu.ai.knowledge.contract.api.KnowledgePathPort;
 import com.shiyu.ai.knowledge.contract.api.KnowledgePointPort;
@@ -45,7 +46,9 @@ class EducationNodeCreatorTest {
 
         assertCreated(
                 new AbilityQueryNodeCreator(points, relations, ability), EducationNodeTypes.ABILITY_QUERY);
-        assertCreated(new PracticeNodeCreator(chat), EducationNodeTypes.EDUCATION_PRACTICE);
+        assertCreated(
+                new PracticeNodeCreator(chat, mock(QuestionRepository.class)),
+                EducationNodeTypes.EDUCATION_PRACTICE);
         assertCreated(new PrereqCheckNodeCreator(relations, paths), EducationNodeTypes.PREREQ_CHECK);
         assertCreated(
                 new ReviewScheduleNodeCreator(scheduler, review, tasks), EducationNodeTypes.REVIEW_SCHEDULE);

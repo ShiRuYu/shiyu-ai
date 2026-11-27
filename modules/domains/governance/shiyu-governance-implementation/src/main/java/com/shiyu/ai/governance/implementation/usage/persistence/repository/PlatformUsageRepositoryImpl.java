@@ -44,6 +44,8 @@ public final class PlatformUsageRepositoryImpl
     }
 
     @Override
+    public Map<String, Object> getOverview(int days) { return queries.getOverview(days); }
+    @Override
     public Map<String, Object> getOverview() { return queries.getOverview(); }
     @Override
     public List<Map<String, Object>> aggregateByDay(int days) { return queries.aggregateByDay(days); }
@@ -52,6 +54,8 @@ public final class PlatformUsageRepositoryImpl
     @Override
     public List<Map<String, Object>> aggregateByMonth(int months) { return queries.aggregateByMonth(months); }
     @Override
+    public List<Map<String, Object>> aggregateByModel(int days) { return queries.aggregateByModel(days); }
+    @Override
     public List<Map<String, Object>> aggregateByModel() { return queries.aggregateByModel(); }
     @Override
     public List<Map<String, Object>> aggregateLlmByDay(int days) { return queries.aggregateLlmByDay(days); }
@@ -59,6 +63,8 @@ public final class PlatformUsageRepositoryImpl
     public List<Map<String, Object>> aggregateLlmByWeek(int weeks) { return queries.aggregateLlmByWeek(weeks); }
     @Override
     public List<Map<String, Object>> aggregateLlmByMonth(int months) { return queries.aggregateLlmByMonth(months); }
+    @Override
+    public Map<String, Object> getEmbeddingOverview(int days) { return queries.getEmbeddingOverview(days); }
     @Override
     public Map<String, Object> getEmbeddingOverview() { return queries.getEmbeddingOverview(); }
 }

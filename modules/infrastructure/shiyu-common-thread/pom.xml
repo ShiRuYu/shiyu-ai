@@ -19,6 +19,10 @@
             <groupId>com.shiyu.ai</groupId>
             <artifactId>shiyu-common-foundation</artifactId>
         </dependency>
+        <dependency>
+            <groupId>com.shiyu.ai</groupId>
+            <artifactId>shiyu-shared-kernel</artifactId>
+        </dependency>
         <!-- 该配置用于当前模块的职责边界和运行约束。 -->
         <dependency>
             <groupId>io.micrometer</groupId>

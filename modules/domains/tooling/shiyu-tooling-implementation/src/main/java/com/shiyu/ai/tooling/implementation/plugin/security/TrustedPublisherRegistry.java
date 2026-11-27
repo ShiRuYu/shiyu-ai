@@ -20,7 +20,12 @@ public class TrustedPublisherRegistry {
         this(System.getProperty("shiyu.plugin.trusted-publishers", ""));
     }
 
-    TrustedPublisherRegistry(String configured) {
+    /**
+     * 用逗号分隔的信任列表创建注册表：每项为发布者公钥 Base64 或其 SHA-256 指纹。
+     *
+     * @param configured 信任列表配置。
+     */
+    public TrustedPublisherRegistry(String configured) {
         trusted =
                 Arrays.stream((configured == null ? "" : configured).split(","))
                         .map(String::trim)

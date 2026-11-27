@@ -115,8 +115,8 @@ public class MemoryController {
      */
     @PostMapping("/events/{id}/confirm")
     public Result<Void> confirm(@PathVariable String id) {
-        enforceEventSubject(memory.requireAccessibleEvent(tenant(), id));
-        memory.confirm(tenant(), id);
+        enforceEventSubject(memory.requireAccessibleEvent(tenant(), id, null, requesterSubjectId()));
+        memory.confirm(tenant(), id, null, requesterSubjectId());
         return Result.success();
     }
 
@@ -127,8 +127,8 @@ public class MemoryController {
      */
     @PostMapping("/events/{id}/revoke")
     public Result<Void> revoke(@PathVariable String id) {
-        enforceEventSubject(memory.requireAccessibleEvent(tenant(), id));
-        memory.revoke(tenant(), id);
+        enforceEventSubject(memory.requireAccessibleEvent(tenant(), id, null, requesterSubjectId()));
+        memory.revoke(tenant(), id, null, requesterSubjectId());
         return Result.success();
     }
 
@@ -140,7 +140,7 @@ public class MemoryController {
     @PostMapping("/events/{id}/supersede")
     public Result<MemoryEvent> supersede(
             @PathVariable String id, @Valid @RequestBody EventRequest request) {
-        enforceEventSubject(memory.requireAccessibleEvent(tenant(), id));
+        enforceEventSubject(memory.requireAccessibleEvent(tenant(), id, null, requesterSubjectId()));
         enforceSubject(request.subjectType, request.subjectId);
         return Result.success(
                 memory.supersede(
@@ -159,7 +159,9 @@ public class MemoryController {
                                 request.attributes,
                                 request.confidence,
                                 request.importance,
-                                request.confirmationPolicy)));
+                                request.confirmationPolicy),
+                        null,
+                        requesterSubjectId()));
     }
 
     /**
@@ -173,8 +175,9 @@ public class MemoryController {
             @PathVariable String id,
             @RequestParam GraphType graphType,
             @RequestParam(defaultValue = "50") int limit) {
-        enforceEventSubject(memory.requireAccessibleEvent(tenant(), id));
-        return Result.success(memory.relations(tenant(), id, graphType, limit));
+        enforceEventSubject(memory.requireAccessibleEvent(tenant(), id, null, requesterSubjectId()));
+        return Result.success(
+                memory.relations(tenant(), id, graphType, limit, null, requesterSubjectId()));
     }
 
     /**
@@ -204,6 +207,14 @@ public class MemoryController {
 
     private TenantId tenant() {
         return ActorContextHttpAdapter.currentActor().tenantId();
+    }
+
+    /**
+     * Web 层只用用户标识认请求方：USER/STUDENT 是事件侧的区分，同一用户标识
+     * 同时拥有两种主体，因此主体类型传 null（不限类型），由策略按标识比对。
+     */
+    private String requesterSubjectId() {
+        return String.valueOf(ActorContextHttpAdapter.userId());
     }
 
     private void enforceSubject(String subjectType, String subjectId) {

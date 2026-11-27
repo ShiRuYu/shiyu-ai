@@ -1,5 +1,6 @@
 package com.shiyu.ai.agent.implementation.graph;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -20,6 +21,8 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
+import org.bsc.langgraph4j.NodeOutput;
+import org.bsc.langgraph4j.state.AgentState;
 import org.bsc.langgraph4j.streaming.StreamingOutput;
 import reactor.core.publisher.Sinks;
 
@@ -50,7 +53,7 @@ class LlmGraphStreamingTest {
     }
 
     @Test
-    void emitsFirstChunkBeforeModelCompletes() throws Exception {
+    void streamingContentIsDeliveredOnlyAfterModelCompletes() throws Exception {
         ChatEngine engine = mock(ChatEngine.class);
         Sinks.Many<ChatResponse> model = Sinks.many().unicast().onBackpressureBuffer();
         when(engine.stream(any())).thenReturn(model.asFlux());
@@ -59,22 +62,30 @@ class LlmGraphStreamingTest {
         Graph graph = Graph.builder().startNode("llm").endNode("llm")
                 .nodes(Map.of("llm", node)).build();
         ActorContext actor = new ActorContext(new TenantId(1L), new UserId(2L), false);
-        CompletableFuture<Boolean> partial = CompletableFuture.supplyAsync(() -> {
-            try {
-                return graph.executeStream(NodeActorContext.bind(actor, Map.of("query", "hello")))
-                        .any(output -> output instanceof StreamingOutput<?> streaming
-                                && streaming.chunk().contains("first"))
-                        .block(Duration.ofSeconds(5));
-            } catch (Exception error) {
-                throw new RuntimeException(error);
-            }
-        });
+        CompletableFuture<java.util.List<NodeOutput<AgentState>>> collected =
+                CompletableFuture.supplyAsync(() -> {
+                    try {
+                        return graph.executeStream(NodeActorContext.bind(actor, Map.of("query", "hello")))
+                                .collectList().block(Duration.ofSeconds(10));
+                    } catch (Exception error) {
+                        throw new RuntimeException(error);
+                    }
+                });
         try {
-            verify(engine, timeout(2000)).stream(any());
+            verify(engine, timeout(10000)).stream(any());
             model.tryEmitNext(ChatResponse.builder().eventType("DELTA").content("first").build());
-            assertTrue(partial.get(2, java.util.concurrent.TimeUnit.SECONDS));
+            // P0-4 后的约定：节点等整条模型流结束才返回，图流在模型完成前不产生任何输出。
+            Thread.sleep(1000);
+            assertFalse(collected.isDone(), "graph stream must not finish before the model completes");
         } finally {
             model.tryEmitComplete();
         }
+        java.util.List<NodeOutput<AgentState>> outputs =
+                collected.get(10, java.util.concurrent.TimeUnit.SECONDS);
+        assertTrue(outputs.stream().noneMatch(output -> output instanceof StreamingOutput<?>),
+                "no incremental StreamingOutput is expected after the P0-4 streaming fix");
+        assertTrue(outputs.stream()
+                        .anyMatch(output -> "first".equals(output.state().data().get("content"))),
+                "assembled streaming content must reach the final graph state");
     }
 }

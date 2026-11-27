@@ -294,8 +294,46 @@ public class MagmaConsolidationWorker {
 
     private static Set<String> tokens(String text) {
         Set<String> result = new HashSet<>();
-        for (String token : (text == null ? "" : text.toLowerCase()).split("[^\\p{L}\\p{Nd}]+"))
-            if (token.length() >= 2) result.add(token);
+        if (text == null) return result;
+        for (String token : text.toLowerCase().split("[^\\p{L}\\p{Nd}]+")) {
+            if (!token.isEmpty()) splitMixedToken(token, result);
+        }
         return result;
+    }
+
+    /**
+     * 混合 token 再按语种拆分：中文按字（单字 + 相邻二元词），拉丁/数字按词（长度至少 2）。
+     *
+     * <p>中文没有空格分隔，旧实现把整句当成一个 token，两句中文记忆的 Jaccard 相似度恒为 0，
+     * SEMANTIC 边永远建不出来。汉字范围沿用 {@code ChineseChunkSplitter} 的约定。
+     */
+    private static void splitMixedToken(String token, Set<String> result) {
+        StringBuilder run = new StringBuilder();
+        boolean runIsCjk = false;
+        for (int i = 0; i < token.length(); i++) {
+            char c = token.charAt(i);
+            boolean cjk = isCjk(c);
+            if (!run.isEmpty() && cjk != runIsCjk) flushRun(run, runIsCjk, result);
+            runIsCjk = cjk;
+            run.append(c);
+        }
+        flushRun(run, runIsCjk, result);
+    }
+
+    private static void flushRun(StringBuilder run, boolean cjk, Set<String> result) {
+        if (run.isEmpty()) return;
+        if (cjk) {
+            for (int i = 0; i < run.length(); i++) {
+                result.add(String.valueOf(run.charAt(i)));
+                if (i + 1 < run.length()) result.add(run.substring(i, i + 2));
+            }
+        } else if (run.length() >= 2) {
+            result.add(run.toString());
+        }
+        run.setLength(0);
+    }
+
+    private static boolean isCjk(char c) {
+        return c >= 0x4E00 && c <= 0x9FFF;
     }
 }

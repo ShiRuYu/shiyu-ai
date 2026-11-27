@@ -334,7 +334,9 @@ class AgentNodeExecutionTest {
                         trustedInput(Map.of("chatType", ChatType.STREAM)));
         assertTrue(streamed.isSuccess());
         assertTrue(streamed.getData("stream", false));
-        assertNotNull(streamed.getData("_streaming_generator", null));
+        // 流式节点等流结束才返回：CONTENT 是组装好的完整答案，不再返回活生成器。
+        assertEquals("hello", streamed.getData("content", null));
+        assertNull(streamed.getData("_streaming_generator", null));
 
         NodeOutput invalid = invoke(sync, NodeInput.fromMap(Map.of("query", "q")));
         assertFalse(invalid.isSuccess());
@@ -403,6 +405,87 @@ class AgentNodeExecutionTest {
                                         "fallback")));
         assertTrue(fallback.isSuccess());
         assertEquals("fallback", fallback.getData("nextNode", null));
+    }
+
+    /** SpEL 攻击面探针：touch() 被调用即说明表达式逃逸了受限上下文。 */
+    public static final class SpelProbe {
+        static final java.util.concurrent.atomic.AtomicBoolean TOUCHED =
+                new java.util.concurrent.atomic.AtomicBoolean();
+
+        public static boolean touch() {
+            TOUCHED.set(true);
+            return true;
+        }
+    }
+
+    /** SpEL 合法属性读取的探针 Bean：只读 getter，无方法调用。 */
+    public static final class UserProbe {
+        private final int age;
+
+        UserProbe(int age) {
+            this.age = age;
+        }
+
+        public int getAge() {
+            return age;
+        }
+    }
+
+    @Test
+    void conditionScriptRejectsDangerousExpressionsButKeepsReadOnlyChecks() throws Exception {
+        ConditionNode node =
+                ConditionNode.builder()
+                        .config(
+                                ConditionConfig.builder()
+                                        .conditionType("SCRIPT")
+                                        .trueBranch("yes")
+                                        .defaultBranch("no")
+                                        .build())
+                        .build();
+        // 正常只读判断仍可用：变量比较、字符串比较、Map 属性读取。
+        assertTrue(invoke(
+                        node,
+                        NodeInput.fromMap(Map.of(
+                                "conditionExpression", "#score > 0.5", "score", 0.8)))
+                .getData("conditionResult", false));
+        assertTrue(invoke(
+                        node,
+                        NodeInput.fromMap(Map.of(
+                                "conditionExpression", "#name == 'Ada'", "name", "Ada")))
+                .getData("conditionResult", false));
+        assertTrue(invoke(
+                        node,
+                        NodeInput.fromMap(Map.of(
+                                "conditionExpression",
+                                "#user.age > 18",
+                                "user",
+                                new UserProbe(20))))
+                .getData("conditionResult", false));
+        assertTrue(invoke(
+                        node,
+                        NodeInput.fromMap(Map.of(
+                                "conditionExpression",
+                                "#user.age > 18",
+                                "user",
+                                Map.of("age", 20))))
+                .getData("conditionResult", false));
+
+        // 类型引用、构造器、方法调用一律被拒：走默认分支，不产生副作用。
+        SpelProbe.TOUCHED.set(false);
+        for (String dangerous : List.of(
+                "T(java.lang.Runtime).getRuntime().exec('id')",
+                "T(com.shiyu.ai.agent.implementation.node.AgentNodeExecutionTest$SpelProbe).touch()",
+                "new java.util.ArrayList()",
+                "#score.toString() == '0.8'")) {
+            NodeOutput rejected = invoke(
+                    node,
+                    NodeInput.fromMap(Map.of(
+                            "conditionExpression", dangerous, "score", 0.8)));
+            assertTrue(rejected.isSuccess());
+            assertFalse(rejected.getData("conditionResult", true));
+            assertEquals("no", rejected.getData("nextNode", null));
+        }
+        assertFalse(SpelProbe.TOUCHED.get(), "malicious SpEL must not execute probe code");
     }
 
     @Test
@@ -1313,7 +1396,9 @@ class AgentNodeExecutionTest {
                                 .config(LlmCallConfig.builder().stream(true).build())
                                 .build(),
                         trustedInput(Map.of()));
-        assertTrue(streamFailure.isSuccess());
+        // 流出错时节点现在等流结束再返回失败输出，而不是旧实现那样先报成功、错误随后静默丢掉。
+        assertFalse(streamFailure.isSuccess());
+        assertEquals("LLM 调用失败，请稍后重试", streamFailure.getMsg());
     }
 
     @Test
@@ -1373,7 +1458,10 @@ class AgentNodeExecutionTest {
                                                 "ignored"))));
         assertTrue(streamed.isSuccess());
         assertEquals(Boolean.TRUE, streamed.getData(FieldKey.STREAM, null));
-        assertNotNull(streamed.getData(FieldKey.STREAMING_GENERATOR, null));
+        // 流式节点必须等流结束才返回，返回时 CONTENT 已是完整答案；
+        // 旧实现返回的活生成器无人消费，还会破坏检查点序列化。
+        assertEquals("answer", streamed.getData(FieldKey.CONTENT, null));
+        assertNull(streamed.getData(FieldKey.STREAMING_GENERATOR, null));
     }
 
     private static NodeInput trustedInput(Map<String, Object> data) {
@@ -1419,6 +1507,102 @@ class AgentNodeExecutionTest {
         assertFalse(cancelledOutput.isSuccess());
         assertNull(failedOutput.getData("agentResult", null));
         assertFalse(failedOutput.getMsg().contains("private child error"));
+    }
+
+    @Test
+    void agentCallRejectsCyclesAndExcessiveNesting() throws Exception {
+        AgentRuntime runtime = mock(AgentRuntime.class);
+        Execution completed = new Execution("child", "v1", Map.of());
+        completed.start();
+        completed.complete(Map.of("answer", "ok"));
+        when(runtime.execute(any(), anyString(), anyString(), any())).thenReturn(completed);
+
+        // 自调用是环路：当前 Agent 就是目标 Agent。
+        AgentCallConfig selfConfig = new AgentCallConfig();
+        selfConfig.setTargetAgentId("child");
+        AgentCallNode selfCall =
+                AgentCallNode.builder().config(selfConfig).agentRuntime(runtime).build();
+        NodeOutput selfResult = invoke(
+                selfCall,
+                trustedInput(Map.of("agentId", "child", "query", "hi")));
+        assertFalse(selfResult.isSuccess());
+        assertTrue(selfResult.getMsg().contains("环路"), "msg was: " + selfResult.getMsg());
+
+        // A→B→A：目标已在调用链中。
+        AgentCallConfig cycleConfig = new AgentCallConfig();
+        cycleConfig.setTargetAgentId("a");
+        AgentCallNode cycleCall =
+                AgentCallNode.builder().config(cycleConfig).agentRuntime(runtime).build();
+        NodeOutput cycleResult = invoke(
+                cycleCall,
+                trustedInput(Map.of(
+                        "agentId", "b", "__agentCallChain", List.of("a", "b"), "query", "hi")));
+        assertFalse(cycleResult.isSuccess());
+        assertTrue(cycleResult.getMsg().contains("环路"), "msg was: " + cycleResult.getMsg());
+
+        // 深度超限：链上已有 5 个 Agent，再嵌套一层被拒。
+        AgentCallConfig deepConfig = new AgentCallConfig();
+        deepConfig.setTargetAgentId("f");
+        AgentCallNode deepCall =
+                AgentCallNode.builder().config(deepConfig).agentRuntime(runtime).build();
+        NodeOutput deepResult = invoke(
+                deepCall,
+                trustedInput(Map.of(
+                        "agentId",
+                        "e",
+                        "__agentCallChain",
+                        List.of("a", "b", "c", "d", "e"),
+                        "query",
+                        "hi")));
+        assertFalse(deepResult.isSuccess());
+        assertTrue(deepResult.getMsg().contains("深度超限"), "msg was: " + deepResult.getMsg());
+
+        // 环路与超限都不触发 runtime 调用。
+        verifyNoInteractions(runtime);
+
+        // 4 层链 + 当前层调用第 5 层：放行，调用链透传给子 Agent。
+        AgentCallConfig okConfig = new AgentCallConfig();
+        okConfig.setTargetAgentId("e");
+        okConfig.setTargetVersion("v1");
+        AgentCallNode okCall =
+                AgentCallNode.builder().config(okConfig).agentRuntime(runtime).build();
+        NodeOutput okResult = invoke(
+                okCall,
+                trustedInput(Map.of(
+                        "agentId",
+                        "d",
+                        "__agentCallChain",
+                        List.of("a", "b", "c", "d"),
+                        "query",
+                        "hi")));
+        assertTrue(okResult.isSuccess());
+        verify(runtime).execute(
+                any(),
+                eq("e"),
+                any(),
+                argThat(childInput -> List.of("a", "b", "c", "d", "e")
+                        .equals(childInput.get("__agentCallChain"))));
+    }
+
+    @Test
+    void agentCallStripsCallChainFromChildResult() throws Exception {
+        AgentRuntime runtime = mock(AgentRuntime.class);
+        AgentCallConfig config = new AgentCallConfig();
+        config.setTargetAgentId("child");
+        config.setOutputKey("childOutput");
+        AgentCallNode call = AgentCallNode.builder().config(config).agentRuntime(runtime).build();
+        Execution completed = new Execution("child", "v1", Map.of());
+        completed.start();
+        Map<String, Object> childOutput = new java.util.HashMap<>();
+        childOutput.put("answer", "ok");
+        childOutput.put("__agentCallChain", List.of("parent", "child"));
+        completed.complete(childOutput);
+        when(runtime.execute(any(), eq("child"), any())).thenReturn(completed);
+
+        NodeOutput output = invoke(call, trustedInput(Map.of("agentId", "parent", "query", "hi")));
+
+        assertTrue(output.isSuccess());
+        assertEquals(Map.of("answer", "ok"), output.getData("childOutput", Map.of()));
     }
 
     @Test

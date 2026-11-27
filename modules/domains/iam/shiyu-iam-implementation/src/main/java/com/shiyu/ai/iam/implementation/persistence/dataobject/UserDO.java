@@ -52,6 +52,11 @@ public class UserDO extends BaseEntity {
     /** 邮箱 */
     private String email;
 
+    /**
+     * 邮箱是否已验证（NULL=老账号 grandfather，TRUE=已验证，FALSE=未验证），映射 auth_user.email_verified。
+     */
+    private Boolean emailVerified;
+
     /** 手机号 */
     private String phone;
 

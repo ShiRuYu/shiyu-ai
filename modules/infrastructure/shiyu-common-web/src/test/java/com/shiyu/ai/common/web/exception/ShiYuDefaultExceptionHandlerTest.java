@@ -1,0 +1,180 @@
+package com.shiyu.ai.common.web.exception;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.shiyu.ai.common.foundation.api.Result;
+import com.shiyu.ai.common.foundation.enums.BizResultCode;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.Locale;
+
+/**
+ * 验证 ShiYuDefaultExceptionHandler 与 ApiExceptionHandler 重叠异常的响应唯一确定。
+ *
+ * <p>用与 shiyu-ai-web 的 ApiExceptionHandler 相同逻辑（消息子串猜状态码）、但不声明
+ * 顺序的桩 advice 模拟另一方：即使桩先注册，带 {@code @Order} 的
+ * ShiYuDefaultExceptionHandler 也必须赢，且响应行为与原来正确的一方一致。
+ */
+class ShiYuDefaultExceptionHandlerTest {
+
+    private MockMvc mockMvc;
+
+    @BeforeEach
+    void setUp() {
+        // 故意把桩 advice 放在前面：若 @Order 不起作用，测试会失败。
+        mockMvc =
+                MockMvcBuilders.standaloneSetup(new ThrowingController())
+                        .setControllerAdvice(
+                                new ApiStyleExceptionHandler(),
+                                new ShiYuDefaultExceptionHandler())
+                        .setMessageConverters(new MappingJackson2HttpMessageConverter())
+                        .build();
+    }
+
+    @Test
+    void illegalArgumentUsesFixedStatusInsteadOfMessageSniffing() throws Exception {
+        mockMvc.perform(get("/iae").param("message", "user not found"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(422))
+                .andExpect(jsonPath("$.message").value("user not found"))
+                .andExpect(jsonPath("$.success").value(false));
+    }
+
+    @Test
+    void illegalStateUsesFixedStatusInsteadOfMessageSniffing() throws Exception {
+        mockMvc.perform(get("/ise").param("message", "record not found"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(409))
+                .andExpect(jsonPath("$.message").value("record not found"))
+                .andExpect(jsonPath("$.success").value(false));
+    }
+
+    @Test
+    void responseStatusKeepsReasonInsteadOfGenericCodeMessage() throws Exception {
+        mockMvc.perform(get("/rse"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(404))
+                .andExpect(jsonPath("$.message").value("custom reason"))
+                .andExpect(jsonPath("$.success").value(false));
+    }
+
+    @Test
+    void runtimeExceptionFallsBackToDefaultHandler() throws Exception {
+        mockMvc.perform(get("/rte"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(500))
+                .andExpect(jsonPath("$.message").value("服务器内部错误"))
+                .andExpect(jsonPath("$.success").value(false));
+    }
+
+    @Test
+    void checkedExceptionIsHandledByDefaultHandler() throws Exception {
+        mockMvc.perform(get("/ex"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(500))
+                .andExpect(jsonPath("$.message").value("服务器内部错误"))
+                .andExpect(jsonPath("$.success").value(false));
+    }
+
+    @RestController
+    static class ThrowingController {
+
+        @GetMapping("/iae")
+        public Result<Void> illegalArgument(String message) {
+            throw new IllegalArgumentException(message);
+        }
+
+        @GetMapping("/ise")
+        public Result<Void> illegalState(String message) {
+            throw new IllegalStateException(message);
+        }
+
+        @GetMapping("/rse")
+        public Result<Void> responseStatus() {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "custom reason");
+        }
+
+        @GetMapping("/rte")
+        public Result<Void> runtime() {
+            throw new RuntimeException("boom");
+        }
+
+        @GetMapping("/ex")
+        public Result<Void> checked() throws Exception {
+            throw new Exception("checked boom");
+        }
+    }
+
+    /**
+     * 与 shiyu-ai-web 的 ApiExceptionHandler 相同逻辑的桩：按异常消息子串猜测 HTTP 状态，
+     * 且不声明顺序。common-web 不能依赖 ai-web 模块，故在此复刻其行为。
+     */
+    @org.springframework.web.bind.annotation.RestControllerAdvice
+    static class ApiStyleExceptionHandler {
+
+        @org.springframework.web.bind.annotation.ExceptionHandler(
+                IllegalArgumentException.class)
+        public ResponseEntity<Result<Void>> invalidArgument(IllegalArgumentException error) {
+            String normalized = String.valueOf(error.getMessage()).toLowerCase(Locale.ROOT);
+            HttpStatus status =
+                    normalized.contains("not found")
+                            ? HttpStatus.NOT_FOUND
+                            : normalized.contains("access denied")
+                                            || normalized.contains("forbidden")
+                                    ? HttpStatus.FORBIDDEN
+                                    : normalized.contains("already")
+                                                    || normalized.contains("conflict")
+                                                    || normalized.contains("modified")
+                                            ? HttpStatus.CONFLICT
+                                            : HttpStatus.UNPROCESSABLE_CONTENT;
+            return failure(status);
+        }
+
+        @org.springframework.web.bind.annotation.ExceptionHandler(IllegalStateException.class)
+        public ResponseEntity<Result<Void>> invalidState(IllegalStateException error) {
+            HttpStatus status =
+                    String.valueOf(error.getMessage())
+                                    .toLowerCase(Locale.ROOT)
+                                    .contains("not found")
+                            ? HttpStatus.NOT_FOUND
+                            : HttpStatus.CONFLICT;
+            return failure(status);
+        }
+
+        @org.springframework.web.bind.annotation.ExceptionHandler(RuntimeException.class)
+        public ResponseEntity<Result<Void>> unexpected(RuntimeException error) {
+            return failure(HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+
+        @org.springframework.web.bind.annotation.ExceptionHandler(ResponseStatusException.class)
+        public ResponseEntity<Result<Void>> responseStatus(ResponseStatusException error) {
+            HttpStatus status = HttpStatus.valueOf(error.getStatusCode().value());
+            return failure(status);
+        }
+
+        private ResponseEntity<Result<Void>> failure(HttpStatus status) {
+            BizResultCode code =
+                    switch (status) {
+                        case NOT_FOUND -> BizResultCode.NOT_FOUND;
+                        case FORBIDDEN -> BizResultCode.FORBIDDEN;
+                        case UNPROCESSABLE_CONTENT -> BizResultCode.ERR_10007;
+                        case CONFLICT -> BizResultCode.ERR_10008;
+                        default -> BizResultCode.ERROR;
+                    };
+            return ResponseEntity.status(status)
+                    .body(Result.common(null, code.getCode(), code.getMsg(), false));
+        }
+    }
+}

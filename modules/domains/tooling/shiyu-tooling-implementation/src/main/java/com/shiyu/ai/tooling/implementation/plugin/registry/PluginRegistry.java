@@ -2,8 +2,8 @@ package com.shiyu.ai.tooling.implementation.plugin.registry;
 
 import com.shiyu.ai.tooling.implementation.plugin.lifecycle.PluginLoader;
 import com.shiyu.ai.tooling.implementation.plugin.lifecycle.PluginManager;
-import com.shiyu.ai.tooling.implementation.plugin.spi.Plugin;
-import com.shiyu.ai.tooling.implementation.plugin.spi.PluginDescriptor;
+import com.shiyu.ai.tooling.contract.plugin.spi.Plugin;
+import com.shiyu.ai.tooling.contract.plugin.spi.PluginDescriptor;
 
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;

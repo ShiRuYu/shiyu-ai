@@ -28,16 +28,44 @@ public class TimeoutPolicyImpl implements TimeoutPolicy {
      */
     @Override
     public <T> T executeWithTimeout(Callable<T> callable, TimeoutConfig config) throws Exception {
+        return executeWithTimeoutMillis(callable, config.getNodeTimeoutMs(), "节点执行超时");
+    }
+
+    /**
+     * 调用 Timeout Policy Impl 相关业务数据，并返回处理结果。
+     *
+     * @param callable 用于完成本次业务处理的 callable 参数。
+     * @param config 用于完成本次业务处理的 config 参数。
+     * @return 返回 Timeout Policy Impl 相关操作生成的结果数据。
+     */
+    @Override
+    public <T> T executeWithGlobalTimeout(Callable<T> callable, TimeoutConfig config)
+            throws Exception {
+        return executeWithTimeoutMillis(callable, config.getGlobalTimeoutMs(), "全局执行超时");
+    }
+
+    /**
+     * 在调度线程上执行调用并限时等待。超时时中断执行线程；等待线程被中断时同样取消
+     * 执行中的任务后原样抛出中断异常（等待线程的中断标记由 {@code Future.get} 抛出
+     * 中断异常时清除，无需再恢复），使取消信号能传到真正干活的线程。
+     */
+    private <T> T executeWithTimeoutMillis(Callable<T> callable, long timeoutMs, String label)
+            throws Exception {
         Future<T> future = null;
         try {
             future = scheduler.submit(callable);
-            return future.get(config.getNodeTimeoutMs(), TimeUnit.MILLISECONDS);
+            return future.get(timeoutMs, TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
-            log.warn("节点执行超时 ({}ms)", config.getNodeTimeoutMs());
+            log.warn("{} ({}ms)", label, timeoutMs);
             if (future != null) {
                 future.cancel(true);
             }
-            throw new TimeoutException("节点执行超时: " + config.getNodeTimeoutMs() + "ms");
+            throw new TimeoutException(label + ": " + timeoutMs + "ms");
+        } catch (InterruptedException e) {
+            if (future != null) {
+                future.cancel(true);
+            }
+            throw e;
         } catch (ExecutionException e) {
             Throwable cause = e.getCause();
             if (cause instanceof Exception) {

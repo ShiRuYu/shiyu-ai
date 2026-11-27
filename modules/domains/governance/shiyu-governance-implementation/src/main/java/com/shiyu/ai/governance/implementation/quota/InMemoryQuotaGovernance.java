@@ -56,6 +56,7 @@ public final class InMemoryQuotaGovernance implements QuotaGovernance {
     private final int defaultConcurrentLimit;
     private final long requestsPerMinute;
     private final long reservationTtlMillis;
+    private final TenantQuotaLimitProperties tenantLimits;
     private final Clock clock;
     private final JdbcTemplate jdbc;
     private final JdbcDialect dialect;
@@ -67,14 +68,16 @@ public final class InMemoryQuotaGovernance implements QuotaGovernance {
             @Value("${shiyu.usage.quota.concurrent-limit:8}") int defaultConcurrentLimit,
             @Value("${shiyu.usage.quota.rpm-limit:120}") long requestsPerMinute,
             @Value("${shiyu.usage.quota.reservation-ttl-ms:300000}") long reservationTtlMillis,
-            @Qualifier("agentDataSource") DataSource dataSource) {
+            @Qualifier("agentDataSource") DataSource dataSource,
+            @Autowired(required = false) TenantQuotaLimitProperties tenantLimits) {
         this(
                 dailyTokenLimit,
                 defaultConcurrentLimit,
                 requestsPerMinute,
                 reservationTtlMillis,
                 Clock.systemUTC(),
-                dataSource);
+                dataSource,
+                tenantLimits);
     }
 
     /** 保留兼容构造方法，供直接调用方和既有集成使用。 */
@@ -110,10 +113,29 @@ public final class InMemoryQuotaGovernance implements QuotaGovernance {
             long reservationTtlMillis,
             Clock clock,
             DataSource dataSource) {
+        this(
+                dailyTokenLimit,
+                defaultConcurrentLimit,
+                requestsPerMinute,
+                reservationTtlMillis,
+                clock,
+                dataSource,
+                null);
+    }
+
+    public InMemoryQuotaGovernance(
+            long dailyTokenLimit,
+            int defaultConcurrentLimit,
+            long requestsPerMinute,
+            long reservationTtlMillis,
+            Clock clock,
+            DataSource dataSource,
+            TenantQuotaLimitProperties tenantLimits) {
         this.dailyTokenLimit = Math.max(0, dailyTokenLimit);
         this.defaultConcurrentLimit = Math.max(1, defaultConcurrentLimit);
         this.requestsPerMinute = requestsPerMinute <= 0 ? Long.MAX_VALUE : requestsPerMinute;
         this.reservationTtlMillis = Math.max(1_000L, reservationTtlMillis);
+        this.tenantLimits = tenantLimits;
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
         Objects.requireNonNull(dataSource, "dataSource must not be null");
         this.jdbc = new JdbcTemplate(dataSource);
@@ -137,6 +159,7 @@ public final class InMemoryQuotaGovernance implements QuotaGovernance {
         return transactions.execute(
                 status -> {
                     TenantState state = lockTenant(tenantId);
+                    TenantQuotaLimits limits = limitsForTenant(tenantId);
                     long nowMillis = state.nowMillis();
                     LocalDate today = state.dayStart();
                     if (normalizedReference != null) {
@@ -150,21 +173,21 @@ public final class InMemoryQuotaGovernance implements QuotaGovernance {
                         }
                     }
 
-                    if (state.requestsThisMinute() >= requestsPerMinute) {
+                    if (state.requestsThisMinute() >= limits.requestsPerMinute()) {
                         return denied("QUOTA_RPM");
                     }
                     int concurrentLimit =
                             request.maxConcurrent() > 0
-                                    ? Math.min(request.maxConcurrent(), defaultConcurrentLimit)
-                                    : defaultConcurrentLimit;
+                                    ? Math.min(request.maxConcurrent(), limits.concurrentLimit())
+                                    : limits.concurrentLimit();
                     if (state.activeReservations() >= concurrentLimit) {
                         return denied("QUOTA_CONCURRENT");
                     }
-                    if (dailyTokenLimit > 0
+                    if (limits.dailyTokenLimit() > 0
                             && BigInteger.valueOf(state.tokensUsed())
                                     .add(BigInteger.valueOf(state.tokensReserved()))
                                     .add(BigInteger.valueOf(request.estimatedPromptTokens()))
-                                    .compareTo(BigInteger.valueOf(dailyTokenLimit))
+                                    .compareTo(BigInteger.valueOf(limits.dailyTokenLimit()))
                                     > 0) {
                         return denied("QUOTA_TOKENS");
                     }
@@ -188,6 +211,41 @@ public final class InMemoryQuotaGovernance implements QuotaGovernance {
                     return new QuotaDecision(true, null, reservationId);
                 });
     }
+
+    /**
+     * 按租户解析实际生效的配额限额。
+     *
+     * <p>租户级覆盖（{@code shiyu.usage.quota.tenants.<tenantId>}）优先，
+     * 未配置的租户或未配置的单项回落到全局默认值。回落的只是限额数值，
+     * 用量池始终按租户独立计量，不存在租户之间共享额度池。
+     *
+     * @param tenantId 租户标识。
+     * @return 该租户实际生效的限额。
+     */
+    public TenantQuotaLimits limitsForTenant(long tenantId) {
+        TenantQuotaLimitProperties.TenantLimit override =
+                tenantLimits == null
+                        ? null
+                        : tenantLimits.getTenants().get(String.valueOf(tenantId));
+        long daily = dailyTokenLimit;
+        int concurrent = defaultConcurrentLimit;
+        long rpm = requestsPerMinute;
+        if (override != null) {
+            if (override.getDailyTokenLimit() != null && override.getDailyTokenLimit() >= 0) {
+                daily = override.getDailyTokenLimit();
+            }
+            if (override.getConcurrentLimit() != null && override.getConcurrentLimit() >= 1) {
+                concurrent = override.getConcurrentLimit();
+            }
+            if (override.getRpmLimit() != null && override.getRpmLimit() >= 0) {
+                rpm = override.getRpmLimit() == 0 ? Long.MAX_VALUE : override.getRpmLimit();
+            }
+        }
+        return new TenantQuotaLimits(daily, concurrent, rpm);
+    }
+
+    /** 某个租户实际生效的配额限额。 */
+    public record TenantQuotaLimits(long dailyTokenLimit, int concurrentLimit, long requestsPerMinute) {}
 
     @Override
     public long reservationRenewalIntervalMillis() {

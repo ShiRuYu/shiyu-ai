@@ -31,8 +31,8 @@ class SaTokenDaoImplCoverageTest {
         when(repository.selectById(7L)).thenReturn(user);
         mockExtInfoCas(repository, user);
         SaTokenDaoImpl dao = new SaTokenDaoImpl(repository);
-        String token = Base64.getUrlEncoder().withoutPadding()
-                .encodeToString("7".getBytes(StandardCharsets.UTF_8)) + "_short-lived";
+        String token = "c9f2a1b4-6d3e-4f8a-9b1c-2e5d6a7b8c01";
+        when(repository.findUserIdByToken(token)).thenReturn(7L);
         String key = "Authorization:login:token:" + token;
         try {
             dao.set(key, "7", 1);
@@ -52,11 +52,11 @@ class SaTokenDaoImplCoverageTest {
         when(repository.selectById(7L)).thenReturn(user);
         mockExtInfoCas(repository, user);
         SaTokenDaoImpl dao = new SaTokenDaoImpl(repository);
-        String encodedId = Base64.getUrlEncoder().withoutPadding()
-                .encodeToString("7".getBytes(StandardCharsets.UTF_8));
+        String tokenValue = "d8e3b2c5-7f4a-4e9b-8c2d-3f6e7a8b9c02";
+        when(repository.findUserIdByToken(tokenValue)).thenReturn(7L);
         SaSession login = new SaSession("Authorization:login:session:7");
         SaSession token = new SaSession(
-                "Authorization:login:token-session:" + encodedId + "_short-lived");
+                "Authorization:login:token-session:" + tokenValue);
         try {
             dao.setSession(login, 1);
             dao.setSession(token, 1);
@@ -79,9 +79,9 @@ class SaTokenDaoImplCoverageTest {
         when(repository.selectById(7L)).thenReturn(user);
         mockExtInfoCas(repository, user);
         SaTokenDaoImpl dao = new SaTokenDaoImpl(repository);
-        String encodedId = Base64.getUrlEncoder().withoutPadding()
-                .encodeToString("7".getBytes(StandardCharsets.UTF_8));
-        String tokenKey = "Authorization:login:token:" + encodedId + "_shortened";
+        String tokenValue = "e7f4c3d6-8a5b-4f9c-9d3e-4a7f8b9c0d03";
+        when(repository.findUserIdByToken(tokenValue)).thenReturn(7L);
+        String tokenKey = "Authorization:login:token:" + tokenValue;
         SaSession session = new SaSession("Authorization:login:session:7");
         try {
             dao.set(tokenKey, "7", 60);
@@ -106,11 +106,8 @@ class SaTokenDaoImplCoverageTest {
         when(repository.selectById(7L)).thenAnswer(invocation -> user(7L, user.getExtInfo()));
         mockExtInfoCas(repository, user);
         SaTokenDaoImpl dao = new SaTokenDaoImpl(repository);
-        String token =
-                Base64.getUrlEncoder()
-                                .withoutPadding()
-                                .encodeToString("7".getBytes(StandardCharsets.UTF_8))
-                        + "_random";
+        String token = "f6a5d4e7-9b6c-4a8d-8e4f-5b8a9c0d1e04";
+        when(repository.findUserIdByToken(token)).thenReturn(7L);
         String tokenKey = "Authorization:login:token:" + token;
 
         dao.set(tokenKey, "7", 60);
@@ -187,11 +184,8 @@ class SaTokenDaoImplCoverageTest {
         UserBO user = user(7L, "{}");
         when(repository.selectById(7L)).thenReturn(user);
         mockExtInfoCas(repository, user);
-        String tokenValue =
-                Base64.getUrlEncoder()
-                                .withoutPadding()
-                                .encodeToString("7".getBytes(StandardCharsets.UTF_8))
-                        + "_random";
+        String tokenValue = "a5b6c7d8-9e0f-4a1b-8c2d-6e7f8a9b0c05";
+        when(repository.findUserIdByToken(tokenValue)).thenReturn(7L);
         String tokenKey = "Authorization:login:token:" + tokenValue;
         user.setExtInfo(
                 JSONUtils.toJsonString(
@@ -286,20 +280,42 @@ class SaTokenDaoImplCoverageTest {
     }
 
     @Test
-    void coversTokenParsingTimeoutAndMapHelperBoundaries() throws Exception {
-        SaTokenDaoImpl dao = new SaTokenDaoImpl(mock(SaTokenUserRepository.class));
-        Method parse = SaTokenDaoImpl.class.getDeclaredMethod("parseUserIdFromToken", String.class);
-        parse.setAccessible(true);
-        assertNull(parse.invoke(dao, new Object[] {null}));
-        assertNull(parse.invoke(dao, ""));
-        assertEquals(7L, parse.invoke(dao, "7"));
-        assertNull(parse.invoke(dao, "not-a-number"));
+    void coversTokenLookupTimeoutAndMapHelperBoundaries() throws Exception {
+        SaTokenUserRepository repository = mock(SaTokenUserRepository.class);
+        SaTokenDaoImpl dao = new SaTokenDaoImpl(repository);
+
+        // 旧格式 token 不再被接受：服务端反查不到对应关系时一律拒绝。
         String encoded =
                 Base64.getUrlEncoder()
                         .withoutPadding()
                         .encodeToString("7".getBytes(StandardCharsets.UTF_8));
-        assertEquals(7L, parse.invoke(dao, encoded + "_random"));
-        assertNull(parse.invoke(dao, "%%%_random"));
+        String legacyToken = encoded + "_random";
+        assertNull(dao.get("Authorization:login:token:" + legacyToken));
+        assertEquals(
+                SaTokenDaoImpl.NOT_VALUE_EXPIRE,
+                dao.getTimeout("Authorization:login:token:" + legacyToken));
+        assertNull(dao.get("Authorization:login:token:%%%_random"));
+
+        // 正向对照：服务端映射里有的不透明 token 仍能反查到用户。
+        String opaqueToken = "b4c5d6e7-8f9a-4b2c-9d3e-7f8a9b0c1d06";
+        when(repository.findUserIdByToken(opaqueToken)).thenReturn(7L);
+        when(repository.selectById(7L))
+                .thenReturn(
+                        user(
+                                7L,
+                                JSONUtils.toJsonString(
+                                        Map.of(
+                                                "tokens",
+                                                Map.of(
+                                                        opaqueToken,
+                                                        Map.of(
+                                                                "loginId",
+                                                                "7",
+                                                                "expireTime",
+                                                                System.currentTimeMillis()
+                                                                        + 60_000))))));
+        assertEquals("7", dao.get("Authorization:login:token:" + opaqueToken));
+        assertTrue(dao.getTimeout("Authorization:login:token:" + opaqueToken) > 0);
 
         Method key = SaTokenDaoImpl.class.getDeclaredMethod("extractSessionValueKey", String.class);
         key.setAccessible(true);

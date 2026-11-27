@@ -15,7 +15,9 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -27,6 +29,18 @@ import java.util.Map;
 @Getter
 @Slf4j
 public class AgentCallNode extends BaseNode {
+
+    /**
+     * 嵌套调用链在图输入中的键：调用链随子 Agent 的输入逐层传递，子 Agent 的
+     * AgentCallNode 从图输入里读到它，从而跨线程、跨图识别环路与深度。
+     */
+    static final String CALL_CHAIN_KEY = "__agentCallChain";
+
+    /**
+     * 嵌套 Agent 最大深度：调用链上最多同时存在 5 个 Agent（含当前 Agent）。
+     * 超过时拒绝调用而不是继续递归，避免 A→B→A 自调用把栈打爆。
+     */
+    public static final int MAX_NESTING_DEPTH = 5;
 
     /**
      * 配置，表示当前对象中的对应属性。
@@ -122,13 +136,33 @@ public class AgentCallNode extends BaseNode {
                 return output;
             }
 
-            // 2. 准备输入参数
-            Map<String, Object> agentInput = prepareAgentInput(input);
+            // 2. 嵌套防护：环路与深度超限直接返回明确失败，不调用目标 Agent。
+            List<String> callChain = currentCallChain(input);
+            if (callChain.contains(targetAgentId)) {
+                NodeOutput cycle = new NodeOutput();
+                cycle.setSuccess(false);
+                cycle.setMsg("检测到 Agent 嵌套环路：目标 Agent 已在调用链中");
+                return cycle;
+            }
+            if (callChain.size() >= MAX_NESTING_DEPTH) {
+                NodeOutput tooDeep = new NodeOutput();
+                tooDeep.setSuccess(false);
+                tooDeep.setMsg(
+                        "Agent 嵌套深度超限：最大允许 " + MAX_NESTING_DEPTH + " 层");
+                return tooDeep;
+            }
+            List<String> nestedChain = new ArrayList<>(callChain);
+            nestedChain.add(targetAgentId);
 
-            // 3. 获取目标版本
+            // 3. 准备输入参数
+            Map<String, Object> agentInput = prepareAgentInput(input);
+            // 调用链必须显式带上：inputMapping 只透传映射字段时链会丢，子 Agent 将无从识别环路。
+            agentInput.put(CALL_CHAIN_KEY, List.copyOf(nestedChain));
+
+            // 4. 获取目标版本
             String targetVersion = getTargetVersion(input);
 
-            // 4. 调用目标 Agent（统一走 AgentRuntime，获得 Execution 生命周期支持）
+            // 5. 调用目标 Agent（统一走 AgentRuntime，获得 Execution 生命周期支持）
             log.info(
                     "开始调用目标 Agent：agentIdPresent={}, versionPresent={}",
                     targetAgentId != null,
@@ -148,14 +182,14 @@ public class AgentCallNode extends BaseNode {
 
             Map<String, Object> result = execution.getOutput();
 
-            // 5. 构建输出结果
+            // 6. 构建输出结果（调用链只用于防护，不随结果回流到上层图状态）
             NodeOutput output = new NodeOutput();
             output.setSuccess(true);
             output.setMsg("Agent 调用成功");
 
             String outputKey =
                     config.getOutputKey() != null ? config.getOutputKey() : "agentResult";
-            output.addData(outputKey, result);
+            output.addData(outputKey, visibleResult(result));
             output.addData(FieldKey.TARGET_AGENT_ID.key(), targetAgentId);
             output.addData(FieldKey.TARGET_VERSION.key(), targetVersion);
 
@@ -175,6 +209,39 @@ public class AgentCallNode extends BaseNode {
             output.setMsg("Agent 调用节点执行失败，请稍后重试");
             return output;
         }
+    }
+
+    /**
+     * 当前嵌套调用链（从外到内）：图输入里已有的调用链；没有时以当前 Agent 自己为
+     * 链头；链与当前 Agent 都未知时返回空链。调用链末尾恒为当前 Agent。
+     */
+    private List<String> currentCallChain(NodeInput input) {
+        List<String> chain = new ArrayList<>();
+        Object stored = input.toMap().get(CALL_CHAIN_KEY);
+        if (stored instanceof List<?> list) {
+            for (Object item : list) {
+                if (item != null) {
+                    chain.add(String.valueOf(item));
+                }
+            }
+        }
+        String currentAgentId = input.getParameter(FieldKey.AGENT_ID.key());
+        if (currentAgentId != null
+                && !currentAgentId.trim().isEmpty()
+                && (chain.isEmpty() || !currentAgentId.equals(chain.get(chain.size() - 1)))) {
+            chain.add(currentAgentId);
+        }
+        return chain;
+    }
+
+    /** 去掉子 Agent 结果里的调用链，避免防护用的内部数据回流到上层图状态。 */
+    private static Map<String, Object> visibleResult(Map<String, Object> result) {
+        if (result == null) {
+            return null;
+        }
+        Map<String, Object> visible = new HashMap<>(result);
+        visible.remove(CALL_CHAIN_KEY);
+        return visible;
     }
 
     /** 获取目标 Agent ID */

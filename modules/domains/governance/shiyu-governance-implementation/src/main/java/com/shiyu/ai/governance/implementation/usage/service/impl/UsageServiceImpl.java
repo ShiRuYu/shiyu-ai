@@ -24,10 +24,11 @@ public class UsageServiceImpl implements UsageService {
     /**
      * 执行 用量 相关业务数据，并返回处理结果。
      *
+     * @param days 向前统计的天数。
      * @return 返回 用量 相关操作生成的结果数据。
      */
-    public Map<String, Object> overview() {
-        return repository.getOverview();
+    public Map<String, Object> overview(int days) {
+        return repository.getOverview(days);
     }
 
     /**
@@ -63,10 +64,11 @@ public class UsageServiceImpl implements UsageService {
     /**
      * 查询 用量 相关业务数据，并返回处理结果。
      *
+     * @param days 向前统计的天数。
      * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
      */
-    public List<Map<String, Object>> byModel() {
-        return repository.aggregateByModel();
+    public List<Map<String, Object>> byModel(int days) {
+        return repository.aggregateByModel(days);
     }
 
     /**
@@ -102,9 +104,10 @@ public class UsageServiceImpl implements UsageService {
     /**
      * 执行 用量 相关业务数据，并返回处理结果。
      *
+     * @param days 向前统计的天数。
      * @return 返回 用量 相关操作生成的结果数据。
      */
-    public Map<String, Object> embeddingOverview() {
-        return repository.getEmbeddingOverview();
+    public Map<String, Object> embeddingOverview(int days) {
+        return repository.getEmbeddingOverview(days);
     }
 }

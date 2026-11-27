@@ -109,6 +109,12 @@ public class McpToolController {
         if (tool == null) {
             return Result.fail("工具不存在: " + name);
         }
+        // 与 Agent 路径一致：需要审批的工具（非内置）不经 HTTP 直接执行；HTTP 入口没有
+        // 审批授予流程，fail-closed 拒绝，改走 Agent 审批流程。
+        if (toolService.requiresApproval(name)) {
+            log.warn("MCP 工具需要审批，HTTP 入口拒绝执行: tool={}", name);
+            return Result.fail("工具需要审批，请通过 Agent 审批流程执行");
+        }
         ToolService.ToolExecutionResult result = toolService.execute(name, params);
         if (result.success()) {
             return Result.success(result.result());

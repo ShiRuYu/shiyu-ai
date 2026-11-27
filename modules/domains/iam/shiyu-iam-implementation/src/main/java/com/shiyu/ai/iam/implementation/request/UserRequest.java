@@ -52,6 +52,13 @@ public class UserRequest implements Serializable {
     private String email;
 
     /**
+     * 邮箱是否已验证（NULL=不指定：建号时为老账号 grandfather，更新时保持原值；TRUE=已验证；FALSE=未验证，登录拒绝）。
+     * 仅管理员建号/更新时可显式指定；自助注册不走这里，注册成功后由服务端置 TRUE。
+     */
+    @Schema(description = "邮箱是否已验证（NULL=默认/保持原值，TRUE=已验证，FALSE=未验证）")
+    private Boolean emailVerified;
+
+    /**
      * phone 属性，保存当前对象中的业务数据或协作依赖。
      */
     @Schema(description = "手机号")

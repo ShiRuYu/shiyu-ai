@@ -13,9 +13,7 @@ import jakarta.annotation.PreDestroy;
 
 import org.springframework.stereotype.Component;
 
-import java.nio.charset.StandardCharsets;
 import java.util.*;
-import java.util.Base64;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -545,11 +543,9 @@ public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
         return findUserIdByToken(tokenValue);
     }
 
-    /** 从 token 字符串中解析 userId（缓存未命中时调用）。 */
+    /** 从 token 字符串中解析 userId（缓存未命中时调用）。 token 只走服务端存储反查。 */
     private Long findUserIdByToken(String tokenValue) {
         try {
-            Long encodedUserId = parseUserIdFromToken(tokenValue);
-            if (encodedUserId != null) return encodedUserId;
             return saTokenUserRepository.findUserIdByToken(tokenValue);
         } catch (Exception ignored) {
         }
@@ -585,27 +581,6 @@ public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
             return sessionId.substring(SESSION_PREFIX.length());
         }
         return null;
-    }
-
-    /** 从 token 字符串中解析 userId。 token 格式：Base64(userId)_random50；纯数字仅用于 session: 前缀场景。 */
-    private Long parseUserIdFromToken(String token) {
-        if (token == null || token.isEmpty()) return null;
-        int underscore = token.indexOf('_');
-        if (underscore < 0) {
-            // 没有下划线 → 纯数字（session: 前缀场景）
-            try {
-                return Long.parseLong(token);
-            } catch (NumberFormatException e) {
-                return null;
-            }
-        }
-        String prefix = token.substring(0, underscore);
-        try {
-            byte[] decoded = Base64.getUrlDecoder().decode(prefix);
-            return Long.parseLong(new String(decoded, StandardCharsets.UTF_8));
-        } catch (Exception e) {
-            return null;
-        }
     }
 
     @SuppressWarnings("unchecked")

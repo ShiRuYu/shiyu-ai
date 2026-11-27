@@ -336,6 +336,106 @@ class MagmaConsolidationWorkerTest {
         verify(jdbc, atLeast(2)).update(anyString(), any(Object[].class));
     }
 
+    @Test
+    void jaccardScoresChineseMemoriesByCharacter() throws Exception {
+        Method jaccard =
+                MagmaConsolidationWorker.class.getDeclaredMethod(
+                        "jaccard", String.class, String.class);
+        jaccard.setAccessible(true);
+        // “我喜欢喝咖啡” vs “我喜欢喝茶”：共享 4 字 + 3 个二元词，7/13 ≈ 0.54，
+        // 必须越过 0.20 的建边阈值；旧实现把整句当一个 token，相似度恒为 0。
+        double similar = (double) jaccard.invoke(null, "我喜欢喝咖啡", "我喜欢喝茶");
+        assertTrue(similar >= 0.20d, "similar Chinese memories must clear the edge threshold");
+        assertEquals(7d / 13d, similar, 1e-9);
+        assertEquals(0d, (double) jaccard.invoke(null, "我喜欢喝咖啡", "今天天气很好"));
+        // 英文行为不变：按词切分。
+        assertEquals(1d / 3d, (double) jaccard.invoke(null, "hello world", "hello there"), 1e-9);
+        assertEquals(0d, (double) jaccard.invoke(null, "", "hello world"));
+
+        Method tokens =
+                MagmaConsolidationWorker.class.getDeclaredMethod("tokens", String.class);
+        tokens.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        java.util.Set<String> chinese = (java.util.Set<String>) tokens.invoke(null, "我喜欢喝咖啡");
+        assertEquals(11, chinese.size());
+        assertTrue(chinese.contains("咖"));
+        assertTrue(chinese.contains("咖啡"));
+    }
+
+    @Test
+    void buildsSemanticEdgeForSimilarChineseMemories() throws Exception {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        List<UpdateCall> updates =
+                runConsolidationWithCandidate(jdbc, "我喜欢喝咖啡", "e-cn-2", "我喜欢喝茶");
+
+        assertTrue(
+                updates.stream()
+                        .anyMatch(
+                                update ->
+                                        update.sql().contains("MEMORY_EDGE")
+                                                && "SEMANTIC".equals(update.arguments()[4])),
+                "similar Chinese memories must create a SEMANTIC edge");
+    }
+
+    @Test
+    void buildsNoSemanticEdgeForUnrelatedChineseMemories() throws Exception {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        List<UpdateCall> updates =
+                runConsolidationWithCandidate(jdbc, "我喜欢喝咖啡", "e-cn-2", "今天天气很好");
+
+        assertTrue(
+                updates.stream()
+                        .noneMatch(
+                                update ->
+                                        update.sql().contains("MEMORY_EDGE")
+                                                && "SEMANTIC".equals(update.arguments()[4])),
+                "unrelated Chinese memories must not create a SEMANTIC edge");
+    }
+
+    private static List<UpdateCall> runConsolidationWithCandidate(
+            JdbcTemplate jdbc, String eventContent, String candidateId, String candidateContent)
+            throws Exception {
+        List<UpdateCall> updates = new ArrayList<>();
+        captureUpdates(jdbc, updates);
+        when(jdbc.query(anyString(), org.mockito.ArgumentMatchers.<RowMapper<Long>>any()))
+                .thenReturn(List.of(10L));
+        when(jdbc.queryForMap(anyString(), any(Object[].class)))
+                .thenReturn(Map.of("TENANT_ID", 7L, "EVENT_ID", "e-cn"))
+                .thenReturn(
+                        Map.of(
+                                "STATUS",
+                                "ACTIVE",
+                                "SUBJECT_TYPE",
+                                "PROFILE",
+                                "SUBJECT_ID",
+                                "u1",
+                                "CONTENT",
+                                eventContent,
+                                "NAMESPACE",
+                                "notes",
+                                "ATTRIBUTES",
+                                "{}"));
+        when(jdbc.queryForObject(anyString(), eq(Integer.class), any(Object[].class)))
+                .thenReturn(0);
+        when(jdbc.query(
+                        anyString(),
+                        org.mockito.ArgumentMatchers.<RowMapper<Object>>any(),
+                        any(Object[].class)))
+                .thenAnswer(
+                        invocation -> {
+                            @SuppressWarnings("unchecked")
+                            RowMapper<Object> mapper = invocation.getArgument(1);
+                            ResultSet rs = mock(ResultSet.class);
+                            when(rs.getString("ID")).thenReturn(candidateId);
+                            when(rs.getString("CONTENT")).thenReturn(candidateContent);
+                            mapper.mapRow(rs, 0);
+                            return List.of();
+                        });
+
+        newWorker(jdbc).processBatch();
+        return updates;
+    }
+
     private static MagmaConsolidationWorker newWorker(JdbcTemplate jdbc) throws Exception {
         when(jdbc.queryForObject(anyString(), eq(Long.class), any(Object[].class)))
                 .thenReturn(7L);

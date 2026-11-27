@@ -282,34 +282,19 @@ class GenerationRunnerStreamTest {
         when(generations.find("g-heartbeat", new TenantId(1), 2))
                 .thenReturn(Optional.of(running));
         when(generations.touchRunning("g-heartbeat", new TenantId(1))).thenReturn(1);
-        GenerationRunner runner =
-                new GenerationRunner(
-                        mock(ChatEngine.class),
+        GenerationFinisher finisher =
+                new GenerationFinisher(
                         generations,
                         conversations,
                         new GenerationUsageSink() {},
-                        mock(GenerationAdmission.class));
-        java.lang.reflect.Method onEvent =
-                GenerationRunner.class.getDeclaredMethod(
-                        "onEvent",
-                        ChatResponse.class,
-                        java.util.concurrent.atomic.AtomicReference.class,
-                        java.util.concurrent.atomic.AtomicReference.class,
-                        StringBuilder.class,
-                        long.class,
-                        long.class,
-                        java.util.concurrent.atomic.AtomicInteger.class);
-        onEvent.setAccessible(true);
-
-        onEvent.invoke(
-                runner,
+                        mock(GenerationAdmission.class),
+                        null);
+        GenerationStreamProcessor processor =
+                new GenerationStreamProcessor(generations, null, finisher);
+        processor.onEvent(
                 ChatResponse.builder().eventType("REASONING_DELTA").reasoningContent("thinking").build(),
-                new java.util.concurrent.atomic.AtomicReference<>(running),
-                new java.util.concurrent.atomic.AtomicReference<>(),
-                new StringBuilder(),
-                1L,
-                2L,
-                new java.util.concurrent.atomic.AtomicInteger());
+                new GenerationExecutionContext(generations, null, running, 1L, 2L),
+                new StringBuilder());
 
         verify(generations).touchRunning("g-heartbeat", new TenantId(1));
         verify(generations, never()).update(any(), anyLong());

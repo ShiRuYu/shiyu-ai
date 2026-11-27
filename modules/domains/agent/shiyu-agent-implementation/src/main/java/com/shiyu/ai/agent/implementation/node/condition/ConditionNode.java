@@ -12,9 +12,12 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 
+import org.springframework.expression.EvaluationContext;
 import org.springframework.expression.ExpressionParser;
 import org.springframework.expression.spel.standard.SpelExpressionParser;
-import org.springframework.expression.spel.support.StandardEvaluationContext;
+import org.springframework.expression.spel.support.DataBindingPropertyAccessor;
+import org.springframework.expression.spel.support.MapAccessor;
+import org.springframework.expression.spel.support.SimpleEvaluationContext;
 
 /**
  * 执行 Condition 相关流程节点的输入处理和状态转移。
@@ -187,13 +190,22 @@ public class ConditionNode extends BaseNode {
     private static final ExpressionParser SPEL_PARSER = new SpelExpressionParser();
 
     /**
-     * 评估脚本（使用 Spring Expression Language）
+     * 评估脚本（使用 Spring Expression Language）。
+     *
+     * <p>只读数据绑定：只允许读变量/属性与字面量运算，禁止方法调用、类型引用
+     * （{@code T(...)}）、构造器与赋值；图配置可写时也不能借此执行任意表达式。
+     * 表达式被拒时返回 false，走默认分支，与表达式解析失败的行为一致。
      *
      * <p>支持 #variableName 引用 state 中的任意字段，支持布尔表达式如 {@code #score > 0.5}
      */
     private boolean evaluateScript(String script, NodeInput input) {
         try {
-            StandardEvaluationContext ctx = new StandardEvaluationContext();
+            // 受限上下文：只读属性/字面量运算；方法调用、T(...)、构造器、赋值均被拒绝。
+            // 另加只读 Map 访问器，恢复对 Map 型输入的嵌套属性读（如 #user.age）。
+            SimpleEvaluationContext ctx = SimpleEvaluationContext.forPropertyAccessors(
+                            DataBindingPropertyAccessor.forReadOnlyAccess(),
+                            new ReadOnlyMapAccessor())
+                    .build();
             input.toMap().forEach((k, v) -> ctx.setVariable(k, v));
             Boolean result = SPEL_PARSER.parseExpression(script).getValue(ctx, Boolean.class);
             return Boolean.TRUE.equals(result);
@@ -227,5 +239,16 @@ public class ConditionNode extends BaseNode {
                 NodeInputParam.config("defaultBranch", "string", "默认分支节点 ID"),
                 NodeInputParam.config("trueBranch", "string", "真值分支节点 ID"),
                 NodeInputParam.previous("intentCode", "string", "意图代码（INTENT 模式使用）"));
+    }
+
+    /**
+     * 只读 Map 访问器：允许把 Map 的键读作属性（如 #user.age、#user['age']），
+     * 但禁止赋值，避免表达式改写图输入。
+     */
+    private static final class ReadOnlyMapAccessor extends MapAccessor {
+        @Override
+        public boolean canWrite(EvaluationContext context, Object target, String name) {
+            return false;
+        }
     }
 }

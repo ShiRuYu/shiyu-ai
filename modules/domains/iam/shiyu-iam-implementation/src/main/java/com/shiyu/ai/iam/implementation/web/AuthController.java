@@ -4,6 +4,7 @@ import com.shiyu.ai.common.foundation.api.Result;
 import com.shiyu.ai.common.foundation.context.model.UserContext;
 import com.shiyu.ai.common.foundation.enums.BizResultCode;
 import com.shiyu.ai.common.web.auth.ActorContextHttpAdapter;
+import com.shiyu.ai.iam.implementation.application.authentication.EmailNotVerifiedException;
 import com.shiyu.ai.iam.implementation.handler.LoginRateLimiter;
 import com.shiyu.ai.iam.implementation.request.*;
 import com.shiyu.ai.iam.implementation.service.AuthService;
@@ -106,6 +107,9 @@ public class AuthController {
             }
             return Result.success(response);
 
+        } catch (EmailNotVerifiedException e) {
+            // 邮箱未验证是明确的拒绝原因，直接返回，不记为通用登录失败。
+            return Result.fail(e.getMessage());
         } catch (Exception e) {
             log.error("登录失败：usernamePresent={}", request.getUsername() != null, e);
             return Result.fail("登录失败");
@@ -136,13 +140,28 @@ public class AuthController {
     @PostMapping("/register")
     public Result<LoginResponseVO> register(@Valid @RequestBody LoginRequest request) {
         log.info("收到注册请求: usernamePresent={}", request.getUsername() != null);
+        String clientIp = loginRateLimiter.getClientIp();
+        if (!loginRateLimiter.isAllowed(clientIp)) {
+            log.warn("注册频率超限，usernamePresent={}", request.getUsername() != null);
+            return Result.fail("注册尝试过于频繁，请稍后再试");
+        }
         try {
             LoginResponseVO response =
                     authService.register(
-                            request.getUsername(), request.getPassword(), request.getEmail());
+                            request.getUsername(),
+                            request.getPassword(),
+                            request.getEmail(),
+                            request.getCaptchaKey(),
+                            request.getCaptcha(),
+                            request.getEmailCode());
             return Result.success(response);
         } catch (IllegalArgumentException e) {
-            return Result.fail("注册失败，请检查输入");
+            // 具体的失败原因（弱密码、验证码错误、用户名已存在等）直接返回，
+            // 这些信息不含他人隐私；用户名已存在时不带用户名，避免反推注册状态。
+            return Result.fail(e.getMessage());
+        } catch (IllegalStateException e) {
+            log.warn("注册失败：验证码通道未配置");
+            return Result.fail("验证码通道未配置，请联系管理员");
         }
     }
 
@@ -156,11 +175,44 @@ public class AuthController {
                     authService.codeLogin(
                             request.getPhone(), request.getCode(), request.getCaptchaKey());
             return Result.success(response);
+        } catch (EmailNotVerifiedException e) {
+            // 邮箱未验证是明确的拒绝原因，直接返回。
+            return Result.fail(e.getMessage());
         } catch (IllegalArgumentException e) {
             return Result.fail("验证码登录失败，请检查输入");
         } catch (Exception e) {
             log.error("验证码登录失败", e);
             return Result.fail(BizResultCode.ERROR);
+        }
+    }
+
+    /** 发送邮箱 / 短信验证码 POST /api/iam/auth/send-verification-code */
+    @Operation(summary = "Send Verification Code")
+    @PostMapping("/send-verification-code")
+    public Result<Boolean> sendVerificationCode(
+            @Valid @RequestBody SendVerificationCodeRequest request) {
+        log.info(
+                "收到发送验证码请求: channel={}, recipientPresent={}",
+                request.getChannel(),
+                request.getRecipient() != null);
+        String clientIp = loginRateLimiter.getClientIp();
+        if (!loginRateLimiter.isAllowed(clientIp)) {
+            log.warn("发送验证码频率超限");
+            return Result.fail("请求过于频繁，请稍后再试");
+        }
+        try {
+            authService.sendVerificationCode(
+                    request.getChannel(),
+                    request.getRecipient(),
+                    request.getCaptchaKey(),
+                    request.getCaptchaCode());
+            return Result.success(true);
+        } catch (IllegalArgumentException e) {
+            return Result.fail("发送验证码失败，请检查输入");
+        } catch (IllegalStateException e) {
+            // 未接通邮件 / 短信投递器：明确告诉调用方，而不是静默失败。
+            log.warn("验证码通道未配置: errorType={}", e.getClass().getSimpleName());
+            return Result.fail("验证码通道未配置，请联系管理员");
         }
     }
 
@@ -176,7 +228,8 @@ public class AuthController {
                             request.getCode(), request.getCaptchaKey());
             return Result.success(success);
         } catch (IllegalArgumentException e) {
-            return Result.fail("找回密码失败，请检查输入");
+            // 具体的失败原因（弱密码、邮箱验证码错误等）直接返回，均不含他人隐私。
+            return Result.fail(e.getMessage());
         }
     }
 

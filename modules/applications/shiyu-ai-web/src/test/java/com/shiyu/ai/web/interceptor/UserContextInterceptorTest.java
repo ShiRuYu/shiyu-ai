@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -150,6 +151,162 @@ class UserContextInterceptorTest {
         } finally {
             interceptor.afterCompletion(request, response, new Object(), null);
         }
+    }
+
+    @Test
+    void cachedAndReloadedPathsResolveScopeIdentically() throws Exception {
+        AuthContextService authContextService = mock(AuthContextService.class);
+        AuthUserResponse user = new AuthUserResponse();
+        user.setId(42L);
+        user.setStatus(1);
+        user.setDelFlag(0);
+        user.setExtInfo("{\"homeTenantId\":7,\"currentTenantId\":7,\"switchMode\":\"NORMAL\","
+                + "\"currentRole\":{\"roleId\":9,\"roleKey\":\"member\"}}");
+        AuthTenantResponse tenant = new AuthTenantResponse();
+        tenant.setId(7L);
+        tenant.setStatus(1);
+        tenant.setDelFlag(0);
+        AuthScopeRoleResponse assignment = new AuthScopeRoleResponse();
+        assignment.setUserId(42L);
+        assignment.setTenantId(7L);
+        assignment.setRoleId(9L);
+        assignment.setStatus(1);
+        assignment.setDelFlag(0);
+        AuthRoleResponse role = new AuthRoleResponse();
+        role.setId(9L);
+        role.setTenantId(7L);
+        role.setCode("member");
+        role.setStatus(1);
+        role.setDelFlag(0);
+        when(authContextService.user(42L)).thenReturn(user);
+        when(authContextService.tenant(7L)).thenReturn(tenant);
+        when(authContextService.scopeRoles(42L)).thenReturn(java.util.List.of(assignment));
+        when(authContextService.role(9L)).thenReturn(role);
+        UserContextInterceptor interceptor = new UserContextInterceptor(
+                authContextService, mock(ClientIpResolver.class));
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        when(request.getMethod()).thenReturn("GET");
+        when(request.getDispatcherType()).thenReturn(DispatcherType.REQUEST);
+        SaTokenHelper helper = mock(SaTokenHelper.class);
+        when(helper.isFrameworkLogin()).thenReturn(true);
+        try (var mocked = org.mockito.Mockito.mockStatic(SaTokenHelper.class)) {
+            mocked.when(SaTokenHelper::getInstance).thenReturn(helper);
+            mocked.when(SaTokenHelper::getCurrentUserId).thenReturn(42L);
+            mocked.when(SaTokenHelper::getCurrentToken).thenReturn("token");
+            // 第一次：无 Session，走重载路径。
+            assertTrue(interceptor.preHandle(request, response, new Object()));
+            assertEquals(7L, UserContextHolder.getContext().getCurrentTenantId());
+            assertEquals(7L, UserContextHolder.getContext().getHomeTenantId());
+            assertEquals(9L, UserContextHolder.getContext().getCurrentRoleId());
+            assertEquals("member", UserContextHolder.getContext().getCurrentRoleCode());
+            assertEquals("NORMAL", UserContextHolder.getSwitchMode());
+            interceptor.afterCompletion(request, response, new Object(), null);
+            // 第二次：用重载得到的同一份作用域构造缓存，走缓存路径；两条路径必须得出同一结论。
+            UserContext cachedContext = new UserContext();
+            cachedContext.setUserId(42L);
+            cachedContext.setHomeTenantId(7L);
+            cachedContext.setCurrentTenantId(7L);
+            cachedContext.setCurrentRoleId(9L);
+            cachedContext.setCurrentRoleCode("member");
+            cachedContext.setSwitchMode("NORMAL");
+            mocked.when(SaTokenHelper::getUserContextFromSession).thenReturn(cachedContext);
+            assertTrue(interceptor.preHandle(request, response, new Object()));
+            assertEquals(7L, UserContextHolder.getContext().getCurrentTenantId());
+            assertEquals(9L, UserContextHolder.getContext().getCurrentRoleId());
+            assertEquals("member", UserContextHolder.getContext().getCurrentRoleCode());
+            interceptor.afterCompletion(request, response, new Object(), null);
+        } finally {
+            interceptor.afterCompletion(request, response, new Object(), null);
+        }
+        // 两条路径各加载一次作用域、每个角色一次：同一请求内不再重复查。
+        verify(authContextService, times(2)).scopeRoles(42L);
+        verify(authContextService, times(2)).role(9L);
+        verify(authContextService, times(2)).tenant(7L);
+        verify(authContextService, times(2)).user(42L);
+    }
+
+    @Test
+    void repeatedRoleAndScopeLookupsAreDeduplicatedWithinOneRequest() throws Exception {
+        AuthContextService authContextService = mock(AuthContextService.class);
+        AuthUserResponse user = new AuthUserResponse();
+        user.setId(42L);
+        user.setStatus(1);
+        user.setDelFlag(0);
+        user.setExtInfo("{\"homeTenantId\":7,\"currentTenantId\":7,\"switchMode\":\"NORMAL\","
+                + "\"currentRole\":{\"roleId\":9,\"roleKey\":\"member\"}}");
+        AuthTenantResponse tenant = new AuthTenantResponse();
+        tenant.setId(7L);
+        tenant.setStatus(1);
+        tenant.setDelFlag(0);
+        AuthScopeRoleResponse foreignAssignment = new AuthScopeRoleResponse();
+        foreignAssignment.setUserId(42L);
+        foreignAssignment.setTenantId(7L);
+        foreignAssignment.setRoleId(10L);
+        foreignAssignment.setStatus(1);
+        foreignAssignment.setDelFlag(0);
+        AuthScopeRoleResponse disabledAssignment = new AuthScopeRoleResponse();
+        disabledAssignment.setUserId(42L);
+        disabledAssignment.setTenantId(7L);
+        disabledAssignment.setRoleId(11L);
+        disabledAssignment.setStatus(1);
+        disabledAssignment.setDelFlag(0);
+        AuthScopeRoleResponse memberAssignment = new AuthScopeRoleResponse();
+        memberAssignment.setUserId(42L);
+        memberAssignment.setTenantId(7L);
+        memberAssignment.setRoleId(9L);
+        memberAssignment.setStatus(1);
+        memberAssignment.setDelFlag(0);
+        AuthRoleResponse foreignRole = new AuthRoleResponse();
+        foreignRole.setId(10L);
+        foreignRole.setTenantId(8L);
+        foreignRole.setCode("other");
+        foreignRole.setStatus(1);
+        foreignRole.setDelFlag(0);
+        AuthRoleResponse disabledRole = new AuthRoleResponse();
+        disabledRole.setId(11L);
+        disabledRole.setTenantId(7L);
+        disabledRole.setCode("disabled");
+        disabledRole.setStatus(0);
+        disabledRole.setDelFlag(0);
+        AuthRoleResponse memberRole = new AuthRoleResponse();
+        memberRole.setId(9L);
+        memberRole.setTenantId(7L);
+        memberRole.setCode("member");
+        memberRole.setStatus(1);
+        memberRole.setDelFlag(0);
+        when(authContextService.user(42L)).thenReturn(user);
+        when(authContextService.tenant(7L)).thenReturn(tenant);
+        when(authContextService.scopeRoles(42L))
+                .thenReturn(
+                        java.util.List.of(
+                                foreignAssignment, disabledAssignment, memberAssignment));
+        when(authContextService.role(9L)).thenReturn(memberRole);
+        when(authContextService.role(10L)).thenReturn(foreignRole);
+        when(authContextService.role(11L)).thenReturn(disabledRole);
+        UserContextInterceptor interceptor = new UserContextInterceptor(
+                authContextService, mock(ClientIpResolver.class));
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        when(request.getMethod()).thenReturn("GET");
+        when(request.getDispatcherType()).thenReturn(DispatcherType.REQUEST);
+        SaTokenHelper helper = mock(SaTokenHelper.class);
+        when(helper.isFrameworkLogin()).thenReturn(true);
+        try (var mocked = org.mockito.Mockito.mockStatic(SaTokenHelper.class)) {
+            mocked.when(SaTokenHelper::getInstance).thenReturn(helper);
+            mocked.when(SaTokenHelper::getCurrentUserId).thenReturn(42L);
+            mocked.when(SaTokenHelper::getCurrentToken).thenReturn("token");
+            assertTrue(interceptor.preHandle(request, response, new Object()));
+            assertEquals(9L, UserContextHolder.getContext().getCurrentRoleId());
+            assertEquals("member", UserContextHolder.getContext().getCurrentRoleCode());
+        } finally {
+            interceptor.afterCompletion(request, response, new Object(), null);
+        }
+        // 旧实现一次请求里 scopeRoles 查 2 次、role(9L) 查 2 次；现在各查一次。
+        verify(authContextService, times(1)).scopeRoles(42L);
+        verify(authContextService, times(1)).role(9L);
+        verify(authContextService, times(1)).role(10L);
+        verify(authContextService, times(1)).role(11L);
     }
 
     @Test

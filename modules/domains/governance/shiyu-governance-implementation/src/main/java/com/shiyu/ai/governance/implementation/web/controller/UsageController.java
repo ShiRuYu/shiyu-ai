@@ -46,9 +46,10 @@ public class UsageController {
     @Operation(summary = "用量概览（所有类型）")
     @SaCheckPermission("usage:overview")
     @GetMapping("/overview")
-    public Result<Map<String, Object>> getOverview() {
+    public Result<Map<String, Object>> getOverview(
+            @RequestParam(defaultValue = "30") int days) {
         try {
-            return Result.success(usageService.overview());
+            return Result.success(usageService.overview(days));
         } catch (Exception e) {
             log.error("获取用量概览失败", e);
             return Result.fail("获取用量概览失败");
@@ -123,9 +124,10 @@ public class UsageController {
     @Operation(summary = "LLM 按模型聚合")
     @SaCheckPermission("usage:model")
     @GetMapping("/by-model")
-    public Result<List<Map<String, Object>>> aggregateByModel() {
+    public Result<List<Map<String, Object>>> aggregateByModel(
+            @RequestParam(defaultValue = "30") int days) {
         try {
-            return Result.success(usageService.byModel());
+            return Result.success(usageService.byModel(days));
         } catch (Exception e) {
             log.error("按模型聚合查询失败", e);
             return Result.fail("按模型聚合查询失败");
@@ -200,9 +202,10 @@ public class UsageController {
     @Operation(summary = "Embedding 用量概览")
     @SaCheckPermission("usage:embedding")
     @GetMapping("/embedding/overview")
-    public Result<Map<String, Object>> getEmbeddingOverview() {
+    public Result<Map<String, Object>> getEmbeddingOverview(
+            @RequestParam(defaultValue = "30") int days) {
         try {
-            return Result.success(usageService.embeddingOverview());
+            return Result.success(usageService.embeddingOverview(days));
         } catch (Exception e) {
             log.error("获取 Embedding 用量概览失败", e);
             return Result.fail("获取 Embedding 用量概览失败");

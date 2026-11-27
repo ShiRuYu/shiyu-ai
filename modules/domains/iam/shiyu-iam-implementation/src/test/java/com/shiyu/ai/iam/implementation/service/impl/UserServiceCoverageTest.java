@@ -162,10 +162,10 @@ class UserServiceCoverageTest {
         when(users.isUserInScope(11L, new TenantId(7L))).thenReturn(true);
         when(users.selectById(11L)).thenReturn(user);
         when(users.update(any(UserBO.class))).thenReturn(true);
-        assertFalse(service.changePassword(ACTOR, 12L, "old", "new"));
-        assertFalse(service.changePassword(ACTOR, 11L, "bad", "new"));
-        assertTrue(service.changePassword(ACTOR, 11L, "old", "new"));
-        assertNotNull(service.resetUserPassword(ACTOR, 11L, "next"));
+        assertFalse(service.changePassword(ACTOR, 12L, "old", "NewPass123"));
+        assertFalse(service.changePassword(ACTOR, 11L, "bad", "NewPass123"));
+        assertTrue(service.changePassword(ACTOR, 11L, "old", "NewPass123"));
+        assertNotNull(service.resetUserPassword(ACTOR, 11L, "NextPass123"));
         TenantBO tenant = new TenantBO();
         tenant.setId(7L);
         tenant.setName("Tenant");
@@ -224,6 +224,66 @@ class UserServiceCoverageTest {
         assertNull(user.getCurrentRole());
         verify(tenantRoles, never()).selectTenantSuperRole(new TenantId(7L));
         assertFalse(service.replaceTenantAssignments(ACTOR, 99L, List.of()));
+    }
+
+    @Test
+    void weakPasswordsAreRejectedOnEveryPasswordSettingPath() {
+        UserRepository users = mock(UserRepository.class);
+        RoleRepository roles = mock(RoleRepository.class);
+        UserScopeRoleRepository assignments = mock(UserScopeRoleRepository.class);
+        TenantRepository tenants = mock(TenantRepository.class);
+        TenantRoleRepository tenantRoles = mock(TenantRoleRepository.class);
+        MenuService menu = mock(MenuService.class);
+        UserServiceImpl service =
+                new UserServiceImpl(users, roles, assignments, tenants, tenantRoles, menu);
+        UserBO user = user(11L, "self");
+        user.setPassword(PasswordUtils.encode("old"));
+        when(users.isUserInScope(11L, new TenantId(7L))).thenReturn(true);
+        when(users.selectById(11L)).thenReturn(user);
+        when(users.update(any(UserBO.class))).thenReturn(true);
+        when(roles.isRoleOwnedByTenant(30L, new TenantId(7L))).thenReturn(true);
+
+        // 改密：旧密码对了、新密码太弱时直接抛错，且不落库。
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> service.changePassword(ACTOR, 11L, "old", "weak"));
+        verify(users, never()).update(any(UserBO.class));
+        // 管理端重置：指定了弱密码时直接抛错。
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> service.resetUserPassword(ACTOR, 11L, "12345678"));
+        verify(users, never()).update(any(UserBO.class));
+        // 管理端重置：不指定密码时自动生成随机密码，不抛错。
+        assertNotNull(service.resetUserPassword(ACTOR, 11L, null));
+        assertNotNull(service.resetUserPassword(ACTOR, 11L, "   "));
+        // 管理端新建：指定了弱密码时直接抛错。
+        UserRequest weakCreate = new UserRequest();
+        weakCreate.setUsername("weak-user");
+        weakCreate.setPassword("password");
+        try (MockedStatic<MapstructUtils> mapper = mockStatic(MapstructUtils.class)) {
+            UserBO weakBo = user(null, "weak-user");
+            weakBo.setPassword("password");
+            mapper.when(() -> MapstructUtils.convert(any(UserRequest.class), eq(UserBO.class)))
+                    .thenReturn(weakBo);
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> service.createUser(ACTOR, weakCreate, null, 7L));
+            verify(users, never()).insert(any(UserBO.class));
+        }
+        // 管理端编辑：提交了弱密码时直接抛错。
+        UserRequest weakUpdate = new UserRequest();
+        weakUpdate.setPassword("short1");
+        try (MockedStatic<MapstructUtils> mapper = mockStatic(MapstructUtils.class)) {
+            UserBO weakBo = user(null, null);
+            weakBo.setPassword("short1");
+            mapper.when(() -> MapstructUtils.convert(any(UserRequest.class), eq(UserBO.class)))
+                    .thenReturn(weakBo);
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> service.updateUser(ACTOR, 11L, weakUpdate, null, 7L));
+            // 两次自动生成密码的重置各写了一次库，弱密码的编辑没有再多写一次。
+            verify(users, times(2)).update(any(UserBO.class));
+        }
     }
 
     @Test
@@ -502,7 +562,7 @@ class UserServiceCoverageTest {
                         users, roles, assignments, tenants, tenantRoles, mock(MenuService.class));
         UserBO existing = user(40L, "existing");
         UserBO patch = user(null, "new-name");
-        patch.setPassword("new-password");
+        patch.setPassword("NewPass123");
         patch.setNickName("New");
         patch.setGender("F");
         patch.setAvatar("avatar");

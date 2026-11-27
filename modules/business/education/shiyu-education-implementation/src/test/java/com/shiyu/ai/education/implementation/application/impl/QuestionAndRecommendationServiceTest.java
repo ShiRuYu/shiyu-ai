@@ -110,11 +110,16 @@ class QuestionAndRecommendationServiceTest {
         unknown.setOverallMastery(null);
         when(abilities.selectByStudent(ACTOR.tenantId(), 7L))
                 .thenReturn(List.of(strong, medium, weak, unknown));
-        QuestionResponse question =
+        QuestionResponse easyQuestion =
                 new QuestionResponse(
-                        1L, "q", "SINGLE", "PRACTICE", "math", 5, 1, null, "title", null, "A", null, null, 0L);
-        when(questions.listByDifficulty(ACTOR, 1)).thenReturn(List.of(question));
-        when(questions.listByDifficulty(ACTOR, 2)).thenReturn(List.of(question));
+                        1L, "q1", "SINGLE", "PRACTICE", "math", 5, 1, null, "title1", null, "A", null, null, 0L);
+        QuestionResponse hardQuestion =
+                new QuestionResponse(
+                        2L, "q2", "SINGLE", "PRACTICE", "math", 5, 3, null, "title2", null, "A", null, null, 0L);
+        // 只有知识点 101 下有题；102 虽是薄弱点但无题，不能拿 101 的题充数。
+        when(questions.listByKnowledgeId(ACTOR, 101L))
+                .thenReturn(List.of(hardQuestion, easyQuestion));
+        when(questions.listByKnowledgeId(ACTOR, 102L)).thenReturn(List.of());
         ReviewTaskResponse review =
                 new ReviewTaskResponse(
                         1L, 7L, 101L, "math", 1, "today", 0, "due", null, LocalDateTime.now());
@@ -125,11 +130,32 @@ class QuestionAndRecommendationServiceTest {
                 service.recommendKnowledge(ACTOR, 7L, 5).stream()
                         .map(x -> x.knowledgeId())
                         .toList());
-        assertEquals(2, service.recommendQuestions(ACTOR, 7L, 2).size());
+        var recommended = service.recommendQuestions(ACTOR, 7L, 2);
+        assertEquals(2, recommended.size());
+        // 两道题都真正属于最薄弱的知识点 101，且按难度接近目标难度排序（1 在前，3 在后）。
+        assertTrue(recommended.stream().allMatch(r -> r.knowledgeId().equals(101L)));
+        assertEquals(List.of(1L, 2L), recommended.stream().map(r -> r.questionId()).toList());
         assertTrue(service.recommendResources(ACTOR, 7L, 5).isEmpty());
         assertEquals(1, service.recommendReviewTasks(ACTOR, 7L, 5).size());
         assertEquals(2, service.getWeakKnowledgeIds(ACTOR, 7L).size());
         assertEquals(2, service.hybridRecommend(ACTOR, 7L, "keep going").knowledgeTop().size());
         verify(abilities, atLeastOnce()).selectByStudent(ACTOR.tenantId(), 7L);
+    }
+
+    @Test
+    void recommendQuestionsReturnsEmptyWhenWeakPointHasNoQuestions() {
+        AbilityRepository abilities = mock(AbilityRepository.class);
+        QuestionService questions = mock(QuestionService.class);
+        ReviewService reviews = mock(ReviewService.class);
+        RecommendationServiceImpl service =
+                new RecommendationServiceImpl(abilities, questions, reviews);
+        AbilityBO weak = new AbilityBO();
+        weak.setKnowledgeId(101L);
+        weak.setOverallMastery(30D);
+        when(abilities.selectByStudent(ACTOR.tenantId(), 7L)).thenReturn(List.of(weak));
+        when(questions.listByKnowledgeId(ACTOR, 101L)).thenReturn(List.of());
+        // 薄弱知识点下无题时返回空，而不是拿别的知识点题充数。
+        assertTrue(service.recommendQuestions(ACTOR, 7L, 5).isEmpty());
+        verify(questions, never()).listByDifficulty(any(), anyInt());
     }
 }

@@ -1,0 +1,390 @@
+package com.shiyu.ai.knowledge.implementation.persistence.repository;
+
+import com.mybatisflex.core.paginate.Page;
+import com.mybatisflex.core.query.QueryWrapper;
+import com.shiyu.ai.common.foundation.api.PageData;
+import com.shiyu.ai.common.foundation.utils.MapstructUtils;
+import com.shiyu.ai.common.mybatis.tenant.TenantQueryExecutor;
+import com.shiyu.ai.kernel.context.TenantId;
+import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeDocumentVersionBO;
+import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeIngestionJobBO;
+import com.shiyu.ai.knowledge.implementation.persistence.dataobject.KnowledgeDocumentDO;
+import com.shiyu.ai.knowledge.implementation.persistence.dataobject.KnowledgeDocumentVersionDO;
+import com.shiyu.ai.knowledge.implementation.persistence.dataobject.KnowledgeIngestionJobDO;
+import com.shiyu.ai.knowledge.implementation.persistence.mapper.KnowledgeDocumentMapper;
+import com.shiyu.ai.knowledge.implementation.persistence.mapper.KnowledgeDocumentVersionMapper;
+import com.shiyu.ai.knowledge.implementation.persistence.mapper.KnowledgeIngestionJobMapper;
+import java.time.LocalDateTime;
+import java.util.List;
+
+/**
+ * 文档摄入任务聚合的持久化操作；完成 / 失败 / 恢复路径会同步更新文档与版本状态。
+ */
+final class EnterpriseIngestionJobStore extends KnowledgeEnterpriseRepositorySupport {
+
+    private final KnowledgeIngestionJobMapper jobMapper;
+    private final KnowledgeDocumentMapper documentMapper;
+    private final KnowledgeDocumentVersionMapper versionMapper;
+
+    EnterpriseIngestionJobStore(KnowledgeIngestionJobMapper jobMapper, KnowledgeDocumentMapper documentMapper, KnowledgeDocumentVersionMapper versionMapper) {
+        this.jobMapper = jobMapper;
+        this.documentMapper = documentMapper;
+        this.versionMapper = versionMapper;
+    }
+
+    public KnowledgeIngestionJobBO findJob(TenantId tenantId, Long id) {
+        requireTenant(tenantId);
+        return MapstructUtils.convert(
+                jobMapper.selectOneByQuery(
+                        QueryWrapper.create()
+                                .eq(KnowledgeIngestionJobDO::getTenantId, tenantId.value())
+                                .eq(KnowledgeIngestionJobDO::getId, id)
+                                .eq(KnowledgeIngestionJobDO::getDelFlag, 0)),
+                KnowledgeIngestionJobBO.class);
+    }
+
+    public KnowledgeIngestionJobBO findJobByKey(TenantId tenantId, String jobKey) {
+        requireTenant(tenantId);
+        return MapstructUtils.convert(
+                jobMapper.selectOneByQuery(
+                        QueryWrapper.create()
+                                .eq(KnowledgeIngestionJobDO::getTenantId, tenantId.value())
+                                .eq(KnowledgeIngestionJobDO::getJobKey, jobKey)
+                                .eq(KnowledgeIngestionJobDO::getDelFlag, 0)),
+                KnowledgeIngestionJobBO.class);
+    }
+
+    public KnowledgeIngestionJobBO insertJob(TenantId tenantId, KnowledgeIngestionJobBO job) {
+        requireTenant(tenantId);
+        if (job == null) throw new IllegalArgumentException("job must not be null");
+        job.setTenantId(tenantId.value());
+        KnowledgeIngestionJobDO data = MapstructUtils.convert(job, KnowledgeIngestionJobDO.class);
+        requireAffected(jobMapper.insert(data), "insert knowledge ingestion job");
+        job.setId(data.getId());
+        return job;
+    }
+
+    public void updateJob(TenantId tenantId, KnowledgeIngestionJobBO job) {
+        requireTenant(tenantId);
+        if (job == null || job.getId() == null) {
+            throw new IllegalArgumentException("job and id are required");
+        }
+        job.setTenantId(tenantId.value());
+        requireAffected(
+                jobMapper.updateByQuery(
+                        MapstructUtils.convert(job, KnowledgeIngestionJobDO.class),
+                        QueryWrapper.create()
+                                .eq(KnowledgeIngestionJobDO::getTenantId, tenantId.value())
+                                .eq(KnowledgeIngestionJobDO::getId, job.getId())),
+                "update knowledge ingestion job");
+    }
+
+    public KnowledgeIngestionJobBO claimIngestionJob(TenantId tenantId, Long jobId) {
+        requireTenant(tenantId);
+        KnowledgeIngestionJobBO job = findJob(tenantId, jobId);
+        if (job == null || !"INGEST".equals(job.getJobType())
+                || !"PENDING".equals(job.getJobStatus())) return null;
+        long currentVersion = job.getLockVersion() == null ? 0L : job.getLockVersion();
+        LocalDateTime now = LocalDateTime.now();
+        KnowledgeIngestionJobDO update = new KnowledgeIngestionJobDO();
+        update.setJobStatus("RUNNING");
+        update.setStage("STARTING");
+        update.setProgress(1);
+        update.setAttempts((job.getAttempts() == null ? 0 : job.getAttempts()) + 1);
+        update.setErrorMessage(null);
+        update.setStartedTime(now);
+        update.setHeartbeatTime(now);
+        update.setFinishedTime(null);
+        update.setLockVersion(currentVersion + 1);
+        int affected =
+                jobMapper.updateByQuery(
+                        update,
+                        QueryWrapper.create()
+                                .eq(KnowledgeIngestionJobDO::getTenantId, tenantId.value())
+                                .eq(KnowledgeIngestionJobDO::getId, jobId)
+                                .eq(KnowledgeIngestionJobDO::getJobType, "INGEST")
+                                .eq(KnowledgeIngestionJobDO::getJobStatus, "PENDING")
+                                .eq(KnowledgeIngestionJobDO::getLockVersion, currentVersion)
+                                .eq(KnowledgeIngestionJobDO::getDelFlag, 0));
+        if (affected != 1) return null;
+        job.setJobStatus("RUNNING");
+        job.setStage("STARTING");
+        job.setProgress(1);
+        job.setAttempts(update.getAttempts());
+        job.setErrorMessage(null);
+        job.setStartedTime(now);
+        job.setHeartbeatTime(now);
+        job.setFinishedTime(null);
+        job.setLockVersion(currentVersion + 1);
+        return job;
+    }
+
+    public boolean recoverStaleIngestionJob(
+            TenantId tenantId, KnowledgeIngestionJobBO job, LocalDateTime heartbeatBefore) {
+        requireTenant(tenantId);
+        if (job == null || job.getId() == null || job.getLockVersion() == null) return false;
+        boolean retry = job.getAttempts() < job.getMaxAttempts();
+        LocalDateTime now = LocalDateTime.now();
+        KnowledgeIngestionJobDO update = new KnowledgeIngestionJobDO();
+        update.setJobStatus(retry ? "PENDING" : "FAILED");
+        update.setStage(retry ? "RECOVERED" : "FAILED");
+        update.setErrorMessage("任务租约超时，等待恢复");
+        update.setHeartbeatTime(now);
+        update.setFinishedTime(retry ? null : now);
+        update.setLockVersion(job.getLockVersion() + 1);
+        int changed =
+                jobMapper.updateByQuery(
+                        update,
+                        QueryWrapper.create()
+                                .eq(KnowledgeIngestionJobDO::getTenantId, tenantId.value())
+                                .eq(KnowledgeIngestionJobDO::getId, job.getId())
+                                .eq(KnowledgeIngestionJobDO::getJobType, "INGEST")
+                                .eq(KnowledgeIngestionJobDO::getJobStatus, "RUNNING")
+                                .eq(KnowledgeIngestionJobDO::getLockVersion, job.getLockVersion())
+                                .lt(KnowledgeIngestionJobDO::getHeartbeatTime, heartbeatBefore)
+                                .eq(KnowledgeIngestionJobDO::getDelFlag, 0));
+        if (changed != 1 || retry || job.getDocumentId() == null || job.getVersionId() == null) {
+            return changed == 1;
+        }
+        KnowledgeDocumentDO documentUpdate = new KnowledgeDocumentDO();
+        documentUpdate.setParseStatus("FAILED");
+        documentMapper.updateByQuery(
+                documentUpdate,
+                QueryWrapper.create()
+                        .eq(KnowledgeDocumentDO::getTenantId, tenantId.value())
+                        .eq(KnowledgeDocumentDO::getId, job.getDocumentId())
+                        .eq(KnowledgeDocumentDO::getCurrentVersionId, job.getVersionId()));
+        KnowledgeDocumentVersionDO versionUpdate = new KnowledgeDocumentVersionDO();
+        versionUpdate.setParseStatus("FAILED");
+        versionMapper.updateByQuery(
+                versionUpdate,
+                QueryWrapper.create()
+                        .eq(KnowledgeDocumentVersionDO::getTenantId, tenantId.value())
+                        .eq(KnowledgeDocumentVersionDO::getId, job.getVersionId())
+                        .eq(KnowledgeDocumentVersionDO::getDocumentId, job.getDocumentId()));
+        return true;
+    }
+
+    public boolean heartbeatIngestionJob(
+            TenantId tenantId, Long jobId, Long lockVersion, LocalDateTime heartbeatTime) {
+        requireTenant(tenantId);
+        KnowledgeIngestionJobBO job = findJob(tenantId, jobId);
+        if (job == null || job.getLockVersion() == null
+                || !job.getLockVersion().equals(lockVersion)) return false;
+        if (jobMapper.lockClaimedIngestionJob(
+                        tenantId.value(), jobId, job.getDocumentId(), job.getVersionId(), lockVersion)
+                == null) return false;
+        KnowledgeIngestionJobDO update = new KnowledgeIngestionJobDO();
+        update.setHeartbeatTime(heartbeatTime);
+        return jobMapper.updateByQuery(
+                        update,
+                        QueryWrapper.create()
+                                .eq(KnowledgeIngestionJobDO::getTenantId, tenantId.value())
+                                .eq(KnowledgeIngestionJobDO::getId, jobId)
+                                .eq(KnowledgeIngestionJobDO::getJobType, "INGEST")
+                                .eq(KnowledgeIngestionJobDO::getJobStatus, "RUNNING")
+                                .eq(KnowledgeIngestionJobDO::getLockVersion, lockVersion)
+                                .eq(KnowledgeIngestionJobDO::getDelFlag, 0))
+                == 1;
+    }
+
+    public boolean updateClaimedIngestionJob(TenantId tenantId, KnowledgeIngestionJobBO job) {
+        requireTenant(tenantId);
+        if (job == null || job.getId() == null || job.getLockVersion() == null) return false;
+        if (jobMapper.lockClaimedIngestionJob(
+                        tenantId.value(),
+                        job.getId(),
+                        job.getDocumentId(),
+                        job.getVersionId(),
+                        job.getLockVersion())
+                == null) return false;
+        job.setTenantId(tenantId.value());
+        return jobMapper.updateByQuery(
+                        MapstructUtils.convert(job, KnowledgeIngestionJobDO.class),
+                        QueryWrapper.create()
+                                .eq(KnowledgeIngestionJobDO::getTenantId, tenantId.value())
+                                .eq(KnowledgeIngestionJobDO::getId, job.getId())
+                                .eq(KnowledgeIngestionJobDO::getJobType, "INGEST")
+                                .eq(KnowledgeIngestionJobDO::getJobStatus, "RUNNING")
+                                .eq(KnowledgeIngestionJobDO::getLockVersion, job.getLockVersion())
+                                .eq(KnowledgeIngestionJobDO::getDelFlag, 0))
+                == 1;
+    }
+
+    public boolean failClaimedIngestion(
+            TenantId tenantId, KnowledgeIngestionJobBO job, String documentParseStatus) {
+        requireTenant(tenantId);
+        if (job == null || job.getId() == null || job.getLockVersion() == null) return false;
+        if (jobMapper.lockClaimedIngestionJob(
+                        tenantId.value(),
+                        job.getId(),
+                        job.getDocumentId(),
+                        job.getVersionId(),
+                        job.getLockVersion())
+                == null) return false;
+        KnowledgeIngestionJobDO update = MapstructUtils.convert(job, KnowledgeIngestionJobDO.class);
+        int changed =
+                jobMapper.updateByQuery(
+                        update,
+                        QueryWrapper.create()
+                                .eq(KnowledgeIngestionJobDO::getTenantId, tenantId.value())
+                                .eq(KnowledgeIngestionJobDO::getId, job.getId())
+                                .eq(KnowledgeIngestionJobDO::getJobType, "INGEST")
+                                .eq(KnowledgeIngestionJobDO::getJobStatus, "RUNNING")
+                                .eq(KnowledgeIngestionJobDO::getLockVersion, job.getLockVersion())
+                                .eq(KnowledgeIngestionJobDO::getDelFlag, 0));
+        if (changed != 1) return false;
+        com.shiyu.ai.knowledge.implementation.persistence.dataobject.KnowledgeDocumentDO documentUpdate =
+                new com.shiyu.ai.knowledge.implementation.persistence.dataobject.KnowledgeDocumentDO();
+        documentUpdate.setParseStatus(documentParseStatus);
+        documentMapper.updateByQuery(
+                documentUpdate,
+                QueryWrapper.create()
+                        .eq(KnowledgeDocumentDO::getTenantId, tenantId.value())
+                        .eq(KnowledgeDocumentDO::getId, job.getDocumentId())
+                        .eq(KnowledgeDocumentDO::getCurrentVersionId, job.getVersionId()));
+        return true;
+    }
+
+    public boolean cancelIngestionJob(TenantId tenantId, KnowledgeIngestionJobBO job) {
+        requireTenant(tenantId);
+        if (job == null || job.getId() == null) return false;
+        KnowledgeIngestionJobDO update = new KnowledgeIngestionJobDO();
+        update.setJobStatus("CANCELLED");
+        update.setStage("SUPERSEDED".equals(job.getStage()) ? "SUPERSEDED" : "CANCELLED");
+        update.setFinishedTime(LocalDateTime.now());
+        update.setLockVersion((job.getLockVersion() == null ? 0L : job.getLockVersion()) + 1);
+        return jobMapper.updateByQuery(
+                        update,
+                        QueryWrapper.create()
+                                .eq(KnowledgeIngestionJobDO::getTenantId, tenantId.value())
+                                .eq(KnowledgeIngestionJobDO::getId, job.getId())
+                                .eq(KnowledgeIngestionJobDO::getJobType, "INGEST")
+                                .eq(KnowledgeIngestionJobDO::getLockVersion,
+                                        job.getLockVersion() == null ? 0L : job.getLockVersion())
+                                .in(KnowledgeIngestionJobDO::getJobStatus, "PENDING", "RUNNING")
+                                .eq(KnowledgeIngestionJobDO::getDelFlag, 0))
+                == 1;
+    }
+
+    public boolean completeClaimedIngestion(
+            TenantId tenantId,
+            KnowledgeIngestionJobBO job,
+            KnowledgeDocumentVersionBO version,
+            com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeDocumentBO document,
+            String parsedTitle) {
+        requireTenant(tenantId);
+        if (job == null || job.getId() == null || job.getLockVersion() == null
+                || version == null || document == null) return false;
+        if (jobMapper.lockClaimedIngestionJob(
+                        tenantId.value(),
+                        job.getId(),
+                        job.getDocumentId(),
+                        job.getVersionId(),
+                        job.getLockVersion())
+                == null) return false;
+        com.shiyu.ai.knowledge.implementation.persistence.dataobject.KnowledgeDocumentDO docUpdate =
+                new com.shiyu.ai.knowledge.implementation.persistence.dataobject.KnowledgeDocumentDO();
+        docUpdate.setContent(document.getContent());
+        docUpdate.setParseStatus(document.getParseStatus());
+        requireAffected(
+                documentMapper.updateByQuery(
+                        docUpdate,
+                        QueryWrapper.create()
+                                .eq(KnowledgeDocumentDO::getTenantId, tenantId.value())
+                                .eq(KnowledgeDocumentDO::getId, document.getId())
+                                .eq(KnowledgeDocumentDO::getCurrentVersionId, version.getId())),
+                "publish ingested document content");
+        if (parsedTitle != null && !parsedTitle.isBlank()
+                && (version.getTitle() == null || version.getTitle().isBlank())) {
+            version.setTitle(parsedTitle);
+        }
+        requireAffected(
+                versionMapper.updateByQuery(
+                        MapstructUtils.convert(version, KnowledgeDocumentVersionDO.class),
+                        QueryWrapper.create()
+                                .eq(KnowledgeDocumentVersionDO::getTenantId, tenantId.value())
+                                .eq(KnowledgeDocumentVersionDO::getId, version.getId())
+                                .eq(KnowledgeDocumentVersionDO::getDocumentId, job.getDocumentId())),
+                "publish ingested document version");
+        KnowledgeIngestionJobDO completed = new KnowledgeIngestionJobDO();
+        completed.setJobStatus("SUCCEEDED");
+        completed.setStage("COMPLETED");
+        completed.setProgress(100);
+        completed.setHeartbeatTime(LocalDateTime.now());
+        completed.setFinishedTime(LocalDateTime.now());
+        requireAffected(
+                jobMapper.updateByQuery(
+                        completed,
+                        QueryWrapper.create()
+                                .eq(KnowledgeIngestionJobDO::getTenantId, tenantId.value())
+                                .eq(KnowledgeIngestionJobDO::getId, job.getId())
+                                .eq(KnowledgeIngestionJobDO::getJobType, "INGEST")
+                                .eq(KnowledgeIngestionJobDO::getJobStatus, "RUNNING")
+                                .eq(KnowledgeIngestionJobDO::getLockVersion, job.getLockVersion())
+                                .eq(KnowledgeIngestionJobDO::getDelFlag, 0)),
+                "complete claimed ingestion job");
+        job.setJobStatus("SUCCEEDED");
+        job.setStage("COMPLETED");
+        job.setProgress(100);
+        job.setHeartbeatTime(completed.getHeartbeatTime());
+        job.setFinishedTime(completed.getFinishedTime());
+        return true;
+    }
+
+    public PageData<KnowledgeIngestionJobBO> pageJobsByTenant(
+            TenantId tenantId, int pageNum, int pageSize, Long spaceId, String status) {
+        requireTenant(tenantId);
+        QueryWrapper query =
+                QueryWrapper.create()
+                        .eq(KnowledgeIngestionJobDO::getTenantId, tenantId.value())
+                        .eq(KnowledgeIngestionJobDO::getDelFlag, 0);
+        if (spaceId != null) {
+            query.eq(KnowledgeIngestionJobDO::getSpaceId, spaceId);
+        }
+        if (status != null && !status.isBlank()) {
+            query.eq(KnowledgeIngestionJobDO::getJobStatus, status);
+        }
+        Page<KnowledgeIngestionJobDO> page =
+                jobMapper.paginate(
+                        pageNum, pageSize, query.orderBy(KnowledgeIngestionJobDO::getId, false));
+        return new PageData<>(
+                MapstructUtils.convert(page.getRecords(), KnowledgeIngestionJobBO.class),
+                page.getTotalRow());
+    }
+
+    public List<KnowledgeIngestionJobBO> pollPendingJobs(int limit) {
+        return MapstructUtils.convert(
+                TenantQueryExecutor.readAcrossTenants(
+                        () ->
+                                jobMapper.selectListByQuery(
+                                        QueryWrapper.create()
+                                                .eq(
+                                                        KnowledgeIngestionJobDO::getJobStatus,
+                                                        "PENDING")
+                                                .eq(KnowledgeIngestionJobDO::getJobType, "INGEST")
+                                                .eq(KnowledgeIngestionJobDO::getDelFlag, 0)
+                                                .orderBy(
+                                                        KnowledgeIngestionJobDO::getCreateTime,
+                                                        true)
+                                                .limit(0, limit))),
+                KnowledgeIngestionJobBO.class);
+    }
+
+    public List<KnowledgeIngestionJobBO> findStaleJobs(LocalDateTime heartbeatBefore) {
+        return MapstructUtils.convert(
+                TenantQueryExecutor.readAcrossTenants(
+                        () ->
+                                jobMapper.selectListByQuery(
+                                        QueryWrapper.create()
+                                                .eq(
+                                                        KnowledgeIngestionJobDO::getJobStatus,
+                                                        "RUNNING")
+                                                .eq(KnowledgeIngestionJobDO::getJobType, "INGEST")
+                                                .lt(
+                                                        KnowledgeIngestionJobDO::getHeartbeatTime,
+                                                        heartbeatBefore)
+                                                .eq(KnowledgeIngestionJobDO::getDelFlag, 0))),
+                KnowledgeIngestionJobBO.class);
+    }
+}

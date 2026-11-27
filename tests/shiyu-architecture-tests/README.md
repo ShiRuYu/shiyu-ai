@@ -2,7 +2,7 @@
 
 - **模块坐标**：`com.shiyu.ai:shiyu-architecture-tests`
 - **分类**：架构测试模块
-- **源码规模**：生产 Java 0 个，测试 Java 4 个
+- **源码规模**：生产 Java 0 个，测试 Java 8 个
 
 ## 作用
 
@@ -12,6 +12,8 @@
 
 - 加载各业务模块字节码并检查依赖方向。
 - 验证领域之间不直接依赖 implementation，以及 Web/持久化边界约束。
+- 验证 domain / contract / implementation / web / kernel 各层的依赖方向。
+- 验证 domains 下各域的契约面约定（契约非空壳、实现依赖契约、暴露 port 包、持久化不读线程上下文）。
 - 作为 Maven verify 和 CI 的架构回归门禁。
 
 ## 边界

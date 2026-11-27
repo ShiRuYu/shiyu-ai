@@ -41,7 +41,8 @@ class SaTokenRandomTokenH2Test {
                 + " password VARCHAR(255), status INT, del_flag INT, create_by VARCHAR(64),"
                 + " create_time TIMESTAMP, update_by VARCHAR(64), update_time TIMESTAMP,"
                 + " nick_name VARCHAR(80), gender VARCHAR(10), avatar VARCHAR(255),"
-                + " address VARCHAR(255), email VARCHAR(128), phone VARCHAR(20),"
+                + " address VARCHAR(255), email VARCHAR(128), email_verified BOOLEAN,"
+                + " phone VARCHAR(20),"
                 + " remark VARCHAR(500), ext_info VARCHAR)");
         String opaqueToken = "bcf38261-60f9-4790-83bb-a5e33e917d17";
         jdbc.update("INSERT INTO auth_user(id, username, status, del_flag, ext_info)"

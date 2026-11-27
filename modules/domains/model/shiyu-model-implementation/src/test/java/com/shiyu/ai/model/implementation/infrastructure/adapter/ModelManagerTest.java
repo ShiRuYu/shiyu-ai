@@ -298,9 +298,8 @@ class ModelManagerTest {
         ModelManager manager = new ModelManager(platforms, models, props);
         manager.reloadFromDb();
         assertFalse(manager.isDbLoaded());
-        assertTrue(
-                List.of("OPENAI", "DEEPSEEK", "OPENROUTER", "SILICON_FLOW", "OLLAMA")
-                        .contains(manager.getDefaultPlatform()));
+        // 未配置默认平台时，按平台标识排序取第一个：硬编码的 5 个默认平台中 DEEPSEEK 排最前。
+        assertEquals("DEEPSEEK", manager.getDefaultPlatform());
         ModelAdapter adapter = mock(ModelAdapter.class);
         when(adapter.getPlatformType()).thenReturn("CUSTOM");
         when(adapter.isAvailable()).thenReturn(true);
@@ -312,5 +311,34 @@ class ModelManagerTest {
         verify(adapter).clearCache();
         assertThrows(
                 IllegalArgumentException.class, () -> manager.getChatModel((PlatformConfig) null));
+    }
+
+    @Test
+    void defaultPlatformIsStableAcrossCallsAndRegistrationOrder() {
+        AiPlatformRepository platforms = mock(AiPlatformRepository.class);
+        AiModelRepository models = mock(AiModelRepository.class);
+        PlatformProperties props = new PlatformProperties();
+        props.setTenantId(null);
+        ModelManager manager = new ModelManager(platforms, models, props);
+        manager.reloadFromDb();
+        assertFalse(manager.isDbLoaded());
+        // 多次调用必须稳定返回同一个默认平台。
+        for (int i = 0; i < 20; i++) {
+            assertEquals("DEEPSEEK", manager.getDefaultPlatform());
+        }
+
+        // 注册顺序不同也不应改变默认平台：按平台标识排序后取第一个。
+        ModelManager first = new ModelManager(platforms, models, props);
+        ModelManager second = new ModelManager(platforms, models, props);
+        ModelAdapter zebra = mock(ModelAdapter.class);
+        when(zebra.getPlatformType()).thenReturn("ZEBRA");
+        ModelAdapter alpha = mock(ModelAdapter.class);
+        when(alpha.getPlatformType()).thenReturn("ALPHA");
+        first.registerAdapter(zebra);
+        first.registerAdapter(alpha);
+        second.registerAdapter(alpha);
+        second.registerAdapter(zebra);
+        assertEquals("ALPHA", first.getDefaultPlatform());
+        assertEquals("ALPHA", second.getDefaultPlatform());
     }
 }

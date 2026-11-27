@@ -40,6 +40,35 @@ class ChineseChunkSplitterTest {
         assertEquals(0, chunks.getFirst().index());
         assertEquals(chunks.size() - 1, chunks.getLast().index());
         assertTrue(chunks.stream().allMatch(chunk -> !chunk.content().isBlank()));
+        // 每个分块都不超过上限口径：片本身 ≤800，合并时可带一段 ≤50 token 的重叠尾，故上限为 850。
+        assertTrue(
+                chunks.stream()
+                        .allMatch(chunk -> splitter.estimateTokens(chunk.content()) <= 850));
+    }
+
+    @Test
+    void splitsSingleOversizedParagraphIntoBoundedChunks() {
+        // 单个超大段落：无空行、无标题，旧实现会原样产出一个数千 token 的分块。
+        String paragraph = "这是用于检索的长段落。".repeat(300);
+        List<ChunkSplitter.Chunk> chunks = splitter.split(paragraph);
+        assertTrue(chunks.size() > 1);
+        assertTrue(
+                chunks.stream()
+                        .allMatch(chunk -> splitter.estimateTokens(chunk.content()) <= 850));
+        assertEquals(0, chunks.getFirst().index());
+        assertEquals(chunks.size() - 1, chunks.getLast().index());
+        assertTrue(chunks.stream().allMatch(chunk -> !chunk.content().isBlank()));
+        // 内容不丢失：首尾分块仍覆盖原文的首尾。
+        assertTrue(chunks.getFirst().content().startsWith("这是用于检索的长段落。"));
+        assertTrue(chunks.getLast().content().endsWith("长段落。"));
+    }
+
+    @Test
+    void estimateTokensIsExposedOnThePort() {
+        ChunkSplitter port = new ChineseChunkSplitter();
+        assertEquals(0, port.estimateTokens(null));
+        assertEquals(0, port.estimateTokens(""));
+        assertEquals(3, port.estimateTokens("中 a  b"));
     }
 
     @Test
@@ -72,10 +101,12 @@ class ChineseChunkSplitterTest {
 
         Method overlapText =
                 ChineseChunkSplitter.class.getDeclaredMethod(
-                        "getOverlapText", List.class, int.class);
+                        "getOverlapText", List.class, int.class, int.class);
         overlapText.setAccessible(true);
-        assertEquals("", overlapText.invoke(splitter, List.of("one", "two"), 99));
-        assertTrue(
-                ((String) overlapText.invoke(splitter, List.of("one", "two"), 1)).contains("one"));
+        assertEquals("", overlapText.invoke(splitter, List.of("one", "two"), 99, 7));
+        // 只取 [startPos, endPos) 的切片：首片只剩尾部 "ne"。
+        assertEquals("ne\ntwo\n", overlapText.invoke(splitter, List.of("one", "two"), 1, 7));
+        // endPos 之外的后续片不进重叠区：旧实现会把 "two" 也整片塞回来造成重复。
+        assertEquals("one\n", overlapText.invoke(splitter, List.of("one", "two"), 0, 3));
     }
 }

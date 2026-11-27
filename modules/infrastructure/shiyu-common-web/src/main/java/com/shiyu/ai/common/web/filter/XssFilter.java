@@ -7,7 +7,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.http.HttpMethod;
 import org.springframework.util.AntPathMatcher;
 
 import java.io.IOException;
@@ -60,12 +59,14 @@ public class XssFilter implements Filter {
         chain.doFilter(xssRequest, response);
     }
 
+    /**
+     * 排除配置的 URL 才放行。
+     *
+     * <p>旧实现对 GET/DELETE 请求一律放行，但反射型 XSS 的典型入口正是 GET 查询参数，
+     * 因此不再按请求方法放行；不需要过滤的路径请用 {@code xss.excludes} 配置。
+     */
     private boolean handleExcludeURL(HttpServletRequest request, HttpServletResponse response) {
         String url = request.getServletPath();
-        String method = request.getMethod();
-        if (method == null || HttpMethod.GET.matches(method) || HttpMethod.DELETE.matches(method)) {
-            return true;
-        }
         return excludes.stream().anyMatch(pattern -> pathMatcher.match(pattern, url));
     }
 

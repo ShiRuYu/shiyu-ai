@@ -1,0 +1,2 @@
+# EnvironmentPostProcessor - 控制台持久化密钥按需解密为属性源，不进系统属性
+org.springframework.boot.EnvironmentPostProcessor=com.shiyu.ai.runtimeconsole.config.ConsoleSecretsEnvironmentPostProcessor
