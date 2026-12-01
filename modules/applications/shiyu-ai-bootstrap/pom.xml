@@ -90,18 +90,16 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
-                <executions>
-                    <execution>
-                        <id>default-compile</id>
-                        <configuration>
-                            <compilerArgs combine.children="append">
-                                <arg>-Alog4j.graalvm.groupId=com.shiyu.ai</arg>
-                                <arg>-Alog4j.graalvm.artifactId=shiyu-ai-bootstrap</arg>
-                            </compilerArgs>
-                        </configuration>
-                    </execution>
-                </executions>
                 <configuration>
+                    <!--
+                        编译参数放在插件级：main 和 test 两次编译共用同一组参数。
+                        之前只放在 default-compile execution 里，test 编译拿不到，
+                        IDEA 判定两次编译配置不同，就把模块拆成 .main / .test 两个模块。
+                    -->
+                    <compilerArgs combine.children="append">
+                        <arg>-Alog4j.graalvm.groupId=com.shiyu.ai</arg>
+                        <arg>-Alog4j.graalvm.artifactId=shiyu-ai-bootstrap</arg>
+                    </compilerArgs>
                     <annotationProcessorPaths combine.children="append">
                         <path>
                             <groupId>org.apache.logging.log4j</groupId>

@@ -177,8 +177,7 @@ public class AiRuntimeService implements AiRuntimePort {
                     "published app version is immutable; create a new draft version");
         if ("ARCHIVED".equals(version.status()))
             throw new IllegalStateException("archived app version cannot publish");
-        validateConfig(version.configJson());
-        validateAgentBinding(version.configJson(), tenantId);
+        validateConfig(version.configJson(), tenantId);
         if (apps.publishVersion(appId, versionId, tenant(tenantId)) != 1)
             throw new IllegalStateException("app version publish conflict");
         return apps.findVersion(appId, versionId, tenant(tenantId)).orElseThrow();
@@ -579,28 +578,11 @@ public class AiRuntimeService implements AiRuntimePort {
                 providerRequestId);
     }
 
-    private void validateAgentBinding(String configJson, TenantId tenantId) {
-        if (agentAdminRepository == null || configJson == null || configJson.isBlank()) return;
-        Map<String, Object> config = JSONUtils.parseMap(configJson);
-        Object boundId = config.get("agentId");
-        if (boundId == null) return;
-        String agentId = String.valueOf(boundId);
-        AgentDefBO agent = agentAdminRepository.selectByAgentId(tenantId, agentId);
-        if (agent == null || !Integer.valueOf(1).equals(agent.getStatus()))
-            throw new IllegalArgumentException("bound agent is not active in this tenant");
-        Object requestedVersion = config.get("agentVersion");
-        String versionNumber = requestedVersion == null
-                ? agent.getCurrentVersion() : String.valueOf(requestedVersion);
-        if (versionNumber == null || versionNumber.isBlank())
-            throw new IllegalArgumentException("bound agent has no active version");
-        AgentVersionBO version = agentAdminRepository.selectVersionByAgentIdAndNumber(
-                tenantId, agentId, versionNumber);
-        if (version == null || !Integer.valueOf(1).equals(version.getStatus())
-                || !AgentGraphConfigValidator.isValidJson(version.getGraphConfig()))
-            throw new IllegalArgumentException("bound agent version is not published or has no valid graph");
+    private void validateConfig(String configJson) {
+        validateConfig(configJson, null);
     }
 
-    private void validateConfig(String configJson) {
+    private void validateConfig(String configJson, TenantId tenantId) {
         if (configJson == null || configJson.isBlank()) return;
         try {
             Object parsed = JSONUtils.parseObject(configJson, Object.class);
@@ -614,7 +596,7 @@ public class AiRuntimeService implements AiRuntimePort {
             validateCollection(config, "tools", "tool binding cannot be empty");
             validateExecutableBindings(config);
             validateBudget(config.get("budget"));
-            validatePublishChecks(config.get("validation"));
+            validatePublishChecks(config, tenantId);
             validateEvaluationGate(config.get("evaluation"));
         } catch (RuntimeException ex) {
             if (ex instanceof IllegalArgumentException
@@ -641,9 +623,6 @@ public class AiRuntimeService implements AiRuntimePort {
             throw new IllegalArgumentException("agentId cannot be blank");
         }
         Map<?, ?> checks = config.get("validation") instanceof Map<?, ?> value ? value : Map.of();
-        if (agentId != null && !isPass(checks.get("graph")))
-            throw new IllegalArgumentException(
-                    "publish validation failed: graph is required for agent binding");
         if (config.containsKey("model") || config.containsKey("modelRoute")) {
             if (config.get("model") instanceof String model && model.isBlank())
                 throw new IllegalArgumentException("model cannot be blank");
@@ -686,16 +665,68 @@ public class AiRuntimeService implements AiRuntimePort {
         }
     }
 
-    private void validatePublishChecks(Object raw) {
-        if (raw == null) return;
-        if (!(raw instanceof Map<?, ?> checks))
-            throw new IllegalArgumentException("validation must be an object");
-        for (String key : List.of("graph", "model", "knowledge", "tools", "budget")) {
-            Object value = checks.get(key);
-            if (value != null && !"PASS".equalsIgnoreCase(String.valueOf(value))) {
-                throw new IllegalArgumentException("publish validation failed: " + key);
+    /**
+     * 校验发布检查：客户端传来的 validation 字段只能否决（显式非 PASS 即拒发），永远不能作为
+     * 通过依据；图是否通过改由服务端实际校验绑定的 Agent 图。
+     *
+     * @param config config 参数。
+     * @param tenantId tenantId 参数。
+     */
+    private void validatePublishChecks(Map<?, ?> config, TenantId tenantId) {
+        Object raw = config.get("validation");
+        if (raw != null) {
+            if (!(raw instanceof Map<?, ?> checks))
+                throw new IllegalArgumentException("validation must be an object");
+            for (String key : List.of("graph", "model", "knowledge", "tools", "budget")) {
+                Object value = checks.get(key);
+                if (value != null && !"PASS".equalsIgnoreCase(String.valueOf(value))) {
+                    throw new IllegalArgumentException("publish validation failed: " + key);
+                }
             }
         }
+        validateBoundAgentGraph(config, tenantId);
+    }
+
+    /**
+     * 服务端实际校验绑定 Agent 的图：查租户下绑定的 Agent 及其版本，对版本上持久化的图配置
+     * 跑 AgentGraphConfigValidator（与 AgentVersionServiceImpl.validateGraphConfig 同一套逻辑），
+     * 而不是信任客户端传来的 validation.graph。
+     *
+     * @param config config 参数。
+     * @param tenantId tenantId 参数。
+     */
+    private void validateBoundAgentGraph(Map<?, ?> config, TenantId tenantId) {
+        Object boundId = config.get("agentId");
+        if (boundId == null) return;
+        String agentId = String.valueOf(boundId);
+        if (agentAdminRepository == null || tenantId == null) {
+            // 未接线仓库时（仅内存模式 / 单元测试构造）没有服务端图可校验，退回客户端自报的
+            // graph 结果；生产环境仓库恒为注入，不走此分支。
+            Map<?, ?> checks =
+                    config.get("validation") instanceof Map<?, ?> value ? value : Map.of();
+            if (!isPass(checks.get("graph")))
+                throw new IllegalArgumentException(
+                        "publish validation failed: graph is required for agent binding");
+            return;
+        }
+        AgentDefBO agent = agentAdminRepository.selectByAgentId(tenantId, agentId);
+        if (agent == null || !Integer.valueOf(1).equals(agent.getStatus()))
+            throw new IllegalArgumentException("bound agent is not active in this tenant");
+        Object requestedVersion = config.get("agentVersion");
+        String versionNumber =
+                requestedVersion == null
+                        ? agent.getCurrentVersion()
+                        : String.valueOf(requestedVersion);
+        if (versionNumber == null || versionNumber.isBlank())
+            throw new IllegalArgumentException("bound agent has no active version");
+        AgentVersionBO version =
+                agentAdminRepository.selectVersionByAgentIdAndNumber(
+                        tenantId, agentId, versionNumber);
+        if (version == null
+                || !Integer.valueOf(1).equals(version.getStatus())
+                || !AgentGraphConfigValidator.isValidJson(version.getGraphConfig()))
+            throw new IllegalArgumentException(
+                    "bound agent version is not published or has no valid graph");
     }
 
     private void validateEvaluationGate(Object raw) {

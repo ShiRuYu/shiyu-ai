@@ -1,6 +1,7 @@
 package com.shiyu.ai.model.implementation.web.request;
 
 import com.shiyu.ai.model.implementation.domain.model.AiPlatformBO;
+import com.shiyu.ai.model.implementation.web.request.validation.ValidPlatformCode;
 
 import io.github.linpeilie.annotations.AutoMapper;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -25,7 +26,9 @@ public class AiPlatformRequest {
     /**
      * 编码，表示当前对象中的对应属性。
      */
-    @NotBlank private String code;
+    @NotBlank
+    @ValidPlatformCode
+    private String code;
 
     @Schema(
             description = "平台接口适配器协议",

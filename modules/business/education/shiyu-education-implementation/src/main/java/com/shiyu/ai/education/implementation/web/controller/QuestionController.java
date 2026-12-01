@@ -66,7 +66,7 @@ public class QuestionController {
     @SaCheckPermission("edu:question:list")
     @GetMapping("/subject-grade")
     public Result<List<QuestionResponse>> listBySubjectAndGrade(
-            @RequestParam String subjectCode, @RequestParam Integer grade) {
+            @RequestParam String subjectCode, @RequestParam(required = false) Integer grade) {
         return Result.success(
                 questionService.listBySubjectAndGrade(
                         ActorContextHttpAdapter.currentActor(), subjectCode, grade));

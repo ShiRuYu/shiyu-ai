@@ -85,13 +85,15 @@ public class QuestionRepositoryImpl
 
     public List<QuestionBO> selectBySubjectAndGrade(
             TenantId tenantId, String subjectCode, Integer grade) {
+        QueryWrapper wrapper =
+                QueryWrapper.create()
+                        .eq("tenant_id", tenantId.value())
+                        .eq("subject_code", subjectCode);
+        if (grade != null) {
+            wrapper.eq("grade", grade);
+        }
         return MapstructUtils.convert(
-                questionMapper.selectListByQuery(
-                        QueryWrapper.create()
-                                .eq("tenant_id", tenantId.value())
-                                .eq("subject_code", subjectCode)
-                                .eq("grade", grade)),
-                QuestionBO.class);
+                questionMapper.selectListByQuery(wrapper), QuestionBO.class);
     }
 
     public List<QuestionBO> selectByDifficulty(TenantId tenantId, Integer difficulty) {

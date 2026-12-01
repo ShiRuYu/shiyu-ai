@@ -164,14 +164,17 @@ public class UserController {
      */
     @SaCheckPermission("system:user:password")
     @PostMapping("/password/reset")
-    public Result<Void> resetPassword(
+    public Result<Map<String, String>> resetPassword(
             @RequestParam Long userId, @Valid @RequestBody ResetPasswordRequest r) {
         try {
-            return userService.resetUserPassword(
-                                    ActorContextHttpAdapter.currentActor(), userId, r.getPassword())
-                            == null
-                    ? Result.fail("用户不存在")
-                    : Result.success();
+            String plainPassword =
+                    userService.resetUserPassword(
+                            ActorContextHttpAdapter.currentActor(), userId, r.getPassword());
+            if (plainPassword == null) {
+                return Result.fail("用户不存在");
+            }
+            // 一次性明文密码只当次返回，关闭后无法再次查看。
+            return Result.success(Map.of("password", plainPassword));
         } catch (IllegalArgumentException e) {
             // 密码强度不足等校验失败直接返回具体原因。
             return Result.fail(e.getMessage());
