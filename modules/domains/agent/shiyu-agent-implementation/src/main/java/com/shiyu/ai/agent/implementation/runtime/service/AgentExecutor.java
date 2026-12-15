@@ -5,6 +5,7 @@ import com.shiyu.ai.agent.AgentVersion;
 import com.shiyu.ai.agent.contract.runtime.*;
 import com.shiyu.ai.agent.contract.node.NodeActorContext;
 import com.shiyu.ai.agent.contract.node.NodeApprovalRequiredException;
+import com.shiyu.ai.agent.contract.node.PauseRequestedException;
 import com.shiyu.ai.agent.implementation.checkpoint.Checkpoint;
 import com.shiyu.ai.agent.implementation.checkpoint.CheckpointManager;
 import com.shiyu.ai.agent.implementation.checkpoint.AgentGraphCheckpointSaver;
@@ -26,6 +27,7 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.concurrent.Callable;
 import org.bsc.langgraph4j.CompileConfig;
 import org.bsc.langgraph4j.GraphInput;
@@ -144,6 +146,23 @@ public class AgentExecutor implements AutoCloseable {
             Map<String, Object> input,
             Execution execution,
             Consumer<String> checkpointRecorded) {
+        return executeAgent(tenantId, definition, agentVersion, input, execution,
+                checkpointRecorded, null);
+    }
+
+    /**
+     * 执行 Agent；人工暂停信号在节点边界生效，图真正停下并保留检查点等待恢复。
+     *
+     * @param pauseGate 人工暂停门，返回 true 时在下一节点入口停下；为空时不检查
+     */
+    public Execution executeAgent(
+            TenantId tenantId,
+            AgentDefinition definition,
+            AgentVersion agentVersion,
+            Map<String, Object> input,
+            Execution execution,
+            Consumer<String> checkpointRecorded,
+            Supplier<Boolean> pauseGate) {
         if (execution.getStatus()
                 == com.shiyu.ai.agent.implementation.execution.ExecutionStatus.PENDING) {
             execution.start();
@@ -154,9 +173,7 @@ public class AgentExecutor implements AutoCloseable {
                 execution.getExecutionId() != null);
 
         try {
-            if (!execution.awaitResumeOrCancellation()
-                    || execution.getStatus()
-                            != com.shiyu.ai.agent.implementation.execution.ExecutionStatus.RUNNING) {
+            if (execution.getStatus().isTerminal() || execution.isSuperseded()) {
                 return execution;
             }
             Graph graph = agentVersion.getGraph();
@@ -164,21 +181,22 @@ public class AgentExecutor implements AutoCloseable {
                 throw new IllegalStateException("Agent 版本 graph 为空");
             }
 
-            // 编译并执行图
-            var compiled = StateGraphBuilder.fromGraph(graph).build(CompileConfig.builder()
-                    .checkpointSaver(new AgentGraphCheckpointSaver(tenantId,
-                            execution.getExecutionId(), checkpointManager,
-                            checkpointRecorded)).build());
+            // 编译并执行图；先写初始检查点，覆盖首个节点前就被暂停的缺口
+            AgentGraphCheckpointSaver saver = new AgentGraphCheckpointSaver(tenantId,
+                    execution.getExecutionId(), checkpointManager, checkpointRecorded);
+            var compiled = StateGraphBuilder.fromGraph(graph).pauseGate(pauseGate)
+                    .build(CompileConfig.builder().checkpointSaver(saver).build());
             RunnableConfig config = RunnableConfig.builder()
                     .threadId(execution.getExecutionId()).build();
+            saver.markInitial(config, graph.getStartNode(), input);
             Map<String, Object> result = invokeWithGlobalTimeout(
                     () -> NodeActorContext.publicData(compiled
                             .invoke(GraphInput.args(input), config).orElseThrow(() ->
                                     new IllegalStateException("Graph执行返回空结果")).data()));
 
-            if (!execution.awaitResumeOrCancellation()
-                    || execution.getStatus()
-                            != com.shiyu.ai.agent.implementation.execution.ExecutionStatus.RUNNING) {
+            if (execution.getStatus()
+                            == com.shiyu.ai.agent.implementation.execution.ExecutionStatus.CANCELLED
+                    || execution.isSuperseded()) {
                 return execution;
             }
 
@@ -189,12 +207,13 @@ public class AgentExecutor implements AutoCloseable {
             nodeExec.complete(result);
             execution.addNodeExecution(nodeExec);
 
-            // 保存检查点
+            // 保存检查点；暂停在最后一个节点期间到达时靠它恢复出最终结果
             Checkpoint finalCheckpoint = checkpointManager.createCheckpoint(
                     tenantId, execution.getExecutionId(), "graph_final", result);
             checkpointRecorded.accept(finalCheckpoint.getCheckpointId());
 
             if (execution.isSuperseded() && execution.shouldYieldAfterCheckpoint()) return execution;
+            // 已暂停时 complete 不写终态，执行停在 PAUSED 等待恢复
             execution.complete(result);
             log.info(
                     "Agent 执行完成: agentIdPresent={}, executionIdPresent={}, duration={}ms",
@@ -205,6 +224,13 @@ public class AgentExecutor implements AutoCloseable {
         } catch (Exception e) {
             if (execution.getStatus()
                     == com.shiyu.ai.agent.implementation.execution.ExecutionStatus.CANCELLED) {
+                return execution;
+            }
+            if (pauseRequested(e) != null) {
+                execution.markPauseUnwinding();
+                if (execution.getStatus() == com.shiyu.ai.agent.implementation.execution.ExecutionStatus.RUNNING) {
+                    execution.pause();
+                }
                 return execution;
             }
             if (approvalRequired(e) != null) {
@@ -257,6 +283,20 @@ public class AgentExecutor implements AutoCloseable {
             Checkpoint checkpoint,
             Consumer<String> checkpointRecorded,
             AiRun runtimeRun) {
+        return resumeFromCheckpoint(actor, execution, definition, agentVersion, checkpoint,
+                checkpointRecorded, runtimeRun, null);
+    }
+
+    /** 从检查点续跑；续跑中再次收到人工暂停信号时同样在节点边界停下。 */
+    public Execution resumeFromCheckpoint(
+            ActorContext actor,
+            Execution execution,
+            AgentDefinition definition,
+            AgentVersion agentVersion,
+            Checkpoint checkpoint,
+            Consumer<String> checkpointRecorded,
+            AiRun runtimeRun,
+            Supplier<Boolean> pauseGate) {
         log.info("从检查点恢复执行: executionIdPresent={}", execution.getExecutionId() != null);
         if (execution.getStatus()
                 == com.shiyu.ai.agent.implementation.execution.ExecutionStatus.CANCELLED) {
@@ -276,8 +316,9 @@ public class AgentExecutor implements AutoCloseable {
                 if (checkpoint.getNextNodeId() == null || agentVersion.getGraph() == null) {
                     throw new IllegalStateException("检查点缺少下一节点或 Agent 图");
                 }
-                var compiled = StateGraphBuilder.fromGraph(agentVersion.getGraph()).build(
-                        CompileConfig.builder().checkpointSaver(new AgentGraphCheckpointSaver(
+                var compiled = StateGraphBuilder.fromGraph(agentVersion.getGraph())
+                        .pauseGate(pauseGate)
+                        .build(CompileConfig.builder().checkpointSaver(new AgentGraphCheckpointSaver(
                                 actor.tenantId(), execution.getExecutionId(),
                                 checkpointManager, checkpointRecorded)).build());
                 RunnableConfig config = RunnableConfig.builder()
@@ -293,20 +334,25 @@ public class AgentExecutor implements AutoCloseable {
                                 .data()));
             }
 
-            if (!execution.awaitResumeOrCancellation()
-                    || execution.getStatus()
-                            != com.shiyu.ai.agent.implementation.execution.ExecutionStatus.RUNNING) {
-                return execution;
-            }
             if (execution.isSuperseded()) return execution;
+            // 暂停在最后一个节点期间到达时 complete 不写终态，停在 PAUSED 等待恢复
             execution.complete(result);
         } catch (Exception e) {
             if (execution.getStatus()
                     == com.shiyu.ai.agent.implementation.execution.ExecutionStatus.CANCELLED) {
                 return execution;
             }
+            if (pauseRequested(e) != null) {
+                execution.markPauseUnwinding();
+                if (execution.getStatus() == com.shiyu.ai.agent.implementation.execution.ExecutionStatus.RUNNING) {
+                    execution.pause();
+                }
+                return execution;
+            }
             if (approvalRequired(e) != null) {
-                execution.pause();
+                if (execution.getStatus() == com.shiyu.ai.agent.implementation.execution.ExecutionStatus.RUNNING) {
+                    execution.pause();
+                }
                 return execution;
             }
             execution.fail("恢复执行异常: " + e.getMessage());
@@ -318,6 +364,13 @@ public class AgentExecutor implements AutoCloseable {
     static NodeApprovalRequiredException approvalRequired(Throwable error) {
         for (Throwable current = error; current != null; current = current.getCause()) {
             if (current instanceof NodeApprovalRequiredException pending) return pending;
+        }
+        return null;
+    }
+
+    static PauseRequestedException pauseRequested(Throwable error) {
+        for (Throwable current = error; current != null; current = current.getCause()) {
+            if (current instanceof PauseRequestedException paused) return paused;
         }
         return null;
     }

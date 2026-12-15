@@ -44,6 +44,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import com.shiyu.ai.agent.contract.node.NodeFields;
 
 /**
@@ -86,6 +87,9 @@ final class AgentExecutionLifecycle {
     private final ToolApprovalService approvals;
     private final ConcurrentMap<String, Thread> executionWorkers = new ConcurrentHashMap<>();
 
+    /** 恢复前等待旧工作线程退出的上限，超时拒绝恢复避免双 worker。 */
+    private static final long WORKER_EXIT_WAIT_MS = 30_000L;
+
     AgentExecutionLifecycle(
             AgentCacheManager cacheManager,
             AgentLoader agentLoader,
@@ -126,7 +130,8 @@ final class AgentExecutionLifecycle {
             result =
                     agentExecutor.executeAgent(
                             actor.tenantId(), definition, agentVersion, graphInput, execution,
-                            checkpointRecorder(actor, execution));
+                            checkpointRecorder(actor, execution),
+                            pauseGate(actor, execution));
             result = stateStore.save(actor, result);
         } catch (Exception e) {
             if (execution.getStatus() == ExecutionStatus.COMPLETED) {
@@ -355,28 +360,30 @@ final class AgentExecutionLifecycle {
                                                 withRuntime(
                                                         withExecution(actorInput, execution),
                                                         runtimeRun));
+                                AgentGraphCheckpointSaver saver = new AgentGraphCheckpointSaver(
+                                        actor.tenantId(), execution.getExecutionId(),
+                                        checkpointManager, checkpointRecorder(actor, execution));
                                 var compiled = StateGraphBuilder.fromGraph(agentVersion.getGraph())
-                                        .build(CompileConfig.builder().checkpointSaver(
-                                                new AgentGraphCheckpointSaver(actor.tenantId(),
-                                                        execution.getExecutionId(),
-                                                        checkpointManager,
-                                                        checkpointRecorder(actor, execution)))
+                                        .pauseGate(pauseGate(actor, execution))
+                                        .build(CompileConfig.builder().checkpointSaver(saver)
                                                 .build());
                                 RunnableConfig config = RunnableConfig.builder()
                                         .threadId(execution.getExecutionId()).build();
                                 // 图已编译通过才读取全局超时：畸形图在编译处失败，不触碰同步执行器。
                                 long globalTimeoutMs = agentExecutor.globalTimeoutMs();
                                 checkGlobalTimeout(streamStartMs, globalTimeoutMs);
-                                if (!awaitActiveExecution(actor, execution)
-                                        || execution.getStatus() != ExecutionStatus.RUNNING) {
+                                if (!checkExecutionActive(actor, execution)) {
                                     throw new ExecutionCancelledException();
                                 }
+                                // 先写初始检查点，覆盖首个节点前就被暂停的缺口
+                                saver.markInitial(config,
+                                        agentVersion.getGraph().getStartNode(), graphInput);
                                 compiled.stream(GraphInput.args(graphInput), config)
                                         .forEach(
                                                 nodeOutput -> {
                                                     checkGlobalTimeout(
                                                             streamStartMs, globalTimeoutMs);
-                                                    if (!awaitActiveExecution(actor, execution)) {
+                                                    if (!checkExecutionActive(actor, execution)) {
                                                         throw new ExecutionCancelledException();
                                                     }
                                                     if (nodeOutput instanceof StreamingOutput<?> streaming) {
@@ -407,7 +414,7 @@ final class AgentExecutionLifecycle {
                                                                     Map.of(
                                                                             "node",
                                                                             nodeOutput.node())));
-                                                    if (!awaitActiveExecution(actor, execution)) {
+                                                    if (!checkExecutionActive(actor, execution)) {
                                                         throw new ExecutionCancelledException();
                                                     }
                                                     sink.next(
@@ -419,12 +426,29 @@ final class AgentExecutionLifecycle {
                                                                     "state",
                                                                     stateData));
                                                 });
-                                if (!awaitActiveExecution(actor, execution)) {
+                                if (!checkExecutionActive(actor, execution)) {
                                     throw new ExecutionCancelledException();
                                 }
                                 Map<String, Object> output =
                                         finalState.get() == null ? Map.of() : finalState.get();
                                 if (!execution.complete(output)) {
+                                    stateStore.effective(actor, execution);
+                                    if (execution.getStatus() == ExecutionStatus.PAUSED) {
+                                        // 暂停在最后一个节点期间到达：保存最终结果检查点，
+                                        // 恢复时直接返回结果，不重跑节点
+                                        Checkpoint finalCheckpoint =
+                                                checkpointManager.createCheckpoint(
+                                                        actor.tenantId(),
+                                                        execution.getExecutionId(),
+                                                        "graph_final", output);
+                                        checkpointRecorder(actor, execution)
+                                                .accept(finalCheckpoint.getCheckpointId());
+                                        sink.next(Map.of(
+                                                "status", "PAUSED",
+                                                "executionId", execution.getExecutionId()));
+                                        sink.complete();
+                                        return null;
+                                    }
                                     throw new ExecutionCancelledException();
                                 }
                                 emitStreamTerminal(
@@ -452,7 +476,11 @@ final class AgentExecutionLifecycle {
                                             completedEventPublicationAttempted, null, e);
                                     return null;
                                 }
-                                if (execution.getStatus() == ExecutionStatus.PAUSED) {
+                                if (AgentExecutor.pauseRequested(e) != null
+                                        || execution.getStatus() == ExecutionStatus.PAUSED) {
+                                    // 人工暂停已在节点边界停下图执行，推 PAUSED 后关流，
+                                    // 恢复走检查点续跑，不再挂着连接等
+                                    execution.markPauseUnwinding();
                                     sink.next(Map.of(
                                             "status", "PAUSED",
                                             "executionId", execution.getExecutionId()));
@@ -517,44 +545,106 @@ final class AgentExecutionLifecycle {
                 .subscribeOn(Schedulers.boundedElastic());
     }
 
+    /**
+     * 人工暂停：信号以库为准，CAS 落库 RUNNING→PAUSED 后立即返回，
+     * 工作线程在下一节点边界真正停下。本地没有活跃实例但库里仍在运行时
+     * （其他实例在跑）同样能翻 PAUSED；不存在或已终态抛错。
+     */
     void pause(ActorContext actor, String executionId) {
-        Execution execution = stateStore.active(executionId);
-        if (execution == null) throw new IllegalStateException("执行实例不存在或已结束: " + executionId);
+        Execution active = stateStore.active(executionId);
+        if (active != null) {
+            stateStore.ensureAccessible(actor, active);
+            synchronized (active) {
+                stateStore.effective(actor, active);
+                AgentStateMachine.transition(active.getStatus(), ExecutionStatus.PAUSED);
+                active.pause();
+                stateStore.save(actor, active);
+                if (active.getStatus() != ExecutionStatus.PAUSED) {
+                    throw new IllegalStateException("执行实例不存在或已结束: " + executionId);
+                }
+            }
+            return;
+        }
+        AgentExecutionBO persisted = stateStore.persisted(actor, executionId);
+        if (persisted == null) {
+            throw new IllegalStateException("执行实例不存在或已结束: " + executionId);
+        }
+        Execution execution = stateStore.rebuild(persisted);
         stateStore.ensureAccessible(actor, execution);
-        synchronized (execution) {
-            stateStore.effective(actor, execution);
-            AgentStateMachine.transition(execution.getStatus(), ExecutionStatus.PAUSED);
-            execution.pause();
-            stateStore.save(actor, execution);
+        AgentStateMachine.transition(execution.getStatus(), ExecutionStatus.PAUSED);
+        execution.pause();
+        stateStore.save(actor, execution);
+        if (execution.getStatus() != ExecutionStatus.PAUSED) {
+            throw new IllegalStateException("执行实例不存在或已结束: " + executionId);
         }
     }
 
+    /**
+     * 恢复暂停的执行。工作线程还没停下时抢占成功后清暂停信号原地继续；
+     * 线程已停下或正在 unwind 时等它退出，再从检查点续跑，避免双 worker。
+     */
     Execution resume(ActorContext actor, String executionId) {
         Execution active = stateStore.active(executionId);
         if (active != null) {
             stateStore.ensureAccessible(actor, active);
             synchronized (active) {
+                stateStore.effective(actor, active);
                 if (active.getStatus() != ExecutionStatus.PAUSED) {
                     throw new IllegalStateException("执行未处于可恢复的暂停状态");
                 }
                 Checkpoint latest =
                         checkpointManager.loadLatestCheckpoint(actor.tenantId(), executionId);
-                if (AgentGraphCheckpointSaver.isApprovalPending(latest)) {
-                    return resumeFromCheckpoint(actor, active);
+                Thread worker = executionWorkers.get(executionId);
+                boolean workerAlive = worker != null && worker.isAlive()
+                        && worker != Thread.currentThread();
+                if (!AgentGraphCheckpointSaver.isApprovalPending(latest)
+                        && workerAlive && !active.isPauseUnwinding()) {
+                    if (tryResumeInPlace(actor, active)) {
+                        return active;
+                    }
+                    // 抢占失败先刷新状态重试一次，仍失败再走检查点路径或报错
+                    stateStore.effective(actor, active);
+                    if (active.getStatus() == ExecutionStatus.PAUSED
+                            && !active.isPauseUnwinding()
+                            && tryResumeInPlace(actor, active)) {
+                        return active;
+                    }
+                    if (active.getStatus() != ExecutionStatus.PAUSED) {
+                        throw new IllegalStateException("执行已被其他请求恢复或状态已变化");
+                    }
                 }
-                if (!stateStore.claimPausedForResume(actor, active)) {
-                    throw new IllegalStateException("执行已被其他请求恢复或状态已变化");
-                }
-                active.claimForLocalResume();
-                active.resume();
-                return active;
             }
+            awaitWorkerExit(executionId);
+            return resumeFromCheckpoint(actor, active);
         }
         AgentExecutionBO execBO = stateStore.persisted(actor, executionId);
         if (execBO == null) throw new IllegalStateException("执行实例不存在: " + executionId);
         Execution execution = stateStore.rebuild(execBO);
         stateStore.ensureAccessible(actor, execution);
         return resumeFromCheckpoint(actor, execution);
+    }
+
+    /** 原子抢占暂停执行并清暂停信号，工作线程在节点边界看到 RUNNING 后继续。 */
+    private boolean tryResumeInPlace(ActorContext actor, Execution execution) {
+        if (!stateStore.claimPausedForResume(actor, execution)) return false;
+        execution.claimForLocalResume();
+        execution.resume();
+        return true;
+    }
+
+    /** 有界等待旧工作线程退出；超时仍未退出则拒绝恢复，避免双 worker 重跑节点。 */
+    private void awaitWorkerExit(String executionId) {
+        Thread worker = executionWorkers.get(executionId);
+        if (worker == null || worker == Thread.currentThread()) return;
+        try {
+            worker.join(WORKER_EXIT_WAIT_MS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("等待执行线程退出被中断: " + executionId);
+        }
+        if (worker.isAlive()) {
+            throw new IllegalStateException("执行仍在停止中，请稍后重试恢复: " + executionId);
+        }
     }
 
     private Execution resumeFromCheckpoint(ActorContext actor, Execution execution) {
@@ -613,7 +703,8 @@ final class AgentExecutionLifecycle {
         try {
             result = agentExecutor.resumeFromCheckpoint(
                     actor, execution, definition, agentVersion, checkpoint,
-                    checkpointRecorder(actor, execution), runtimeRun);
+                    checkpointRecorder(actor, execution), runtimeRun,
+                    pauseGate(actor, execution));
         } finally {
             executionWorkers.remove(execution.getExecutionId(), Thread.currentThread());
         }
@@ -974,15 +1065,32 @@ final class AgentExecutionLifecycle {
         }
     }
 
-    private boolean awaitActiveExecution(ActorContext actor, Execution execution) {
+    /**
+     * 人工暂停门：先查本地暂停标志，未置位再刷新权威状态查库里是否已暂停。
+     * 命中时先标记 unwind 再返回 true，与恢复的原地继续互斥，避免双 worker。
+     */
+    private Supplier<Boolean> pauseGate(ActorContext actor, Execution execution) {
+        return () -> {
+            synchronized (execution) {
+                if (!execution.isPauseRequested()) {
+                    stateStore.effective(actor, execution);
+                }
+                if (execution.isPauseRequested()
+                        || execution.getStatus() == ExecutionStatus.PAUSED) {
+                    execution.markPauseUnwinding();
+                    return true;
+                }
+                return false;
+            }
+        };
+    }
+
+    /** 非阻塞检查执行是否还能继续产出：已终态或被其他 runtime 接管时返回 false。 */
+    private boolean checkExecutionActive(ActorContext actor, Execution execution) {
         if (execution.isSuperseded()) return false;
         execution.setStateRefresh(() -> stateStore.effective(actor, execution));
-        while (execution.getStatus() == ExecutionStatus.PAUSED) {
-            execution.awaitResumeOrCancellation(1000L);
-            if (execution.getStatus().isTerminal() || execution.isSuperseded()) return false;
-        }
         stateStore.effective(actor, execution);
-        return execution.getStatus() == ExecutionStatus.RUNNING && !execution.isSuperseded();
+        return !execution.getStatus().isTerminal() && !execution.isSuperseded();
     }
 
     private Consumer<String> checkpointRecorder(ActorContext actor, Execution execution) {
@@ -990,9 +1098,11 @@ final class AgentExecutionLifecycle {
             execution.checkCurrentOwnership();
             synchronized (execution) {
                 stateStore.recordCheckpoint(actor, execution, checkpointId);
-                if (execution.getStatus() == ExecutionStatus.PAUSED
-                        && !awaitActiveExecution(actor, execution)) {
-                    throw new ExecutionCancelledException();
+                if (execution.getStatus() == ExecutionStatus.PAUSED) {
+                    // 暂停信号已到达：补记标志，下一节点入口由暂停门停下，
+                    // 当前检查点指针已推进，恢复从下一节点续跑
+                    execution.markPauseRequested();
+                    return;
                 }
                 if (execution.getStatus() != ExecutionStatus.RUNNING
                         || execution.isSuperseded()) {

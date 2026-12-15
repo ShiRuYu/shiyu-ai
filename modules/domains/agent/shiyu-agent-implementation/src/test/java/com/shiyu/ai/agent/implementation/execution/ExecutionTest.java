@@ -11,11 +11,6 @@ import org.junit.jupiter.api.Test;
 
 import java.time.LocalDateTime;
 import java.util.Map;
-import java.util.concurrent.Callable;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 
 /**
  * 验证 Execution 相关功能、边界条件、异常路径和协作行为。
@@ -58,26 +53,28 @@ class ExecutionTest {
     }
 
     @Test
-    void awaitResumeOrCancellationUnblocksForResumeAndCancellation() throws Exception {
+    void pauseRecordsSignalAndResumeClearsItWithoutBlocking() {
         Execution execution = new Execution("agent-1", "v1", Map.of());
         execution.start();
+
         execution.pause();
+        assertEquals(ExecutionStatus.PAUSED, execution.getStatus());
+        assertTrue(execution.isPauseRequested());
+        // 已暂停时重复暂停只补记信号，不抛错
+        execution.pause();
+        assertEquals(ExecutionStatus.PAUSED, execution.getStatus());
 
-        ExecutorService executor = Executors.newSingleThreadExecutor();
-        try {
-            Future<Boolean> resumed = executor.submit((Callable<Boolean>) execution::awaitResumeOrCancellation);
-            assertFalse(resumed.isDone());
-            execution.resume();
-            assertTrue(resumed.get(1, TimeUnit.SECONDS));
+        execution.markPauseUnwinding();
+        assertTrue(execution.isPauseUnwinding());
+        execution.resume();
+        assertEquals(ExecutionStatus.RUNNING, execution.getStatus());
+        assertFalse(execution.isPauseRequested());
+        assertFalse(execution.isPauseUnwinding());
 
-            execution.pause();
-            Future<Boolean> cancelled = executor.submit((Callable<Boolean>) execution::awaitResumeOrCancellation);
-            assertFalse(cancelled.isDone());
-            execution.cancel();
-            assertFalse(cancelled.get(1, TimeUnit.SECONDS));
-        } finally {
-            executor.shutdownNow();
-        }
+        execution.pause();
+        assertTrue(execution.cancel());
+        assertFalse(execution.isPauseRequested());
+        assertThrows(IllegalStateException.class, execution::pause);
     }
 
     @Test

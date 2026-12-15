@@ -54,7 +54,7 @@ class AgentExecutionLifecycleRecoveryTest {
 
         assertEquals(ExecutionStatus.COMPLETED, result.getStatus());
         assertEquals(Map.of("answer", "saved"), result.getOutput());
-        verify(f.executor).executeAgent(any(), any(), any(), anyMap(), any(), any());
+        verify(f.executor).executeAgent(any(), any(), any(), anyMap(), any(), any(), any());
         verify(f.publisher).publish(any(AgentExecutionCompletedEvent.class));
         verify(f.store).cleanup(ACTOR, result);
     }
@@ -84,7 +84,7 @@ class AgentExecutionLifecycleRecoveryTest {
         for (ExecutionStatus winner : List.of(ExecutionStatus.CANCELLED, ExecutionStatus.COMPLETED)) {
             Fixture f = new Fixture();
             doThrow(new IllegalStateException("late executor failure"))
-                    .when(f.executor).executeAgent(any(), any(), any(), anyMap(), any(), any());
+                    .when(f.executor).executeAgent(any(), any(), any(), anyMap(), any(), any(), any());
             when(f.store.effective(eq(ACTOR), any())).thenAnswer(call -> {
                 Execution current = call.getArgument(1);
                 if (winner == ExecutionStatus.CANCELLED) current.cancel();
@@ -108,7 +108,7 @@ class AgentExecutionLifecycleRecoveryTest {
         var runtime = new IllegalStateException("runtime finish failure");
         var publishing = new IllegalStateException("failed event failure");
         var cleanup = new IllegalStateException("cleanup failure");
-        doThrow(provider).when(f.executor).executeAgent(any(), any(), any(), anyMap(), any(), any());
+        doThrow(provider).when(f.executor).executeAgent(any(), any(), any(), anyMap(), any(), any(), any());
         when(f.store.save(eq(ACTOR), any())).thenAnswer(call -> {
             Execution current = call.getArgument(1);
             if (current.getStatus() == ExecutionStatus.FAILED) throw persistence;
@@ -173,7 +173,7 @@ class AgentExecutionLifecycleRecoveryTest {
 
             assertThrows(IllegalStateException.class,
                     () -> f.lifecycle.resume(ACTOR, paused.getExecutionId()), unsafe);
-            verify(f.executor, never()).resumeFromCheckpoint(any(), any(), any(), any(), any(), any(), any());
+            verify(f.executor, never()).resumeFromCheckpoint(any(), any(), any(), any(), any(), any(), any(), any());
             verify(f.store, never()).claimPausedForResume(any(), any());
         }
     }
@@ -187,7 +187,7 @@ class AgentExecutionLifecycleRecoveryTest {
             when(f.checkpoints.loadLatestCheckpoint(ACTOR.tenantId(), paused.getExecutionId()))
                     .thenReturn(new Checkpoint(ACTOR.tenantId(), paused.getExecutionId(), "final", "graph_final", null, Map.of()));
             when(f.store.claimPausedForResume(ACTOR, paused)).thenReturn(true);
-            when(f.executor.resumeFromCheckpoint(any(), any(), any(), any(), any(), any(), any()))
+            when(f.executor.resumeFromCheckpoint(any(), any(), any(), any(), any(), any(), any(), any()))
                     .thenAnswer(call -> {
                         Execution current = call.getArgument(1);
                         switch (terminal) {
@@ -217,16 +217,30 @@ class AgentExecutionLifecycleRecoveryTest {
             paused.start();
             paused.pause();
             when(f.store.active(paused.getExecutionId())).thenReturn(paused);
+            // 没有存活工作线程时恢复统一走检查点续跑，抢占仍是唯一闸门
+            when(f.checkpoints.loadLatestCheckpoint(ACTOR.tenantId(), paused.getExecutionId()))
+                    .thenReturn(new Checkpoint(ACTOR.tenantId(), paused.getExecutionId(),
+                            "final", "graph_final", null, Map.of("restored", true)));
             when(f.store.claimPausedForResume(ACTOR, paused)).thenReturn(claimed);
             if (claimed) {
+                when(f.executor.resumeFromCheckpoint(
+                                any(), any(), any(), any(), any(), any(), any(), any()))
+                        .thenAnswer(call -> {
+                            Execution current = call.getArgument(1);
+                            current.complete(Map.of("restored", true));
+                            return current;
+                        });
                 assertSame(paused, f.lifecycle.resume(ACTOR, paused.getExecutionId()));
-                assertEquals(ExecutionStatus.RUNNING, paused.getStatus());
-                assertThrows(IllegalStateException.class, () -> f.lifecycle.resume(ACTOR, paused.getExecutionId()));
+                assertEquals(ExecutionStatus.COMPLETED, paused.getStatus());
+                assertThrows(IllegalStateException.class,
+                        () -> f.lifecycle.resume(ACTOR, paused.getExecutionId()));
             } else {
-                assertThrows(IllegalStateException.class, () -> f.lifecycle.resume(ACTOR, paused.getExecutionId()));
+                assertThrows(IllegalStateException.class,
+                        () -> f.lifecycle.resume(ACTOR, paused.getExecutionId()));
                 assertEquals(ExecutionStatus.PAUSED, paused.getStatus());
+                verify(f.executor, never()).resumeFromCheckpoint(
+                        any(), any(), any(), any(), any(), any(), any(), any());
             }
-            verifyNoInteractions(f.executor);
         }
     }
 
@@ -294,7 +308,7 @@ class AgentExecutionLifecycleRecoveryTest {
             when(f.checkpoints.loadLatestCheckpoint(ACTOR.tenantId(), paused.getExecutionId()))
                     .thenReturn(new Checkpoint(ACTOR.tenantId(), paused.getExecutionId(), "final", "graph_final", null, Map.of()));
             when(f.store.claimPausedForResume(ACTOR, paused)).thenReturn(true);
-            when(f.executor.resumeFromCheckpoint(any(), any(), any(), any(), any(), any(), any()))
+            when(f.executor.resumeFromCheckpoint(any(), any(), any(), any(), any(), any(), any(), any()))
                     .thenAnswer(call -> { paused.complete(Map.of("local", true)); return paused; });
             AiRun cancelled = mock(AiRun.class);
             when(cancelled.status()).thenReturn(AiRunStatus.CANCELLED);
@@ -322,7 +336,7 @@ class AgentExecutionLifecycleRecoveryTest {
                 if (outcome == ExecutionStatus.PAUSED) current.pause();
                 else current.fail("node returned a failure result");
                 return current;
-            }).when(f.executor).executeAgent(any(), any(), any(), anyMap(), any(), any());
+            }).when(f.executor).executeAgent(any(), any(), any(), anyMap(), any(), any(), any());
             assertEquals(outcome, f.lifecycle.execute(ACTOR, "agent", null, Map.of()).getStatus());
             verify(f.publisher, never()).publish(any(AgentExecutionCompletedEvent.class));
             if (outcome == ExecutionStatus.PAUSED) verify(f.bridge, never()).finish(any(), any());
@@ -344,7 +358,7 @@ class AgentExecutionLifecycleRecoveryTest {
             recorder.accept("checkpoint");
             continued.set(true);
             return call.getArgument(4);
-        }).when(f.executor).executeAgent(any(), any(), any(), anyMap(), any(), any());
+        }).when(f.executor).executeAgent(any(), any(), any(), anyMap(), any(), any(), any());
 
         assertEquals(ExecutionStatus.CANCELLED, f.lifecycle.execute(ACTOR, "agent", null, Map.of()).getStatus());
         assertFalse(continued.get());
@@ -355,7 +369,7 @@ class AgentExecutionLifecycleRecoveryTest {
     void runtimeCancellationWinningFailureRacePreventsContradictoryFailedEvent() {
         Fixture f = new Fixture();
         var failure = new IllegalStateException("late node failure");
-        doThrow(failure).when(f.executor).executeAgent(any(), any(), any(), anyMap(), any(), any());
+        doThrow(failure).when(f.executor).executeAgent(any(), any(), any(), anyMap(), any(), any(), any());
         AiRun cancelled = mock(AiRun.class);
         when(cancelled.status()).thenReturn(AiRunStatus.CANCELLED);
         when(f.bridge.finish(any(), any())).thenReturn(cancelled);
@@ -370,7 +384,7 @@ class AgentExecutionLifecycleRecoveryTest {
     void alreadyPersistedFailureDoesNotPublishTheFailureEventTwice() {
         Fixture f = new Fixture();
         var failure = new IllegalStateException("late node failure");
-        doThrow(failure).when(f.executor).executeAgent(any(), any(), any(), anyMap(), any(), any());
+        doThrow(failure).when(f.executor).executeAgent(any(), any(), any(), anyMap(), any(), any(), any());
         when(f.store.effective(eq(ACTOR), any())).thenAnswer(call -> {
             Execution current = call.getArgument(1);
             current.fail("already failed by other owner");
@@ -414,7 +428,7 @@ class AgentExecutionLifecycleRecoveryTest {
             when(cache.getOrLoad(eq(ACTOR), eq("agent"), any())).thenReturn(definition);
             when(store.save(eq(ACTOR), any())).thenAnswer(call -> call.getArgument(1));
             when(store.effective(eq(ACTOR), any())).thenAnswer(call -> call.getArgument(1));
-            when(executor.executeAgent(any(), any(), any(), anyMap(), any(), any())).thenAnswer(call -> {
+            when(executor.executeAgent(any(), any(), any(), anyMap(), any(), any(), any())).thenAnswer(call -> {
                 Execution current = call.getArgument(4);
                 lastExecution = current;
                 current.complete(Map.of("answer", "saved"));

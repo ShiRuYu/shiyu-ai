@@ -22,6 +22,7 @@ import com.shiyu.ai.agent.contract.node.NodeFields;
 public final class AgentGraphCheckpointSaver implements BaseCheckpointSaver {
     public static final String APPROVAL_ID_KEY = NodeFields.FieldKey.APPROVAL_ID.key();
     private static final String STARTED_NODE = "__agent_node_started__";
+    private static final String INITIAL_NODE = "__agent_initial__";
     private static final String NONRESUMABLE_NODE = "__agent_nonresumable__";
     private static final String APPROVAL_PENDING_NODE = "__agent_approval_pending__";
     private final TenantId tenantId;
@@ -98,6 +99,35 @@ public final class AgentGraphCheckpointSaver implements BaseCheckpointSaver {
             throw new IllegalStateException("指定检查点不是最新检查点，拒绝回放旧节点");
         }
         return Optional.of(toGraphCheckpoint(checkpoint));
+    }
+
+    /**
+     * 执行启动时保存初始检查点，覆盖首个节点执行前就被暂停的缺口：
+     * 恢复时从起始节点以保存的输入续跑。输入不可无损恢复时按
+     * nonresumable 规则改写为禁止自动续跑标记。
+     *
+     * @param config 当前图运行配置
+     * @param startNode 起始节点 ID
+     * @param state 图输入状态
+     */
+    public void markInitial(RunnableConfig config, String startNode,
+            Map<String, Object> state) {
+        requireExecution(config);
+        if (startNode == null || startNode.isBlank()) {
+            throw new IllegalArgumentException("起始节点标识不能为空");
+        }
+        Map<String, Object> publicState = NodeActorContext.publicData(state);
+        boolean resumable;
+        try {
+            CheckpointStateCodec.typeHints(publicState);
+            resumable = true;
+        } catch (IllegalArgumentException unsupportedState) {
+            resumable = false;
+        }
+        saveAndRecord(new Checkpoint(tenantId, executionId,
+                UUID.randomUUID().toString().replace("-", ""),
+                resumable ? INITIAL_NODE : NONRESUMABLE_NODE,
+                startNode, resumable ? publicState : Map.of()));
     }
 
     /**
@@ -200,6 +230,11 @@ public final class AgentGraphCheckpointSaver implements BaseCheckpointSaver {
     /** 判断节点是否停在获批操作执行前，安全等待审批。 */
     public static boolean isApprovalPending(Checkpoint checkpoint) {
         return checkpoint != null && APPROVAL_PENDING_NODE.equals(checkpoint.getNodeId());
+    }
+
+    /** 判断检查点是否为执行启动时保存的初始检查点，可从起始节点恢复。 */
+    public static boolean isInitialMarker(Checkpoint checkpoint) {
+        return checkpoint != null && INITIAL_NODE.equals(checkpoint.getNodeId());
     }
 
     /**

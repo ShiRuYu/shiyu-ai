@@ -27,7 +27,10 @@ public class Execution {
      * 状态，表示当前对象中的对应属性。
      */
     private volatile ExecutionStatus status;
-    private boolean locallyPaused;
+    /** 人工暂停信号已到达，工作线程应在下一节点边界停下。 */
+    private volatile boolean pauseRequested;
+    /** 工作线程已开始因暂停 unwind，恢复不能再走原地继续。 */
+    private volatile boolean pauseUnwinding;
     private volatile boolean superseded;
     private volatile boolean yieldAfterCheckpoint;
     private volatile Runnable stateRefresh = () -> {};
@@ -176,7 +179,6 @@ public class Execution {
             this.output = output;
             this.endTime = LocalDateTime.now();
             this.durationMs = java.time.Duration.between(startTime, endTime).toMillis();
-            notifyAll();
             return true;
         }
     }
@@ -197,32 +199,59 @@ public class Execution {
             if (startTime != null) {
                 this.durationMs = java.time.Duration.between(startTime, endTime).toMillis();
             }
-            notifyAll();
             return true;
         }
     }
 
     /**
-     * 执行 Execution 相关业务操作，并维护必要的状态和协作关系。
+     * 记录人工暂停信号并将运行中的执行置为暂停。已暂停时重复调用只补记信号；
+     * 工作线程在下一节点边界检查信号后真正停下。
      */
     public synchronized void pause() {
-        if (superseded || status != ExecutionStatus.RUNNING) {
+        if (superseded
+                || (status != ExecutionStatus.RUNNING && status != ExecutionStatus.PAUSED)) {
             throw new IllegalStateException("只有运行中的执行可以暂停");
         }
+        this.pauseRequested = true;
         this.status = ExecutionStatus.PAUSED;
-        this.locallyPaused = true;
+    }
+
+    /** 是否已收到人工暂停信号，工作线程应在节点边界停下。 */
+    public boolean isPauseRequested() {
+        return pauseRequested;
+    }
+
+    /** 仅补记暂停信号，不改变状态；检查点记录发现库里已暂停时使用。 */
+    public void markPauseRequested() {
+        this.pauseRequested = true;
+    }
+
+    /** 清除暂停信号，快速暂停/恢复原地继续时使用。 */
+    public void clearPauseRequested() {
+        this.pauseRequested = false;
+    }
+
+    /** 工作线程是否已开始因暂停 unwind。 */
+    public boolean isPauseUnwinding() {
+        return pauseUnwinding;
+    }
+
+    /** 标记工作线程开始因暂停 unwind，恢复必须等它退出后走检查点续跑。 */
+    public void markPauseUnwinding() {
+        this.pauseUnwinding = true;
     }
 
     /**
-     * 执行 Execution 相关业务操作，并维护必要的状态和协作关系。
+     * 将暂停中的执行翻回运行中。调用方须先完成恢复抢占，
+     * 本方法只做状态与暂停标志的本地翻转，不再唤醒挂起线程。
      */
     public synchronized void resume() {
         if (status != ExecutionStatus.PAUSED) {
             throw new IllegalStateException("只有暂停中的执行可以恢复");
         }
         this.status = ExecutionStatus.RUNNING;
-        this.locallyPaused = false;
-        notifyAll();
+        this.pauseRequested = false;
+        this.pauseUnwinding = false;
     }
 
     /**
@@ -233,40 +262,33 @@ public class Execution {
     public synchronized boolean cancel() {
         if (superseded || isTerminal()) return false;
         this.status = ExecutionStatus.CANCELLED;
+        this.pauseRequested = false;
         this.endTime = LocalDateTime.now();
         if (startTime != null) {
             this.durationMs = java.time.Duration.between(startTime, endTime).toMillis();
         }
-        notifyAll();
         return true;
     }
 
     /** 将权威执行快照复制到本地对象，协调多实例状态竞争。 */
     public synchronized void reconcile(Execution authoritative) {
         if (authoritative == null) throw new IllegalArgumentException("execution is required");
-        boolean wasLocallyPaused = this.locallyPaused;
         if (isTerminal() && !authoritative.status.isTerminal()) return;
-        boolean pauseWonElsewhere = !isTerminal()
-                && (status == ExecutionStatus.PAUSED
-                        && authoritative.status == ExecutionStatus.RUNNING
-                        || status == ExecutionStatus.RUNNING
-                                && authoritative.status == ExecutionStatus.PAUSED
-                                && !wasLocallyPaused);
-        if (!isTerminal()
-                && (pauseWonElsewhere
-                        || authoritative.status == ExecutionStatus.RUNNING
-                                && wasLocallyPaused)) {
+        // 本地已暂停而库里回到运行中，说明其他 runtime 已恢复续跑，
+        // 本地副本让出所有权，写完当前检查点后退出，不再写终态。
+        boolean resumedElsewhere = !isTerminal()
+                && status == ExecutionStatus.PAUSED
+                && authoritative.status == ExecutionStatus.RUNNING;
+        if (resumedElsewhere) {
             superseded = true;
-            yieldAfterCheckpoint = status == ExecutionStatus.PAUSED
-                    && authoritative.status == ExecutionStatus.RUNNING;
+            yieldAfterCheckpoint = true;
             status = authoritative.status;
-            locallyPaused = false;
+            pauseRequested = false;
             output = authoritative.output;
             errorMessage = authoritative.errorMessage;
             endTime = authoritative.endTime;
             durationMs = authoritative.durationMs;
             lastCheckpointId = authoritative.lastCheckpointId;
-            notifyAll();
             return;
         }
         if (status == ExecutionStatus.RUNNING
@@ -274,15 +296,17 @@ public class Execution {
                 && (endTime != null || output != null || errorMessage != null)) {
             return;
         }
+        // 库里已暂停是人工暂停信号（可能来自其他实例），本地采纳并置标志，
+        // 工作线程在下一节点边界停下，不视为被接管。
         this.status = authoritative.status;
-        this.locallyPaused = authoritative.status == ExecutionStatus.PAUSED
-                && wasLocallyPaused;
+        if (authoritative.status == ExecutionStatus.PAUSED) {
+            this.pauseRequested = true;
+        }
         this.output = authoritative.output;
         this.errorMessage = authoritative.errorMessage;
         this.endTime = authoritative.endTime;
         this.durationMs = authoritative.durationMs;
         this.lastCheckpointId = authoritative.lastCheckpointId;
-        notifyAll();
     }
 
     public synchronized boolean isSuperseded() {
@@ -320,48 +344,6 @@ public class Execution {
     private void requireNonTerminal() {
         if (isTerminal()) {
             throw new IllegalStateException("终态执行不能重新启动或暂停");
-        }
-    }
-
-    /**
-     * 处理awaitresumeorcancellation。
-     *
-     * @return 判断结果。
-     */
-    public synchronized boolean awaitResumeOrCancellation() {
-        while (status == ExecutionStatus.PAUSED && locallyPaused) {
-            try {
-                wait();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                cancel();
-                return false;
-            }
-        }
-        return status == ExecutionStatus.RUNNING && !superseded;
-    }
-
-    /** 在暂停期间定时返回，使调用方可以轮询其他 runtime 的状态变更。 */
-    public boolean awaitResumeOrCancellation(long waitMillis) {
-        if (waitMillis <= 0) throw new IllegalArgumentException("wait interval must be positive");
-        synchronized (this) {
-            if (status != ExecutionStatus.PAUSED) {
-                return status == ExecutionStatus.RUNNING && !superseded;
-            }
-            if (locallyPaused) {
-                try {
-                    wait(waitMillis);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    cancel();
-                    return false;
-                }
-            }
-            if (superseded) return false;
-        }
-        stateRefresh.run();
-        synchronized (this) {
-            return status == ExecutionStatus.RUNNING && !superseded;
         }
     }
 

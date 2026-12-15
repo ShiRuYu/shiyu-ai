@@ -6,6 +6,7 @@ import static org.bsc.langgraph4j.action.AsyncNodeActionWithConfig.node_async;
 import com.shiyu.ai.agent.contract.node.BaseNode;
 import com.shiyu.ai.agent.contract.node.NodeActorContext;
 import com.shiyu.ai.agent.contract.node.NodeApprovalRequiredException;
+import com.shiyu.ai.agent.contract.node.PauseRequestedException;
 import com.shiyu.ai.agent.implementation.checkpoint.AgentGraphCheckpointSaver;
 
 import lombok.Builder;
@@ -22,6 +23,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /**
  * 构建 State Graph 相关的对象、流程或运行时配置。
@@ -47,6 +49,21 @@ public class StateGraphBuilder {
 
     /** 结束节点 ID */
     @Builder.Default private String endNode = "";
+
+    /** 人工暂停门：返回 true 时在节点入口停下；未注入时不检查。 */
+    private Supplier<Boolean> pauseGate;
+
+    /**
+     * 注入人工暂停门。暂停检查排在节点开始标记之前，命中时最新检查点仍是
+     * 上一节点的结果检查点，恢复可直接从当前节点续跑。
+     *
+     * @param pauseGate 返回 true 表示暂停信号已到达
+     * @return 当前构建器，便于链式调用
+     */
+    public StateGraphBuilder pauseGate(Supplier<Boolean> pauseGate) {
+        this.pauseGate = pauseGate;
+        return this;
+    }
 
     /**
      * 从 Graph 对象构建 StateGraphBuilder
@@ -99,6 +116,9 @@ public class StateGraphBuilder {
             String nodeId = entry.getKey();
             BaseNode node = entry.getValue();
             stateGraph.addNode(nodeId, node_async((state, runnableConfig) -> {
+                    if (pauseGate != null && Boolean.TRUE.equals(pauseGate.get())) {
+                        throw new PauseRequestedException();
+                    }
                     config.checkpointSaver().ifPresent(saver -> {
                         if (saver instanceof AgentGraphCheckpointSaver agentSaver) {
                             agentSaver.markNodeStarted(runnableConfig, nodeId, state.data());

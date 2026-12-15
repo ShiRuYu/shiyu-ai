@@ -140,9 +140,10 @@ class AgentRuntimeStateStoreCheckpointTest {
                 .thenReturn(persisted);
         execution.setStateRefresh(() -> store.effective(actor, execution));
 
-        assertFalse(execution.awaitResumeOrCancellation(1));
+        execution.refreshState();
         assertEquals(ExecutionStatus.RUNNING, execution.getStatus());
         assertTrue(execution.isSuperseded());
+        assertFalse(execution.isPauseRequested());
         assertFalse(execution.complete(Map.of("answer", "duplicate")));
     }
 
