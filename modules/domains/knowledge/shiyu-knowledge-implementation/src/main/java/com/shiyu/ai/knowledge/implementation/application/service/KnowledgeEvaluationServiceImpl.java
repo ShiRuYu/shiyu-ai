@@ -1,6 +1,7 @@
 package com.shiyu.ai.knowledge.implementation.application.service;
 
 
+import com.shiyu.ai.knowledge.contract.model.RetrievalMode;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeEvaluationService.CaseResult;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeEvaluationService.CaseView;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeEvaluationService.CreateCaseRequest;
@@ -15,7 +16,7 @@ import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeEvaluationService;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeSpaceService;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeEvaluationCaseBO;
-import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeEnterpriseRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeRecordRepository;
 import com.shiyu.ai.knowledge.implementation.infrastructure.index.service.KnowledgeIndexService;
 
 import lombok.RequiredArgsConstructor;
@@ -38,7 +39,7 @@ public class KnowledgeEvaluationServiceImpl implements KnowledgeEvaluationServic
     /**
      * 仓储，表示当前对象中的对应属性。
      */
-    private final KnowledgeEnterpriseRepository repository;
+    private final KnowledgeRecordRepository repository;
     /**
      * spaceService 属性，保存当前对象中的业务数据或协作依赖。
      */
@@ -144,7 +145,7 @@ public class KnowledgeEvaluationServiceImpl implements KnowledgeEvaluationServic
                                 actor,
                                 value.getSpaceId(),
                                 value.getQuestion(),
-                                "HYBRID",
+                                RetrievalMode.HYBRID,
                                 topK,
                                 0D,
                                 true)

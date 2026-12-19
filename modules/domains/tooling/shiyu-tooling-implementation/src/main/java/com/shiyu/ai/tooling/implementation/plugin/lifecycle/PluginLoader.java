@@ -1,5 +1,6 @@
 package com.shiyu.ai.tooling.implementation.plugin.lifecycle;
 
+import com.shiyu.ai.tooling.implementation.plugin.sandbox.PluginSandbox;
 import com.shiyu.ai.tooling.implementation.plugin.security.PluginSignatureVerifier;
 import com.shiyu.ai.tooling.implementation.plugin.security.TrustedPublisherRegistry;
 import com.shiyu.ai.tooling.contract.plugin.spi.Plugin;
@@ -44,6 +45,12 @@ public class PluginLoader {
     /** 插件 ID → ClassLoader 映射，用于后续关闭 */
     private final Map<String, URLClassLoader> classLoaders = new ConcurrentHashMap<>();
 
+    /** 插件 ID → 已加载实例映射；同 ID 重载覆盖时用于销毁被替换的旧实例。 */
+    private final Map<String, Plugin> loadedPlugins = new ConcurrentHashMap<>();
+
+    /** 重载销毁旧实例时的超时与异常隔离，与 PluginManager 的生命周期调用一致。 */
+    private final PluginSandbox sandbox = new PluginSandbox();
+
     /** 受信任的插件发布者，未配置时不信任任何人。 */
     private final TrustedPublisherRegistry publishers;
 
@@ -86,10 +93,8 @@ public class PluginLoader {
             ServiceLoader<Plugin> serviceLoader = ServiceLoader.load(Plugin.class, classLoader);
             for (Plugin plugin : serviceLoader) {
                 if (plugin.getId().equals(descriptor.getId())) {
-                    descriptor.setState(PluginState.RESOLVED);
-                    classLoaders.put(descriptor.getId(), classLoader);
                     log.info("插件已从 JAR 加载: {} v{}", plugin.getName(), plugin.getVersion());
-                    return plugin;
+                    return registerLoaded(descriptor, plugin, classLoader);
                 }
             }
 
@@ -97,23 +102,49 @@ public class PluginLoader {
             if (descriptor.getEntryClass() != null) {
                 Class<?> clazz = classLoader.loadClass(descriptor.getEntryClass());
                 Plugin plugin = (Plugin) clazz.getDeclaredConstructor().newInstance();
-                descriptor.setState(PluginState.RESOLVED);
-                classLoaders.put(descriptor.getId(), classLoader);
                 log.info("插件已通过反射加载: {} v{}", plugin.getName(), plugin.getVersion());
-                return plugin;
+                return registerLoaded(descriptor, plugin, classLoader);
             }
 
             throw new IllegalStateException("JAR 中未找到 Plugin 实现: " + jarPath);
         } catch (Exception e) {
-            closeClassLoader(descriptor.getId());
+            // 只关闭本次新建的加载器。同 ID 旧插件的加载器仍在注册表中，
+            // 本次加载失败不影响旧插件继续运行，也不误关其加载器。
+            String pluginId = descriptor == null ? null : descriptor.getId();
+            if (classLoader != null) {
+                if (pluginId != null && classLoaders.remove(pluginId, classLoader)) {
+                    loadedPlugins.remove(pluginId);
+                }
+                closeQuietly(pluginId, classLoader);
+            }
             log.error(
                     "插件加载失败: jarPathLength={}, errorType={}, errorMessageLength={}",
                     valueLength(jarPath),
                     e.getClass().getSimpleName(),
                     valueLength(e.getMessage()));
-            descriptor.setState(PluginState.FAILED);
+            if (descriptor != null) {
+                descriptor.setState(PluginState.FAILED);
+            }
             throw new RuntimeException("插件加载失败: " + jarPath, e);
         }
+    }
+
+    /**
+     * 登记一次成功加载。同 ID 已有旧实例时（重载），新实例先登记，再销毁旧实例并关闭旧
+     * ClassLoader，避免旧加载器的文件句柄与元空间泄漏；新加载失败时走不到这里，旧插件原样保留。
+     */
+    private Plugin registerLoaded(
+            PluginDescriptor descriptor, Plugin plugin, URLClassLoader classLoader) {
+        descriptor.setState(PluginState.RESOLVED);
+        Plugin previousPlugin = loadedPlugins.put(descriptor.getId(), plugin);
+        URLClassLoader previousLoader = classLoaders.put(descriptor.getId(), classLoader);
+        if (previousPlugin != null && previousPlugin != plugin) {
+            destroyQuietly(descriptor.getId(), previousPlugin);
+        }
+        if (previousLoader != null && previousLoader != classLoader) {
+            closeQuietly(descriptor.getId(), previousLoader);
+        }
+        return plugin;
     }
 
     /** 从插件目录加载所有插件；未通过签名校验的 JAR 会被拒绝并记录原因。 */
@@ -125,6 +156,14 @@ public class PluginLoader {
             try {
                 PluginDescriptor descriptor = readDescriptorFromJar(jar.toPath());
                 if (descriptor != null) {
+                    if (manager.getDescriptor(descriptor.getId()) != null) {
+                        // 已安装的插件不重复加载：避免重扫时销毁运行中的旧实例，
+                        // 更新插件应先卸载再重新扫描。
+                        log.warn(
+                                "插件已安装，跳过重复加载: pluginIdLength={}",
+                                valueLength(descriptor.getId()));
+                        continue;
+                    }
                     Plugin plugin = loadFromJar(jar.toPath(), descriptor);
                     manager.install(descriptor, plugin);
                 }
@@ -144,28 +183,63 @@ public class PluginLoader {
         }
     }
 
-    /** 关闭指定插件的 ClassLoader */
+    /**
+     * 关闭指定插件的 ClassLoader 并忘记其加载记录。幂等：重复调用或插件不存在时无操作。
+     *
+     * <p>实例的 {@code destroy()} 由 {@code PluginManager.uninstall} 负责（与 stop 同属生命周期），
+     * 此处只释放加载器资源，避免同一实例被销毁两次。
+     */
     public void closeClassLoader(String pluginId) {
+        loadedPlugins.remove(pluginId);
         URLClassLoader cl = classLoaders.remove(pluginId);
         if (cl != null) {
-            try {
-                cl.close();
-                log.debug("插件 ClassLoader 已关闭: {}", pluginId);
-            } catch (Exception e) {
-                log.warn(
-                        "关闭插件 ClassLoader 失败: pluginIdLength={}, errorType={},"
-                                + " errorMessageLength={}",
-                        valueLength(pluginId),
-                        e.getClass().getSimpleName(),
-                        valueLength(e.getMessage()));
-            }
+            closeQuietly(pluginId, cl);
         }
     }
 
-    /** 关闭所有 ClassLoader */
+    /** 关闭所有 ClassLoader（关机时兜底清理未安装插件的加载器）。 */
     public void closeAll() {
         for (String pluginId : classLoaders.keySet()) {
             closeClassLoader(pluginId);
+        }
+    }
+
+    /** 当前登记的 ClassLoader，供测试断言关闭状态；未登记时返回 null。 */
+    URLClassLoader classLoaderOf(String pluginId) {
+        return classLoaders.get(pluginId);
+    }
+
+    /** 关闭加载器，失败只记录不抛出；URLClassLoader.close 本身幂等。 */
+    private void closeQuietly(String pluginId, URLClassLoader classLoader) {
+        try {
+            classLoader.close();
+            log.debug("插件 ClassLoader 已关闭: {}", pluginId);
+        } catch (Exception e) {
+            log.warn(
+                    "关闭插件 ClassLoader 失败: pluginIdLength={}, errorType={},"
+                            + " errorMessageLength={}",
+                    valueLength(pluginId),
+                    e.getClass().getSimpleName(),
+                    valueLength(e.getMessage()));
+        }
+    }
+
+    /** 销毁被重载替换的旧实例，异常或超时只记录，不阻断新插件登记。 */
+    private void destroyQuietly(String pluginId, Plugin plugin) {
+        try {
+            sandbox.executeInSandbox(
+                    pluginId,
+                    () -> {
+                        plugin.destroy();
+                        return null;
+                    });
+        } catch (Exception e) {
+            log.warn(
+                    "插件销毁失败（不阻断重载）: pluginIdLength={}, errorType={},"
+                            + " errorMessageLength={}",
+                    valueLength(pluginId),
+                    e.getClass().getSimpleName(),
+                    valueLength(e.getMessage()));
         }
     }
 

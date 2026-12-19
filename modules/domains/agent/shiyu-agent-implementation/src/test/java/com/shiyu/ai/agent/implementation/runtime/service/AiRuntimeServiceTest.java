@@ -35,8 +35,8 @@ class AiRuntimeServiceTest {
     @Test
     void publishChecksTheTenantOwnedAgentVersionInsteadOfTrustingClientGraphStatus() {
         AgentAdminRepository agents = mock(AgentAdminRepository.class);
-        AiRuntimeService service = new AiRuntimeService(
-                new InMemoryAiRunRepository(), new InMemoryAiAppRepository(), agents);
+        AiAppService service =
+                new AiAppService(new InMemoryAiAppRepository(), agents);
         TenantId tenant = new TenantId(1);
         AiApp app = service.createApp(tenant, 2, "Agent", "demo");
         AiAppVersion missing = service.createVersion(app.id(), tenant, 2, "missing",
@@ -66,8 +66,8 @@ class AiRuntimeServiceTest {
     @Test
     void publishRequiresAnActiveCurrentAgentVersionWithGraph() {
         AgentAdminRepository agents = mock(AgentAdminRepository.class);
-        AiRuntimeService service = new AiRuntimeService(
-                new InMemoryAiRunRepository(), new InMemoryAiAppRepository(), agents);
+        AiAppService service =
+                new AiAppService(new InMemoryAiAppRepository(), agents);
         TenantId tenant = new TenantId(1);
         AiApp app = service.createApp(tenant, 2, "Agent", "demo");
         AiAppVersion bound = service.createVersion(app.id(), tenant, 2, "bound",
@@ -117,9 +117,11 @@ class AiRuntimeServiceTest {
 
     @Test
     void appVersionsArePublishedBeforeExecution() {
-        AiRuntimeService service = new AiRuntimeService();
-        AiApp app = service.createApp(new TenantId(1), 2, "Tutor", "demo");
-        AiAppVersion version = service.createVersion(app.id(), new TenantId(1), 2, "1.0.0", "{}");
+        AiAppService apps = new AiAppService();
+        AiRuntimeService service =
+                new AiRuntimeService(new InMemoryAiRunRepository(), apps);
+        AiApp app = apps.createApp(new TenantId(1), 2, "Tutor", "demo");
+        AiAppVersion version = apps.createVersion(app.id(), new TenantId(1), 2, "1.0.0", "{}");
         AiRunContext context =
                 new AiRunContext(
                         new TenantId(1),
@@ -141,7 +143,7 @@ class AiRuntimeServiceTest {
                                 "model",
                                 "prompt"));
 
-        service.publish(app.id(), version.id(), new TenantId(1), 2);
+        apps.publish(app.id(), version.id(), new TenantId(1), 2);
         AiRun run =
                 service.startRun(
                         context, AiRunSource.CONVERSATION, "generation", "model", "prompt");
@@ -163,11 +165,13 @@ class AiRuntimeServiceTest {
 
     @Test
     void versionWithoutItsAppCannotStartOrCreateAnOrphanRun() {
-        AiRuntimeService service = new AiRuntimeService();
+        AiAppService apps = new AiAppService();
+        AiRuntimeService service =
+                new AiRuntimeService(new InMemoryAiRunRepository(), apps);
         TenantId tenant = new TenantId(1);
-        AiApp app = service.createApp(tenant, 2, "Tutor", "demo");
-        AiAppVersion version = service.createVersion(app.id(), tenant, 2, "v1", "{}");
-        service.publish(app.id(), version.id(), tenant, 2);
+        AiApp app = apps.createApp(tenant, 2, "Tutor", "demo");
+        AiAppVersion version = apps.createVersion(app.id(), tenant, 2, "v1", "{}");
+        apps.publish(app.id(), version.id(), tenant, 2);
         AiRunContext detachedVersion = new AiRunContext(tenant, 2, null, version.id(),
                 "conversation", null, null, null, Map.of());
 
@@ -192,7 +196,7 @@ class AiRuntimeServiceTest {
                         redacted, createdAt, turnId, stepId, providerRequestId);
             }
         };
-        AiRuntimeService service = new AiRuntimeService(runs, new InMemoryAiAppRepository());
+        AiRuntimeService service = new AiRuntimeService(runs, new AiAppService());
         TenantId tenant = new TenantId(1);
         AiRunContext context = new AiRunContext(tenant, 2, null, null,
                 null, null, null, null, Map.of());
@@ -209,13 +213,15 @@ class AiRuntimeServiceTest {
 
     @Test
     void supersededPublishedAppVersionCannotStartANewRun() {
-        AiRuntimeService service = new AiRuntimeService();
+        AiAppService apps = new AiAppService();
+        AiRuntimeService service =
+                new AiRuntimeService(new InMemoryAiRunRepository(), apps);
         TenantId tenant = new TenantId(1);
-        AiApp app = service.createApp(tenant, 2, "Tutor", "demo");
-        AiAppVersion first = service.createVersion(app.id(), tenant, 2, "v1", "{}");
-        service.publish(app.id(), first.id(), tenant, 2);
-        AiAppVersion second = service.createVersion(app.id(), tenant, 2, "v2", "{}");
-        service.publish(app.id(), second.id(), tenant, 2);
+        AiApp app = apps.createApp(tenant, 2, "Tutor", "demo");
+        AiAppVersion first = apps.createVersion(app.id(), tenant, 2, "v1", "{}");
+        apps.publish(app.id(), first.id(), tenant, 2);
+        AiAppVersion second = apps.createVersion(app.id(), tenant, 2, "v2", "{}");
+        apps.publish(app.id(), second.id(), tenant, 2);
         AiRunContext stale = new AiRunContext(tenant, 2, app.id(), first.id(),
                 "conversation", null, null, null, Map.of());
 
@@ -236,7 +242,7 @@ class AiRuntimeServiceTest {
                 "{}", "DRAFT", now, null);
         when(apps.find("app", tenant, 2)).thenReturn(Optional.of(app));
         when(apps.findVersion("app", "version", tenant)).thenReturn(Optional.of(draft));
-        AiRuntimeService service = new AiRuntimeService(new InMemoryAiRunRepository(), apps);
+        AiAppService service = new AiAppService(apps);
 
         assertThrows(IllegalStateException.class,
                 () -> service.publish("app", "version", tenant, 2));
@@ -253,7 +259,7 @@ class AiRuntimeServiceTest {
         AiApp app = new AiApp("app", tenant, new UserId(2), "Tutor", "demo",
                 "ACTIVE", "version", now, now);
         when(apps.find("app", tenant, 2)).thenReturn(Optional.of(app));
-        AiRuntimeService service = new AiRuntimeService(new InMemoryAiRunRepository(), apps);
+        AiAppService service = new AiAppService(apps);
 
         assertThrows(IllegalStateException.class,
                 () -> service.requirePublishedVersion("app", tenant, 2));
@@ -333,7 +339,7 @@ class AiRuntimeServiceTest {
 
     @Test
     void previewExposesOnlyImmutableVersionConfiguration() {
-        AiRuntimeService service = new AiRuntimeService();
+        AiAppService service = new AiAppService();
         AiApp app = service.createApp(new TenantId(1), 2, "Tutor", "demo");
         AiAppVersion version =
                 service.createVersion(
@@ -354,7 +360,7 @@ class AiRuntimeServiceTest {
 
     @Test
     void publishRejectsMalformedConfigurationAndPublishedVersionCannotBeArchived() {
-        AiRuntimeService service = new AiRuntimeService();
+        AiAppService service = new AiAppService();
         AiApp app = service.createApp(new TenantId(1), 2, "Tutor", "demo");
         AiAppVersion invalid = service.createVersion(app.id(), new TenantId(1), 2, "bad", "[]");
         assertThrows(
@@ -372,7 +378,7 @@ class AiRuntimeServiceTest {
 
     @Test
     void publishEnforcesDeclaredValidationAndEvaluationGates() {
-        AiRuntimeService service = new AiRuntimeService();
+        AiAppService service = new AiAppService();
         AiApp app = service.createApp(new TenantId(1), 2, "Tutor", "demo");
         AiAppVersion failed =
                 service.createVersion(
@@ -407,7 +413,7 @@ class AiRuntimeServiceTest {
 
     @Test
     void publishRejectsNonNumericBudgetLimits() {
-        AiRuntimeService service = new AiRuntimeService();
+        AiAppService service = new AiAppService();
         AiApp app = service.createApp(new TenantId(1), 2, "Tutor", "demo");
         for (String limit : List.of("\"maxTokens\":\"unlimited\"", "\"maxCost\":\"free\"")) {
             AiAppVersion invalid = service.createVersion(
@@ -420,7 +426,7 @@ class AiRuntimeServiceTest {
 
     @Test
     void publishRejectsBudgetLimitsOutsideFiniteRange() {
-        AiRuntimeService service = new AiRuntimeService();
+        AiAppService service = new AiAppService();
         AiApp app = service.createApp(new TenantId(1), 2, "Tutor", "demo");
         for (String key : List.of("maxTokens", "maxCost")) {
             AiAppVersion invalid = service.createVersion(
@@ -433,7 +439,7 @@ class AiRuntimeServiceTest {
 
     @Test
     void publishFailsClosedForDeclaredExecutableBindings() {
-        AiRuntimeService service = new AiRuntimeService();
+        AiAppService service = new AiAppService();
         AiApp app = service.createApp(new TenantId(1), 2, "Agent", "demo");
         AiAppVersion missingAgent =
                 service.createVersion(
@@ -499,7 +505,7 @@ class AiRuntimeServiceTest {
     @Test
     void refusesGenerationLinkWhenConcurrentUpdateWins() {
         AiRunRepository runs = spy(new InMemoryAiRunRepository());
-        AiRuntimeService service = new AiRuntimeService(runs, new InMemoryAiAppRepository());
+        AiRuntimeService service = new AiRuntimeService(runs, new AiAppService());
         AiRun run = service.startRun(
                 new AiRunContext(new TenantId(1), 2, null, null,
                         "conversation", null, null, null, Map.of()),
@@ -583,8 +589,10 @@ class AiRuntimeServiceTest {
 
     @Test
     void rejectsInvalidPublishShapesAndProtectsRunUsageBoundaries() {
-        AiRuntimeService service = new AiRuntimeService();
-        AiApp app = service.createApp(new TenantId(1), 2, "Tutor", "demo");
+        AiAppService apps = new AiAppService();
+        AiRuntimeService service =
+                new AiRuntimeService(new InMemoryAiRunRepository(), apps);
+        AiApp app = apps.createApp(new TenantId(1), 2, "Tutor", "demo");
         String[] invalid = {
             "{\"modelRoute\":[]}",
             "{\"knowledgeSpaces\":[\"\"]}",
@@ -598,10 +606,10 @@ class AiRuntimeServiceTest {
         };
         for (int i = 0; i < invalid.length; i++) {
             AiAppVersion version =
-                    service.createVersion(app.id(), new TenantId(1), 2, "invalid-" + i, invalid[i]);
+                    apps.createVersion(app.id(), new TenantId(1), 2, "invalid-" + i, invalid[i]);
             assertThrows(
                     IllegalArgumentException.class,
-                    () -> service.publish(app.id(), version.id(), new TenantId(1), 2));
+                    () -> apps.publish(app.id(), version.id(), new TenantId(1), 2));
         }
         AiRun run =
                 service.startRun(
@@ -662,10 +670,12 @@ class AiRuntimeServiceTest {
 
     @Test
     void handlesMissingAppsVersionsAndGenerationExecutionLookups() {
-        AiRuntimeService service = new AiRuntimeService();
+        AiAppService apps = new AiAppService();
+        AiRuntimeService service =
+                new AiRuntimeService(new InMemoryAiRunRepository(), apps);
         assertThrows(
                 IllegalArgumentException.class,
-                () -> service.requireApp("missing", new TenantId(1), 2));
+                () -> apps.requireApp("missing", new TenantId(1), 2));
         assertThrows(
                 IllegalArgumentException.class,
                 () -> service.requireRun("missing", new TenantId(1), 2));
@@ -676,19 +686,19 @@ class AiRuntimeServiceTest {
                 IllegalArgumentException.class,
                 () -> service.requireExecutionRun("missing", new TenantId(1), 2));
         assertThrows(IllegalArgumentException.class, () -> service.linkGeneration(null, "g"));
-        AiApp app = service.createApp(new TenantId(1), 2, "Tutor", "demo");
-        AiAppVersion draft = service.createVersion(app.id(), new TenantId(1), 2, "1", "{");
+        AiApp app = apps.createApp(new TenantId(1), 2, "Tutor", "demo");
+        AiAppVersion draft = apps.createVersion(app.id(), new TenantId(1), 2, "1", "{");
         assertThrows(
                 IllegalArgumentException.class,
-                () -> service.preview(app.id(), draft.id(), new TenantId(1), 2, "p"));
+                () -> apps.preview(app.id(), draft.id(), new TenantId(1), 2, "p"));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> service.archive(app.id(), "missing", new TenantId(1), 2));
+                () -> apps.archive(app.id(), "missing", new TenantId(1), 2));
     }
 
     @Test
     void listsVersionsArchivesDraftsAndRequiresPublishedVersion() {
-        AiRuntimeService service = new AiRuntimeService();
+        AiAppService service = new AiAppService();
         AiApp app = service.createApp(new TenantId(1), 2, "Tutor", "demo");
         AiAppVersion draft = service.createVersion(app.id(), new TenantId(1), 2, "draft", "{}");
         assertEquals(1, service.listApps(new TenantId(1), 2, 10).size());
@@ -705,7 +715,7 @@ class AiRuntimeServiceTest {
 
     @Test
     void coversRuntimeConfigurationBoundaryHelpers() throws Exception {
-        AiRuntimeService service = new AiRuntimeService();
+        AiAppService service = new AiAppService();
         invoke(service, "validateConfig", (Object) null);
         invoke(service, "validateConfig", "{}");
         invoke(service, "validateConfig", "{\"evaluation\":{\"passRate\":0.8}}");
@@ -743,9 +753,9 @@ class AiRuntimeServiceTest {
         assertEquals(64, ((String) invoke(service, "hash", "hello")).length());
     }
 
-    private static Object invoke(AiRuntimeService service, String name, Object... args)
+    private static Object invoke(Object service, String name, Object... args)
             throws Exception {
-        for (var method : AiRuntimeService.class.getDeclaredMethods()) {
+        for (var method : service.getClass().getDeclaredMethods()) {
             if (!method.getName().equals(name) || method.getParameterCount() != args.length)
                 continue;
             method.setAccessible(true);

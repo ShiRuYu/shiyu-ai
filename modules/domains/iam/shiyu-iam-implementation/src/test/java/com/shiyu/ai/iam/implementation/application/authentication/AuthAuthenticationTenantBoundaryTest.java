@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.iam.implementation.application.identity.AuthTenantContextSupport;
+import com.shiyu.ai.iam.implementation.application.identity.LoginContextCodec;
 import com.shiyu.ai.iam.implementation.domain.model.RoleBO;
 import com.shiyu.ai.iam.implementation.domain.model.TenantBO;
 import com.shiyu.ai.iam.implementation.domain.model.UserBO;
@@ -118,7 +119,8 @@ class AuthAuthenticationTenantBoundaryTest {
                 "switchMode", "PARENT_SUPER_ADMIN");
         when(contexts.parseExtInfo(user.getExtInfo())).thenReturn(saved);
         when(contexts.resolveCurrentTenantId(user.getExtInfo(), List.of())).thenReturn(20L);
-        when(contexts.isDelegatedTenantContext(saved, List.of(), 20L)).thenReturn(true);
+        when(contexts.isDelegatedTenantContext(LoginContextCodec.decode(saved), List.of(), 20L))
+                .thenReturn(true);
         when(contexts.findTenantSuperRole(20L))
                 .thenReturn(role(40L, 99L, "tenant_super", 1));
 
@@ -150,7 +152,6 @@ class AuthAuthenticationTenantBoundaryTest {
                 .thenReturn(Map.of("homeTenantId", 10L, "currentTenantId", 10L));
         when(contexts.resolveCurrentTenantId(user.getExtInfo(), grants)).thenReturn(10L);
         when(tenantRoles.selectTenantById(new TenantId(10L))).thenReturn(tenant(10L));
-        when(contexts.numberValue(10L)).thenReturn(10L);
         for (UserScopeRoleBO grant : grants) {
             when(contexts.isActiveAssignment(grant)).thenReturn(true);
         }
@@ -203,7 +204,6 @@ class AuthAuthenticationTenantBoundaryTest {
                 .thenReturn(Map.of("homeTenantId", 10L, "currentTenantId", 20L));
         when(contexts.resolveCurrentTenantId(user.getExtInfo(), grants)).thenReturn(20L);
         when(tenantRoles.selectTenantById(new TenantId(20L))).thenReturn(tenant(20L));
-        when(contexts.numberValue(10L)).thenReturn(10L);
         when(contexts.isActiveAssignment(homeGrant)).thenReturn(true);
         when(contexts.isActiveAssignment(currentGrant)).thenReturn(true);
         when(contexts.resolveCurrentRoleForTenant(null, List.of(currentRole), grants, 20L))
@@ -249,7 +249,6 @@ class AuthAuthenticationTenantBoundaryTest {
         when(contexts.parseExtInfo(user.getExtInfo())).thenReturn(saved);
         when(contexts.resolveCurrentTenantId(user.getExtInfo(), grants)).thenReturn(20L);
         when(tenantRoles.selectTenantById(new TenantId(20L))).thenReturn(tenant(20L));
-        when(contexts.numberValue(10L)).thenReturn(10L);
         when(contexts.isActiveAssignment(currentGrant)).thenReturn(true);
         when(contexts.findTenantSuperRole(20L)).thenReturn(new RoleBO());
         when(contexts.buildExtInfo(any(), any(), any(), any(LocalDateTime.class), any()))
@@ -308,7 +307,6 @@ class AuthAuthenticationTenantBoundaryTest {
                 .thenReturn(Map.of("homeTenantId", 10L, "currentTenantId", 20L));
         when(contexts.resolveCurrentTenantId(user.getExtInfo(), grants)).thenReturn(20L);
         when(tenantRoles.selectTenantById(new TenantId(20L))).thenReturn(tenant(20L));
-        when(contexts.numberValue(10L)).thenReturn(10L);
         when(contexts.isActiveAssignment(homeGrant)).thenReturn(true);
         when(contexts.isActiveAssignment(currentGrant)).thenReturn(true);
         when(contexts.resolveCurrentRoleForTenant(null, List.of(currentRole), grants, 20L))

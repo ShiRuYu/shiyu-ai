@@ -77,10 +77,9 @@ public class KnowledgeRelationServiceImpl
                                                                         .equals(
                                                                                 candidate
                                                                                         .getTargetId())
-                                                                && existing.getRelationType()
-                                                                        .equals(
-                                                                                candidate
-                                                                                        .getRelationType())))
+                                                                && java.util.Objects.equals(
+                                                                        existing.getRelationType(),
+                                                                        candidate.getRelationType())))
                 .forEach(relations::add);
         return relations.stream()
                 .map(
@@ -94,7 +93,9 @@ public class KnowledgeRelationServiceImpl
                             return new RelationView(
                                     relation.getSourceId(),
                                     relation.getTargetId(),
-                                    relation.getRelationType(),
+                                    relation.getRelationType() == null
+                                            ? null
+                                            : relation.getRelationType().code(),
                                     relation.getWeight(),
                                     relationSource == null
                                             ? null
@@ -114,7 +115,7 @@ public class KnowledgeRelationServiceImpl
                         actor.tenantId(),
                         source.getSpaceId(),
                         knowledgeId,
-                        RelationType.PRE.name());
+                        RelationType.PRE);
         return relations.stream()
                 .map(r -> knowledgeRepository.findById(actor.tenantId(), r.getTargetId()))
                 .filter(k -> k != null)
@@ -132,7 +133,7 @@ public class KnowledgeRelationServiceImpl
                         actor.tenantId(),
                         source.getSpaceId(),
                         knowledgeId,
-                        RelationType.PRE.name());
+                        RelationType.PRE);
         return relations.stream()
                 .map(r -> knowledgeRepository.findById(actor.tenantId(), r.getSourceId()))
                 .filter(k -> k != null)
@@ -150,7 +151,7 @@ public class KnowledgeRelationServiceImpl
                         actor.tenantId(),
                         source.getSpaceId(),
                         knowledgeId,
-                        RelationType.RELATED.name());
+                        RelationType.RELATED);
         return relations.stream()
                 .map(r -> knowledgeRepository.findById(actor.tenantId(), r.getTargetId()))
                 .filter(k -> k != null)
@@ -178,7 +179,7 @@ public class KnowledgeRelationServiceImpl
         spaceService.requireAccess(
                 source.getSpaceId(), KnowledgeSpaceService.SpaceRole.EDITOR, actor);
         if (relationRepository.exists(
-                actor.tenantId(), source.getSpaceId(), sourceId, targetId, type.name())) {
+                actor.tenantId(), source.getSpaceId(), sourceId, targetId, type)) {
             throw new ServiceException("知识关系已存在");
         }
         if (type == RelationType.PRE
@@ -190,7 +191,7 @@ public class KnowledgeRelationServiceImpl
         relation.setSpaceId(source.getSpaceId());
         relation.setSourceId(sourceId);
         relation.setTargetId(targetId);
-        relation.setRelationType(type.name());
+        relation.setRelationType(type);
         relation.setWeight(weight != null ? weight : 1.0);
         relation.setCreateTime(LocalDateTime.now());
         relation.setStatus(1);
@@ -200,7 +201,7 @@ public class KnowledgeRelationServiceImpl
         }
 
         knowledgeGraph.addEdge(
-                actor.tenantId(), sourceId, targetId, type.name(), relation.getWeight());
+                actor.tenantId(), sourceId, targetId, type, relation.getWeight());
     }
 
     @Override
@@ -211,8 +212,8 @@ public class KnowledgeRelationServiceImpl
         spaceService.requireAccess(
                 source.getSpaceId(), KnowledgeSpaceService.SpaceRole.EDITOR, actor);
         relationRepository.deleteBySourceAndTargetAndType(
-                actor.tenantId(), source.getSpaceId(), sourceId, targetId, type.name());
-        knowledgeGraph.removeEdge(actor.tenantId(), sourceId, targetId, type.name());
+                actor.tenantId(), source.getSpaceId(), sourceId, targetId, type);
+        knowledgeGraph.removeEdge(actor.tenantId(), sourceId, targetId, type);
     }
 
     @Override

@@ -1,7 +1,7 @@
 package com.shiyu.ai.common.event.outbox;
 
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
-import com.shiyu.ai.common.event.api.InfrastructureEventPublisher;
+import com.shiyu.ai.common.event.api.DomainEventPublisher;
 import com.shiyu.ai.common.event.config.EventInfrastructureProperties;
 import com.shiyu.ai.kernel.context.TenantScope;
 import com.shiyu.ai.kernel.event.DomainEventEnvelope;
@@ -18,7 +18,7 @@ import java.util.UUID;
 /**
  * 发布 Jdbc Outbox 事件 相关的领域事件或基础设施消息。
  */
-public class JdbcOutboxEventPublisher implements InfrastructureEventPublisher {
+public class JdbcOutboxEventPublisher implements DomainEventPublisher {
 
     /**
      * JDBC，表示当前对象中的对应属性。

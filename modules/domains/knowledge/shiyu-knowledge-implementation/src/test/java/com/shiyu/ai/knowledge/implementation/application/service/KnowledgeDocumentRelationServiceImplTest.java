@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.shiyu.ai.knowledge.implementation.domain.KnowledgeDocRelationType;
+import com.shiyu.ai.knowledge.implementation.domain.DocumentRelationType;
 import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.TenantId;
@@ -43,7 +45,7 @@ class KnowledgeDocumentRelationServiceImplTest {
         KnowledgeDocumentBO doc = document(11L, 3L, "doc");
         when(points.findById(ACTOR.tenantId(), 7L)).thenReturn(point);
         when(documents.selectById(ACTOR.tenantId(), 11L)).thenReturn(doc);
-        KnowledgeDocRelationBO relation = pointRelation(11L, 7L, "SUPPORTS");
+        KnowledgeDocRelationBO relation = pointRelation(11L, 7L, KnowledgeDocRelationType.SUPPORTS);
         when(relations.selectByKnowledgeId(ACTOR.tenantId(), 3L, 7L)).thenReturn(List.of(relation));
 
         KnowledgeDocumentRelationServiceImpl service =
@@ -58,10 +60,8 @@ class KnowledgeDocumentRelationServiceImplTest {
                         argThat(
                                 items ->
                                         items.size() == 1
-                                                && "SUPPORTS"
-                                                        .equals(
-                                                                items.getFirst()
-                                                                        .getRelationType())));
+                                                && KnowledgeDocRelationType.SUPPORTS
+                                                        == items.getFirst().getRelationType()));
 
         when(relations.selectByDocId(ACTOR.tenantId(), 3L, 11L)).thenReturn(List.of(relation));
         assertEquals(List.of(7L), service.listPointIds(ACTOR, 11L));
@@ -141,7 +141,7 @@ class KnowledgeDocumentRelationServiceImplTest {
         record.setId(9L);
         record.setTargetDocumentId(12L);
         record.setSourceDocumentId(11L);
-        record.setRelationType("REFERENCES");
+        record.setRelationType(DocumentRelationType.REFERENCES);
         when(documentRelations.selectBySource(ACTOR.tenantId(), 3L, 11L))
                 .thenReturn(List.of(record));
         KnowledgeDocumentRelationServiceImpl service =
@@ -161,10 +161,8 @@ class KnowledgeDocumentRelationServiceImplTest {
                         argThat(
                                 items ->
                                         items.size() == 1
-                                                && "RELATED_TO"
-                                                        .equals(
-                                                                items.getFirst()
-                                                                        .getRelationType())));
+                                                && DocumentRelationType.RELATED_TO
+                                                        == items.getFirst().getRelationType()));
         service.removeDocumentRelations(ACTOR, 11L);
         verify(relations).deleteByDocId(ACTOR.tenantId(), 3L, 11L);
         verify(documentRelations).deleteByDocument(ACTOR.tenantId(), 11L);
@@ -184,9 +182,9 @@ class KnowledgeDocumentRelationServiceImplTest {
         when(points.findById(ACTOR.tenantId(), 7L)).thenReturn(point);
         when(documents.selectById(ACTOR.tenantId(), 11L)).thenReturn(matching);
         when(documents.selectById(ACTOR.tenantId(), 12L)).thenReturn(foreign);
-        KnowledgeDocRelationBO nullRelation = pointRelation(null, 7L, "RELATED");
-        KnowledgeDocRelationBO foreignRelation = pointRelation(12L, 7L, "RELATED");
-        KnowledgeDocRelationBO matchingRelation = pointRelation(11L, 7L, "RELATED");
+        KnowledgeDocRelationBO nullRelation = pointRelation(null, 7L, KnowledgeDocRelationType.RELATED);
+        KnowledgeDocRelationBO foreignRelation = pointRelation(12L, 7L, KnowledgeDocRelationType.RELATED);
+        KnowledgeDocRelationBO matchingRelation = pointRelation(11L, 7L, KnowledgeDocRelationType.RELATED);
         when(relations.selectByKnowledgeId(ACTOR.tenantId(), 3L, 7L))
                 .thenReturn(List.of(nullRelation, foreignRelation, matchingRelation));
         KnowledgeDocumentRelationServiceImpl service =
@@ -233,7 +231,7 @@ class KnowledgeDocumentRelationServiceImplTest {
         missingTarget.setId(10L);
         missingTarget.setSourceDocumentId(11L);
         missingTarget.setTargetDocumentId(12L);
-        missingTarget.setRelationType("REFERENCES");
+        missingTarget.setRelationType(DocumentRelationType.REFERENCES);
         when(documentRelations.selectBySource(ACTOR.tenantId(), 3L, 11L))
                 .thenReturn(List.of(missingTarget));
         when(documents.selectById(ACTOR.tenantId(), 12L)).thenReturn(null);
@@ -275,7 +273,8 @@ class KnowledgeDocumentRelationServiceImplTest {
         return value;
     }
 
-    private static KnowledgeDocRelationBO pointRelation(Long docId, Long pointId, String type) {
+    private static KnowledgeDocRelationBO pointRelation(
+            Long docId, Long pointId, KnowledgeDocRelationType type) {
         KnowledgeDocRelationBO value = new KnowledgeDocRelationBO();
         value.setDocId(docId);
         value.setKnowledgeId(pointId);

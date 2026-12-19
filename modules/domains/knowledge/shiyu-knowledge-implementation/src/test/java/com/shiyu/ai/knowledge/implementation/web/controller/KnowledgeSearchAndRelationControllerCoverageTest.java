@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.shiyu.ai.knowledge.contract.model.RetrievalMode;
 import com.shiyu.ai.common.foundation.context.model.UserContext;
 import com.shiyu.ai.common.foundation.context.UserContextHolder;
 import com.shiyu.ai.kernel.context.ActorContext;
@@ -48,7 +49,7 @@ class KnowledgeSearchAndRelationControllerCoverageTest {
                         any(ActorContext.class),
                         eq(3L),
                         anyString(),
-                        anyString(),
+                        any(RetrievalMode.class),
                         anyInt(),
                         anyDouble(),
                         anyBoolean()))
@@ -60,11 +61,31 @@ class KnowledgeSearchAndRelationControllerCoverageTest {
                 new KnowledgeSearchController.SearchRequest(3L, "query", "vector", 10, 0.5, true);
         assertTrue(controller.search(defaults, "1").isSuccess());
         assertTrue(controller.search(explicit, "v1").isSuccess());
+        // 前端历史别名 SEMANTIC 在 Web 入参处归一为 VECTOR，响应回显保持原值
+        KnowledgeSearchController.SearchRequest semantic =
+                new KnowledgeSearchController.SearchRequest(3L, "query", "SEMANTIC", 5, null, null);
+        assertEquals("SEMANTIC", controller.search(semantic, "1").getData().mode());
+        verify(index)
+                .hybridSearch(
+                        any(ActorContext.class),
+                        eq(3L),
+                        eq("query"),
+                        eq(RetrievalMode.VECTOR),
+                        eq(5),
+                        anyDouble(),
+                        anyBoolean());
+        assertThrows(
+                RuntimeException.class,
+                () ->
+                        controller.search(
+                                new KnowledgeSearchController.SearchRequest(
+                                        3L, "query", "INVALID", 5, null, null),
+                                "1"));
         assertTrue(
                 controller
                         .rebuild(new KnowledgeSearchController.RebuildRequest(3L), "1")
                         .isSuccess());
-        verify(spaces, times(2))
+        verify(spaces, times(4))
                 .requireAccess(anyLong(), eq(KnowledgeSpaceService.SpaceRole.VIEWER), any());
         verify(spaces).requireAccess(eq(3L), eq(KnowledgeSpaceService.SpaceRole.ADMIN), any());
     }

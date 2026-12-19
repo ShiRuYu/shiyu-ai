@@ -17,6 +17,7 @@ import com.shiyu.ai.conversation.implementation.domain.model.ConversationMessage
 import com.shiyu.ai.conversation.implementation.domain.model.ConversationStatus;
 import com.shiyu.ai.conversation.implementation.domain.port.*;
 import com.shiyu.ai.conversation.implementation.domain.port.ConversationRepository;
+import com.shiyu.ai.conversation.implementation.web.adapter.OpenAiProtocolAdapter;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.UserId;
 import com.shiyu.ai.model.contract.api.ChatEngine;
@@ -39,7 +40,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * 验证 Open AI Compatible Controller 相关功能、边界条件、异常路径和协作行为。
+ * 验证 OpenAI 兼容端点的模型调用、运行时记录、会话持久化和流式收尾编排。
  */
 class OpenAiCompatibleControllerTest {
     private final ChatEngine engine = mock(ChatEngine.class);
@@ -47,8 +48,9 @@ class OpenAiCompatibleControllerTest {
     private final ConversationService conversations = mock(ConversationService.class);
     private final ConversationRepository repository = mock(ConversationRepository.class);
     private final AiRuntimePort runtime = mock(AiRuntimePort.class);
+    private final OpenAiProtocolAdapter adapter = new OpenAiProtocolAdapter(models);
     private final OpenAiCompatibleController controller =
-            new OpenAiCompatibleController(engine, models, conversations, repository, runtime);
+            new OpenAiCompatibleController(engine, adapter, conversations, repository, runtime);
     private final AiRun run =
             new AiRun(
                     "run1",
@@ -107,7 +109,7 @@ class OpenAiCompatibleControllerTest {
                         .build();
         when(engine.chat(any())).thenReturn(response);
         var request =
-                new OpenAiCompatibleController.ChatCompletionRequest(
+                new OpenAiProtocolAdapter.ChatCompletionRequest(
                         "gpt",
                         null,
                         List.of(
@@ -138,7 +140,7 @@ class OpenAiCompatibleControllerTest {
         assertEquals(1, ((Map<?, ?>) completion).get("usage") instanceof Map ? 1 : 0);
 
         var responses =
-                new OpenAiCompatibleController.ResponsesRequest(
+                new OpenAiProtocolAdapter.ResponsesRequest(
                         "gpt", "openai", "hello", false, false, null, 999999, null, null, null);
         Object output = controller.responses(responses);
         assertEquals("response", ((Map<?, ?>) output).get("object"));
@@ -180,7 +182,7 @@ class OpenAiCompatibleControllerTest {
                         ChatResponse.builder().eventType("COMPLETED").build());
         when(engine.stream(any())).thenReturn(Flux.fromIterable(chunks));
         var request =
-                new OpenAiCompatibleController.ChatCompletionRequest(
+                new OpenAiProtocolAdapter.ChatCompletionRequest(
                         "gpt",
                         null,
                         List.of(Map.of("role", "user", "content", "hi")),
@@ -216,7 +218,7 @@ class OpenAiCompatibleControllerTest {
                                 .errorMessage("provider down")
                                 .build());
         var request =
-                new OpenAiCompatibleController.ChatCompletionRequest(
+                new OpenAiProtocolAdapter.ChatCompletionRequest(
                         "gpt",
                         null,
                         List.of(Map.of("role", "user", "content", "hi")),
@@ -231,7 +233,7 @@ class OpenAiCompatibleControllerTest {
                 org.springframework.web.server.ResponseStatusException.class,
                 () -> controller.chatCompletions(request));
         var invalid =
-                new OpenAiCompatibleController.ChatCompletionRequest(
+                new OpenAiProtocolAdapter.ChatCompletionRequest(
                         "gpt",
                         null,
                         List.of(),
@@ -250,14 +252,14 @@ class OpenAiCompatibleControllerTest {
     @Test
     void rejectsEmptyOrNullChatMessagesBeforeStartingAProviderRun() {
         var empty =
-                new OpenAiCompatibleController.ChatCompletionRequest(
+                new OpenAiProtocolAdapter.ChatCompletionRequest(
                         "gpt", null, List.of(), false, false, null, null, null, null, null);
         assertThrows(
                 org.springframework.web.server.ResponseStatusException.class,
                 () -> controller.chatCompletions(empty));
 
         var withNull =
-                new OpenAiCompatibleController.ChatCompletionRequest(
+                new OpenAiProtocolAdapter.ChatCompletionRequest(
                         "gpt",
                         null,
                         java.util.Arrays.asList((Map<String, Object>) null),
@@ -279,7 +281,7 @@ class OpenAiCompatibleControllerTest {
     @Test
     void rejectsResponsesWithoutInputBeforeStartingAProviderRun() {
         var empty =
-                new OpenAiCompatibleController.ResponsesRequest(
+                new OpenAiProtocolAdapter.ResponsesRequest(
                         "gpt", null, null, false, false, null, null, null, null, null);
 
         assertThrows(
@@ -315,7 +317,7 @@ class OpenAiCompatibleControllerTest {
                                                 .build(),
                                         ChatResponse.builder().eventType("COMPLETED").build())));
         var responses =
-                new OpenAiCompatibleController.ResponsesRequest(
+                new OpenAiProtocolAdapter.ResponsesRequest(
                         "gpt",
                         null,
                         List.of(
@@ -600,7 +602,7 @@ class OpenAiCompatibleControllerTest {
                 .thenReturn(ChatResponse.builder().success(true).content("answer").build());
 
         Object result = controller.chatCompletions(
-                new OpenAiCompatibleController.ChatCompletionRequest(
+                new OpenAiProtocolAdapter.ChatCompletionRequest(
                         "gpt", "OPENAI", List.of(Map.of("role", "user", "content", "hello")),
                         false, true, null, 256, null, "c1", null));
 
@@ -704,7 +706,7 @@ class OpenAiCompatibleControllerTest {
                                         .content("partial")
                                         .build()));
         var incomplete =
-                new OpenAiCompatibleController.ChatCompletionRequest(
+                new OpenAiProtocolAdapter.ChatCompletionRequest(
                         "gpt",
                         null,
                         List.of(Map.of("role", "user", "content", "hi")),
@@ -808,7 +810,7 @@ class OpenAiCompatibleControllerTest {
                                                 .errorMessage("provider secret")
                                                 .build())));
         var request =
-                new OpenAiCompatibleController.ChatCompletionRequest(
+                new OpenAiProtocolAdapter.ChatCompletionRequest(
                         "gpt",
                         null,
                         List.of(Map.of("role", "user", "content", "hi")),
@@ -831,10 +833,23 @@ class OpenAiCompatibleControllerTest {
     }
 
     private Object invoke(String name, Class<?>[] types, Object... args) throws Exception {
-        Method method = OpenAiCompatibleController.class.getDeclaredMethod(name, types);
+        boolean adapterMethod =
+                java.util.Set.of(
+                                "structured",
+                                "tools",
+                                "completion",
+                                "usage",
+                                "platform",
+                                "safeMaxOutputTokens",
+                                "messageMaps",
+                                "contentPart",
+                                "estimate")
+                        .contains(name);
+        Object target = adapterMethod ? adapter : controller;
+        Method method = target.getClass().getDeclaredMethod(name, types);
         method.setAccessible(true);
         try {
-            return method.invoke(controller, args);
+            return method.invoke(target, args);
         } catch (InvocationTargetException ex) {
             Throwable cause = ex.getCause();
             if (cause instanceof Exception exception) throw exception;

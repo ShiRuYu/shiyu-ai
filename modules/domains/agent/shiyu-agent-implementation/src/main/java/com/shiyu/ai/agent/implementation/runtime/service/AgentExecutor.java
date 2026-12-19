@@ -7,7 +7,7 @@ import com.shiyu.ai.agent.contract.node.NodeActorContext;
 import com.shiyu.ai.agent.contract.node.NodeApprovalRequiredException;
 import com.shiyu.ai.agent.contract.node.PauseRequestedException;
 import com.shiyu.ai.agent.implementation.checkpoint.Checkpoint;
-import com.shiyu.ai.agent.implementation.checkpoint.CheckpointManager;
+import com.shiyu.ai.agent.implementation.checkpoint.CheckpointStore;
 import com.shiyu.ai.agent.implementation.checkpoint.AgentGraphCheckpointSaver;
 import com.shiyu.ai.agent.implementation.execution.Execution;
 import com.shiyu.ai.agent.implementation.execution.NodeExecution;
@@ -40,9 +40,9 @@ import org.bsc.langgraph4j.RunnableConfig;
 public class AgentExecutor implements AutoCloseable {
 
     /**
-     * checkpointManager 属性，保存当前对象中的业务数据或协作依赖。
+     * checkpointStore 属性，保存当前对象中的业务数据或协作依赖。
      */
-    private final CheckpointManager checkpointManager;
+    private final CheckpointStore checkpointStore;
     /**
      * retryPolicy 属性，保存当前对象中的业务数据或协作依赖。
      */
@@ -61,22 +61,22 @@ public class AgentExecutor implements AutoCloseable {
     private final TimeoutConfig timeoutConfig;
 
     /**
-     * 执行 智能体 Executor 相关业务操作，并维护必要的状态和协作关系。
+     * 以默认超时配置创建图执行器；重试策略与重试配置取默认值。
      *
-     * @param checkpointManager 用于完成本次业务处理的 checkpointManager 参数。
+     * @param checkpointStore 检查点存储，执行时保存图状态快照，供暂停后恢复与审批续跑读取
      */
-    public AgentExecutor(CheckpointManager checkpointManager) {
-        this(checkpointManager, TimeoutConfig.defaultConfig());
+    public AgentExecutor(CheckpointStore checkpointStore) {
+        this(checkpointStore, TimeoutConfig.defaultConfig());
     }
 
     /**
-     * 执行 智能体 Executor 相关业务操作，并维护必要的状态和协作关系。
+     * 创建图执行器；重试策略与重试配置取默认值，超时按传入配置生效。
      *
-     * @param checkpointManager 用于完成本次业务处理的 checkpointManager 参数。
-     * @param timeoutConfig 超时配置；为空时使用默认配置（全局 5 分钟，节点 1 分钟）。
+     * @param checkpointStore 检查点存储，执行时保存图状态快照，供暂停后恢复与审批续跑读取
+     * @param timeoutConfig 超时配置；为空时使用默认配置（全局 5 分钟，节点 1 分钟）
      */
-    public AgentExecutor(CheckpointManager checkpointManager, TimeoutConfig timeoutConfig) {
-        this.checkpointManager = checkpointManager;
+    public AgentExecutor(CheckpointStore checkpointStore, TimeoutConfig timeoutConfig) {
+        this.checkpointStore = checkpointStore;
         this.retryPolicy = new RetryPolicyImpl();
         this.timeoutPolicy = new TimeoutPolicyImpl();
         this.retryConfig = RetryConfig.defaultConfig();
@@ -183,7 +183,7 @@ public class AgentExecutor implements AutoCloseable {
 
             // 编译并执行图；先写初始检查点，覆盖首个节点前就被暂停的缺口
             AgentGraphCheckpointSaver saver = new AgentGraphCheckpointSaver(tenantId,
-                    execution.getExecutionId(), checkpointManager, checkpointRecorded);
+                    execution.getExecutionId(), checkpointStore, checkpointRecorded);
             var compiled = StateGraphBuilder.fromGraph(graph).pauseGate(pauseGate)
                     .build(CompileConfig.builder().checkpointSaver(saver).build());
             RunnableConfig config = RunnableConfig.builder()
@@ -208,8 +208,9 @@ public class AgentExecutor implements AutoCloseable {
             execution.addNodeExecution(nodeExec);
 
             // 保存检查点；暂停在最后一个节点期间到达时靠它恢复出最终结果
-            Checkpoint finalCheckpoint = checkpointManager.createCheckpoint(
+            Checkpoint finalCheckpoint = new Checkpoint(
                     tenantId, execution.getExecutionId(), "graph_final", result);
+            checkpointStore.save(tenantId, finalCheckpoint);
             checkpointRecorded.accept(finalCheckpoint.getCheckpointId());
 
             if (execution.isSuperseded() && execution.shouldYieldAfterCheckpoint()) return execution;
@@ -320,7 +321,7 @@ public class AgentExecutor implements AutoCloseable {
                         .pauseGate(pauseGate)
                         .build(CompileConfig.builder().checkpointSaver(new AgentGraphCheckpointSaver(
                                 actor.tenantId(), execution.getExecutionId(),
-                                checkpointManager, checkpointRecorded)).build());
+                                checkpointStore, checkpointRecorded)).build());
                 RunnableConfig config = RunnableConfig.builder()
                         .threadId(execution.getExecutionId())
                         .checkPointId(checkpoint.getCheckpointId()).build();

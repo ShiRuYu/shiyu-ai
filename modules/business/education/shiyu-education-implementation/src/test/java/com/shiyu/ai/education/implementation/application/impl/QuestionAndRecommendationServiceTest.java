@@ -9,6 +9,8 @@ import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.education.implementation.application.QuestionService;
 import com.shiyu.ai.education.implementation.application.ReviewService;
 import com.shiyu.ai.education.implementation.domain.model.AbilityBO;
+import com.shiyu.ai.education.implementation.domain.QuestionPurpose;
+import com.shiyu.ai.education.implementation.domain.QuestionType;
 import com.shiyu.ai.education.implementation.domain.model.QuestionBO;
 import com.shiyu.ai.education.implementation.domain.port.repository.AbilityRepository;
 import com.shiyu.ai.education.implementation.domain.port.repository.QuestionRepository;
@@ -40,14 +42,14 @@ class QuestionAndRecommendationServiceTest {
         QuestionBO question = new QuestionBO();
         question.setId(9L);
         question.setStatus(1);
-        question.setPurpose("PRACTICE");
+        question.setPurpose(QuestionPurpose.PRACTICE);
         QuestionResponse response =
                 new QuestionResponse(
-                        9L, "q", "SINGLE", "PRACTICE", "math", 5, 2, null, "title", null, "A", null, null, 0L);
+                        9L, "q", "CHOICE", "PRACTICE", "math", 5, 2, null, "title", null, "A", null, null, 0L);
         QuestionRequest request = new QuestionRequest();
         request.setId(9L);
         request.setCode("q");
-        request.setType("SINGLE");
+        request.setType("CHOICE");
         request.setSubjectCode("math");
         request.setGrade(5);
         request.setDifficulty(2);
@@ -58,7 +60,7 @@ class QuestionAndRecommendationServiceTest {
         when(repository.selectBySubjectAndGrade(ACTOR.tenantId(), "math", 5))
                 .thenReturn(List.of(question));
         when(repository.selectByDifficulty(ACTOR.tenantId(), 2)).thenReturn(List.of(question));
-        when(repository.selectByType(ACTOR.tenantId(), "SINGLE")).thenReturn(List.of(question));
+        when(repository.selectByType(ACTOR.tenantId(), QuestionType.CHOICE)).thenReturn(List.of(question));
         when(repository.selectPage(ACTOR.tenantId(), 1, 10))
                 .thenReturn(new PageData<>(List.of(question), 1));
         try (MockedStatic<MapstructUtils> mapper = mockStatic(MapstructUtils.class)) {
@@ -73,7 +75,7 @@ class QuestionAndRecommendationServiceTest {
             assertEquals(response, service.getByCode(ACTOR, "q"));
             assertEquals(1, service.listBySubjectAndGrade(ACTOR, "math", 5).size());
             assertEquals(1, service.listByDifficulty(ACTOR, 2).size());
-            assertEquals(1, service.listByType(ACTOR, "SINGLE").size());
+            assertEquals(1, service.listByType(ACTOR, "CHOICE").size());
             assertEquals(1, service.page(ACTOR, 1, 10).getTotal());
             assertEquals(response, service.create(ACTOR, request));
         }
@@ -112,10 +114,10 @@ class QuestionAndRecommendationServiceTest {
                 .thenReturn(List.of(strong, medium, weak, unknown));
         QuestionResponse easyQuestion =
                 new QuestionResponse(
-                        1L, "q1", "SINGLE", "PRACTICE", "math", 5, 1, null, "title1", null, "A", null, null, 0L);
+                        1L, "q1", "CHOICE", "PRACTICE", "math", 5, 1, null, "title1", null, "A", null, null, 0L);
         QuestionResponse hardQuestion =
                 new QuestionResponse(
-                        2L, "q2", "SINGLE", "PRACTICE", "math", 5, 3, null, "title2", null, "A", null, null, 0L);
+                        2L, "q2", "CHOICE", "PRACTICE", "math", 5, 3, null, "title2", null, "A", null, null, 0L);
         // 只有知识点 101 下有题；102 虽是薄弱点但无题，不能拿 101 的题充数。
         when(questions.listByKnowledgeId(ACTOR, 101L))
                 .thenReturn(List.of(hardQuestion, easyQuestion));

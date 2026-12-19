@@ -9,6 +9,8 @@ import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeDocumentRelationService;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeSpaceService;
+import com.shiyu.ai.knowledge.implementation.domain.DocumentRelationType;
+import com.shiyu.ai.knowledge.implementation.domain.KnowledgeDocRelationType;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeBO;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeDocRelationBO;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeDocumentBO;
@@ -292,35 +294,30 @@ public class KnowledgeDocumentRelationServiceImpl implements KnowledgeDocumentRe
                 relation.getId(),
                 relation.getSourceDocumentId(),
                 relation.getTargetDocumentId(),
-                relation.getRelationType(),
+                relation.getRelationType() == null ? null : relation.getRelationType().code(),
                 target == null ? null : target.getTitle());
     }
 
-    private String normalizeDocumentRelationType(String value) {
+    private DocumentRelationType normalizeDocumentRelationType(String value) {
         if (value == null || value.isBlank()) {
-            return "RELATED_TO";
+            return DocumentRelationType.RELATED_TO;
         }
-        return switch (value.trim().toUpperCase()) {
-            case "REFERENCES",
-                    "SUPERSEDES",
-                    "DERIVED_FROM",
-                    "TRANSLATION_OF",
-                    "DUPLICATE_OF",
-                    "RELATED_TO" ->
-                    value.trim().toUpperCase();
-            default -> throw new ServiceException("不支持的文档关系类型: " + value);
-        };
+        DocumentRelationType type = DocumentRelationType.fromCode(value);
+        if (type == null) {
+            throw new ServiceException("不支持的文档关系类型: " + value);
+        }
+        return type;
     }
 
-    private String normalizeRelationType(String relationType) {
+    private KnowledgeDocRelationType normalizeRelationType(String relationType) {
         if (relationType == null || relationType.isBlank()) {
-            return "RELATED";
+            return KnowledgeDocRelationType.RELATED;
         }
-        return switch (relationType.trim().toUpperCase()) {
-            case "SOURCE", "SUPPORTS", "EXPLAINS", "PRIMARY_SOURCE", "REFERENCE", "RELATED" ->
-                    relationType.trim().toUpperCase();
-            default -> throw new ServiceException("不支持的文档关联类型: " + relationType);
-        };
+        KnowledgeDocRelationType type = KnowledgeDocRelationType.fromCode(relationType);
+        if (type == null) {
+            throw new ServiceException("不支持的文档关联类型: " + relationType);
+        }
+        return type;
     }
 
     private KnowledgeBO requirePoint(ActorContext actor, Long pointId) {

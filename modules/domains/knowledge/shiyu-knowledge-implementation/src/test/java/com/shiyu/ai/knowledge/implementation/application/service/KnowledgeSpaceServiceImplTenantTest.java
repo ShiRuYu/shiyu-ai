@@ -25,7 +25,7 @@ import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeChu
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeDifficultyScaleRepository;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeDocRelationRepository;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeDocumentRepository;
-import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeEnterpriseRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeSpaceRepository;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeRelationRepository;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeRepository;
 
@@ -40,7 +40,7 @@ class KnowledgeSpaceServiceImplTenantTest {
 
     @Test
     void rejectsMissingActorBeforeListingSpaces() {
-        KnowledgeEnterpriseRepository repository = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeSpaceRepository repository = mock(KnowledgeSpaceRepository.class);
         KnowledgeSpaceServiceImpl service = service(repository);
 
         assertThrows(ServiceException.class, () -> service.page(null, 1, 20, null, null));
@@ -50,7 +50,7 @@ class KnowledgeSpaceServiceImplTenantTest {
 
     @Test
     void scopesSpacePageQueryToActorTenant() {
-        KnowledgeEnterpriseRepository repository = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeSpaceRepository repository = mock(KnowledgeSpaceRepository.class);
         when(repository.pageSpacesByTenant(new TenantId(7L), 1, 20, null, null))
                 .thenReturn(new PageData<>(java.util.List.of(), 0));
         KnowledgeSpaceServiceImpl service = service(repository);
@@ -62,7 +62,7 @@ class KnowledgeSpaceServiceImplTenantTest {
 
     @Test
     void hidesSpaceThatDoesNotBelongToActorTenant() {
-        KnowledgeEnterpriseRepository repository = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeSpaceRepository repository = mock(KnowledgeSpaceRepository.class);
         KnowledgeSpaceServiceImpl service = service(repository);
         ActorContext actor = actor(7L);
 
@@ -75,7 +75,7 @@ class KnowledgeSpaceServiceImplTenantTest {
 
     @Test
     void rejectsMissingActorForAccessibleSpaces() {
-        KnowledgeEnterpriseRepository repository = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeSpaceRepository repository = mock(KnowledgeSpaceRepository.class);
         KnowledgeSpaceServiceImpl service = service(repository);
 
         assertThrows(ServiceException.class, () -> service.accessibleSpaces(null));
@@ -85,7 +85,7 @@ class KnowledgeSpaceServiceImplTenantTest {
 
     @Test
     void createsAndReplacesMembersWithTenantOwnership() {
-        KnowledgeEnterpriseRepository repository = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeSpaceRepository repository = mock(KnowledgeSpaceRepository.class);
         KnowledgeAuditService audit = mock(KnowledgeAuditService.class);
         KnowledgeSpaceServiceImpl service = service(repository, audit);
         when(repository.findSpaceByTenantAndCode(new TenantId(7L), "new-space")).thenReturn(null);
@@ -119,7 +119,7 @@ class KnowledgeSpaceServiceImplTenantTest {
 
     @Test
     void refusesInvalidMemberRolesAndDeletionWithContent() {
-        KnowledgeEnterpriseRepository repository = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeSpaceRepository repository = mock(KnowledgeSpaceRepository.class);
         KnowledgeRepository knowledge = mock(KnowledgeRepository.class);
         KnowledgeDocumentRepository documents = mock(KnowledgeDocumentRepository.class);
         KnowledgeAuditService audit = mock(KnowledgeAuditService.class);
@@ -160,7 +160,7 @@ class KnowledgeSpaceServiceImplTenantTest {
 
     @Test
     void createsOrRepairsDefaultSpaceAndInitializesTenantDefaults() {
-        KnowledgeEnterpriseRepository repository = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeSpaceRepository repository = mock(KnowledgeSpaceRepository.class);
         KnowledgeAuditService audit = mock(KnowledgeAuditService.class);
         KnowledgeRepository knowledge = mock(KnowledgeRepository.class);
         KnowledgeRelationRepository relations = mock(KnowledgeRelationRepository.class);
@@ -199,7 +199,7 @@ class KnowledgeSpaceServiceImplTenantTest {
 
     @Test
     void readsDifficultyScaleMembersAndAccessibleSpaces() {
-        KnowledgeEnterpriseRepository repository = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeSpaceRepository repository = mock(KnowledgeSpaceRepository.class);
         KnowledgeDifficultyScaleRepository scales = mock(KnowledgeDifficultyScaleRepository.class);
         KnowledgeSpaceBO space = new KnowledgeSpaceBO();
         space.setId(40L);
@@ -246,7 +246,7 @@ class KnowledgeSpaceServiceImplTenantTest {
 
     @Test
     void updatesAllMutableSpaceSettingsAndRejectsInvalidEnums() {
-        KnowledgeEnterpriseRepository repository = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeSpaceRepository repository = mock(KnowledgeSpaceRepository.class);
         KnowledgeAuditService audit = mock(KnowledgeAuditService.class);
         KnowledgeSpaceBO space = new KnowledgeSpaceBO();
         space.setId(50L);
@@ -286,12 +286,12 @@ class KnowledgeSpaceServiceImplTenantTest {
         assertThrows(ServiceException.class, () -> service.update(actor(7L), 50L, invalid));
     }
 
-    private KnowledgeSpaceServiceImpl service(KnowledgeEnterpriseRepository repository) {
+    private KnowledgeSpaceServiceImpl service(KnowledgeSpaceRepository repository) {
         return service(repository, mock(KnowledgeAuditService.class));
     }
 
     private KnowledgeSpaceServiceImpl service(
-            KnowledgeEnterpriseRepository repository, KnowledgeAuditService audit) {
+            KnowledgeSpaceRepository repository, KnowledgeAuditService audit) {
         return new KnowledgeSpaceServiceImpl(
                 repository,
                 mock(KnowledgeRepository.class),

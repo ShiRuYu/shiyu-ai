@@ -9,7 +9,8 @@ import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeJobService;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeSpaceService;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeIngestionJobBO;
-import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeEnterpriseRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeIndexRebuildRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeIngestionJobRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -26,7 +27,8 @@ public class KnowledgeJobServiceImpl implements KnowledgeJobService {
     /**
      * 仓储，表示当前对象中的对应属性。
      */
-    private final KnowledgeEnterpriseRepository repository;
+    private final KnowledgeIngestionJobRepository jobRepository;
+    private final KnowledgeIndexRebuildRepository indexRebuildRepository;
     /**
      * spaceService 属性，保存当前对象中的业务数据或协作依赖。
      */
@@ -50,7 +52,7 @@ public class KnowledgeJobServiceImpl implements KnowledgeJobService {
             spaceService.requireAccess(spaceId, KnowledgeSpaceService.SpaceRole.VIEWER, actor);
         }
         PageData<KnowledgeIngestionJobBO> page =
-                repository.pageJobsByTenant(actor.tenantId(), pageNum, pageSize, spaceId, status);
+                jobRepository.pageJobsByTenant(actor.tenantId(), pageNum, pageSize, spaceId, status);
         return new PageData<>(
                 page.getItems().stream()
                         .filter(job -> canView(actor, job.getSpaceId()))
@@ -88,8 +90,8 @@ public class KnowledgeJobServiceImpl implements KnowledgeJobService {
         }
         boolean cancelled =
                 "INDEX_REBUILD".equals(job.getJobType())
-                        ? repository.cancelIndexRebuildJob(actor.tenantId(), job)
-                        : repository.cancelIngestionJob(actor.tenantId(), job);
+                        ? indexRebuildRepository.cancelIndexRebuildJob(actor.tenantId(), job)
+                        : jobRepository.cancelIngestionJob(actor.tenantId(), job);
         if (!cancelled) {
             throw new ServiceException("任务状态已变化，请刷新后重试");
         }
@@ -114,12 +116,12 @@ public class KnowledgeJobServiceImpl implements KnowledgeJobService {
         job.setErrorMessage(null);
         job.setFinishedTime(null);
         job.setLockVersion((job.getLockVersion() == null ? 0L : job.getLockVersion()) + 1);
-        repository.updateJob(actor.tenantId(), job);
+        jobRepository.updateJob(actor.tenantId(), job);
     }
 
     private KnowledgeIngestionJobBO requireJob(ActorContext actor, Long id) {
         requireActor(actor);
-        KnowledgeIngestionJobBO job = repository.findJob(actor.tenantId(), id);
+        KnowledgeIngestionJobBO job = jobRepository.findJob(actor.tenantId(), id);
         if (job == null) throw new ServiceException("任务不存在: " + id);
         return job;
     }

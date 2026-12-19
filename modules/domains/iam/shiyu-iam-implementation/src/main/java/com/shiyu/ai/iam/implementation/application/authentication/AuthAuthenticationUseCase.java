@@ -3,6 +3,8 @@ package com.shiyu.ai.iam.implementation.application.authentication;
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.common.foundation.utils.PasswordUtils;
 import com.shiyu.ai.iam.implementation.application.identity.AuthTenantContextSupport;
+import com.shiyu.ai.iam.implementation.application.identity.LoginContext;
+import com.shiyu.ai.iam.implementation.application.identity.LoginContextCodec;
 import com.shiyu.ai.iam.implementation.domain.model.RoleBO;
 import com.shiyu.ai.iam.implementation.domain.model.TenantBO;
 import com.shiyu.ai.iam.implementation.domain.model.UserBO;
@@ -23,7 +25,6 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -146,14 +147,15 @@ public final class AuthAuthenticationUseCase {
             List<RoleBO> roles = userRepository.selectRolesByUserId(user.getId());
             List<UserScopeRoleBO> assignments =
                     userScopeRoleRepository.selectByUserId(user.getId());
-            Map<String, Object> savedExtInfo = contextSupport.parseExtInfo(user.getExtInfo());
+            LoginContext savedContext =
+                    LoginContextCodec.decode(contextSupport.parseExtInfo(user.getExtInfo()));
             Long currentTenantId =
                     contextSupport.resolveCurrentTenantId(user.getExtInfo(), assignments);
             if (currentTenantId == null || currentTenantId <= 0) {
                 log.warn("登录失败，用户没有有效的租户上下文, userIdPresent={}", user.getId() != null);
                 return null;
             }
-            Long homeTenantId = contextSupport.numberValue(savedExtInfo.get("homeTenantId"));
+            Long homeTenantId = savedContext.homeTenantId();
             if (homeTenantId == null) {
                 homeTenantId = currentTenantId;
             }
@@ -179,7 +181,7 @@ public final class AuthAuthenticationUseCase {
             boolean delegatedRoleSelected = false;
             if (currentRole == null
                     && contextSupport.isDelegatedTenantContext(
-                            savedExtInfo, assignments, currentTenantId)) {
+                            savedContext, assignments, currentTenantId)) {
                 RoleBO delegatedRole = contextSupport.findTenantSuperRole(currentTenantId);
                 if (delegatedRole == null
                         || !currentTenantId.equals(delegatedRole.getTenantId())
@@ -208,17 +210,19 @@ public final class AuthAuthenticationUseCase {
             Map<String, Object> extInfoMap =
                     contextSupport.buildExtInfo(
                             user.getExtInfo(), currentRole, currentTenantId, now, resolvedLoginIp);
-            extInfoMap.put("homeTenantId", homeTenantId);
-            String switchMode = delegatedRoleSelected ? "PARENT_SUPER_ADMIN" : "NORMAL";
-            extInfoMap.put("switchMode", switchMode);
-            if (delegatedRoleSelected) {
-                extInfoMap.put("switchFromTenantId", homeTenantId);
-            } else {
-                extInfoMap.remove("switchFromTenantId");
-            }
+            LoginContext.SwitchMode switchMode =
+                    delegatedRoleSelected
+                            ? LoginContext.SwitchMode.PARENT_SUPER_ADMIN
+                            : LoginContext.SwitchMode.NORMAL;
+            LoginContext loginContext =
+                    LoginContextCodec.decode(extInfoMap)
+                            .withHomeTenantId(homeTenantId)
+                            .withSwitchMode(switchMode)
+                            .withSwitchFromTenantId(delegatedRoleSelected ? homeTenantId : null);
             if (currentRole == null) {
-                extInfoMap.remove("currentRole");
+                loginContext = loginContext.withCurrentRole(null);
             }
+            LoginContextCodec.applyTo(loginContext, extInfoMap);
             user.setExtInfo(JSONUtils.toJsonString(extInfoMap));
             if (!userRepository.update(user)) {
                 log.warn("登录失败，最后登录信息持久化被拒绝, userIdPresent={}", user.getId() != null);
@@ -274,7 +278,7 @@ public final class AuthAuthenticationUseCase {
             response.setExpiresIn(timeout);
             response.setCurrentTenantId(currentTenantId);
             response.setHomeTenantId(homeTenantId);
-            response.setSwitchMode(switchMode);
+            response.setSwitchMode(switchMode.name());
             response.setTenantName(tenantName);
             response.setTenants(tenantList);
             response.setSubTenants(subTenants);
@@ -426,13 +430,15 @@ public final class AuthAuthenticationUseCase {
             assignment.setTenantId(1L);
             assignment.setRoleId(defaultRole.getId());
             userScopeRoleRepository.insert(assignment);
-            Map<String, Object> roleMap = new LinkedHashMap<>();
-            roleMap.put("roleId", defaultRole.getId());
-            roleMap.put("roleName", defaultRole.getName());
-            roleMap.put("roleKey", defaultRole.getCode());
-            Map<String, Object> extInfoMap = new LinkedHashMap<>();
-            extInfoMap.put("currentTenantId", 1L);
-            extInfoMap.put("currentRole", roleMap);
+            Map<String, Object> extInfoMap =
+                    LoginContextCodec.toMap(
+                            LoginContext.empty()
+                                    .withCurrentTenantId(1L)
+                                    .withCurrentRole(
+                                            new LoginContext.CurrentRole(
+                                                    defaultRole.getId(),
+                                                    defaultRole.getName(),
+                                                    defaultRole.getCode())));
             user.setExtInfo(JSONUtils.toJsonString(extInfoMap));
             if (!userRepository.update(user)) {
                 throw new IllegalStateException(

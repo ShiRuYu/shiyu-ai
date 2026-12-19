@@ -545,7 +545,7 @@ VALUES (1001, 1001, 1, 1, '一元一次方程学习讲义', '一元一次方程�
 
 INSERT INTO "knowledge_doc_relation"
     ("id", "space_id", "doc_id", "knowledge_id", "relation_type", "tenant_id", "create_by", "status", "del_flag")
-VALUES (1001, 1, 1001, 1001, 'PRIMARY', 1, 'system', 1, 0);
+VALUES (1001, 1, 1001, 1001, 'PRIMARY_SOURCE', 1, 'system', 1, 0);
 
 INSERT INTO "vector_knowledge_chunk"
     ("id", "document_id", "content", "embedding", "metadata", "chunk_index", "tenant_id", "create_by", "status", "del_flag", "space_id", "version_id", "embedding_model", "embedding_dimension", "page_number", "section_path", "token_count")

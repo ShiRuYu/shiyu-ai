@@ -20,7 +20,7 @@ import com.shiyu.ai.knowledge.implementation.application.KnowledgeSpaceService;
 import com.shiyu.ai.knowledge.implementation.application.service.graph.KnowledgeGraph;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeBO;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeSpaceBO;
-import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeEnterpriseRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeSpaceRepository;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeRepository;
 import com.shiyu.ai.knowledge.implementation.infrastructure.point.KnowledgePointService;
 
@@ -62,7 +62,7 @@ class KnowledgePointServiceImplTenantTest {
         KnowledgeRelationService relations = mock(KnowledgeRelationService.class);
         KnowledgeDocumentRelationService documents = mock(KnowledgeDocumentRelationService.class);
         KnowledgePointServiceImpl service =
-                new KnowledgePointServiceImpl(mock(KnowledgeEnterpriseRepository.class), repository, spaces, graph, relations, documents);
+                new KnowledgePointServiceImpl(mock(KnowledgeSpaceRepository.class), repository, spaces, graph, relations, documents);
         ActorContext actor = new ActorContext(new TenantId(17L), new UserId(2L), false);
         KnowledgeBO point = new KnowledgeBO();
         point.setId(41L);
@@ -116,7 +116,7 @@ class KnowledgePointServiceImplTenantTest {
 
         KnowledgePointServiceImpl service =
                 new KnowledgePointServiceImpl(
-                        mock(KnowledgeEnterpriseRepository.class),
+                        mock(KnowledgeSpaceRepository.class),
                         repository,
                         spaces,
                         mock(KnowledgeGraph.class),
@@ -136,7 +136,7 @@ class KnowledgePointServiceImplTenantTest {
 
     private KnowledgePointServiceImpl service(KnowledgeRepository repository) {
         return new KnowledgePointServiceImpl(
-                mock(KnowledgeEnterpriseRepository.class),
+                mock(KnowledgeSpaceRepository.class),
                 repository,
                 mock(KnowledgeSpaceService.class),
                 mock(KnowledgeGraph.class),
@@ -146,7 +146,7 @@ class KnowledgePointServiceImplTenantTest {
 
     @Test
     void studentCatalogOnlyIncludesTenantVisibleEducationSpaces() {
-        KnowledgeEnterpriseRepository enterprise = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeSpaceRepository enterprise = mock(KnowledgeSpaceRepository.class);
         KnowledgeRepository repository = mock(KnowledgeRepository.class);
         KnowledgePointServiceImpl service = new KnowledgePointServiceImpl(
                 enterprise, repository, mock(KnowledgeSpaceService.class),

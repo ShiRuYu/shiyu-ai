@@ -6,7 +6,6 @@ import com.shiyu.ai.common.storage.config.*;
 import com.shiyu.ai.common.storage.lease.*;
 import com.shiyu.ai.common.storage.metadata.*;
 import com.shiyu.ai.common.storage.security.*;
-import com.shiyu.ai.common.storage.vector.*;
 
 import com.shiyu.ai.common.storage.config.ConditionalOnRedisProvider;
 import org.springframework.stereotype.Component;

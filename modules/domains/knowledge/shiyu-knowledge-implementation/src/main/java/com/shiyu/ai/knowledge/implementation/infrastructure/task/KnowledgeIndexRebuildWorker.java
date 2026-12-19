@@ -4,7 +4,7 @@ import com.shiyu.ai.common.thread.api.ThreadPoolManager;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.TenantScope;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeIngestionJobBO;
-import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeEnterpriseRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeIndexRebuildRepository;
 import com.shiyu.ai.knowledge.implementation.infrastructure.index.service.KnowledgeIndexService;
 
 import jakarta.annotation.PostConstruct;
@@ -33,7 +33,7 @@ import java.util.function.BooleanSupplier;
 @Component
 @DependsOn("databaseInitializer")
 public class KnowledgeIndexRebuildWorker {
-    private final KnowledgeEnterpriseRepository enterpriseRepository;
+    private final KnowledgeIndexRebuildRepository enterpriseRepository;
     private final KnowledgeIndexService indexService;
     private final ScheduledExecutorService scheduler;
     private final ThreadPoolManager threadPoolManager;
@@ -51,7 +51,7 @@ public class KnowledgeIndexRebuildWorker {
     private long leaseTimeoutMinutes;
 
     public KnowledgeIndexRebuildWorker(
-            KnowledgeEnterpriseRepository enterpriseRepository,
+            KnowledgeIndexRebuildRepository enterpriseRepository,
             KnowledgeIndexService indexService,
             ScheduledExecutorService scheduler,
             ThreadPoolManager threadPoolManager) {

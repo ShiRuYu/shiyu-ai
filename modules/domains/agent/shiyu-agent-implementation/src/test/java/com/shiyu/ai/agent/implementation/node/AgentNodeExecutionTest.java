@@ -36,10 +36,10 @@ import com.shiyu.ai.agent.implementation.node.transform.TransformNode;
 import com.shiyu.ai.agent.implementation.runtime.model.AgentExecutionContext;
 import com.shiyu.ai.agent.implementation.runtime.model.ToolApprovalStatus;
 import com.shiyu.ai.agent.implementation.runtime.port.AgentRuntime;
+import com.shiyu.ai.agent.implementation.runtime.service.AiAppService;
 import com.shiyu.ai.agent.implementation.runtime.service.AiRuntimeService;
 import com.shiyu.ai.agent.implementation.runtime.service.ToolApprovalService;
 import com.shiyu.ai.agent.implementation.runtime.service.ToolExecutionPipeline;
-import com.shiyu.ai.agent.implementation.runtime.adapter.inmemory.InMemoryAiAppRepository;
 import com.shiyu.ai.agent.implementation.runtime.adapter.inmemory.InMemoryAiRunRepository;
 import com.shiyu.ai.agent.implementation.runtime.adapter.inmemory.InMemoryToolApprovalRepository;
 import com.shiyu.ai.agent.implementation.service.IntentService;
@@ -184,7 +184,7 @@ class AgentNodeExecutionTest {
             }
         };
         AiRuntimeService runtime = new AiRuntimeService(
-                new InMemoryAiRunRepository(), new InMemoryAiAppRepository());
+                new InMemoryAiRunRepository(), new AiAppService());
         InMemoryToolApprovalRepository approvalRepository = new InMemoryToolApprovalRepository();
         ToolApprovalService approvals = new ToolApprovalService(approvalRepository);
         ToolExecutionPipeline pipeline = new ToolExecutionPipeline(runtime, approvals);

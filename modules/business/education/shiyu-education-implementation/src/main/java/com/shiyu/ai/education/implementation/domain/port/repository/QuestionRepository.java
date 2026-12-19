@@ -1,6 +1,7 @@
 package com.shiyu.ai.education.implementation.domain.port.repository;
 
 import com.shiyu.ai.common.foundation.api.PageData;
+import com.shiyu.ai.education.implementation.domain.QuestionType;
 import com.shiyu.ai.education.implementation.domain.model.QuestionBO;
 import com.shiyu.ai.kernel.context.TenantId;
 
@@ -23,6 +24,15 @@ public interface QuestionRepository {
      * @return 返回 题目 相关操作生成的结果数据。
      */
     QuestionBO selectById(TenantId tenantId, Long id);
+
+    /**
+     * 按标识批量查询当前租户未删除的题目，空标识集合不访问数据库。
+     *
+     * @param tenantId 题目所属租户标识。
+     * @param ids 待查询的题目标识集合。
+     * @return 实际存在的题目集合，顺序不作保证。
+     */
+    List<QuestionBO> selectByIds(TenantId tenantId, List<Long> ids);
 
     /**
      * 查询 题目 相关业务数据，并返回处理结果。
@@ -61,7 +71,7 @@ public interface QuestionRepository {
      *
      * @return 符合条件的结果集合。
      */
-    List<QuestionBO> selectByType(TenantId tenantId, String type);
+    List<QuestionBO> selectByType(TenantId tenantId, QuestionType type);
 
     /**
      * 查询 题目 相关业务数据，并返回处理结果。

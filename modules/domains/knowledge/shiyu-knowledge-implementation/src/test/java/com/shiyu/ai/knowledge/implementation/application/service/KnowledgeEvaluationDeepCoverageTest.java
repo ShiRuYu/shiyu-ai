@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.shiyu.ai.knowledge.contract.model.RetrievalMode;
 import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.kernel.context.ActorContext;
@@ -17,7 +18,7 @@ import com.shiyu.ai.kernel.context.UserId;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeEvaluationService;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeSpaceService;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeEvaluationCaseBO;
-import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeEnterpriseRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeRecordRepository;
 import com.shiyu.ai.knowledge.implementation.infrastructure.index.service.KnowledgeIndexService;
 
 import org.junit.jupiter.api.Test;
@@ -30,7 +31,7 @@ import java.util.List;
 class KnowledgeEvaluationDeepCoverageTest {
     @Test
     void pagesCreatesAndRunsEvaluationCasesWithNormalizedTopK() {
-        KnowledgeEnterpriseRepository repository = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeRecordRepository repository = mock(KnowledgeRecordRepository.class);
         KnowledgeSpaceService spaces = mock(KnowledgeSpaceService.class);
         KnowledgeIndexService index = mock(KnowledgeIndexService.class);
         ActorContext actor = actor();
@@ -44,7 +45,7 @@ class KnowledgeEvaluationDeepCoverageTest {
                         eq(actor),
                         eq(8L),
                         any(String.class),
-                        eq("HYBRID"),
+                        eq(RetrievalMode.HYBRID),
                         eq(5),
                         eq(0D),
                         eq(true)))
@@ -80,7 +81,7 @@ class KnowledgeEvaluationDeepCoverageTest {
 
     @Test
     void rejectsMissingSpacesCasesAndMissingEvaluationRows() {
-        KnowledgeEnterpriseRepository repository = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeRecordRepository repository = mock(KnowledgeRecordRepository.class);
         KnowledgeSpaceService spaces = mock(KnowledgeSpaceService.class);
         KnowledgeEvaluationServiceImpl service =
                 new KnowledgeEvaluationServiceImpl(

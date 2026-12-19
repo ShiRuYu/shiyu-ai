@@ -2,6 +2,7 @@ package com.shiyu.ai.agent.implementation.web;
 import com.shiyu.ai.agent.implementation.runtime.model.AiApp;
 import com.shiyu.ai.agent.implementation.runtime.model.AiAppPreview;
 import com.shiyu.ai.agent.implementation.runtime.model.AiAppVersion;
+import com.shiyu.ai.agent.implementation.runtime.service.AiAppService;
 import com.shiyu.ai.agent.implementation.runtime.service.AiRuntimeService;
 
 import com.shiyu.ai.agent.contract.runtime.*;
@@ -36,23 +37,20 @@ import com.shiyu.ai.agent.contract.node.NodeFields.FieldKey;
 @RestController
 @RequestMapping("/api/agent")
 public class AiRuntimeController {
-    /**
-     * runtime 属性，保存当前对象中的业务数据或协作依赖。
-     */
     private final AiRuntimeService runtime;
-    /**
-     * agents 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    private final AiAppService apps;
     private final AgentRuntime agents;
 
     /**
-     * 执行 AI Runtime 相关业务操作，并维护必要的状态和协作关系。
+     * 创建应用与 Run 的 HTTP 入口。
      *
-     * @param runtime 用于完成本次业务处理的 runtime 参数。
-     * @param agents 用于完成本次业务处理的 agents 参数。
+     * @param runtime Run 运行时服务。
+     * @param apps 应用及版本管理服务。
+     * @param agents Agent 执行入口。
      */
-    public AiRuntimeController(AiRuntimeService runtime, AgentRuntime agents) {
+    public AiRuntimeController(AiRuntimeService runtime, AiAppService apps, AgentRuntime agents) {
         this.runtime = runtime;
+        this.apps = apps;
         this.agents = agents;
     }
 
@@ -64,7 +62,7 @@ public class AiRuntimeController {
     @PostMapping("/apps")
     public Result<AiApp> createApp(@Valid @RequestBody AppRequest request) {
         return Result.success(
-                runtime.createApp(tenant(), user(), request.name, request.description));
+                apps.createApp(tenant(), user(), request.name, request.description));
     }
 
     /**
@@ -75,7 +73,7 @@ public class AiRuntimeController {
      */
     @GetMapping("/apps")
     public Result<List<AiApp>> apps(@RequestParam(defaultValue = "50") int limit) {
-        return Result.success(runtime.listApps(tenant(), user(), limit));
+        return Result.success(apps.listApps(tenant(), user(), limit));
     }
 
     /**
@@ -87,7 +85,7 @@ public class AiRuntimeController {
     public Result<AiAppVersion> version(
             @PathVariable String id, @Valid @RequestBody VersionRequest request) {
         return Result.success(
-                runtime.createVersion(id, tenant(), user(), request.version, request.configJson));
+                apps.createVersion(id, tenant(), user(), request.version, request.configJson));
     }
 
     /**
@@ -97,7 +95,7 @@ public class AiRuntimeController {
      */
     @GetMapping("/apps/{id}/versions")
     public Result<List<AiAppVersion>> versions(@PathVariable String id) {
-        return Result.success(runtime.versions(id, tenant(), user()));
+        return Result.success(apps.versions(id, tenant(), user()));
     }
 
     /**
@@ -107,7 +105,7 @@ public class AiRuntimeController {
      */
     @PostMapping("/apps/{id}/versions/{versionId}/publish")
     public Result<AiAppVersion> publish(@PathVariable String id, @PathVariable String versionId) {
-        return Result.success(runtime.publish(id, versionId, tenant(), user()));
+        return Result.success(apps.publish(id, versionId, tenant(), user()));
     }
 
     /**
@@ -117,7 +115,7 @@ public class AiRuntimeController {
      */
     @PostMapping("/apps/{id}/versions/{versionId}/archive")
     public Result<AiAppVersion> archive(@PathVariable String id, @PathVariable String versionId) {
-        return Result.success(runtime.archive(id, versionId, tenant(), user()));
+        return Result.success(apps.archive(id, versionId, tenant(), user()));
     }
 
     /**
@@ -129,7 +127,7 @@ public class AiRuntimeController {
     public Result<AiAppPreview> preview(
             @PathVariable String id, @Valid @RequestBody PreviewRequest request) {
         return Result.success(
-                runtime.preview(id, request.appVersionId, tenant(), user(), request.prompt));
+                apps.preview(id, request.appVersionId, tenant(), user(), request.prompt));
     }
 
     /**
@@ -167,7 +165,7 @@ public class AiRuntimeController {
     @PostMapping("/apps/{id}/execute")
     public Result<Map<String, Object>> executeApp(
             @PathVariable String id, @Valid @RequestBody AppExecutionRequest request) {
-        AiAppVersion version = runtime.requirePublishedVersion(id, tenant(), user());
+        AiAppVersion version = apps.requirePublishedVersion(id, tenant(), user());
         if (request.appVersionId != null
                 && !request.appVersionId.isBlank()
                 && !version.id().equals(request.appVersionId)) {

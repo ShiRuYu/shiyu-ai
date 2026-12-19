@@ -5,7 +5,7 @@ import com.shiyu.ai.agent.contract.runtime.AiRun;
 import com.shiyu.ai.agent.implementation.execution.Execution;
 import com.shiyu.ai.agent.implementation.execution.ExecutionStatus;
 import com.shiyu.ai.agent.implementation.runtime.port.AgentRuntime;
-import com.shiyu.ai.agent.implementation.runtime.service.AiRuntimeService;
+import com.shiyu.ai.agent.implementation.runtime.service.AiAppService;
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.conversation.implementation.application.ConversationService;
 import com.shiyu.ai.conversation.implementation.domain.model.Conversation;
@@ -32,7 +32,7 @@ import com.shiyu.ai.agent.contract.node.NodeFields.FieldKey;
 public class AgentConversationService implements AgentConversationCompletionPort {
     private final ConversationRepository repository;
     private final ConversationService conversations;
-    private final AiRuntimeService runtime;
+    private final AiAppService apps;
     private final AgentRuntime agents;
 
     /** 已获批的执行从检查点继续后，将结果追加到会话中。 */
@@ -119,7 +119,7 @@ public class AgentConversationService implements AgentConversationCompletionPort
                 || appId == null || appId.isBlank() || prompt == null || prompt.isBlank()) {
             throw new IllegalArgumentException("Agent conversation request is incomplete");
         }
-        var version = runtime.requirePublishedVersion(appId, actor.tenantId(),
+        var version = apps.requirePublishedVersion(appId, actor.tenantId(),
                 actor.userId().value());
         if (appVersionId != null && !appVersionId.isBlank()
                 && !version.id().equals(appVersionId)) {

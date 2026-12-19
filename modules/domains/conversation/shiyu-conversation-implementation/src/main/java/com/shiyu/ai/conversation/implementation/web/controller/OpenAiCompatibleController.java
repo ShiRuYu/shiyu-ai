@@ -1,7 +1,5 @@
 package com.shiyu.ai.conversation.implementation.web.controller;
 
-
-import com.fasterxml.jackson.annotation.JsonAlias;
 import com.shiyu.ai.agent.contract.runtime.*;
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.common.web.auth.ActorContextHttpAdapter;
@@ -10,10 +8,12 @@ import com.shiyu.ai.conversation.implementation.application.PromptAssembler;
 import com.shiyu.ai.conversation.implementation.domain.model.ConversationMessage;
 import com.shiyu.ai.conversation.implementation.domain.model.MessageRole;
 import com.shiyu.ai.conversation.implementation.domain.port.ConversationRepository;
+import com.shiyu.ai.conversation.implementation.web.adapter.OpenAiProtocolAdapter;
+import com.shiyu.ai.conversation.implementation.web.adapter.OpenAiProtocolAdapter.ChatCompletionRequest;
+import com.shiyu.ai.conversation.implementation.web.adapter.OpenAiProtocolAdapter.ResponsesRequest;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.TenantScope;
 import com.shiyu.ai.model.contract.api.ChatEngine;
-import com.shiyu.ai.model.contract.api.ModelRoutingPort;
 import com.shiyu.ai.model.contract.model.ChatMessage;
 import com.shiyu.ai.model.contract.model.ChatRequest;
 import com.shiyu.ai.model.contract.model.ChatResponse;
@@ -24,112 +24,75 @@ import org.springframework.web.bind.annotation.*;
 
 import reactor.core.publisher.Flux;
 
-import java.time.Instant;
-import java.util.*;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 
 /**
- * 处理 Open AI Compatible 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 提供 OpenAI 兼容的模型列表、Chat Completions 和 Responses 端点，并编排模型调用、运行时记录与会话持久化。
  */
 @RestController
 @RequestMapping("/api")
 public class OpenAiCompatibleController {
-    /**
-     * PUBLIC_MODEL_FAILURE 属性，保存当前对象中的业务数据或协作依赖。
-     */
-    private static final String PUBLIC_MODEL_FAILURE = "model call failed";
-    /**
-     * chatEngine 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 执行内部聊天模型调用的引擎。 */
     private final ChatEngine chatEngine;
-    /**
-     * modelManager 属性，保存当前对象中的业务数据或协作依赖。
-     */
-    private final ModelRoutingPort modelManager;
-    /**
-     * conversationService 属性，保存当前对象中的业务数据或协作依赖。
-     */
+
+    /** 翻译 OpenAI 协议请求、响应和流事件的适配器。 */
+    private final OpenAiProtocolAdapter adapter;
+
+    /** 创建会话、追加消息并记录完成生成的会话服务。 */
     private final ConversationService conversationService;
-    /**
-     * conversationRepository 属性，保存当前对象中的业务数据或协作依赖。
-     */
+
+    /** 查询既有会话及其消息路径的仓储。 */
     private final ConversationRepository conversationRepository;
-    /**
-     * runtime 属性，保存当前对象中的业务数据或协作依赖。
-     */
+
+    /** 记录本次 API 调用的运行时状态和事件。 */
     private final AiRuntimePort runtime;
 
     /**
-     * 创建或保存 Open AI Compatible 相关业务操作，并维护必要的状态和协作关系。
-     *
-     * @param chatEngine 用于完成本次业务处理的 chatEngine 参数。
-     * @param modelManager 用于完成本次业务处理的 modelManager 参数。
-     * @param conversationService 用于完成本次业务处理的 conversationService 参数。
-     * @param conversationRepository 用于完成本次业务处理的 conversationRepository 参数。
-     * @param runtime 用于完成本次业务处理的 runtime 参数。
+     * 注入模型引擎、协议适配器、会话协作组件和运行时端口。
      */
     public OpenAiCompatibleController(
             ChatEngine chatEngine,
-            ModelRoutingPort modelManager,
+            OpenAiProtocolAdapter adapter,
             ConversationService conversationService,
             ConversationRepository conversationRepository,
             AiRuntimePort runtime) {
         this.chatEngine = chatEngine;
-        this.modelManager = modelManager;
+        this.adapter = adapter;
         this.conversationService = conversationService;
         this.conversationRepository = conversationRepository;
         this.runtime = runtime;
     }
 
     /**
-     * 查询 Open AI Compatible 相关业务操作，并维护必要的状态和协作关系。
-     *
-     * @param models 用于完成本次业务处理的 models 参数。
+     * 返回当前可用模型的 OpenAI 模型列表。
      */
     @GetMapping("/model/models")
     public Map<String, Object> models() {
-        List<Map<String, Object>> data =
-                modelManager.availableModels().stream()
-                        .map(
-                                model ->
-                                        Map.<String, Object>of(
-                                                "id",
-                                                model.id(),
-                                                "object",
-                                                "model",
-                                                "owned_by",
-                                                model.platform()))
-                        .toList();
-        return Map.of("object", "list", "data", data);
-   }
+        return adapter.models();
+    }
 
     /**
-     * 执行 Open AI Compatible 相关业务操作，并维护必要的状态和协作关系。
-     *
-     * @param completions 用于完成本次业务处理的 completions 参数。
-     * @param APPLICATION_JSON_VALUE 用于完成本次业务处理的 APPLICATION_JSON_VALUE 参数。
-     * @param TEXT_EVENT_STREAM_VALUE 用于完成本次业务处理的 TEXT_EVENT_STREAM_VALUE 参数。
+     * 处理 Chat Completions 请求，按 stream 字段返回 JSON 响应或 SSE 流。
      */
     @PostMapping(
             value = "/conversation/chat/completions",
             produces = {MediaType.APPLICATION_JSON_VALUE, MediaType.TEXT_EVENT_STREAM_VALUE})
-   public Object chatCompletions(@RequestBody ChatCompletionRequest request) {
-       List<ChatMessage> messages = requireMessages(structured(request.messages()));
-        String provider = platform(request.model(), request.platform());
+    public Object chatCompletions(@RequestBody ChatCompletionRequest request) {
+        List<ChatMessage> messages = adapter.messages(request);
+        String provider = adapter.platform(request.model(), request.platform());
         ChatRequest modelRequest =
-                ChatRequest.builder()
-                        .platform(provider)
-                        .model(request.model())
-                        .messages(messages)
-                        .tenantId(currentTenantId())
-                        .temperature(request.temperature())
-                        .maxOutputTokens(safeMaxOutputTokens(request.maxOutputTokens()))
-                        .userId(ActorContextHttpAdapter.userId())
-                        .reasoningEffort(request.reasoningEffort())
-                        .tools(tools(request.tools()))
-                        .build();
+                adapter.chatRequest(
+                        request,
+                        messages,
+                        provider,
+                        ActorContextHttpAdapter.tenantId(),
+                        ActorContextHttpAdapter.userId());
         AiRun run = beginRun(request.model(), messages, request.conversationId());
-        boolean store = Boolean.TRUE.equals(request.store()) || hasText(request.conversationId());
+        boolean store = adapter.shouldStore(request.store(), request.conversationId());
         if (Boolean.TRUE.equals(request.stream()))
             return stream(
                     modelRequest,
@@ -149,50 +112,37 @@ public class OpenAiCompatibleController {
             throw ex;
         }
         requireSuccessful(response, run);
-        boolean persisted = persistIfRequested(
-                store,
-                request.conversationId(),
-                messages,
-                response.getContent(),
-                provider,
-                request.model(),
-                run);
+        boolean persisted =
+                persistIfRequested(
+                        store,
+                        request.conversationId(),
+                        messages,
+                        response.getContent(),
+                        provider,
+                        request.model(),
+                        run);
         if (!persisted) completeRun(run, response);
-        return completion(request.model(), response);
-   }
+        return adapter.completion(request.model(), response);
+    }
 
     /**
-     * 执行 Open AI Compatible 相关业务操作，并维护必要的状态和协作关系。
-     *
-     * @param responses 用于完成本次业务处理的 responses 参数。
-     * @param APPLICATION_JSON_VALUE 用于完成本次业务处理的 APPLICATION_JSON_VALUE 参数。
-     * @param TEXT_EVENT_STREAM_VALUE 用于完成本次业务处理的 TEXT_EVENT_STREAM_VALUE 参数。
+     * 处理 Responses 请求，按 stream 字段返回 JSON 响应或 SSE 流。
      */
     @PostMapping(
             value = "/conversation/responses",
             produces = {MediaType.APPLICATION_JSON_VALUE, MediaType.TEXT_EVENT_STREAM_VALUE})
-   public Object responses(@RequestBody ResponsesRequest request) {
-       List<Map<String, Object>> raw = messageMaps(request.input());
-        List<ChatMessage> messages =
-                raw.isEmpty() && request.input() instanceof String s
-                        ? List.of(ChatMessage.text("user", s))
-                        : structured(raw);
-        messages = requireMessages(messages);
-        String provider = platform(request.model(), request.platform());
+    public Object responses(@RequestBody ResponsesRequest request) {
+        List<ChatMessage> messages = adapter.messages(request);
+        String provider = adapter.platform(request.model(), request.platform());
         ChatRequest modelRequest =
-                ChatRequest.builder()
-                        .platform(provider)
-                        .model(request.model())
-                        .messages(messages)
-                        .tenantId(currentTenantId())
-                        .temperature(request.temperature())
-                        .maxOutputTokens(safeMaxOutputTokens(request.maxOutputTokens()))
-                        .userId(ActorContextHttpAdapter.userId())
-                        .reasoningEffort(request.reasoningEffort())
-                        .tools(tools(request.tools()))
-                        .build();
+                adapter.chatRequest(
+                        request,
+                        messages,
+                        provider,
+                        ActorContextHttpAdapter.tenantId(),
+                        ActorContextHttpAdapter.userId());
         AiRun run = beginRun(request.model(), messages, request.conversationId());
-        boolean store = Boolean.TRUE.equals(request.store()) || hasText(request.conversationId());
+        boolean store = adapter.shouldStore(request.store(), request.conversationId());
         if (Boolean.TRUE.equals(request.stream()))
             return stream(
                     modelRequest,
@@ -212,59 +162,22 @@ public class OpenAiCompatibleController {
             throw ex;
         }
         requireSuccessful(response, run);
-        boolean persisted = persistIfRequested(
-                store,
-                request.conversationId(),
-                messages,
-                response.getContent(),
-                provider,
-                request.model(),
-                run);
+        boolean persisted =
+                persistIfRequested(
+                        store,
+                        request.conversationId(),
+                        messages,
+                        response.getContent(),
+                        provider,
+                        request.model(),
+                        run);
         if (!persisted) completeRun(run, response);
-        Map<String, Object> output = new LinkedHashMap<>();
-        output.put("type", "message");
-        output.put("role", "assistant");
-        output.put(
-                "content",
-                List.of(
-                        Map.of(
-                                "type",
-                                "output_text",
-                                "text",
-                                Optional.ofNullable(response.getContent()).orElse(""))));
-        if (response.getToolCalls() != null && !response.getToolCalls().isEmpty()) {
-            output.put(
-                    "tool_calls",
-                    response.getToolCalls().stream()
-                            .map(
-                                    call ->
-                                            Map.of(
-                                                    "id",
-                                                    call.id(),
-                                                    "type",
-                                                    "function",
-                                                    "name",
-                                                    call.name(),
-                                                    "arguments",
-                                                    Optional.ofNullable(call.arguments())
-                                                            .orElse("{}")))
-                            .toList());
-        }
-        return Map.of(
-                "id",
-                "resp_" + UUID.randomUUID(),
-                "object",
-                "response",
-                "created",
-                Instant.now().getEpochSecond(),
-                "model",
-                request.model(),
-                "output",
-                List.of(output),
-                "usage",
-                usage(response));
+        return adapter.response(request.model(), response);
     }
 
+    /**
+     * 启动模型流，逐块记录运行时事件并翻译为 SSE，结束时按终态持久化或收尾运行时。
+     */
     private Flux<ServerSentEvent<String>> stream(
             ChatRequest request,
             String model,
@@ -274,227 +187,58 @@ public class OpenAiCompatibleController {
             String conversationId,
             List<ChatMessage> storeMessages,
             AiRun run) {
-        String id = "chatcmpl_" + UUID.randomUUID();
-        boolean responses = event.startsWith("response.");
-        StringBuilder answer = new StringBuilder();
-        AtomicInteger seq = new AtomicInteger();
-        java.util.concurrent.atomic.AtomicReference<String> terminal =
-                new java.util.concurrent.atomic.AtomicReference<>();
+        OpenAiProtocolAdapter.StreamTranslator translator = adapter.streamTranslator(event, model);
         if (run != null) runtime.append(run, AiRunEventType.MODEL_STARTED, "{}", true);
-        return chatEngine.stream(request)
-                .map(
-                        chunk -> {
-                            String type =
-                                    chunk.getEventType() == null ? "DELTA" : chunk.getEventType();
-                            if ("COMPLETED".equals(type)
-                                    || "FAILED".equals(type)
-                                    || "CANCELLED".equals(type)) terminal.set(type);
-                            appendRuntimeEvent(run, chunk, type);
-                            Map<String, Object> payload;
-                            if ("TOOL_CALL".equals(type)) {
-                                payload =
-                                        responses
-                                                ? Map.of(
-                                                        "type",
-                                                        "response.function_call_arguments.delta",
-                                                        "response_id",
-                                                        id,
-                                                        "delta",
-                                                        Optional.ofNullable(
-                                                                        chunk.getToolArguments())
-                                                                .orElse("{}"))
-                                                : Map.of(
-                                                        "id",
-                                                        id,
-                                                        "object",
-                                                        "chat.completion.chunk",
-                                                        "model",
-                                                        model,
-                                                        "choices",
-                                                        List.of(
-                                                                Map.of(
-                                                                        "index",
-                                                                        0,
-                                                                        "delta",
-                                                                        Map.of(
-                                                                                "tool_call_id",
-                                                                                        Optional
-                                                                                                .ofNullable(
-                                                                                                        chunk
-                                                                                                                .getToolCallId())
-                                                                                                .orElse(
-                                                                                                        ""),
-                                                                                "name",
-                                                                                        Optional
-                                                                                                .ofNullable(
-                                                                                                        chunk
-                                                                                                                .getToolName())
-                                                                                                .orElse(
-                                                                                                        "tool"),
-                                                                                "arguments",
-                                                                                        Optional
-                                                                                                .ofNullable(
-                                                                                                        chunk
-                                                                                                                .getToolArguments())
-                                                                                                .orElse(
-                                                                                                        "{}")))));
-                            } else if ("REASONING_DELTA".equals(type)) {
-                                String reasoning =
-                                        Optional.ofNullable(chunk.getReasoningContent()).orElse("");
-                                payload =
-                                        responses
-                                                ? Map.of(
-                                                        "type",
-                                                        "response.reasoning_text.delta",
-                                                        "response_id",
-                                                        id,
-                                                        "delta",
-                                                        reasoning)
-                                                : Map.of(
-                                                        "id",
-                                                        id,
-                                                        "object",
-                                                        "chat.completion.chunk",
-                                                        "model",
-                                                        model,
-                                                        "choices",
-                                                        List.of(
-                                                                Map.of(
-                                                                        "index",
-                                                                        0,
-                                                                        "delta",
-                                                                        Map.of(
-                                                                                "reasoning_content",
-                                                                                reasoning))));
-                            } else if ("USAGE".equals(type)) {
-                                payload =
-                                        responses
-                                                ? Map.of(
-                                                        "type",
-                                                        "response.usage",
-                                                        "response_id",
-                                                        id,
-                                                        "usage",
-                                                        usage(chunk))
-                                                : Map.of(
-                                                        "id",
-                                                        id,
-                                                        "object",
-                                                        "chat.completion.chunk",
-                                                        "model",
-                                                        model,
-                                                        "choices",
-                                                        List.of(),
-                                                        "usage",
-                                                        usage(chunk));
-                            } else if ("COMPLETED".equals(type)) {
-                                payload =
-                                        responses
-                                                ? Map.of(
-                                                        "type",
-                                                        "response.completed",
-                                                        "response_id",
-                                                        id)
-                                                : Map.of(
-                                                        "id",
-                                                        id,
-                                                        "object",
-                                                        "chat.completion.chunk",
-                                                        "model",
-                                                        model,
-                                                        "choices",
-                                                        List.of(
-                                                                Map.of(
-                                                                        "index",
-                                                                        0,
-                                                                        "delta",
-                                                                        Map.of(),
-                                                                        "finish_reason",
-                                                                        "stop")));
-                            } else if ("FAILED".equals(type) || "CANCELLED".equals(type)) {
-                                payload =
-                                        responses
-                                                ? Map.of(
-                                                        "type",
-                                                        "response." + type.toLowerCase(Locale.ROOT),
-                                                        "response_id",
-                                                        id,
-                                                        "error",
-                                                        PUBLIC_MODEL_FAILURE)
-                                                : Map.of(
-                                                        "id",
-                                                        id,
-                                                        "object",
-                                                        "chat.completion.chunk",
-                                                        "model",
-                                                        model,
-                                                        "choices",
-                                                        List.of(),
-                                                        "error",
-                                                        PUBLIC_MODEL_FAILURE);
-                            } else {
-                                String text = Optional.ofNullable(chunk.getContent()).orElse("");
-                                answer.append(text);
-                                payload =
-                                        responses
-                                                ? Map.of(
-                                                        "type",
-                                                        "response.output_text.delta",
-                                                        "response_id",
-                                                        id,
-                                                        "delta",
-                                                        text)
-                                                : Map.of(
-                                                        "id",
-                                                        id,
-                                                        "object",
-                                                        "chat.completion.chunk",
-                                                        "model",
-                                                        model,
-                                                        "choices",
-                                                        List.of(
-                                                                Map.of(
-                                                                        "index",
-                                                                        0,
-                                                                        "delta",
-                                                                        Map.of("content", text))));
-                            }
-                            return ServerSentEvent.<String>builder()
-                                    .id(String.valueOf(seq.getAndIncrement()))
-                                    .event(event)
-                                    .data(JSONUtils.toJsonString(payload))
-                                    .build();
-                        })
-                .concatWith(
-                        Flux.just(
-                                ServerSentEvent.<String>builder()
-                                        .id(String.valueOf(seq.getAndIncrement()))
-                                        .data("[DONE]")
-                                        .build()))
+        Flux<ServerSentEvent<String>> chunks =
+                chatEngine
+                        .stream(request)
+                        .map(
+                                chunk -> {
+                                    String type = translator.eventType(chunk);
+                                    appendRuntimeEvent(run, chunk, type);
+                                    return translator.translate(chunk, type);
+                                });
+        return chunks.concatWith(Flux.just(translator.done()))
                 .doOnComplete(
-                        () -> TenantScope.withTenant(new TenantId(request.getTenantId()), () -> {
-                            if ("COMPLETED".equals(terminal.get())) {
-                                boolean persisted = persistIfRequested(
-                                        store, conversationId, storeMessages, answer.toString(),
-                                        provider, model, run);
-                                if (!persisted) completeRun(run, null);
-                            } else if ("CANCELLED".equals(terminal.get())) {
-                                cancelRun(run);
-                            } else {
-                                failRun(
-                                        run,
-                                        new IllegalStateException(
-                                                "model stream ended without completion"));
-                            }
-                            return null;
-                        }))
-                .doOnError(error -> TenantScope.withTenant(
-                        new TenantId(request.getTenantId()), () -> {
-                            failRun(run, error);
-                            return null;
-                        }));
+                        () ->
+                                TenantScope.withTenant(
+                                        new TenantId(request.getTenantId()),
+                                        () -> {
+                                            if ("COMPLETED".equals(translator.terminalType())) {
+                                                boolean persisted =
+                                                        persistIfRequested(
+                                                                store,
+                                                                conversationId,
+                                                                storeMessages,
+                                                                translator.answer(),
+                                                                provider,
+                                                                model,
+                                                                run);
+                                                if (!persisted) completeRun(run, null);
+                                            } else if ("CANCELLED".equals(
+                                                    translator.terminalType())) {
+                                                cancelRun(run);
+                                            } else {
+                                                failRun(
+                                                        run,
+                                                        new IllegalStateException(
+                                                                "model stream ended without completion"));
+                                            }
+                                            return null;
+                                        }))
+                .doOnError(
+                        error ->
+                                TenantScope.withTenant(
+                                        new TenantId(request.getTenantId()),
+                                        () -> {
+                                            failRun(run, error);
+                                            return null;
+                                        }));
     }
 
+    /**
+     * 为本次 OpenAI 兼容调用创建运行时记录，并保存已翻译消息的 JSON。
+     */
     private AiRun beginRun(String model, List<ChatMessage> messages, String conversationId) {
         long tenant = ActorContextHttpAdapter.tenantId();
         long owner = ActorContextHttpAdapter.userId();
@@ -515,24 +259,9 @@ public class OpenAiCompatibleController {
                 JSONUtils.toJsonString(messages));
     }
 
-    private long currentTenantId() {
-        return ActorContextHttpAdapter.tenantId();
-    }
-
-    private Integer safeMaxOutputTokens(Integer requested) {
-        if (requested == null) return null;
-        return Math.max(1, Math.min(requested, 128_000));
-    }
-
-    private List<ChatMessage> requireMessages(List<ChatMessage> messages) {
-        if (messages == null || messages.isEmpty()) {
-            throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.UNPROCESSABLE_CONTENT,
-                    "at least one message is required");
-        }
-        return messages;
-    }
-
+    /**
+     * 把内部流式块映射为运行时事件；用量、工具调用和推理增量分别记录。
+     */
     private void appendRuntimeEvent(AiRun run, ChatResponse chunk, String type) {
         if (run == null) return;
         TenantScope.withTenant(run.tenantId(), () -> {
@@ -586,13 +315,16 @@ public class OpenAiCompatibleController {
             runtime.append(run, AiRunEventType.MODEL_DELTA, "{}", true);
     }
 
+    /**
+     * 记录非持久化调用的用量并把运行时标记为完成；流式完成时可不带最终响应。
+     */
     private void completeRun(AiRun run, ChatResponse response) {
         if (run == null) return;
         if (response != null) {
             int prompt = response.getPromptTokens() == null ? 0 : response.getPromptTokens();
             int completion =
                     response.getCompletionTokens() == null
-                            ? estimate(response.getContent())
+                            ? adapter.estimate(response.getContent())
                             : response.getCompletionTokens();
             runtime.recordUsage(
                     run.id(),
@@ -607,19 +339,20 @@ public class OpenAiCompatibleController {
                 run.id(), run.tenantId(), run.ownerUserId().value(), AiRunStatus.COMPLETED, null);
     }
 
+    /**
+     * 校验模型响应成功；失败时先收尾运行时，再以统一公开信息返回网关错误。
+     */
     private void requireSuccessful(ChatResponse response, AiRun run) {
         if (response != null && response.isSuccess()) return;
-        String message =
-                response == null
-                                || response.getErrorMessage() == null
-                                || response.getErrorMessage().isBlank()
-                        ? PUBLIC_MODEL_FAILURE
-                        : response.getErrorMessage();
-        failRun(run, new IllegalStateException(message));
+        failRun(run, new IllegalStateException(adapter.failureMessage(response)));
         throw new org.springframework.web.server.ResponseStatusException(
-                org.springframework.http.HttpStatus.BAD_GATEWAY, PUBLIC_MODEL_FAILURE);
+                org.springframework.http.HttpStatus.BAD_GATEWAY,
+                OpenAiProtocolAdapter.PUBLIC_MODEL_FAILURE);
     }
 
+    /**
+     * 把运行时标记为失败，并以异常类型作为失败原因。
+     */
     private void failRun(AiRun run, Throwable error) {
         if (run == null) return;
         runtime.finish(
@@ -630,6 +363,9 @@ public class OpenAiCompatibleController {
                 error == null ? "MODEL_ERROR" : error.getClass().getSimpleName());
     }
 
+    /**
+     * 把运行时标记为取消，并记录模型取消原因。
+     */
     private void cancelRun(AiRun run) {
         if (run == null) return;
         runtime.finish(
@@ -640,211 +376,9 @@ public class OpenAiCompatibleController {
                 "MODEL_CANCELLED");
     }
 
-    private Map<String, Object> completion(String model, ChatResponse response) {
-        String content = Optional.ofNullable(response.getContent()).orElse("");
-        Map<String, Object> message = new LinkedHashMap<>();
-        message.put("role", "assistant");
-        message.put("content", content);
-        if (response.getToolCalls() != null && !response.getToolCalls().isEmpty()) {
-            message.put(
-                    "tool_calls",
-                    response.getToolCalls().stream()
-                            .map(
-                                    call ->
-                                            Map.of(
-                                                    "id",
-                                                    call.id(),
-                                                    "type",
-                                                    "function",
-                                                    "function",
-                                                    Map.of(
-                                                            "name",
-                                                            call.name(),
-                                                            "arguments",
-                                                            Optional.ofNullable(call.arguments())
-                                                                    .orElse("{}"))))
-                            .toList());
-        }
-        return Map.of(
-                "id",
-                "chatcmpl_" + UUID.randomUUID(),
-                "object",
-                "chat.completion",
-                "created",
-                Instant.now().getEpochSecond(),
-                "model",
-                model,
-                "choices",
-                List.of(
-                        Map.of(
-                                "index",
-                                0,
-                                "message",
-                                message,
-                                "finish_reason",
-                                response.getToolCalls() == null || response.getToolCalls().isEmpty()
-                                        ? "stop"
-                                        : "tool_calls")),
-                "usage",
-                usage(response));
-    }
-
-    private Map<String, Integer> usage(ChatResponse response) {
-        int p =
-                response.getPromptTokens() == null
-                        ? estimate(response.getContent())
-                        : response.getPromptTokens();
-        int c =
-                response.getCompletionTokens() == null
-                        ? estimate(response.getContent())
-                        : response.getCompletionTokens();
-        return Map.of(
-                "prompt_tokens",
-                p,
-                "completion_tokens",
-                c,
-                "total_tokens",
-                response.getTotalTokens() == null ? p + c : response.getTotalTokens());
-    }
-
-    private int estimate(String value) {
-        return Math.max(1, Optional.ofNullable(value).orElse("").length() / 4);
-    }
-
-    private String platform(String model, String requestedPlatform) {
-        if (hasText(requestedPlatform)) return requestedPlatform.trim().toUpperCase(Locale.ROOT);
-        if (hasText(model)) {
-            return modelManager.resolvePlatform(model);
-        }
-        return modelManager.defaultPlatform();
-    }
-
-    private List<ChatMessage> structured(List<Map<String, Object>> messages) {
-        if (messages == null) return List.of();
-        return messages.stream()
-                .map(
-                        message -> {
-                            if (message == null) {
-                                throw new org.springframework.web.server.ResponseStatusException(
-                                        org.springframework.http.HttpStatus.UNPROCESSABLE_CONTENT,
-                                        "message must be an object");
-                            }
-                            String role = String.valueOf(message.getOrDefault("role", "user"));
-                            Object raw = message.get("content");
-                            List<ChatMessage.ContentPart> content = new ArrayList<>();
-                            if (raw instanceof String text)
-                                content.add(new ChatMessage.ContentPart("text", text, null, null));
-                            else if (raw instanceof Collection<?> parts)
-                                for (Object part : parts) content.add(contentPart(part));
-                            else if (raw != null)
-                                content.add(
-                                        new ChatMessage.ContentPart(
-                                                "text", String.valueOf(raw), null, null));
-                            if ("assistant".equalsIgnoreCase(role)
-                                    && message.get("tool_calls") instanceof Collection<?> calls) {
-                                for (Object call : calls) {
-                                    if (!(call instanceof Map<?, ?> map)) continue;
-                                    Object fn = map.get("function");
-                                    if (fn instanceof Map<?, ?> function)
-                                        content.add(
-                                                new ChatMessage.ContentPart(
-                                                        "tool_call",
-                                                        String.valueOf(
-                                                                value(function, "arguments", "{}")),
-                                                        null,
-                                                        null,
-                                                        String.valueOf(
-                                                                value(map, "id", "tool-call")),
-                                                        String.valueOf(
-                                                                value(function, "name", "tool")),
-                                                        String.valueOf(
-                                                                value(function, "arguments", "{}")),
-                                                        null));
-                                }
-                            }
-                            if ("tool".equalsIgnoreCase(role)) {
-                                String id =
-                                        String.valueOf(
-                                                message.getOrDefault("tool_call_id", "tool"));
-                                content =
-                                        List.of(
-                                                new ChatMessage.ContentPart(
-                                                        "tool_result",
-                                                        textContent(content),
-                                                        null,
-                                                        null,
-                                                        id,
-                                                        String.valueOf(
-                                                                message.getOrDefault(
-                                                                        "name", "tool")),
-                                                        null,
-                                                        null));
-                            }
-                            return new ChatMessage(role, content);
-                        })
-                .toList();
-    }
-
-    private ChatMessage.ContentPart contentPart(Object value) {
-        if (!(value instanceof Map<?, ?> map))
-            return new ChatMessage.ContentPart("text", String.valueOf(value), null, null);
-        String type = String.valueOf(value(map, "type", "text"));
-        Object text = map.containsKey("text") ? map.get("text") : map.get("content");
-        Object uri = map.get("image_url");
-        if (uri instanceof Map<?, ?> image) uri = image.get("url");
-        if ("input_text".equals(type)) type = "text";
-        if ("input_image".equals(type)) type = "image";
-        if ("input_audio".equals(type)) type = "audio";
-        return new ChatMessage.ContentPart(
-                type,
-                text == null ? null : String.valueOf(text),
-                uri == null ? null : String.valueOf(uri),
-                map.get("mime_type") == null ? null : String.valueOf(map.get("mime_type")));
-    }
-
-    private String textContent(List<ChatMessage.ContentPart> parts) {
-        return parts.stream()
-                .map(ChatMessage.ContentPart::text)
-                .filter(Objects::nonNull)
-                .reduce("", String::concat);
-    }
-
-    private List<ChatRequest.ToolDefinition> tools(List<Map<String, Object>> raw) {
-        if (raw == null) return List.of();
-        List<ChatRequest.ToolDefinition> result = new ArrayList<>();
-        for (Map<String, Object> item : raw) {
-            if (item == null) continue;
-            Object function = item.get("function");
-            Map<?, ?> fn = function instanceof Map<?, ?> map ? map : item;
-            String name = String.valueOf(value(fn, "name", ""));
-            if (name.isBlank())
-                throw new org.springframework.web.server.ResponseStatusException(
-                        org.springframework.http.HttpStatus.UNPROCESSABLE_CONTENT,
-                        "tool function name is required");
-            Object schema = fn.get("parameters");
-            result.add(
-                    new ChatRequest.ToolDefinition(
-                            name,
-                            String.valueOf(value(fn, "description", "")),
-                            schema == null ? "{}" : JSONUtils.toJsonString(schema)));
-        }
-        return List.copyOf(result);
-    }
-
-    private Object value(Map<?, ?> map, String key, Object fallback) {
-        Object value = map.get(key);
-        return value == null ? fallback : value;
-    }
-
-    @SuppressWarnings("unchecked")
-    private List<Map<String, Object>> messageMaps(Object input) {
-        if (!(input instanceof Collection<?> collection)) return List.of();
-        return collection.stream()
-                .filter(Map.class::isInstance)
-                .map(value -> (Map<String, Object>) value)
-                .toList();
-    }
-
+    /**
+     * 按 store 要求创建或复用会话，补齐未保存的输入消息并记录助手回答的完成生成。
+     */
     private boolean persistIfRequested(
             Boolean store,
             String conversationId,
@@ -857,7 +391,7 @@ public class OpenAiCompatibleController {
         long tenant = ActorContextHttpAdapter.tenantId();
         long owner = ActorContextHttpAdapter.userId();
         var conversation =
-                hasText(conversationId)
+                adapter.hasText(conversationId)
                         ? conversationRepository
                                 .findConversation(conversationId, new TenantId(tenant), owner)
                                 .orElseThrow(
@@ -916,13 +450,13 @@ public class OpenAiCompatibleController {
                     messages.stream()
                             .mapToInt(
                                     message ->
-                                            estimate(
+                                            adapter.estimate(
                                                     message.content().stream()
                                                             .map(ChatMessage.ContentPart::text)
                                                             .filter(Objects::nonNull)
                                                             .reduce("", String::concat)))
                             .sum();
-            int completionTokens = estimate(answer);
+            int completionTokens = adapter.estimate(answer);
             conversationService.recordCompletedGeneration(
                     conversation,
                     lastUser,
@@ -938,41 +472,10 @@ public class OpenAiCompatibleController {
         return false;
     }
 
+    /**
+     * 判断既有会话消息与待保存消息的角色和文本是否相同。
+     */
     private boolean sameMessage(ConversationMessage existing, MessageRole role, String text) {
         return existing.role() == role && Objects.equals(existing.textContent(), text);
-    }
-
-    /**
-     * 封装 对话 Completion 相关的不可变数据及其字段约束。
-     */
-    public record ChatCompletionRequest(
-            String model,
-            String platform,
-            List<Map<String, Object>> messages,
-            Boolean stream,
-            Boolean store,
-            Double temperature,
-            @JsonAlias({"max_tokens", "max_output_tokens"}) Integer maxOutputTokens,
-            List<Map<String, Object>> tools,
-            @JsonAlias({"conversation_id", "shiyu_conversation_id"}) String conversationId,
-            @JsonAlias({"reasoning_effort"}) String reasoningEffort) {}
-
-    /**
-     * 封装 Responses 接口所需的模型输入、工具选项和会话标识。
-     */
-    public record ResponsesRequest(
-            String model,
-            String platform,
-            Object input,
-            Boolean stream,
-            Boolean store,
-            Double temperature,
-            @JsonAlias({"max_output_tokens", "max_tokens"}) Integer maxOutputTokens,
-            List<Map<String, Object>> tools,
-            @JsonAlias({"conversation_id", "shiyu_conversation_id"}) String conversationId,
-            @JsonAlias({"reasoning_effort"}) String reasoningEffort) {}
-
-    private boolean hasText(String value) {
-        return value != null && !value.isBlank();
     }
 }

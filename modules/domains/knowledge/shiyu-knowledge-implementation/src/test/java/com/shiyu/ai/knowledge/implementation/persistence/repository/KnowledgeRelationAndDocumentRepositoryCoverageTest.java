@@ -8,6 +8,7 @@ import com.mybatisflex.core.paginate.Page;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.TenantScope;
+import com.shiyu.ai.knowledge.implementation.domain.RelationType;
 import com.shiyu.ai.knowledge.implementation.domain.model.*;
 import com.shiyu.ai.knowledge.implementation.persistence.dataobject.*;
 import com.shiyu.ai.knowledge.implementation.persistence.mapper.*;
@@ -121,17 +122,17 @@ class KnowledgeRelationAndDocumentRepositoryCoverageTest {
             assertEquals(1, relationRepository.findBySourceId(TENANT, 2L, 1L).size());
             assertEquals(1, relationRepository.findByTargetId(TENANT, 2L, 1L).size());
             assertEquals(
-                    1, relationRepository.findBySourceIdAndType(TENANT, 2L, 1L, "RELATED").size());
+                    1, relationRepository.findBySourceIdAndType(TENANT, 2L, 1L, RelationType.RELATED).size());
             assertEquals(
-                    1, relationRepository.findByTargetIdAndType(TENANT, 2L, 1L, "RELATED").size());
+                    1, relationRepository.findByTargetIdAndType(TENANT, 2L, 1L, RelationType.RELATED).size());
             assertEquals(1, relationRepository.insert(TENANT, relation));
             assertEquals(
                     1,
                     relationRepository.deleteBySourceAndTargetAndType(
-                            TENANT, 2L, 1L, 2L, "RELATED"));
+                            TENANT, 2L, 1L, 2L, RelationType.RELATED));
             assertEquals(2, relationRepository.deleteBySourceIdOrTargetId(TENANT, 2L, 1L));
             assertEquals(1, relationRepository.findBySpace(TENANT, 2L).size());
-            assertTrue(relationRepository.exists(TENANT, 2L, 1L, 2L, "RELATED"));
+            assertTrue(relationRepository.exists(TENANT, 2L, 1L, 2L, RelationType.RELATED));
             relationRepository.assignDefaultSpace(TENANT, 2L);
         }
 

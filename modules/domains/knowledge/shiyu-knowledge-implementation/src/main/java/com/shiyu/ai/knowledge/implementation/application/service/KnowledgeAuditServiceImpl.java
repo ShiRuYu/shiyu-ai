@@ -7,7 +7,7 @@ import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeAuditService;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeAuditLogBO;
-import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeEnterpriseRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeRecordRepository;
 import com.shiyu.ai.knowledge.implementation.web.response.KnowledgeAuditResponse;
 
 import lombok.RequiredArgsConstructor;
@@ -24,7 +24,7 @@ public class KnowledgeAuditServiceImpl implements KnowledgeAuditService {
     /**
      * 仓储，表示当前对象中的对应属性。
      */
-    private final KnowledgeEnterpriseRepository repository;
+    private final KnowledgeRecordRepository repository;
 
     /**
      * 执行 知识 Audit 相关业务操作，并维护必要的状态和协作关系。

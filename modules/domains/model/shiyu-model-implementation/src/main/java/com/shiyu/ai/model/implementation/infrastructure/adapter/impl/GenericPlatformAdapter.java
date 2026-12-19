@@ -1,6 +1,5 @@
 package com.shiyu.ai.model.implementation.infrastructure.adapter.impl;
 
-import com.shiyu.ai.model.contract.model.PlatformCode;
 import com.shiyu.ai.model.implementation.infrastructure.adapter.AbstractModelAdapter;
 import com.shiyu.ai.model.implementation.infrastructure.adapter.config.PlatformConfig;
 import com.shiyu.ai.model.implementation.infrastructure.chat.cancellation.CancellableJdkHttpClientBuilder;
@@ -110,7 +109,6 @@ public class GenericPlatformAdapter extends AbstractModelAdapter {
                         .timeout(Duration.ofSeconds(60))
                         .maxRetries(maxRetries)
                         .parallelToolCalls(true);
-        if (PlatformCode.DEEPSEEK.matches(platformType)) builder.reasoningEffort("medium");
         return builder.build();
     }
 
@@ -138,7 +136,6 @@ public class GenericPlatformAdapter extends AbstractModelAdapter {
                         .timeout(Duration.ofSeconds(60))
                         .accumulateToolCallId(true)
                         .parallelToolCalls(true);
-        if (PlatformCode.DEEPSEEK.matches(platformType)) builder.reasoningEffort("medium");
         return builder.build();
     }
 
@@ -189,7 +186,6 @@ public class GenericPlatformAdapter extends AbstractModelAdapter {
                                         ? maxRetries
                                         : Math.max(0, Math.min(config.getMaxRetries(), 8)))
                         .parallelToolCalls(true);
-        if (PlatformCode.DEEPSEEK.matches(platformType)) builder.reasoningEffort("medium");
         return builder.build();
     }
 
@@ -219,7 +215,6 @@ public class GenericPlatformAdapter extends AbstractModelAdapter {
                         .timeout(Duration.ofSeconds(60))
                         .accumulateToolCallId(true)
                         .parallelToolCalls(true);
-        if (PlatformCode.DEEPSEEK.matches(platformType)) builder.reasoningEffort("medium");
         return builder.build();
     }
 }

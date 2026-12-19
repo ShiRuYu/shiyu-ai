@@ -79,6 +79,21 @@ class AgentAdminServiceImplTest {
         when(repository.selectById(ACTOR.tenantId(), 99L)).thenReturn(null);
         assertThrows(IllegalArgumentException.class, () -> service.update(ACTOR, 99L, request));
         assertNull(service.getById(ACTOR, 99L));
-        assertFalse(service.getNodeTypes().isEmpty());
+        var nodeTypes = service.getNodeTypes();
+        assertEquals(13, nodeTypes.size());
+        var llm =
+                nodeTypes.stream()
+                        .filter(meta -> "LLM_CALL".equals(meta.getCode()))
+                        .findFirst()
+                        .orElseThrow();
+        assertEquals("#4CAF50", llm.getColor());
+        assertEquals(9, llm.getFields().size());
+        var memoryLongTerm =
+                nodeTypes.stream()
+                        .filter(meta -> "MEMORY_LONG_TERM".equals(meta.getCode()))
+                        .findFirst()
+                        .orElseThrow();
+        assertEquals("#795548", memoryLongTerm.getColor());
+        assertTrue(memoryLongTerm.getFields().isEmpty());
     }
 }

@@ -15,6 +15,8 @@ import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.education.implementation.domain.model.CourseBO;
 import com.shiyu.ai.education.implementation.domain.model.CourseChapterBO;
 import com.shiyu.ai.education.implementation.domain.model.CourseSectionBO;
+import com.shiyu.ai.education.implementation.domain.QuestionPurpose;
+import com.shiyu.ai.education.implementation.domain.QuestionType;
 import com.shiyu.ai.education.implementation.domain.model.QuestionBO;
 import com.shiyu.ai.education.implementation.domain.model.StudentBO;
 import com.shiyu.ai.education.implementation.domain.model.StudyRecordBO;
@@ -125,7 +127,7 @@ class StudentLearningServiceTest {
     @Test
     void confidentialExamQuestionIsInvisibleToAllPracticeOperations() {
         arrangeStudent();
-        QuestionBO secret = question("EXAM_PRIVATE");
+        QuestionBO secret = question(QuestionPurpose.EXAM_PRIVATE);
         when(questions.selectById(ACTOR.tenantId(), 30L)).thenReturn(secret);
         when(questions.selectBySubjectAndGrade(ACTOR.tenantId(), "MATH", 7))
                 .thenReturn(List.of(secret));
@@ -139,14 +141,14 @@ class StudentLearningServiceTest {
     void ordinaryPracticeQuestionStillReturnsItsAnswerAfterSubmission() {
         arrangeStudent();
         when(questions.selectById(ACTOR.tenantId(), 30L))
-                .thenReturn(question("PRACTICE"));
+                .thenReturn(question(QuestionPurpose.PRACTICE));
         assertEquals("B", service.check(ACTOR, 30L, "A").correctAnswer());
     }
 
     @Test
     void practiceChoiceNormalizationDoesNotDependOnServerLocale() {
         arrangeStudent();
-        QuestionBO practice = question("PRACTICE");
+        QuestionBO practice = question(QuestionPurpose.PRACTICE);
         practice.setOptions("[\"A\",\"B\",\"C\",\"D\",\"E\",\"F\",\"G\",\"H\",\"I\"]");
         practice.setAnswer("I");
         when(questions.selectById(ACTOR.tenantId(), 30L)).thenReturn(practice);
@@ -162,7 +164,7 @@ class StudentLearningServiceTest {
     @Test
     void submittingPracticePersistsOneTrustedRecordAndWrongQuestion() {
         arrangeStudent();
-        when(questions.selectById(ACTOR.tenantId(), 30L)).thenReturn(question("PRACTICE"));
+        when(questions.selectById(ACTOR.tenantId(), 30L)).thenReturn(question(QuestionPurpose.PRACTICE));
         when(students.lockForStudentWrite(ACTOR.tenantId(), 4L)).thenReturn(true);
         when(questions.primaryKnowledgeId(ACTOR.tenantId(), 30L)).thenReturn(1001L);
         String key = "94bd0973-cb05-434f-9113-d5a62845671b";
@@ -187,7 +189,7 @@ class StudentLearningServiceTest {
     @Test
     void retryWithSameKeyReturnsOriginalResultWithoutNewWrites() {
         arrangeStudent();
-        when(questions.selectById(ACTOR.tenantId(), 30L)).thenReturn(question("PRACTICE"));
+        when(questions.selectById(ACTOR.tenantId(), 30L)).thenReturn(question(QuestionPurpose.PRACTICE));
         when(students.lockForStudentWrite(ACTOR.tenantId(), 4L)).thenReturn(true);
         StudyRecordBO existing = new StudyRecordBO();
         existing.setId(71L);
@@ -212,7 +214,7 @@ class StudentLearningServiceTest {
     @Test
     void reusedSubmissionKeyCannotChangeTheQuestionOrAnswer() {
         arrangeStudent();
-        when(questions.selectById(ACTOR.tenantId(), 30L)).thenReturn(question("PRACTICE"));
+        when(questions.selectById(ACTOR.tenantId(), 30L)).thenReturn(question(QuestionPurpose.PRACTICE));
         when(students.lockForStudentWrite(ACTOR.tenantId(), 4L)).thenReturn(true);
         StudyRecordBO original = new StudyRecordBO();
         original.setQuestionId(30L);
@@ -228,7 +230,7 @@ class StudentLearningServiceTest {
     @Test
     void twoCorrectRetriesResolveAnExistingWrongQuestion() {
         arrangeStudent();
-        when(questions.selectById(ACTOR.tenantId(), 30L)).thenReturn(question("PRACTICE"));
+        when(questions.selectById(ACTOR.tenantId(), 30L)).thenReturn(question(QuestionPurpose.PRACTICE));
         when(students.lockForStudentWrite(ACTOR.tenantId(), 4L)).thenReturn(true);
         WrongQuestionBO existing = new WrongQuestionBO();
         existing.setId(11L);
@@ -249,7 +251,7 @@ class StudentLearningServiceTest {
     @Test
     void confidentialQuestionCannotCreatePracticeRecord() {
         arrangeStudent();
-        when(questions.selectById(ACTOR.tenantId(), 30L)).thenReturn(question("EXAM_PRIVATE"));
+        when(questions.selectById(ACTOR.tenantId(), 30L)).thenReturn(question(QuestionPurpose.EXAM_PRIVATE));
         assertThrows(ServiceException.class, () -> service.submit(ACTOR, 30L, "A",
                 "94bd0973-cb05-434f-9113-d5a62845671b"));
         verify(records, never()).insert(org.mockito.ArgumentMatchers.any(),
@@ -259,7 +261,7 @@ class StudentLearningServiceTest {
     @Test
     void malformedSubmissionKeyCannotCreateAPracticeFact() {
         arrangeStudent();
-        when(questions.selectById(ACTOR.tenantId(), 30L)).thenReturn(question("PRACTICE"));
+        when(questions.selectById(ACTOR.tenantId(), 30L)).thenReturn(question(QuestionPurpose.PRACTICE));
 
         assertThrows(ServiceException.class,
                 () -> service.submit(ACTOR, 30L, "A", "not-a-uuid"));
@@ -271,7 +273,7 @@ class StudentLearningServiceTest {
     @Test
     void firstCorrectRetryKeepsWrongQuestionActiveUntilItIsRepeated() {
         arrangeStudent();
-        when(questions.selectById(ACTOR.tenantId(), 30L)).thenReturn(question("PRACTICE"));
+        when(questions.selectById(ACTOR.tenantId(), 30L)).thenReturn(question(QuestionPurpose.PRACTICE));
         when(students.lockForStudentWrite(ACTOR.tenantId(), 4L)).thenReturn(true);
         WrongQuestionBO existing = new WrongQuestionBO();
         existing.setId(11L);
@@ -289,7 +291,7 @@ class StudentLearningServiceTest {
     @Test
     void incorrectRetryResetsWrongQuestionCorrectionProgress() {
         arrangeStudent();
-        when(questions.selectById(ACTOR.tenantId(), 30L)).thenReturn(question("PRACTICE"));
+        when(questions.selectById(ACTOR.tenantId(), 30L)).thenReturn(question(QuestionPurpose.PRACTICE));
         when(students.lockForStudentWrite(ACTOR.tenantId(), 4L)).thenReturn(true);
         WrongQuestionBO existing = new WrongQuestionBO();
         existing.setId(11L);
@@ -315,12 +317,12 @@ class StudentLearningServiceTest {
     @Test
     void practiceListPublishesOnlyCurrentGradeActiveChoicePracticeQuestions() {
         arrangeStudent();
-        QuestionBO visible = question("PRACTICE");
-        QuestionBO inactive = question("PRACTICE");
+        QuestionBO visible = question(QuestionPurpose.PRACTICE);
+        QuestionBO inactive = question(QuestionPurpose.PRACTICE);
         inactive.setStatus(0);
-        QuestionBO essay = question("PRACTICE");
-        essay.setType("ESSAY");
-        QuestionBO privateExam = question("EXAM_PRIVATE");
+        QuestionBO essay = question(QuestionPurpose.PRACTICE);
+        essay.setType(QuestionType.ESSAY);
+        QuestionBO privateExam = question(QuestionPurpose.EXAM_PRIVATE);
         when(questions.selectBySubjectAndGrade(ACTOR.tenantId(), "MATH", 7))
                 .thenReturn(List.of(visible, inactive, essay, privateExam));
 
@@ -336,7 +338,7 @@ class StudentLearningServiceTest {
     @Test
     void correctFirstSubmissionCreatesNoWrongQuestionHistory() {
         arrangeStudent();
-        when(questions.selectById(ACTOR.tenantId(), 30L)).thenReturn(question("PRACTICE"));
+        when(questions.selectById(ACTOR.tenantId(), 30L)).thenReturn(question(QuestionPurpose.PRACTICE));
         when(students.lockForStudentWrite(ACTOR.tenantId(), 4L)).thenReturn(true);
 
         var result = service.submit(ACTOR, 30L, "B",
@@ -352,7 +354,7 @@ class StudentLearningServiceTest {
     @Test
     void replayKeyCannotBeReusedForADifferentQuestion() {
         arrangeStudent();
-        QuestionBO second = question("PRACTICE");
+        QuestionBO second = question(QuestionPurpose.PRACTICE);
         second.setId(31L);
         when(questions.selectById(ACTOR.tenantId(), 31L)).thenReturn(second);
         when(students.lockForStudentWrite(ACTOR.tenantId(), 4L)).thenReturn(true);
@@ -381,8 +383,8 @@ class StudentLearningServiceTest {
         privateWrong.setStatus(1);
         when(wrong.selectByStudentId(ACTOR.tenantId(), 4L))
                 .thenReturn(List.of(publicWrong, privateWrong));
-        when(questions.selectById(ACTOR.tenantId(), 30L)).thenReturn(question("PRACTICE"));
-        when(questions.selectById(ACTOR.tenantId(), 31L)).thenReturn(question("EXAM_PRIVATE"));
+        when(questions.selectById(ACTOR.tenantId(), 30L)).thenReturn(question(QuestionPurpose.PRACTICE));
+        when(questions.selectById(ACTOR.tenantId(), 31L)).thenReturn(question(QuestionPurpose.EXAM_PRIVATE));
 
         assertEquals(List.of(30L), service.wrongQuestions(ACTOR).stream()
                 .map(item -> item.questionId()).toList());
@@ -398,7 +400,7 @@ class StudentLearningServiceTest {
         previousGrade.setStatus(1);
         when(wrong.selectByStudentId(ACTOR.tenantId(), 4L))
                 .thenReturn(List.of(previousGrade));
-        QuestionBO stale = question("PRACTICE");
+        QuestionBO stale = question(QuestionPurpose.PRACTICE);
         stale.setGrade(8);
         when(questions.selectById(ACTOR.tenantId(), 30L)).thenReturn(stale);
 
@@ -414,8 +416,8 @@ class StudentLearningServiceTest {
         changedType.setStatus(1);
         when(wrong.selectByStudentId(ACTOR.tenantId(), 4L))
                 .thenReturn(List.of(changedType));
-        QuestionBO stale = question("PRACTICE");
-        stale.setType("ESSAY");
+        QuestionBO stale = question(QuestionPurpose.PRACTICE);
+        stale.setType(QuestionType.ESSAY);
         when(questions.selectById(ACTOR.tenantId(), 30L)).thenReturn(stale);
 
         assertEquals(List.of(), service.wrongQuestions(ACTOR));
@@ -448,7 +450,7 @@ class StudentLearningServiceTest {
         item.setQuestionId(30L);
         item.setStatus(1);
         when(wrong.selectByStudentId(ACTOR.tenantId(), 4L)).thenReturn(List.of(item));
-        when(questions.selectById(ACTOR.tenantId(), 30L)).thenReturn(question("PRACTICE"));
+        when(questions.selectById(ACTOR.tenantId(), 30L)).thenReturn(question(QuestionPurpose.PRACTICE));
 
         assertEquals(0, service.wrongQuestions(ACTOR).getFirst().correctTimes());
     }
@@ -456,7 +458,7 @@ class StudentLearningServiceTest {
     @Test
     void invalidPracticeAnswerAndLockedStudentCannotCreateLearningFacts() {
         arrangeStudent();
-        when(questions.selectById(ACTOR.tenantId(), 30L)).thenReturn(question("PRACTICE"));
+        when(questions.selectById(ACTOR.tenantId(), 30L)).thenReturn(question(QuestionPurpose.PRACTICE));
 
         assertThrows(ServiceException.class, () -> service.check(ACTOR, 30L, " "));
         assertThrows(ServiceException.class, () -> service.submit(ACTOR, 30L, "C",
@@ -486,10 +488,10 @@ class StudentLearningServiceTest {
         when(students.selectByUserId(ACTOR.tenantId(), 37L)).thenReturn(student);
     }
 
-    private static QuestionBO question(String purpose) {
+    private static QuestionBO question(QuestionPurpose purpose) {
         QuestionBO question = new QuestionBO();
         question.setId(30L);
-        question.setType("CHOICE");
+        question.setType(QuestionType.CHOICE);
         question.setSubjectCode("MATH");
         question.setGrade(7);
         question.setStatus(1);

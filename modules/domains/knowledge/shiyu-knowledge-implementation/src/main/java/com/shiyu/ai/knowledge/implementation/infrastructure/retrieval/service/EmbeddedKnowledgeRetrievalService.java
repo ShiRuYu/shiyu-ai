@@ -159,13 +159,12 @@ public class EmbeddedKnowledgeRetrievalService implements KnowledgeRetrievalServ
 
     private List<KnowledgeRetrievalHit> searchDocuments(
             KnowledgeRetrievalRequest request, KnowledgeSpaceService.SpaceView space) {
-        String mode = request.retrievalMode().name();
         List<KnowledgeIndexService.HybridHit> indexHits =
                 indexService.hybridSearch(
                         request.accessContext(),
                         space.id(),
                         request.query(),
-                        mode,
+                        request.retrievalMode(),
                         Math.max(request.candidateTopK(), request.topK()),
                         request.scoreThreshold(),
                         Boolean.TRUE.equals(request.enableRerank()));

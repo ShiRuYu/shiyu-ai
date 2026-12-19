@@ -35,18 +35,18 @@ class KnowledgeRelationServiceImplTest {
         KnowledgeSpaceService spaces = mock(KnowledgeSpaceService.class);
         KnowledgeBO source = knowledge(1L, 7L, "source");
         KnowledgeBO target = knowledge(2L, 7L, "target");
-        KnowledgeRelationBO pre = relation(1L, 2L, "PRE");
+        KnowledgeRelationBO pre = relation(1L, 2L, RelationType.PRE);
         when(knowledge.findById(ACTOR.tenantId(), 1L)).thenReturn(source);
         when(knowledge.findById(ACTOR.tenantId(), 2L)).thenReturn(target);
         when(knowledge.findById(ACTOR.tenantId(), 9L)).thenReturn(null);
         when(relations.findBySourceId(ACTOR.tenantId(), 7L, 1L)).thenReturn(List.of(pre));
         when(relations.findByTargetId(ACTOR.tenantId(), 7L, 1L)).thenReturn(List.of(pre));
-        when(relations.findBySourceIdAndType(ACTOR.tenantId(), 7L, 1L, "PRE"))
+        when(relations.findBySourceIdAndType(ACTOR.tenantId(), 7L, 1L, RelationType.PRE))
                 .thenReturn(List.of(pre));
-        when(relations.findByTargetIdAndType(ACTOR.tenantId(), 7L, 1L, "PRE"))
-                .thenReturn(List.of(relation(9L, 1L, "PRE")));
-        when(relations.findBySourceIdAndType(ACTOR.tenantId(), 7L, 1L, "RELATED"))
-                .thenReturn(List.of(relation(1L, 2L, "RELATED")));
+        when(relations.findByTargetIdAndType(ACTOR.tenantId(), 7L, 1L, RelationType.PRE))
+                .thenReturn(List.of(relation(9L, 1L, RelationType.PRE)));
+        when(relations.findBySourceIdAndType(ACTOR.tenantId(), 7L, 1L, RelationType.RELATED))
+                .thenReturn(List.of(relation(1L, 2L, RelationType.RELATED)));
         KnowledgeRelationServiceImpl service =
                 new KnowledgeRelationServiceImpl(relations, knowledge, graph, spaces);
         assertEquals(1, service.list(ACTOR, 1L).size());
@@ -67,7 +67,7 @@ class KnowledgeRelationServiceImplTest {
         KnowledgeBO target = knowledge(2L, 7L, "target");
         when(knowledge.findById(ACTOR.tenantId(), 1L)).thenReturn(source);
         when(knowledge.findById(ACTOR.tenantId(), 2L)).thenReturn(target);
-        when(relations.exists(any(), anyLong(), anyLong(), anyLong(), anyString()))
+        when(relations.exists(any(), anyLong(), anyLong(), anyLong(), any(RelationType.class)))
                 .thenReturn(false);
         when(graph.findPath(ACTOR.tenantId(), 2L, 1L)).thenReturn(List.of());
         KnowledgeRelationServiceImpl service =
@@ -75,8 +75,8 @@ class KnowledgeRelationServiceImplTest {
         when(relations.insert(eq(ACTOR.tenantId()), any(KnowledgeRelationBO.class))).thenReturn(1);
         service.addRelation(ACTOR, 1L, 2L, RelationType.PRE, null);
         verify(relations).insert(eq(ACTOR.tenantId()), any());
-        verify(graph).addEdge(eq(ACTOR.tenantId()), eq(1L), eq(2L), eq("PRE"), eq(1.0));
-        when(relations.exists(any(), anyLong(), anyLong(), anyLong(), anyString()))
+        verify(graph).addEdge(eq(ACTOR.tenantId()), eq(1L), eq(2L), eq(RelationType.PRE), eq(1.0));
+        when(relations.exists(any(), anyLong(), anyLong(), anyLong(), any(RelationType.class)))
                 .thenReturn(true);
         assertThrows(
                 ServiceException.class,
@@ -84,7 +84,7 @@ class KnowledgeRelationServiceImplTest {
         assertThrows(
                 ServiceException.class,
                 () -> service.addRelation(ACTOR, 1L, 1L, RelationType.PRE, 1.0));
-        when(relations.exists(any(), anyLong(), anyLong(), anyLong(), anyString()))
+        when(relations.exists(any(), anyLong(), anyLong(), anyLong(), any(RelationType.class)))
                 .thenReturn(false);
         when(graph.findPath(ACTOR.tenantId(), 2L, 1L)).thenReturn(List.of(2L, 1L));
         assertThrows(
@@ -102,13 +102,13 @@ class KnowledgeRelationServiceImplTest {
         when(knowledge.findById(ACTOR.tenantId(), 99L)).thenReturn(null);
         assertThrows(ServiceException.class, () -> service.list(ACTOR, 99L));
         when(relations.findBySourceId(ACTOR.tenantId(), 7L, 1L))
-                .thenReturn(List.of(relation(1L, 2L, "PRE")));
+                .thenReturn(List.of(relation(1L, 2L, RelationType.PRE)));
         when(relations.findByTargetId(ACTOR.tenantId(), 7L, 1L))
-                .thenReturn(List.of(relation(2L, 1L, "RELATED")));
+                .thenReturn(List.of(relation(2L, 1L, RelationType.RELATED)));
         service.removeRelation(ACTOR, 1L, 2L, RelationType.PRE);
         service.removeAllRelations(ACTOR, 1L);
         verify(relations).deleteBySourceIdOrTargetId(ACTOR.tenantId(), 7L, 1L);
-        verify(graph, atLeast(2)).removeEdge(any(), anyLong(), anyLong(), anyString());
+        verify(graph, atLeast(2)).removeEdge(any(), anyLong(), anyLong(), any(RelationType.class));
     }
 
     @Test
@@ -119,7 +119,7 @@ class KnowledgeRelationServiceImplTest {
         KnowledgeSpaceService spaces = mock(KnowledgeSpaceService.class);
         when(knowledge.findById(ACTOR.tenantId(), 1L)).thenReturn(knowledge(1L, 7L, "source"));
         when(knowledge.findById(ACTOR.tenantId(), 2L)).thenReturn(knowledge(2L, 7L, "target"));
-        when(relations.exists(any(), anyLong(), anyLong(), anyLong(), anyString()))
+        when(relations.exists(any(), anyLong(), anyLong(), anyLong(), any(RelationType.class)))
                 .thenReturn(false);
         when(graph.findPath(ACTOR.tenantId(), 2L, 1L)).thenReturn(List.of());
         when(relations.insert(eq(ACTOR.tenantId()), any(KnowledgeRelationBO.class))).thenReturn(0);
@@ -131,7 +131,7 @@ class KnowledgeRelationServiceImplTest {
                 ServiceException.class,
                 () -> service.addRelation(ACTOR, 1L, 2L, RelationType.PRE, null));
         verify(graph).findPath(ACTOR.tenantId(), 2L, 1L);
-        verify(graph, never()).addEdge(any(), anyLong(), anyLong(), anyString(), anyDouble());
+        verify(graph, never()).addEdge(any(), anyLong(), anyLong(), any(), anyDouble());
     }
 
     @Test
@@ -140,8 +140,8 @@ class KnowledgeRelationServiceImplTest {
         KnowledgeRepository knowledge = mock(KnowledgeRepository.class);
         KnowledgeBO source = knowledge(1L, 7L, "source");
         when(knowledge.findById(ACTOR.tenantId(), 1L)).thenReturn(source);
-        KnowledgeRelationBO outgoing = relation(1L, 2L, "PRE");
-        KnowledgeRelationBO incoming = relation(3L, 1L, "RELATED");
+        KnowledgeRelationBO outgoing = relation(1L, 2L, RelationType.PRE);
+        KnowledgeRelationBO incoming = relation(3L, 1L, RelationType.RELATED);
         when(relations.findBySourceId(ACTOR.tenantId(), 7L, 1L))
                 .thenReturn(List.of(outgoing));
         when(relations.findByTargetId(ACTOR.tenantId(), 7L, 1L))
@@ -167,13 +167,13 @@ class KnowledgeRelationServiceImplTest {
                 .thenReturn(knowledge(1L, 7L, "source"));
         when(knowledge.findById(ACTOR.tenantId(), 2L))
                 .thenReturn(knowledge(2L, 7L, "valid"));
-        when(relations.findBySourceIdAndType(ACTOR.tenantId(), 7L, 1L, "PRE"))
-                .thenReturn(List.of(relation(1L, 3L, "PRE"), relation(1L, 2L, "PRE")));
-        when(relations.findByTargetIdAndType(ACTOR.tenantId(), 7L, 1L, "PRE"))
-                .thenReturn(List.of(relation(3L, 1L, "PRE"), relation(2L, 1L, "PRE")));
-        when(relations.findBySourceIdAndType(ACTOR.tenantId(), 7L, 1L, "RELATED"))
-                .thenReturn(List.of(relation(1L, 3L, "RELATED"),
-                        relation(1L, 2L, "RELATED")));
+        when(relations.findBySourceIdAndType(ACTOR.tenantId(), 7L, 1L, RelationType.PRE))
+                .thenReturn(List.of(relation(1L, 3L, RelationType.PRE), relation(1L, 2L, RelationType.PRE)));
+        when(relations.findByTargetIdAndType(ACTOR.tenantId(), 7L, 1L, RelationType.PRE))
+                .thenReturn(List.of(relation(3L, 1L, RelationType.PRE), relation(2L, 1L, RelationType.PRE)));
+        when(relations.findBySourceIdAndType(ACTOR.tenantId(), 7L, 1L, RelationType.RELATED))
+                .thenReturn(List.of(relation(1L, 3L, RelationType.RELATED),
+                        relation(1L, 2L, RelationType.RELATED)));
         KnowledgeRelationServiceImpl service = new KnowledgeRelationServiceImpl(
                 relations, knowledge, mock(KnowledgeGraph.class),
                 mock(KnowledgeSpaceService.class));
@@ -198,7 +198,7 @@ class KnowledgeRelationServiceImplTest {
                 relations, knowledge, graph, mock(KnowledgeSpaceService.class));
 
         service.addRelation(ACTOR, 1L, 2L, RelationType.RELATED, 0.4);
-        verify(graph).addEdge(ACTOR.tenantId(), 1L, 2L, "RELATED", 0.4);
+        verify(graph).addEdge(ACTOR.tenantId(), 1L, 2L, RelationType.RELATED, 0.4);
         verify(graph, never()).findPath(any(), anyLong(), anyLong());
 
         when(knowledge.findById(ACTOR.tenantId(), 1L)).thenReturn(null);
@@ -218,7 +218,7 @@ class KnowledgeRelationServiceImplTest {
         return value;
     }
 
-    private static KnowledgeRelationBO relation(Long source, Long target, String type) {
+    private static KnowledgeRelationBO relation(Long source, Long target, RelationType type) {
         KnowledgeRelationBO value = new KnowledgeRelationBO();
         value.setSourceId(source);
         value.setTargetId(target);

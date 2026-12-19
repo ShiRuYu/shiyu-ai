@@ -27,7 +27,7 @@ import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeChu
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeDifficultyScaleRepository;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeDocRelationRepository;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeDocumentRepository;
-import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeEnterpriseRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeSpaceRepository;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeRelationRepository;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeRepository;
 
@@ -43,7 +43,7 @@ import java.util.Set;
 class KnowledgeSpaceServiceDeepCoverageTest {
     @Test
     void coversDefaultSpaceCreationAndExistingInitializationBranches() {
-        KnowledgeEnterpriseRepository repository = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeSpaceRepository repository = mock(KnowledgeSpaceRepository.class);
         KnowledgeRepository knowledge = mock(KnowledgeRepository.class);
         KnowledgeRelationRepository relations = mock(KnowledgeRelationRepository.class);
         KnowledgeDocumentRepository documents = mock(KnowledgeDocumentRepository.class);
@@ -96,7 +96,7 @@ class KnowledgeSpaceServiceDeepCoverageTest {
 
     @Test
     void coversSpaceValidationDeletionAndMemberBranches() {
-        KnowledgeEnterpriseRepository repository = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeSpaceRepository repository = mock(KnowledgeSpaceRepository.class);
         KnowledgeRepository knowledge = mock(KnowledgeRepository.class);
         KnowledgeDocumentRepository documents = mock(KnowledgeDocumentRepository.class);
         KnowledgeAuditService audit = mock(KnowledgeAuditService.class);
@@ -163,7 +163,7 @@ class KnowledgeSpaceServiceDeepCoverageTest {
 
     @Test
     void coversAccessModesDifficultyFailureAndPlatformAdmin() {
-        KnowledgeEnterpriseRepository repository = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeSpaceRepository repository = mock(KnowledgeSpaceRepository.class);
         KnowledgeDifficultyScaleRepository scales = mock(KnowledgeDifficultyScaleRepository.class);
         KnowledgeSpaceBO space = new KnowledgeSpaceBO();
         space.setId(30L);
@@ -214,7 +214,7 @@ class KnowledgeSpaceServiceDeepCoverageTest {
 
     @Test
     void coversCreateUpdateTenantAccessAndAccessibleFiltering() {
-        KnowledgeEnterpriseRepository repository = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeSpaceRepository repository = mock(KnowledgeSpaceRepository.class);
         KnowledgeRepository knowledge = mock(KnowledgeRepository.class);
         KnowledgeSpaceBO space = new KnowledgeSpaceBO();
         space.setId(40L);
@@ -289,7 +289,7 @@ class KnowledgeSpaceServiceDeepCoverageTest {
 
     @Test
     void coversPrivateMembershipFallbacksDefaultsAndInvalidSpaceInputs() {
-        KnowledgeEnterpriseRepository repository = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeSpaceRepository repository = mock(KnowledgeSpaceRepository.class);
         KnowledgeRepository knowledge = mock(KnowledgeRepository.class);
         KnowledgeDocumentRepository documents = mock(KnowledgeDocumentRepository.class);
         KnowledgeSpaceBO privateSpace = new KnowledgeSpaceBO();
@@ -456,7 +456,7 @@ class KnowledgeSpaceServiceDeepCoverageTest {
 
     @Test
     void coversNormalizationAndMissingSpaceHelperBranches() throws Exception {
-        KnowledgeEnterpriseRepository repository = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeSpaceRepository repository = mock(KnowledgeSpaceRepository.class);
         KnowledgeSpaceServiceImpl service =
                 new KnowledgeSpaceServiceImpl(
                         repository,

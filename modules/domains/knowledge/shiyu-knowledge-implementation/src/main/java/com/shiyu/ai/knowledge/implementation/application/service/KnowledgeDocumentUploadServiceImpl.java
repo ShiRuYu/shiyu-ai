@@ -12,7 +12,6 @@ import com.shiyu.ai.common.storage.lease.*;
 import com.shiyu.ai.common.storage.metadata.*;
 import com.shiyu.ai.common.storage.rate.*;
 import com.shiyu.ai.common.storage.security.*;
-import com.shiyu.ai.common.storage.vector.*;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.knowledge.implementation.application.EnterpriseDocumentService;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeDocumentUploadService;

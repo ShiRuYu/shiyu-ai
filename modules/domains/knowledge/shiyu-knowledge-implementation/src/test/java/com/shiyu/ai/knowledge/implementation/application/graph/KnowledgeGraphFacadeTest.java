@@ -1,5 +1,6 @@
 package com.shiyu.ai.knowledge.implementation.application.graph;
 
+import com.shiyu.ai.knowledge.implementation.domain.RelationType;
 import com.shiyu.ai.knowledge.implementation.application.service.graph.KnowledgeGraph;
 
 import com.shiyu.ai.knowledge.implementation.application.port.graph.GraphStore;
@@ -26,7 +27,7 @@ class KnowledgeGraphFacadeTest {
         KnowledgeGraph graph = new KnowledgeGraph(store);
         TenantId tenant = new TenantId(7);
         GraphNode node = GraphNode.of(1L, "node", "N");
-        GraphEdge edge = new GraphEdge(2L, "PREREQUISITE", 1D);
+        GraphEdge edge = new GraphEdge(2L, RelationType.PRE, 1D);
         when(store.parents(tenant, 1L)).thenReturn(List.of(2L));
         when(store.children(tenant, 1L)).thenReturn(List.of(3L));
         when(store.related(tenant, 1L)).thenReturn(List.of(4L));
@@ -51,8 +52,8 @@ class KnowledgeGraphFacadeTest {
         graph.findPath(tenant, 1L, 2L);
         graph.findMissingPrerequisites(tenant, 1L, Set.of());
         graph.addNode(tenant, node);
-        graph.addEdge(tenant, 1L, 2L, "PREREQUISITE", 1D);
-        graph.removeEdge(tenant, 1L, 2L, "PREREQUISITE");
+        graph.addEdge(tenant, 1L, 2L, RelationType.PRE, 1D);
+        graph.removeEdge(tenant, 1L, 2L, RelationType.PRE);
         graph.removeNode(tenant, 1L);
         graph.getParentNodes(tenant, 1L);
         graph.getChildNodes(tenant, 1L);
@@ -61,8 +62,8 @@ class KnowledgeGraphFacadeTest {
 
         verify(store).getNode(tenant, 1L);
         verify(store).addNode(tenant, node);
-        verify(store).addEdge(tenant, 1L, 2L, "PREREQUISITE", 1D);
-        verify(store).removeEdge(tenant, 1L, 2L, "PREREQUISITE");
+        verify(store).addEdge(tenant, 1L, 2L, RelationType.PRE, 1D);
+        verify(store).removeEdge(tenant, 1L, 2L, RelationType.PRE);
         verify(store).removeNode(tenant, 1L);
         verify(store).loadAll();
     }

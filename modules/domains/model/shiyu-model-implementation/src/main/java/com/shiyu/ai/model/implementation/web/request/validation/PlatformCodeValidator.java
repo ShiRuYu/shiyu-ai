@@ -9,11 +9,11 @@ import jakarta.validation.ConstraintValidatorContext;
 public class PlatformCodeValidator implements ConstraintValidator<ValidPlatformCode, String> {
 
     /**
-     * 校验或判断 PlatformCode 相关的请求、状态和访问规则。
+     * 校验平台编码是否为已知 PlatformCode（大小写不敏感）。
      *
-     * @param value 用于完成本次业务处理的 value 参数。
-     * @param context 用于完成本次业务处理的 context 参数。
-     * @return 返回本次条件判断是否成立。
+     * @param value 待校验的平台编码；null 或空白视为通过，交由 @NotBlank 等约束处理
+     * @param context 校验上下文，本实现不自定义错误信息，未使用
+     * @return 编码已知或为空返回 true，未知编码返回 false
      */
     @Override
     public boolean isValid(String value, ConstraintValidatorContext context) {

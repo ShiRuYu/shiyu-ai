@@ -1,6 +1,7 @@
 package com.shiyu.ai.web.interceptor;
 
 import com.shiyu.ai.common.foundation.context.model.UserContext;
+import com.shiyu.ai.iam.implementation.application.identity.LoginContext;
 
 import java.util.Objects;
 
@@ -21,7 +22,14 @@ public record ScopeResolution(
 
     static ScopeResolution inactiveTenant(Long tenantId, Long homeTenantId) {
         return new ScopeResolution(
-                tenantId, homeTenantId, "NORMAL", null, null, null, false, false);
+                tenantId,
+                homeTenantId,
+                LoginContext.SwitchMode.NORMAL.name(),
+                null,
+                null,
+                null,
+                false,
+                false);
     }
 
     /** 把解析结果写回用户上下文（重载路径用）。 */

@@ -21,7 +21,7 @@ import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeChu
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeDifficultyScaleRepository;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeDocRelationRepository;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeDocumentRepository;
-import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeEnterpriseRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeSpaceRepository;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeRelationRepository;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeRepository;
 
@@ -55,7 +55,7 @@ public class KnowledgeSpaceServiceImpl implements KnowledgeSpaceService {
     /**
      * 仓储，表示当前对象中的对应属性。
      */
-    private final KnowledgeEnterpriseRepository repository;
+    private final KnowledgeSpaceRepository repository;
     /**
      * knowledgeRepository 属性，保存当前对象中的业务数据或协作依赖。
      */

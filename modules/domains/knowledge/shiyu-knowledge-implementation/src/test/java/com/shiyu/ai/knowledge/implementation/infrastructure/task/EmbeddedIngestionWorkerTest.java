@@ -11,7 +11,6 @@ import com.shiyu.ai.common.storage.lease.*;
 import com.shiyu.ai.common.storage.metadata.*;
 import com.shiyu.ai.common.storage.rate.*;
 import com.shiyu.ai.common.storage.security.*;
-import com.shiyu.ai.common.storage.vector.*;
 import com.shiyu.ai.common.thread.api.ThreadPoolManager;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.TenantScope;
@@ -21,7 +20,8 @@ import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeDocumentBO;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeDocumentVersionBO;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeIngestionJobBO;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeDocumentRepository;
-import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeEnterpriseRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeDocumentVersionRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeIngestionJobRepository;
 
 import org.junit.jupiter.api.Test;
 
@@ -39,10 +39,12 @@ import java.util.concurrent.ScheduledExecutorService;
 class EmbeddedIngestionWorkerTest {
     @Test
     void bindsJobTenantAndReleasesCapacityWhenClaimFails() throws Exception {
-        KnowledgeEnterpriseRepository enterprise = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeIngestionJobRepository enterprise = mock(KnowledgeIngestionJobRepository.class);
+        KnowledgeDocumentVersionRepository versions = mock(KnowledgeDocumentVersionRepository.class);
         EmbeddedIngestionWorker worker =
                 worker(
                         enterprise,
+                        versions,
                         mock(KnowledgeDocumentRepository.class),
                         mock(DocumentIngestionService.class),
                         mock(ObjectStorage.class),
@@ -82,7 +84,8 @@ class EmbeddedIngestionWorkerTest {
 
     @Test
     void initializesRecoversStaleJobsAndPollsPendingJobs() throws Exception {
-        KnowledgeEnterpriseRepository enterprise = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeIngestionJobRepository enterprise = mock(KnowledgeIngestionJobRepository.class);
+        KnowledgeDocumentVersionRepository versions = mock(KnowledgeDocumentVersionRepository.class);
         KnowledgeDocumentRepository documents = mock(KnowledgeDocumentRepository.class);
         ThreadPoolManager pools = mock(ThreadPoolManager.class);
         ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
@@ -102,6 +105,7 @@ class EmbeddedIngestionWorkerTest {
         EmbeddedIngestionWorker worker =
                 worker(
                         enterprise,
+                        versions,
                         documents,
                         mock(DocumentIngestionService.class),
                         mock(ObjectStorage.class),
@@ -120,13 +124,15 @@ class EmbeddedIngestionWorkerTest {
 
     @Test
     void pollHonorsCapacityAndClaimsOnlyJobsWithValidTenant() throws Exception {
-        KnowledgeEnterpriseRepository enterprise = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeIngestionJobRepository enterprise = mock(KnowledgeIngestionJobRepository.class);
+        KnowledgeDocumentVersionRepository versions = mock(KnowledgeDocumentVersionRepository.class);
         ExecutorService executor = mock(ExecutorService.class);
         KnowledgeIngestionJobBO pending = job(5L, 7L, 8L, 9L, "PENDING", 0, 2);
         when(enterprise.pollPendingJobs(2)).thenReturn(List.of(pending));
         EmbeddedIngestionWorker worker =
                 worker(
                         enterprise,
+                        versions,
                         mock(KnowledgeDocumentRepository.class),
                         mock(DocumentIngestionService.class),
                         mock(ObjectStorage.class),
@@ -148,7 +154,8 @@ class EmbeddedIngestionWorkerTest {
 
     @Test
     void executesSuccessfulJobWithTenantScopedDependencies() throws Exception {
-        KnowledgeEnterpriseRepository enterprise = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeIngestionJobRepository enterprise = mock(KnowledgeIngestionJobRepository.class);
+        KnowledgeDocumentVersionRepository versions = mock(KnowledgeDocumentVersionRepository.class);
         KnowledgeDocumentRepository documents = mock(KnowledgeDocumentRepository.class);
         DocumentIngestionService ingestion = mock(DocumentIngestionService.class);
         ObjectStorage storage = mock(ObjectStorage.class);
@@ -159,7 +166,7 @@ class EmbeddedIngestionWorkerTest {
         KnowledgeDocumentVersionBO version = version(9L, "obj");
         stubClaim(enterprise, job);
         when(documents.selectById(new TenantId(10L), 8L)).thenReturn(document);
-        when(enterprise.findVersion(new TenantId(10L), 9L)).thenReturn(version);
+        when(versions.findVersion(new TenantId(10L), 9L)).thenReturn(version);
         when(parser.getSupportedFormat()).thenReturn("txt");
         when(parser.parse(any(byte[].class)))
                 .thenReturn(new DocumentParser.ParseResult("parsed", "hello", ""));
@@ -173,6 +180,7 @@ class EmbeddedIngestionWorkerTest {
         EmbeddedIngestionWorker worker =
                 worker(
                         enterprise,
+                        versions,
                         documents,
                         ingestion,
                         storage,
@@ -200,7 +208,8 @@ class EmbeddedIngestionWorkerTest {
 
     @Test
     void reusesStoredContentWhenObjectIsMissingAndFallsBackToTextParser() throws Exception {
-        KnowledgeEnterpriseRepository enterprise = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeIngestionJobRepository enterprise = mock(KnowledgeIngestionJobRepository.class);
+        KnowledgeDocumentVersionRepository versions = mock(KnowledgeDocumentVersionRepository.class);
         KnowledgeDocumentRepository documents = mock(KnowledgeDocumentRepository.class);
         DocumentIngestionService ingestion = mock(DocumentIngestionService.class);
         ObjectStorage storage = mock(ObjectStorage.class);
@@ -211,12 +220,13 @@ class EmbeddedIngestionWorkerTest {
         version.setContent("stored text");
         stubClaim(enterprise, job);
         when(documents.selectById(new TenantId(10L), 8L)).thenReturn(document);
-        when(enterprise.findVersion(new TenantId(10L), 9L)).thenReturn(version);
+        when(versions.findVersion(new TenantId(10L), 9L)).thenReturn(version);
         when(textParser.getSupportedFormat()).thenReturn("txt");
         when(storage.open("missing")).thenThrow(new java.io.IOException("gone"));
         EmbeddedIngestionWorker worker =
                 worker(
                         enterprise,
+                        versions,
                         documents,
                         ingestion,
                         storage,
@@ -241,7 +251,8 @@ class EmbeddedIngestionWorkerTest {
 
     @Test
     void retriesStorageFailureThenMarksFinalFailureAndHonorsCancellation() throws Exception {
-        KnowledgeEnterpriseRepository enterprise = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeIngestionJobRepository enterprise = mock(KnowledgeIngestionJobRepository.class);
+        KnowledgeDocumentVersionRepository versions = mock(KnowledgeDocumentVersionRepository.class);
         KnowledgeDocumentRepository documents = mock(KnowledgeDocumentRepository.class);
         ObjectStorage storage = mock(ObjectStorage.class);
         DocumentParser parser = mock(DocumentParser.class);
@@ -250,12 +261,13 @@ class EmbeddedIngestionWorkerTest {
         KnowledgeIngestionJobBO retry = job(3L, 7L, 8L, 9L, "PENDING", 1, 3);
         stubClaim(enterprise, retry);
         when(documents.selectById(new TenantId(10L), 8L)).thenReturn(document);
-        when(enterprise.findVersion(new TenantId(10L), 9L)).thenReturn(version);
+        when(versions.findVersion(new TenantId(10L), 9L)).thenReturn(version);
         when(parser.getSupportedFormat()).thenReturn("txt");
         when(storage.open("missing")).thenThrow(new java.io.IOException("gone"));
         EmbeddedIngestionWorker worker =
                 worker(
                         enterprise,
+                        versions,
                         documents,
                         mock(DocumentIngestionService.class),
                         storage,
@@ -285,11 +297,13 @@ class EmbeddedIngestionWorkerTest {
 
     @Test
     void skipsMissingOrAlreadyRunningJobsAndMarksMissingDocumentsFailed() throws Exception {
-        KnowledgeEnterpriseRepository enterprise = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeIngestionJobRepository enterprise = mock(KnowledgeIngestionJobRepository.class);
+        KnowledgeDocumentVersionRepository versions = mock(KnowledgeDocumentVersionRepository.class);
         KnowledgeDocumentRepository documents = mock(KnowledgeDocumentRepository.class);
         EmbeddedIngestionWorker worker =
                 worker(
                         enterprise,
+                        versions,
                         documents,
                         mock(DocumentIngestionService.class),
                         mock(ObjectStorage.class),
@@ -318,7 +332,8 @@ class EmbeddedIngestionWorkerTest {
 
     @Test
     void handlesBlankParserOutputAndRejectsAStalePublication() throws Exception {
-        KnowledgeEnterpriseRepository enterprise = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeIngestionJobRepository enterprise = mock(KnowledgeIngestionJobRepository.class);
+        KnowledgeDocumentVersionRepository versions = mock(KnowledgeDocumentVersionRepository.class);
         KnowledgeDocumentRepository documents = mock(KnowledgeDocumentRepository.class);
         DocumentIngestionService ingestion = mock(DocumentIngestionService.class);
         ObjectStorage storage = mock(ObjectStorage.class);
@@ -328,7 +343,7 @@ class EmbeddedIngestionWorkerTest {
         KnowledgeDocumentVersionBO version = version(9L, "obj");
         stubClaim(enterprise, blank);
         when(documents.selectById(new TenantId(10L), 8L)).thenReturn(document);
-        when(enterprise.findVersion(new TenantId(10L), 9L)).thenReturn(version);
+        when(versions.findVersion(new TenantId(10L), 9L)).thenReturn(version);
         when(parser.getSupportedFormat()).thenReturn("md");
         when(parser.parse(any(byte[].class)))
                 .thenReturn(new DocumentParser.ParseResult(null, "  ", ""));
@@ -342,6 +357,7 @@ class EmbeddedIngestionWorkerTest {
         EmbeddedIngestionWorker worker =
                 worker(
                         enterprise,
+                        versions,
                         documents,
                         ingestion,
                         storage,
@@ -382,7 +398,8 @@ class EmbeddedIngestionWorkerTest {
 
     @Test
     void coversPollingAndExecutionBoundaryBranches() throws Exception {
-        KnowledgeEnterpriseRepository enterprise = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeIngestionJobRepository enterprise = mock(KnowledgeIngestionJobRepository.class);
+        KnowledgeDocumentVersionRepository versions = mock(KnowledgeDocumentVersionRepository.class);
         KnowledgeDocumentRepository documents = mock(KnowledgeDocumentRepository.class);
         DocumentIngestionService ingestion = mock(DocumentIngestionService.class);
         ObjectStorage storage = mock(ObjectStorage.class);
@@ -393,6 +410,7 @@ class EmbeddedIngestionWorkerTest {
         EmbeddedIngestionWorker worker =
                 worker(
                         enterprise,
+                        versions,
                         documents,
                         ingestion,
                         storage,
@@ -426,7 +444,7 @@ class EmbeddedIngestionWorkerTest {
         KnowledgeDocumentVersionBO untitled = version(9L, "obj");
         stubClaim(enterprise, noContent);
         when(documents.selectById(new TenantId(10L), 8L)).thenReturn(document);
-        when(enterprise.findVersion(new TenantId(10L), 9L))
+        when(versions.findVersion(new TenantId(10L), 9L))
                 .thenReturn(version, readable, readable, untitled);
         when(storage.open("missing")).thenThrow(new java.io.IOException("gone"));
         invokeExecute(worker, new TenantId(10L), 111L);
@@ -461,6 +479,7 @@ class EmbeddedIngestionWorkerTest {
         EmbeddedIngestionWorker actorWorker =
                 worker(
                         enterprise,
+                        versions,
                         documents,
                         ingestion,
                         storage,
@@ -483,7 +502,7 @@ class EmbeddedIngestionWorkerTest {
 
         KnowledgeIngestionJobBO titled = job(114L, 7L, 8L, 9L, "PENDING", 0, 1);
         stubClaim(enterprise, titled);
-        when(enterprise.findVersion(new TenantId(10L), 9L)).thenReturn(untitled);
+        when(versions.findVersion(new TenantId(10L), 9L)).thenReturn(untitled);
         when(parser.parse(any(byte[].class)))
                 .thenReturn(new DocumentParser.ParseResult("Parsed title", "text", ""));
         invokeExecute(actorWorker, new TenantId(10L), 114L);
@@ -494,13 +513,15 @@ class EmbeddedIngestionWorkerTest {
 
     @Test
     void coversWorkerUtilityAndDuplicateClaimBranches() throws Exception {
-        KnowledgeEnterpriseRepository enterprise = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeIngestionJobRepository enterprise = mock(KnowledgeIngestionJobRepository.class);
+        KnowledgeDocumentVersionRepository versions = mock(KnowledgeDocumentVersionRepository.class);
         ExecutorService executor = mock(ExecutorService.class);
         KnowledgeIngestionJobBO duplicate = job(200L, 7L, 8L, 9L, "PENDING", 0, 1);
         when(enterprise.pollPendingJobs(3)).thenReturn(List.of(duplicate, duplicate));
         EmbeddedIngestionWorker worker =
                 worker(
                         enterprise,
+                        versions,
                         mock(KnowledgeDocumentRepository.class),
                         mock(DocumentIngestionService.class),
                         mock(ObjectStorage.class),
@@ -533,7 +554,8 @@ class EmbeddedIngestionWorkerTest {
     }
 
     private static EmbeddedIngestionWorker worker(
-            KnowledgeEnterpriseRepository enterprise,
+            KnowledgeIngestionJobRepository enterprise,
+            KnowledgeDocumentVersionRepository versions,
             KnowledgeDocumentRepository documents,
             DocumentIngestionService ingestion,
             ObjectStorage storage,
@@ -564,11 +586,11 @@ class EmbeddedIngestionWorkerTest {
                             return true;
                         });
         return new EmbeddedIngestionWorker(
-                enterprise, documents, ingestion, storage, scanner, parsers, scheduler, pools);
+                enterprise, versions, documents, ingestion, storage, scanner, parsers, scheduler, pools);
     }
 
     private static void stubClaim(
-            KnowledgeEnterpriseRepository enterprise, KnowledgeIngestionJobBO job) {
+            KnowledgeIngestionJobRepository enterprise, KnowledgeIngestionJobBO job) {
         when(enterprise.claimIngestionJob(new TenantId(10L), job.getId()))
                 .thenAnswer(
                         invocation -> {

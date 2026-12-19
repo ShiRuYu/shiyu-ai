@@ -15,7 +15,12 @@ import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
+import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 执行 Base 相关流程节点的输入处理和状态转移。
@@ -26,6 +31,38 @@ import java.util.concurrent.TimeoutException;
 public abstract class BaseNode {
 
     /**
+     * 节点超时执行共享池：全部节点共用，禁止每节点新建线程池。
+     *
+     * <p>节点执行以阻塞 IO 为主（LLM/RAG/工具调用，默认超时 30s），且 AgentCallNode
+     * 会在池线程内同步嵌套执行子图、子节点再向同一池提交并阻塞等待（嵌套深度上限 5）。
+     * 因此用 SynchronousQueue 让线程数随并发增长到上限 128，超限走 CallerRunsPolicy
+     * 由调用线程直接执行：不拒绝、不死锁，代价仅是饱和时该节点失去超时强制。
+     * 守护线程不阻塞 JVM 退出。后续注入化时由 NodeInstanceFactory 注入容器管理的
+     * 执行器 Bean 替换 {@link #nodeExecutor}，本池仅作直构造节点的兜底。
+     */
+    private static final ExecutorService SHARED_NODE_EXECUTOR =
+            new ThreadPoolExecutor(
+                    16,
+                    128,
+                    60L,
+                    TimeUnit.SECONDS,
+                    new SynchronousQueue<>(),
+                    new ThreadFactory() {
+                        private final AtomicInteger sequence = new AtomicInteger();
+
+                        @Override
+                        public Thread newThread(Runnable runnable) {
+                            Thread thread =
+                                    new Thread(
+                                            runnable,
+                                            "agent-node-" + sequence.incrementAndGet());
+                            thread.setDaemon(true);
+                            return thread;
+                        }
+                    },
+                    new ThreadPoolExecutor.CallerRunsPolicy());
+
+    /**
      * 配置，表示当前对象中的对应属性。
      */
     protected NodeConfig config;
@@ -34,6 +71,11 @@ public abstract class BaseNode {
      * executionHistoryService 属性，保存当前对象中的业务数据或协作依赖。
      */
     protected ExecutionHistoryService executionHistoryService;
+
+    /**
+     * 节点超时执行器，默认共享池；可由装配层注入替换（见 {@link #SHARED_NODE_EXECUTOR}）。
+     */
+    protected ExecutorService nodeExecutor = SHARED_NODE_EXECUTOR;
 
     /**
      * {@code BaseNode} 创建并初始化当前类型实例。
@@ -164,8 +206,7 @@ public abstract class BaseNode {
             return doExecute(input);
         }
         TenantId tenantId = TenantScope.current().orElse(null);
-        ExecutorService executor = java.util.concurrent.Executors.newCachedThreadPool();
-        Future<NodeOutput> future = executor.submit(() -> {
+        Future<NodeOutput> future = nodeExecutor.submit(() -> {
             TenantId previous = TenantScope.current().orElse(null);
             if (tenantId == null) TenantScope.clear();
             else TenantScope.set(tenantId);
@@ -177,15 +218,19 @@ public abstract class BaseNode {
             }
         });
         try {
-            return future.get(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS);
+            return future.get(timeoutMs, TimeUnit.MILLISECONDS);
         } catch (ExecutionException e) {
             if (e.getCause() instanceof NodeApprovalRequiredException required) throw required;
             throw e;
         } catch (TimeoutException e) {
             future.cancel(true);
             throw new Exception("节点执行超时 (" + timeoutMs + "ms): " + config.getNodeName());
-        } finally {
-            executor.shutdownNow();
+        } catch (InterruptedException e) {
+            // 调用线程被取消/断开打断时，把打断传给节点工作线程；
+            // 共享池不能 shutdownNow，靠 cancel(true) 传播，并恢复中断标记让重试路径快速退出。
+            future.cancel(true);
+            Thread.currentThread().interrupt();
+            throw e;
         }
     }
 

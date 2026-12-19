@@ -51,31 +51,31 @@ class AgentGraphCheckpointSaverTest {
 
     @Test
     void checkpointSaverRejectsIncompleteExecutionIdentityBeforeWriting() {
-        CheckpointManager manager = mock(CheckpointManager.class);
+        CheckpointStore store = mock(CheckpointStore.class);
         assertThrows(IllegalArgumentException.class,
-                () -> new AgentGraphCheckpointSaver(null, "run-1", manager));
+                () -> new AgentGraphCheckpointSaver(null, "run-1", store));
         assertThrows(IllegalArgumentException.class,
-                () -> new AgentGraphCheckpointSaver(TENANT, null, manager));
+                () -> new AgentGraphCheckpointSaver(TENANT, null, store));
         assertThrows(IllegalArgumentException.class,
-                () -> new AgentGraphCheckpointSaver(TENANT, " ", manager));
+                () -> new AgentGraphCheckpointSaver(TENANT, " ", store));
         assertThrows(IllegalArgumentException.class,
                 () -> new AgentGraphCheckpointSaver(TENANT, "run-1", null));
         assertThrows(IllegalArgumentException.class,
-                () -> new AgentGraphCheckpointSaver(TENANT, "run-1", manager, null));
+                () -> new AgentGraphCheckpointSaver(TENANT, "run-1", store, null));
 
-        AgentGraphCheckpointSaver saver = new AgentGraphCheckpointSaver(TENANT, "run-1", manager);
+        AgentGraphCheckpointSaver saver = new AgentGraphCheckpointSaver(TENANT, "run-1", store);
         RunnableConfig owned = RunnableConfig.builder().threadId("run-1").build();
         assertThrows(IllegalArgumentException.class,
                 () -> saver.markNodeStarted(owned, null, Map.of()));
         assertThrows(IllegalArgumentException.class,
                 () -> saver.markNodeStarted(owned, " ", Map.of()));
-        verifyNoInteractions(manager);
+        verifyNoInteractions(store);
     }
 
     @Test
     void foreignExecutionCannotWriteStartedOrApprovalCheckpoint() {
-        CheckpointManager manager = mock(CheckpointManager.class);
-        AgentGraphCheckpointSaver saver = new AgentGraphCheckpointSaver(TENANT, "owned", manager);
+        CheckpointStore store = mock(CheckpointStore.class);
+        AgentGraphCheckpointSaver saver = new AgentGraphCheckpointSaver(TENANT, "owned", store);
         RunnableConfig foreign = RunnableConfig.builder().threadId("foreign").build();
 
         assertThrows(IllegalStateException.class,
@@ -83,13 +83,13 @@ class AgentGraphCheckpointSaverTest {
         assertThrows(IllegalStateException.class,
                 () -> saver.markApprovalPending(foreign, "tool", Map.of(), "approval-1"));
 
-        verifyNoInteractions(manager);
+        verifyNoInteractions(store);
     }
 
     @Test
     void incompleteApprovalCheckpointCannotBePersisted() {
-        CheckpointManager manager = mock(CheckpointManager.class);
-        AgentGraphCheckpointSaver saver = new AgentGraphCheckpointSaver(TENANT, "owned", manager);
+        CheckpointStore store = mock(CheckpointStore.class);
+        AgentGraphCheckpointSaver saver = new AgentGraphCheckpointSaver(TENANT, "owned", store);
         RunnableConfig owned = RunnableConfig.builder().threadId("owned").build();
 
         assertThrows(IllegalArgumentException.class,
@@ -113,20 +113,20 @@ class AgentGraphCheckpointSaverTest {
         assertThrows(IllegalArgumentException.class,
                 () -> saver.put(owned, missingNextNode));
 
-        verifyNoInteractions(manager);
+        verifyNoInteractions(store);
     }
 
     @Test
     void publishesCheckpointIdentityOnlyAfterTheCheckpointIsSaved() {
-        CheckpointManager manager = mock(CheckpointManager.class);
+        CheckpointStore store = mock(CheckpointStore.class);
         AtomicReference<Checkpoint> persisted = new AtomicReference<>();
         AtomicReference<String> associated = new AtomicReference<>();
         doAnswer(invocation -> {
-            persisted.set(invocation.getArgument(0));
+            persisted.set(invocation.getArgument(1));
             return null;
-        }).when(manager).saveCheckpoint(any(Checkpoint.class));
+        }).when(store).save(eq(TENANT), any(Checkpoint.class));
         AgentGraphCheckpointSaver saver = new AgentGraphCheckpointSaver(
-                TENANT, "owned", manager, id -> {
+                TENANT, "owned", store, id -> {
                     assertEquals(id, persisted.get().getCheckpointId());
                     associated.set(id);
                 });
@@ -142,8 +142,8 @@ class AgentGraphCheckpointSaverTest {
 
     @Test
     void checkpointLookupRejectsForeignIdentityAndUnsafeHistory() {
-        CheckpointManager manager = mock(CheckpointManager.class);
-        AgentGraphCheckpointSaver saver = new AgentGraphCheckpointSaver(TENANT, "owned", manager);
+        CheckpointStore store = mock(CheckpointStore.class);
+        AgentGraphCheckpointSaver saver = new AgentGraphCheckpointSaver(TENANT, "owned", store);
         RunnableConfig owned = RunnableConfig.builder().threadId("owned").build();
         RunnableConfig foreign = RunnableConfig.builder().threadId("foreign").build();
         Checkpoint otherExecution = new Checkpoint(TENANT, "foreign", "other", "first",
@@ -159,7 +159,7 @@ class AgentGraphCheckpointSaverTest {
 
         assertThrows(IllegalStateException.class, () -> saver.get(foreign));
         assertThrows(IllegalStateException.class, () -> saver.list(foreign));
-        when(manager.loadLatestCheckpoint(TENANT, "owned"))
+        when(store.loadByExecutionId(TENANT, "owned"))
                 .thenReturn(otherExecution, otherTenant, legacy, safe, started, nonresumable);
         assertTrue(saver.get(owned).isEmpty());
         assertTrue(saver.get(owned).isEmpty());
@@ -169,7 +169,7 @@ class AgentGraphCheckpointSaverTest {
         assertThrows(IllegalStateException.class, () -> saver.get(owned));
         assertThrows(IllegalStateException.class, () -> saver.get(owned));
 
-        when(manager.listCheckpoints(TENANT, "owned"))
+        when(store.listByExecutionId(TENANT, "owned"))
                 .thenReturn(List.of(legacy, safe, started, nonresumable));
         assertEquals(List.of("safe"), saver.list(owned).stream().map(
                 org.bsc.langgraph4j.checkpoint.Checkpoint::getId).toList());
@@ -227,9 +227,9 @@ class AgentGraphCheckpointSaverTest {
         AtomicInteger completed = new AtomicInteger();
         Graph graph = graph(sideEffects, completed);
         RunnableConfig config = RunnableConfig.builder().threadId(executionId).build();
-        CheckpointManager firstManager = new CheckpointManager(new DbCheckpointStore(repository));
+        CheckpointStore firstStore = new DbCheckpointStore(repository);
         var first = StateGraphBuilder.fromGraph(graph).build(CompileConfig.builder()
-                .checkpointSaver(new AgentGraphCheckpointSaver(TENANT, executionId, firstManager))
+                .checkpointSaver(new AgentGraphCheckpointSaver(TENANT, executionId, firstStore))
                 .interruptAfter("side_effect").build());
 
         first.invoke(NodeActorContext.bind(ACTOR, Map.of("studentId", 42L)), config);
@@ -240,11 +240,10 @@ class AgentGraphCheckpointSaverTest {
         assertFalse(stored.get(stored.size() - 1).getStateData()
                 .contains(NodeActorContext.KEY));
 
-        CheckpointManager restartedManager =
-                new CheckpointManager(new DbCheckpointStore(repository));
+        CheckpointStore restartedStore = new DbCheckpointStore(repository);
         var restarted = StateGraphBuilder.fromGraph(graph).build(CompileConfig.builder()
                 .checkpointSaver(new AgentGraphCheckpointSaver(TENANT, executionId,
-                        restartedManager)).build());
+                        restartedStore)).build());
         var result = restarted.invoke(GraphInput.resume(
                 NodeActorContext.bind(ACTOR, Map.of())), config);
 
@@ -306,9 +305,9 @@ class AgentGraphCheckpointSaverTest {
                 .nodes(Map.of("query", query, "consume", consume))
                 .edges(Map.of("query", List.of("consume")))
                 .conditionalEdges(Map.of()).build();
-        CheckpointManager manager = new CheckpointManager(new DbCheckpointStore(repository));
+        CheckpointStore store = new DbCheckpointStore(repository);
         var live = StateGraphBuilder.fromGraph(graph).build(CompileConfig.builder()
-                .checkpointSaver(new AgentGraphCheckpointSaver(TENANT, "live-dto", manager))
+                .checkpointSaver(new AgentGraphCheckpointSaver(TENANT, "live-dto", store))
                 .build());
 
         var liveResult = live.invoke(NodeActorContext.bind(ACTOR,
@@ -320,14 +319,14 @@ class AgentGraphCheckpointSaverTest {
                 && "__agent_nonresumable__".equals(row.getNodeId())));
 
         var interrupted = StateGraphBuilder.fromGraph(graph).build(CompileConfig.builder()
-                .checkpointSaver(new AgentGraphCheckpointSaver(TENANT, "paused-dto", manager))
+                .checkpointSaver(new AgentGraphCheckpointSaver(TENANT, "paused-dto", store))
                 .interruptAfter("query").build());
         RunnableConfig pausedConfig = RunnableConfig.builder().threadId("paused-dto").build();
         interrupted.invoke(NodeActorContext.bind(ACTOR, Map.of("studentId", 42L)), pausedConfig);
-        assertEquals("__agent_nonresumable__", manager.loadLatestCheckpoint(TENANT,
+        assertEquals("__agent_nonresumable__", store.loadByExecutionId(TENANT,
                 "paused-dto").getNodeId());
         var restarted = StateGraphBuilder.fromGraph(graph).build(CompileConfig.builder()
-                .checkpointSaver(new AgentGraphCheckpointSaver(TENANT, "paused-dto", manager))
+                .checkpointSaver(new AgentGraphCheckpointSaver(TENANT, "paused-dto", store))
                 .build());
 
         assertThrows(RuntimeException.class, () -> restarted.invoke(GraphInput.resume(
@@ -364,7 +363,7 @@ class AgentGraphCheckpointSaverTest {
         RunnableConfig config = RunnableConfig.builder().threadId(executionId).build();
         var first = StateGraphBuilder.fromGraph(graph).build(CompileConfig.builder()
                 .checkpointSaver(new AgentGraphCheckpointSaver(TENANT, executionId,
-                        new CheckpointManager(new DbCheckpointStore(repository)))).build());
+                        new DbCheckpointStore(repository))).build());
 
         assertThrows(RuntimeException.class,
                 () -> first.invoke(NodeActorContext.bind(ACTOR, Map.of()), config));
@@ -373,7 +372,7 @@ class AgentGraphCheckpointSaverTest {
 
         var restarted = StateGraphBuilder.fromGraph(graph).build(CompileConfig.builder()
                 .checkpointSaver(new AgentGraphCheckpointSaver(TENANT, executionId,
-                        new CheckpointManager(new DbCheckpointStore(repository)))).build());
+                        new DbCheckpointStore(repository))).build());
         assertThrows(RuntimeException.class, () -> restarted.invoke(
                 GraphInput.resume(NodeActorContext.bind(ACTOR, Map.of())), config));
         assertEquals(1, sideEffects.get());
@@ -413,7 +412,7 @@ class AgentGraphCheckpointSaverTest {
                 .conditionalEdges(Map.of()).build();
         var compiled = StateGraphBuilder.fromGraph(graph).build(CompileConfig.builder()
                 .checkpointSaver(new AgentGraphCheckpointSaver(TENANT, executionId,
-                        new CheckpointManager(new DbCheckpointStore(repository)))).build());
+                        new DbCheckpointStore(repository))).build());
 
         var result = compiled.invoke(NodeActorContext.bind(ACTOR, Map.of()),
                 RunnableConfig.builder().threadId(executionId).build());
@@ -425,18 +424,18 @@ class AgentGraphCheckpointSaverTest {
     @Test
     void syntheticPreToolCheckpointResumesAtTheToolNode() throws Exception {
         String executionId = "approval-resume";
-        CheckpointManager manager = mock(CheckpointManager.class);
+        CheckpointStore store = mock(CheckpointStore.class);
         Checkpoint pending = new Checkpoint(TENANT, executionId, "approval-checkpoint",
                 "approval_pending", "side_effect",
                 Map.of("tenantId", TENANT.value(), "userId", ACTOR.userId().value(),
                         "studentId", 42L, AgentGraphCheckpointSaver.APPROVAL_ID_KEY, "approval-1"));
         AtomicReference<Checkpoint> latest = new AtomicReference<>(pending);
-        when(manager.loadLatestCheckpoint(TENANT, executionId))
+        when(store.loadByExecutionId(TENANT, executionId))
                 .thenAnswer(invocation -> latest.get());
         doAnswer(invocation -> {
-            latest.set(invocation.getArgument(0));
+            latest.set(invocation.getArgument(1));
             return null;
-        }).when(manager).saveCheckpoint(any(Checkpoint.class));
+        }).when(store).save(eq(TENANT), any(Checkpoint.class));
         AtomicInteger sideEffects = new AtomicInteger();
         AtomicInteger completed = new AtomicInteger();
         BaseNode approvedTool = new BaseNode(NodeConfig.builder().nodeId("side_effect")
@@ -460,7 +459,7 @@ class AgentGraphCheckpointSaverTest {
                 .conditionalEdges(Map.of()).build();
         var compiled = StateGraphBuilder.fromGraph(graph)
                 .build(CompileConfig.builder().checkpointSaver(
-                        new AgentGraphCheckpointSaver(TENANT, executionId, manager)).build());
+                        new AgentGraphCheckpointSaver(TENANT, executionId, store)).build());
 
         var result = compiled.invoke(GraphInput.resume(NodeActorContext.bind(ACTOR, Map.of())),
                 RunnableConfig.builder().threadId(executionId)

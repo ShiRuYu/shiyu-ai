@@ -5,6 +5,8 @@ import com.shiyu.ai.iam.implementation.api.response.AuthRoleResponse;
 import com.shiyu.ai.iam.implementation.api.response.AuthScopeRoleResponse;
 import com.shiyu.ai.iam.implementation.api.response.AuthTenantResponse;
 import com.shiyu.ai.iam.implementation.api.response.AuthUserResponse;
+import com.shiyu.ai.iam.implementation.application.identity.LoginContext;
+import com.shiyu.ai.iam.implementation.application.identity.LoginContextCodec;
 import com.shiyu.ai.kernel.context.TenantId;
 
 import java.util.List;
@@ -70,11 +72,12 @@ public final class ScopeResolver {
      */
     public ScopeResolution resolve(
             Long userId, Map<String, Object> persistedSelection) {
-        Long tenantId = persistedLong(persistedSelection, "currentTenantId");
+        LoginContext persistedContext = LoginContextCodec.decode(persistedSelection);
+        Long tenantId = persistedContext.currentTenantId();
         if (tenantId == null) {
             tenantId = firstActiveAssignmentTenant(scopeData.assignments());
         }
-        Long homeTenantId = persistedLong(persistedSelection, "homeTenantId");
+        Long homeTenantId = persistedContext.homeTenantId();
         if (homeTenantId == null) {
             homeTenantId = tenantId;
         }
@@ -88,7 +91,7 @@ public final class ScopeResolver {
         boolean delegated = false;
         AuthRoleResponse delegatedRole = null;
         if (!assigned
-                && "PARENT_SUPER_ADMIN".equals(persistedString(persistedSelection, "switchMode"))
+                && persistedContext.isParentSuperAdmin()
                 && isParentSuperAdmin(scopeData, homeTenantId)) {
             List<Long> descendants = scopeData.descendantTenantIds(tenantId(homeTenantId));
             if (descendants != null && descendants.contains(tenantId)) {
@@ -100,27 +103,26 @@ public final class ScopeResolver {
         }
         boolean belongs = assigned || delegated;
 
-        String switchMode = delegated ? "PARENT_SUPER_ADMIN" : "NORMAL";
-        Long switchFromTenantId =
-                delegated ? persistedLong(persistedSelection, "switchFromTenantId") : null;
+        String switchMode =
+                (delegated
+                                ? LoginContext.SwitchMode.PARENT_SUPER_ADMIN
+                                : LoginContext.SwitchMode.NORMAL)
+                        .name();
+        Long switchFromTenantId = delegated ? persistedContext.switchFromTenantId() : null;
 
         Long roleId = null;
         String roleCode = null;
         if (delegated) {
             roleId = delegatedRole.getId();
             roleCode = delegatedRole.getCode();
-        } else {
-            Object persistedRole = persistedSelection.get("currentRole");
-            if (persistedRole instanceof Map<?, ?> roleMap) {
-                Object roleIdValue = roleMap.get("roleId");
-                Object roleCodeValue = roleMap.get("roleKey");
-                if (roleIdValue instanceof Number number && roleCodeValue instanceof String code) {
-                    long candidateRoleId = number.longValue();
-                    if (isCurrentRoleValid(scopeData, tenantId, candidateRoleId, code)) {
-                        roleId = candidateRoleId;
-                        roleCode = code;
-                    }
-                }
+        } else if (persistedContext.currentRole() != null
+                && persistedContext.currentRole().roleId() != null
+                && persistedContext.currentRole().roleKey() != null) {
+            long candidateRoleId = persistedContext.currentRole().roleId();
+            String code = persistedContext.currentRole().roleKey();
+            if (isCurrentRoleValid(scopeData, tenantId, candidateRoleId, code)) {
+                roleId = candidateRoleId;
+                roleCode = code;
             }
         }
         return new ScopeResolution(
@@ -161,16 +163,6 @@ public final class ScopeResolver {
                                                 && item.getRoleId() != null
                                                 && isActiveRoleInTenant(
                                                         scopeData.role(item.getRoleId()), tenantId));
-    }
-
-    private Long persistedLong(Map<String, Object> persistedSelection, String key) {
-        Object value = persistedSelection.get(key);
-        return value instanceof Number number ? number.longValue() : null;
-    }
-
-    private String persistedString(Map<String, Object> persistedSelection, String key) {
-        Object value = persistedSelection.get(key);
-        return value instanceof String text ? text : null;
     }
 
     private Long firstActiveAssignmentTenant(List<AuthScopeRoleResponse> assignments) {

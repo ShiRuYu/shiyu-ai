@@ -6,7 +6,7 @@ import com.shiyu.ai.agent.AgentDefinition;
 import com.shiyu.ai.agent.contract.runtime.*;
 import com.shiyu.ai.agent.implementation.cache.AgentCacheManager;
 import com.shiyu.ai.agent.implementation.cache.AgentLoader;
-import com.shiyu.ai.agent.implementation.checkpoint.CheckpointManager;
+import com.shiyu.ai.agent.implementation.checkpoint.CheckpointStore;
 import com.shiyu.ai.agent.implementation.checkpoint.DbCheckpointStore;
 import com.shiyu.ai.agent.implementation.domain.model.AgentExecutionBO;
 import com.shiyu.ai.agent.implementation.event.publisher.EventPublisher;
@@ -97,10 +97,9 @@ public class AgentRuntimeImpl implements AgentRuntime {
             EventPublisher eventPublisher,
             AiRuntimeService runtime,
             ToolApprovalService approvals) {
-        CheckpointManager checkpointManager =
-                new CheckpointManager(new DbCheckpointStore(checkpointRepository));
-        this.agentExecutor = new AgentExecutor(checkpointManager);
-        this.stateStore = new AgentRuntimeStateStore(executionRepository, checkpointManager);
+        CheckpointStore checkpointStore = new DbCheckpointStore(checkpointRepository);
+        this.agentExecutor = new AgentExecutor(checkpointStore);
+        this.stateStore = new AgentRuntimeStateStore(executionRepository, checkpointStore);
         this.eventBridge = new AgentRuntimeEventBridge(runtime);
         this.lifecycle =
                 new AgentExecutionLifecycle(
@@ -108,7 +107,7 @@ public class AgentRuntimeImpl implements AgentRuntime {
                         agentLoader,
                         executionRepository,
                         agentExecutor,
-                        checkpointManager,
+                        checkpointStore,
                         eventPublisher,
                         stateStore,
                         eventBridge,

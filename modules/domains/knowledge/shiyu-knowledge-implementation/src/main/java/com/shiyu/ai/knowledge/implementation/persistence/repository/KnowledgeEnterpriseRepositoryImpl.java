@@ -26,7 +26,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 负责 知识 Enterprise 的持久化查询、保存和删除，并维护数据访问边界。
+ * 企业知识仓储的统一实现，同时实现空间、文档版本、摄取任务、索引重建与记录五个窄端口。
  *
  * <p>门面：按聚合拆分到 {@link EnterpriseSpaceStore}、
  * {@link EnterpriseDocumentVersionStore}、{@link EnterpriseIngestionJobStore}、
@@ -36,7 +36,15 @@ import java.util.List;
 @Repository
 public class KnowledgeEnterpriseRepositoryImpl
         implements com.shiyu.ai.knowledge.implementation.domain.port.repository
-                .KnowledgeEnterpriseRepository {
+                        .KnowledgeSpaceRepository,
+                com.shiyu.ai.knowledge.implementation.domain.port.repository
+                        .KnowledgeDocumentVersionRepository,
+                com.shiyu.ai.knowledge.implementation.domain.port.repository
+                        .KnowledgeIngestionJobRepository,
+                com.shiyu.ai.knowledge.implementation.domain.port.repository
+                        .KnowledgeIndexRebuildRepository,
+                com.shiyu.ai.knowledge.implementation.domain.port.repository
+                        .KnowledgeRecordRepository {
 
     /** 空间聚合仓储。 */
     private final EnterpriseSpaceStore spaceStore;

@@ -5,6 +5,8 @@ import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.common.foundation.utils.PasswordUtils;
 import com.shiyu.ai.iam.implementation.application.identity.AuthTenantContextSupport;
+import com.shiyu.ai.iam.implementation.application.identity.LoginContext;
+import com.shiyu.ai.iam.implementation.application.identity.LoginContextCodec;
 import com.shiyu.ai.iam.implementation.domain.model.RoleBO;
 import com.shiyu.ai.iam.implementation.domain.model.UserBO;
 import com.shiyu.ai.iam.implementation.domain.model.UserScopeRoleBO;
@@ -164,7 +166,7 @@ public class UserServiceImpl implements UserService {
             // 查询并设置用户角色列表
             Map<String, Object> parsedExtInfo =
                     userBO.getExtInfo() == null ? null : JSONUtils.parseMap(userBO.getExtInfo());
-            Map<String, Object> extInfoMap = parsedExtInfo == null ? Map.of() : parsedExtInfo;
+            LoginContext savedContext = LoginContextCodec.decode(parsedExtInfo);
             Long currentTenantId = actor.tenantId().value();
             List<UserScopeRoleBO> assignments = userScopeRoleRepository.selectByUserId(userId);
             boolean parentSuperAdminSwitch =
@@ -173,26 +175,21 @@ public class UserServiceImpl implements UserService {
                             && userBO.getStatus() == 1
                             && userBO.getDelFlag() != null
                             && userBO.getDelFlag() == 0
-                            && extInfoMap.get("currentTenantId") instanceof Number savedTenantId
-                            && Objects.equals(currentTenantId, savedTenantId.longValue())
+                            && Objects.equals(currentTenantId, savedContext.currentTenantId())
                             && new AuthTenantContextSupport(tenantRepository, tenantRoleRepository)
                                     .isDelegatedTenantContext(
-                                            extInfoMap, assignments, currentTenantId);
+                                            savedContext, assignments, currentTenantId);
             if (!directlyInScope && !parentSuperAdminSwitch) {
                 return null;
             }
-            Long selectedRoleId = null;
-            String selectedRoleCode = null;
-            if (extInfoMap.get("currentRole") instanceof Map<?, ?> selectedRole) {
-                Object roleId = selectedRole.get("roleId");
-                if (roleId instanceof Number) {
-                    selectedRoleId = ((Number) roleId).longValue();
-                }
-                Object roleCode = selectedRole.get("roleKey");
-                if (roleCode instanceof String) {
-                    selectedRoleCode = (String) roleCode;
-                }
-            }
+            Long selectedRoleId =
+                    savedContext.currentRole() == null
+                            ? null
+                            : savedContext.currentRole().roleId();
+            String selectedRoleCode =
+                    savedContext.currentRole() == null
+                            ? null
+                            : savedContext.currentRole().roleKey();
             final Long resolvedSelectedRoleId = selectedRoleId;
             boolean selectedAssignedRole =
                     resolvedSelectedRoleId != null
@@ -253,20 +250,16 @@ public class UserServiceImpl implements UserService {
 
             // 当前角色必须以当前租户的授权关系为准，不能直接信任 extInfo 中的历史值。
             RoleBO currentRole = null;
-            if (extInfoMap != null && extInfoMap.get("currentRole") instanceof Map<?, ?> roleMap) {
-                Object roleId = roleMap.get("roleId");
-                if (roleId instanceof Number
-                        && authorizedRoleIds.contains(((Number) roleId).longValue())) {
-                    currentRole =
-                            roles.stream()
-                                    .filter(
-                                            role ->
-                                                    Objects.equals(
-                                                            ((Number) roleId).longValue(),
-                                                            role.getId()))
-                                    .findFirst()
-                                    .orElse(null);
-                }
+            Long savedRoleId =
+                    savedContext.currentRole() == null
+                            ? null
+                            : savedContext.currentRole().roleId();
+            if (savedRoleId != null && authorizedRoleIds.contains(savedRoleId)) {
+                currentRole =
+                        roles.stream()
+                                .filter(role -> Objects.equals(savedRoleId, role.getId()))
+                                .findFirst()
+                                .orElse(null);
             }
             if (currentRole == null && !roles.isEmpty()) {
                 currentRole = roles.get(0);

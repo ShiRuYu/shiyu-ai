@@ -106,10 +106,12 @@ public class PluginRegistry {
     public void shutdown() {
         if (!inProcessEnabled) return;
         log.info("停止所有插件...");
+        // 与 uninstall 共用同一关闭逻辑（stop → destroy → 关闭 ClassLoader），
+        // 再兜底关闭未安装插件遗留的加载器；重复 shutdown 时注册表已空，无重复销毁/关闭。
         for (PluginDescriptor desc : pluginManager.listPlugins()) {
-            pluginManager.stop(desc.getId());
-            pluginLoader.closeClassLoader(desc.getId());
+            uninstall(desc.getId());
         }
+        pluginLoader.closeAll();
     }
 
     /**
@@ -145,13 +147,14 @@ public class PluginRegistry {
     }
 
     /**
-     * 执行 插件 相关业务操作，并维护必要的状态和协作关系。
+     * 卸载插件：停止并销毁实例、移除注册信息，再关闭其 ClassLoader 释放 JAR 文件句柄与元空间。
      *
-     * @param pluginId 用于定位plugin的标识。
+     * @param pluginId 要卸载的插件 id，未安装时静默无操作
      */
     public void uninstall(String pluginId) {
         requireInProcess();
         pluginManager.uninstall(pluginId);
+        pluginLoader.closeClassLoader(pluginId);
     }
 
     /**

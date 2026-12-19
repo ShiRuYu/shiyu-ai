@@ -1,5 +1,7 @@
 package com.shiyu.ai.education.implementation.domain.model;
 
+import com.shiyu.ai.education.implementation.domain.QuestionPurpose;
+import com.shiyu.ai.education.implementation.domain.QuestionType;
 import lombok.Data;
 
 import java.io.Serial;
@@ -26,13 +28,11 @@ public class QuestionBO implements Serializable {
      */
     private String code;
 
-    /**
-     * 类型，表示当前对象中的对应属性。
-     */
-    private String type;
+    /** 题型，落库为 {@link QuestionType#getCode()}。 */
+    private QuestionType type;
 
-    /** PRACTICE 题目的答案可返回给学生；EXAM_PRIVATE 题目的答案须保密。 */
-    private String purpose;
+    /** 用途：PRACTICE 的答案可返回给学生，EXAM_PRIVATE 的答案须保密；落库为编码。 */
+    private QuestionPurpose purpose;
 
     /**
      * 学科编码，表示当前对象中的对应属性。

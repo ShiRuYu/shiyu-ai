@@ -5,6 +5,8 @@ import com.shiyu.ai.common.foundation.context.model.UserContext;
 import com.shiyu.ai.common.foundation.enums.BizResultCode;
 import com.shiyu.ai.common.web.auth.ActorContextHttpAdapter;
 import com.shiyu.ai.iam.implementation.application.authentication.EmailNotVerifiedException;
+import com.shiyu.ai.iam.implementation.application.identity.LoginContext;
+import com.shiyu.ai.iam.implementation.application.identity.LoginContextCodec;
 import com.shiyu.ai.iam.implementation.handler.LoginRateLimiter;
 import com.shiyu.ai.iam.implementation.request.*;
 import com.shiyu.ai.iam.implementation.service.AuthService;
@@ -309,19 +311,13 @@ public class AuthController {
                 userVO.setTenants(
                         authService.getUserTenants(ActorContextHttpAdapter.currentActor(), userId));
                 if (userVO.getExtInfo() != null) {
-                    var extMap =
-                            com.shiyu.ai.common.foundation.utils.JSONUtils.parseObject(
-                                    userVO.getExtInfo(), java.util.Map.class);
-                    if (extMap != null) {
-                        Object tid = extMap.get("currentTenantId");
-                        if (tid instanceof Number)
-                            userVO.setCurrentTenantId(((Number) tid).longValue());
-                        Object homeTid = extMap.get("homeTenantId");
-                        if (homeTid instanceof Number)
-                            userVO.setHomeTenantId(((Number) homeTid).longValue());
-                        Object mode = extMap.get("switchMode");
-                        if (mode instanceof String) userVO.setSwitchMode((String) mode);
-                    }
+                    LoginContext savedContext = LoginContextCodec.decode(userVO.getExtInfo());
+                    if (savedContext.currentTenantId() != null)
+                        userVO.setCurrentTenantId(savedContext.currentTenantId());
+                    if (savedContext.homeTenantId() != null)
+                        userVO.setHomeTenantId(savedContext.homeTenantId());
+                    if (savedContext.switchMode() != null)
+                        userVO.setSwitchMode(savedContext.switchMode().name());
                 }
             } catch (Exception e) {
                 log.warn(

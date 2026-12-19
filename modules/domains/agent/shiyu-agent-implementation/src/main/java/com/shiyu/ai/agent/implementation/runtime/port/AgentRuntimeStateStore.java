@@ -1,6 +1,6 @@
 package com.shiyu.ai.agent.implementation.runtime.port;
 
-import com.shiyu.ai.agent.implementation.checkpoint.CheckpointManager;
+import com.shiyu.ai.agent.implementation.checkpoint.CheckpointStore;
 import com.shiyu.ai.agent.implementation.domain.enums.AgentExecutionStatus;
 import com.shiyu.ai.agent.implementation.domain.model.AgentExecutionBO;
 import com.shiyu.ai.agent.implementation.execution.Execution;
@@ -28,15 +28,15 @@ public final class AgentRuntimeStateStore {
      */
     private final AgentExecutionRepository executionRepository;
     /**
-     * checkpointManager 属性，保存当前对象中的业务数据或协作依赖。
+     * checkpointStore 属性，保存当前对象中的业务数据或协作依赖。
      */
-    private final CheckpointManager checkpointManager;
+    private final CheckpointStore checkpointStore;
     private final ConcurrentHashMap<String, Execution> activeExecutions = new ConcurrentHashMap<>();
 
     public AgentRuntimeStateStore(
-            AgentExecutionRepository executionRepository, CheckpointManager checkpointManager) {
+            AgentExecutionRepository executionRepository, CheckpointStore checkpointStore) {
         this.executionRepository = executionRepository;
-        this.checkpointManager = checkpointManager;
+        this.checkpointStore = checkpointStore;
     }
 
     public Execution active(String executionId) {
@@ -222,7 +222,7 @@ public final class AgentRuntimeStateStore {
             activeExecutions.remove(execution.getExecutionId());
         } else if (execution.getStatus().isTerminal()) {
             activeExecutions.remove(execution.getExecutionId());
-            checkpointManager.cleanCheckpoints(actor.tenantId(), execution.getExecutionId());
+            checkpointStore.deleteByExecutionId(actor.tenantId(), execution.getExecutionId());
         } else if (execution.getStatus() == ExecutionStatus.PAUSED) {
             activeExecutions.remove(execution.getExecutionId());
         } else {

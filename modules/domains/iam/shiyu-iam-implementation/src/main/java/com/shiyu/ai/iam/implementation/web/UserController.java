@@ -158,9 +158,15 @@ public class UserController {
     }
 
     /**
-     * 执行 用户 相关业务操作，并维护必要的状态和协作关系。
+     * 管理员重置指定用户的登录密码（需 system:user:password 权限）。
      *
-     * @param password 用于完成本次业务处理的 password 参数。
+     * <p>请求体未带新密码时自动生成随机强密码；带密码时先过强度校验。
+     * 成功后一次性明文密码只在本次响应返回，之后无法再查看。
+     *
+     * @param userId 被重置密码的用户 id
+     * @param r 重置请求，password 为空表示自动生成随机密码
+     * @return 成功时 data 含一次性明文密码（键 password）；用户不存在或无权管理
+     *     该用户时返回失败，密码强度不足时失败原因为具体校验信息
      */
     @SaCheckPermission("system:user:password")
     @PostMapping("/password/reset")

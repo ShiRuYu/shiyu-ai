@@ -11,7 +11,7 @@ import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.UserId;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeAuditLogBO;
-import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeEnterpriseRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeRecordRepository;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
@@ -25,8 +25,8 @@ import java.util.List;
 class KnowledgeAuditServiceImplTest {
     private static final ActorContext ACTOR =
             new ActorContext(new TenantId(9), new UserId(6), false);
-    private final KnowledgeEnterpriseRepository repository =
-            mock(KnowledgeEnterpriseRepository.class);
+    private final KnowledgeRecordRepository repository =
+            mock(KnowledgeRecordRepository.class);
     private final KnowledgeAuditServiceImpl service = new KnowledgeAuditServiceImpl(repository);
 
     @Test

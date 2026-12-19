@@ -6,6 +6,7 @@ import com.mybatisflex.core.query.QueryWrapper;
 import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.common.mybatis.tenant.TenantQueryExecutor;
+import com.shiyu.ai.education.implementation.domain.QuestionType;
 import com.shiyu.ai.education.implementation.domain.model.ExamQuestionBO;
 import com.shiyu.ai.education.implementation.domain.model.ExamSectionBO;
 import com.shiyu.ai.education.implementation.domain.port.repository.ExamTakingRepository;
@@ -190,7 +191,7 @@ public class ExamTakingRepositoryImpl implements ExamTakingRepository {
         row.setSectionOrderNo(question.sectionOrderNo());
         row.setOrderNo(question.orderNo());
         row.setTitle(question.title());
-        row.setType(question.type());
+        row.setType(question.type().getCode());
         row.setOptionsJson(question.optionsJson());
         row.setCorrectAnswer(question.correctAnswer());
         row.setAnalysis(question.analysis());
@@ -311,7 +312,7 @@ public class ExamTakingRepositoryImpl implements ExamTakingRepository {
                 row.getSectionOrderNo(),
                 row.getOrderNo(),
                 row.getTitle(),
-                row.getType(),
+                QuestionType.fromCode(row.getType()),
                 row.getOptionsJson(),
                 row.getCorrectAnswer(),
                 row.getAnalysis(),

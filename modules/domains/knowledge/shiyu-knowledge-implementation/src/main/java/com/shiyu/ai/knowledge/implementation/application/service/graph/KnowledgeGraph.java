@@ -5,6 +5,7 @@ import com.shiyu.ai.knowledge.implementation.application.port.graph.GraphStore;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.knowledge.implementation.domain.GraphEdge;
 import com.shiyu.ai.knowledge.implementation.domain.GraphNode;
+import com.shiyu.ai.knowledge.implementation.domain.RelationType;
 
 import org.springframework.stereotype.Component;
 
@@ -153,28 +154,28 @@ public class KnowledgeGraph {
     }
 
     /**
-     * 创建或保存 知识 相关业务操作，并维护必要的状态和协作关系。
+     * 把源知识点到目标知识点的新增关系边同步到图存储。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param sourceId 用于定位source的标识。
-     * @param targetId 用于定位target的标识。
-     * @param type 用于完成本次业务处理的 type 参数。
-     * @param weight 用于完成本次业务处理的 weight 参数。
+     * @param tenantId 关系所属租户标识
+     * @param sourceId 源知识点标识
+     * @param targetId 目标知识点标识
+     * @param type 关系类型枚举，如前置、后续、包含、相关、相似或属于
+     * @param weight 关系边权重，数值越大表示关联越强
      */
     public void addEdge(
-            TenantId tenantId, Long sourceId, Long targetId, String type, double weight) {
+            TenantId tenantId, Long sourceId, Long targetId, RelationType type, double weight) {
         graphStore.addEdge(tenantId, sourceId, targetId, type, weight);
     }
 
     /**
-     * 删除或移除 知识 相关业务操作，并维护必要的状态和协作关系。
+     * 把源知识点到目标知识点的指定关系边移除同步到图存储。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param sourceId 用于定位source的标识。
-     * @param targetId 用于定位target的标识。
-     * @param type 用于完成本次业务处理的 type 参数。
+     * @param tenantId 关系所属租户标识
+     * @param sourceId 源知识点标识
+     * @param targetId 目标知识点标识
+     * @param type 被移除边的关系类型枚举
      */
-    public void removeEdge(TenantId tenantId, Long sourceId, Long targetId, String type) {
+    public void removeEdge(TenantId tenantId, Long sourceId, Long targetId, RelationType type) {
         graphStore.removeEdge(tenantId, sourceId, targetId, type);
     }
 

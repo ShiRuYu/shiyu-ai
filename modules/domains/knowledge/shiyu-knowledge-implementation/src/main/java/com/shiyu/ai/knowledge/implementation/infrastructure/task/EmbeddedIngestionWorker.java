@@ -9,7 +9,6 @@ import com.shiyu.ai.common.storage.lease.*;
 import com.shiyu.ai.common.storage.metadata.*;
 import com.shiyu.ai.common.storage.rate.*;
 import com.shiyu.ai.common.storage.security.*;
-import com.shiyu.ai.common.storage.vector.*;
 import com.shiyu.ai.common.thread.api.ThreadPoolManager;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.TenantId;
@@ -21,7 +20,8 @@ import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeDocumentBO;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeDocumentVersionBO;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeIngestionJobBO;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeDocumentRepository;
-import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeEnterpriseRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeDocumentVersionRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeIngestionJobRepository;
 
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
@@ -54,9 +54,10 @@ import java.util.concurrent.TimeUnit;
 public class EmbeddedIngestionWorker {
 
     /**
-     * enterpriseRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * jobRepository 属性，保存当前对象中的业务数据或协作依赖。
      */
-    private final KnowledgeEnterpriseRepository enterpriseRepository;
+    private final KnowledgeIngestionJobRepository jobRepository;
+    private final KnowledgeDocumentVersionRepository versionRepository;
     /**
      * documentRepository 属性，保存当前对象中的业务数据或协作依赖。
      */
@@ -108,19 +109,21 @@ public class EmbeddedIngestionWorker {
     private long pollDelayMs;
 
     /**
-     * 执行 Embedded Ingestion 相关业务操作，并维护必要的状态和协作关系。
+     * 创建文档摄取后台工作器，注入轮询、认领与执行摄取任务所需的协作组件。
      *
-     * @param enterpriseRepository 用于完成本次业务处理的 enterpriseRepository 参数。
-     * @param documentRepository 用于完成本次业务处理的 documentRepository 参数。
-     * @param ingestionService 用于完成本次业务处理的 ingestionService 参数。
-     * @param objectStorage 用于完成本次业务处理的 objectStorage 参数。
-     * @param securityScanner 用于完成本次业务处理的 securityScanner 参数。
-     * @param parsers 用于完成本次业务处理的 parsers 参数。
-     * @param scheduler 用于完成本次业务处理的 scheduler 参数。
-     * @param threadPoolManager 用于完成本次业务处理的 threadPoolManager 参数。
+     * @param jobRepository 摄取任务仓储：轮询待处理任务、认领与心跳续约、回收僵死任务、回写终态
+     * @param versionRepository 文档版本仓储：按任务的版本标识取版本记录（含原始文件对象键）
+     * @param documentRepository 文档仓储：按任务的文档标识取文档记录
+     * @param ingestionService 摄取服务：任务认领成功后执行解析、分块与建索引流水线
+     * @param objectStorage 对象存储：按版本的对象键打开上传的原始文件
+     * @param securityScanner 内容安全扫描：解析前校验文件名、内容类型与字节内容
+     * @param parsers 文档解析器集合：按文件格式选取匹配的解析器
+     * @param scheduler 调度器：以固定延迟周期触发任务轮询
+     * @param threadPoolManager 线程池管理器：提供 {@code knowledge-ingestion} 执行器并发跑任务
      */
     public EmbeddedIngestionWorker(
-            KnowledgeEnterpriseRepository enterpriseRepository,
+            KnowledgeIngestionJobRepository jobRepository,
+            KnowledgeDocumentVersionRepository versionRepository,
             KnowledgeDocumentRepository documentRepository,
             DocumentIngestionService ingestionService,
             ObjectStorage objectStorage,
@@ -128,7 +131,8 @@ public class EmbeddedIngestionWorker {
             List<DocumentParser> parsers,
             ScheduledExecutorService scheduler,
             ThreadPoolManager threadPoolManager) {
-        this.enterpriseRepository = enterpriseRepository;
+        this.jobRepository = jobRepository;
+        this.versionRepository = versionRepository;
         this.documentRepository = documentRepository;
         this.ingestionService = ingestionService;
         this.objectStorage = objectStorage;
@@ -163,12 +167,12 @@ public class EmbeddedIngestionWorker {
 
     private void recoverStaleJobs() {
         LocalDateTime staleBefore = LocalDateTime.now().minusMinutes(5);
-        for (KnowledgeIngestionJobBO job : enterpriseRepository.findStaleJobs(staleBefore)) {
+        for (KnowledgeIngestionJobBO job : jobRepository.findStaleJobs(staleBefore)) {
             TenantId tenantId = jobTenant(job);
             TenantScope.withTenant(
                     tenantId,
                     () -> {
-                        enterpriseRepository.recoverStaleIngestionJob(
+                        jobRepository.recoverStaleIngestionJob(
                                 tenantId, job, staleBefore);
                         return null;
                     });
@@ -187,7 +191,7 @@ public class EmbeddedIngestionWorker {
         recoverStaleJobs();
         int capacity = Math.max(0, concurrency - inFlight.size());
         if (capacity == 0) return;
-        List<KnowledgeIngestionJobBO> pendingJobs = enterpriseRepository.pollPendingJobs(capacity);
+        List<KnowledgeIngestionJobBO> pendingJobs = jobRepository.pollPendingJobs(capacity);
         if (!pendingJobs.isEmpty()) {
             log.info("Knowledge ingestion worker claimed {} pending jobs", pendingJobs.size());
         }
@@ -202,7 +206,7 @@ public class EmbeddedIngestionWorker {
                                         tenantId,
                                         () -> {
                                             KnowledgeIngestionJobBO claimed =
-                                                    enterpriseRepository.claimIngestionJob(
+                                                    jobRepository.claimIngestionJob(
                                                             tenantId, job.getId());
                                             if (claimed != null) executeClaimed(tenantId, claimed);
                                             return null;
@@ -224,7 +228,7 @@ public class EmbeddedIngestionWorker {
                     tenantId,
                     () -> {
                         KnowledgeIngestionJobBO job =
-                                enterpriseRepository.claimIngestionJob(tenantId, jobId);
+                                jobRepository.claimIngestionJob(tenantId, jobId);
                         if (job != null) executeClaimed(tenantId, job);
                         return null;
                     });
@@ -242,7 +246,7 @@ public class EmbeddedIngestionWorker {
                                     TenantScope.withTenant(
                                             tenantId,
                                             () -> {
-                                                enterpriseRepository.heartbeatIngestionJob(
+                                                jobRepository.heartbeatIngestionJob(
                                                         tenantId,
                                                         job.getId(),
                                                         job.getLockVersion(),
@@ -264,7 +268,7 @@ public class EmbeddedIngestionWorker {
         KnowledgeDocumentBO document =
                 documentRepository.selectById(tenantId, job.getDocumentId());
         KnowledgeDocumentVersionBO version =
-                enterpriseRepository.findVersion(tenantId, job.getVersionId());
+                versionRepository.findVersion(tenantId, job.getVersionId());
         if (document == null || version == null) {
             throw new IllegalStateException("任务关联的文档或版本不存在");
         }
@@ -336,7 +340,7 @@ public class EmbeddedIngestionWorker {
         job.setErrorMessage(null);
         job.setHeartbeatTime(LocalDateTime.now());
         job.setFinishedTime(LocalDateTime.now());
-        if (!enterpriseRepository.cancelIngestionJob(tenantId, job)) {
+        if (!jobRepository.cancelIngestionJob(tenantId, job)) {
             throw new StaleIngestionClaimException();
         }
     }
@@ -345,7 +349,7 @@ public class EmbeddedIngestionWorker {
         job.setStage(stage);
         job.setProgress(progress);
         job.setHeartbeatTime(LocalDateTime.now());
-        if (!enterpriseRepository.updateClaimedIngestionJob(jobTenant(job), job)) {
+        if (!jobRepository.updateClaimedIngestionJob(jobTenant(job), job)) {
             throw new StaleIngestionClaimException();
         }
     }
@@ -358,7 +362,7 @@ public class EmbeddedIngestionWorker {
         job.setErrorMessage("文档处理失败，请稍后重试");
         job.setHeartbeatTime(LocalDateTime.now());
         if (!retry) job.setFinishedTime(LocalDateTime.now());
-        enterpriseRepository.failClaimedIngestion(
+        jobRepository.failClaimedIngestion(
                 tenantId, job, retry ? "PENDING" : "FAILED");
     }
     /** 标识导入任务的领取权已失效，阻止旧工作线程继续发布索引结果。 */

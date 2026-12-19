@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import com.mybatisflex.core.query.QueryWrapper;
 import com.mybatisflex.core.tenant.TenantManager;
 import com.mybatisflex.core.paginate.Page;
+import com.shiyu.ai.education.implementation.domain.QuestionType;
 import com.shiyu.ai.education.implementation.domain.port.repository.ExamTakingRepository;
 import com.shiyu.ai.education.implementation.persistence.dataobject.ExamAttemptDO;
 import com.shiyu.ai.education.implementation.persistence.dataobject.ExamAttemptQuestionDO;
@@ -142,7 +143,7 @@ class ExamTakingRepositoryImplTest {
                 null, 5L, 4L, "STARTED", now, now.plusMinutes(30),
                 null, null, BigDecimal.TEN));
         repository.insertAttemptQuestion(tenant, new ExamTakingRepository.AttemptQuestion(
-                null, 91L, 20L, 30L, 10L, "选择题", 1, 1, "2 + 2?", "CHOICE",
+                null, 91L, 20L, 30L, 10L, "选择题", 1, 1, "2 + 2?", QuestionType.CHOICE,
                 "[\"A\",\"B\"]", "B", "答案解析", BigDecimal.TEN, null, null));
         repository.saveDraftAnswer(tenant, 101L, "A");
         repository.saveAnswer(tenant, 101L, "B", BigDecimal.TEN);

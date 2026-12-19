@@ -11,7 +11,8 @@ import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.UserId;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeSpaceService;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeIngestionJobBO;
-import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeEnterpriseRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeIndexRebuildRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeIngestionJobRepository;
 
 import org.junit.jupiter.api.Test;
 
@@ -23,7 +24,7 @@ import java.util.List;
 class KnowledgeJobServiceImplTest {
     @Test
     void pagesFiltersUnauthorizedJobsAndSupportsCancelRetryTransitions() {
-        KnowledgeEnterpriseRepository repository = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeIngestionJobRepository repository = mock(KnowledgeIngestionJobRepository.class);
         KnowledgeSpaceService spaces = mock(KnowledgeSpaceService.class);
         ActorContext actor = new ActorContext(new TenantId(3), new UserId(4), false);
         KnowledgeIngestionJobBO visible = job(1L, 7L, "RUNNING");
@@ -53,7 +54,8 @@ class KnowledgeJobServiceImplTest {
         doThrow(new ServiceException("denied"))
                 .when(spaces)
                 .requireAccess(eq(8L), any(), eq(actor));
-        KnowledgeJobServiceImpl service = new KnowledgeJobServiceImpl(repository, spaces);
+        KnowledgeJobServiceImpl service = new KnowledgeJobServiceImpl(
+                        repository, mock(KnowledgeIndexRebuildRepository.class), spaces);
         assertEquals(1, service.page(actor, 1, 10, null, null).getItems().size());
         assertNotNull(service.get(actor, 1L));
         service.cancel(actor, 1L);
@@ -79,7 +81,7 @@ class KnowledgeJobServiceImplTest {
 
     @Test
     void rejectsCancelWhenPersistedJobStateHasChanged() {
-        KnowledgeEnterpriseRepository repository = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeIngestionJobRepository repository = mock(KnowledgeIngestionJobRepository.class);
         KnowledgeSpaceService spaces = mock(KnowledgeSpaceService.class);
         ActorContext actor = new ActorContext(new TenantId(3), new UserId(4), false);
         KnowledgeIngestionJobBO stale = job(1L, 7L, "RUNNING");
@@ -87,7 +89,8 @@ class KnowledgeJobServiceImplTest {
         stale.setLockVersion(4L);
         when(repository.findJob(actor.tenantId(), 1L)).thenReturn(stale);
         when(repository.cancelIngestionJob(actor.tenantId(), stale)).thenReturn(false);
-        KnowledgeJobServiceImpl service = new KnowledgeJobServiceImpl(repository, spaces);
+        KnowledgeJobServiceImpl service = new KnowledgeJobServiceImpl(
+                        repository, mock(KnowledgeIndexRebuildRepository.class), spaces);
 
         ServiceException failure =
                 assertThrows(ServiceException.class, () -> service.cancel(actor, 1L));
@@ -99,11 +102,12 @@ class KnowledgeJobServiceImplTest {
 
     @Test
     void missingJobsAndSpaceAccessFailuresAreRejected() {
-        KnowledgeEnterpriseRepository repository = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeIngestionJobRepository repository = mock(KnowledgeIngestionJobRepository.class);
         KnowledgeSpaceService spaces = mock(KnowledgeSpaceService.class);
         ActorContext actor = new ActorContext(new TenantId(3), new UserId(4), false);
         when(repository.findJob(actor.tenantId(), 9L)).thenReturn(null);
-        KnowledgeJobServiceImpl service = new KnowledgeJobServiceImpl(repository, spaces);
+        KnowledgeJobServiceImpl service = new KnowledgeJobServiceImpl(
+                        repository, mock(KnowledgeIndexRebuildRepository.class), spaces);
         assertThrows(ServiceException.class, () -> service.get(actor, 9L));
         assertThrows(ServiceException.class, () -> service.cancel(actor, 9L));
         assertThrows(ServiceException.class, () -> service.retry(actor, 9L));

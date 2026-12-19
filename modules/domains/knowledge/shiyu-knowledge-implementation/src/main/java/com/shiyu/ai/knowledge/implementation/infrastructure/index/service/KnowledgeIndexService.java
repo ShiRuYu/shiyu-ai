@@ -4,6 +4,7 @@ import com.shiyu.ai.knowledge.implementation.infrastructure.index.port.FullTextI
 import com.shiyu.ai.knowledge.implementation.infrastructure.index.port.VectorIndex;
 
 import com.shiyu.ai.kernel.context.ActorContext;
+import com.shiyu.ai.knowledge.contract.model.RetrievalMode;
 import com.shiyu.ai.kernel.context.TenantId;
 
 import java.util.List;
@@ -63,47 +64,49 @@ public interface KnowledgeIndexService extends FullTextIndex, VectorIndex {
      */
     default List<HybridHit> hybridSearch(
             TenantId tenantId, Long spaceId, String query, int topK, boolean rerank) {
-        return hybridSearch(tenantId, spaceId, query, "HYBRID", topK, 0D, rerank);
+        return hybridSearch(tenantId, spaceId, query, RetrievalMode.HYBRID, topK, 0D, rerank);
     }
 
     /**
-     * 执行 知识 索引 相关业务数据，并返回处理结果。
+     * 在指定知识空间的索引上按检索模式查询知识块。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @param query 用于筛选目标数据的查询条件。
-     * @param mode 用于完成本次业务处理的 mode 参数。
-     * @param topK 用于完成本次业务处理的 topK 参数。
-     * @param threshold 用于完成本次业务处理的 threshold 参数。
-     * @param rerank 用于完成本次业务处理的 rerank 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 索引所属租户标识
+     * @param spaceId 知识空间标识
+     * @param query 检索文本
+     * @param mode 检索模式：{@code KEYWORD} 全文、{@code VECTOR} 向量、{@code HYBRID} 两路融合；
+     *     为 {@code null} 时由实现按 {@code HYBRID} 处理
+     * @param topK 期望返回条数
+     * @param threshold 最低相关性分数
+     * @param rerank 是否对融合候选做重排
+     * @return 按相关性排序的命中列表；无命中或索引不可用时返回空列表
      */
     List<HybridHit> hybridSearch(
             TenantId tenantId,
             Long spaceId,
             String query,
-            String mode,
+            RetrievalMode mode,
             int topK,
             double threshold,
             boolean rerank);
 
     /**
-     * 执行 知识 索引 相关业务数据，并返回处理结果。
+     * 以操作者所属租户的身份在指定知识空间的索引上查询知识块。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param spaceId 用于定位space的标识。
-     * @param query 用于筛选目标数据的查询条件。
-     * @param mode 用于完成本次业务处理的 mode 参数。
-     * @param topK 用于完成本次业务处理的 topK 参数。
-     * @param threshold 用于完成本次业务处理的 threshold 参数。
-     * @param rerank 用于完成本次业务处理的 rerank 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 操作者上下文，提供租户身份；为 {@code null} 时抛 {@link IllegalArgumentException}
+     * @param spaceId 知识空间标识
+     * @param query 检索文本
+     * @param mode 检索模式：{@code KEYWORD} 全文、{@code VECTOR} 向量、{@code HYBRID} 两路融合；
+     *     为 {@code null} 时由实现按 {@code HYBRID} 处理
+     * @param topK 期望返回条数
+     * @param threshold 最低相关性分数
+     * @param rerank 是否对融合候选做重排
+     * @return 按相关性排序的命中列表；无命中或索引不可用时返回空列表
      */
     default List<HybridHit> hybridSearch(
             ActorContext actor,
             Long spaceId,
             String query,
-            String mode,
+            RetrievalMode mode,
             int topK,
             double threshold,
             boolean rerank) {

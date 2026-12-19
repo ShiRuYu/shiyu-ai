@@ -1,6 +1,6 @@
 package com.shiyu.ai.agent.implementation.runtime.adapter.inmemory;
-import com.shiyu.ai.agent.implementation.runtime.adapter.inmemory.InMemoryAiAppRepository;
 import com.shiyu.ai.agent.implementation.runtime.adapter.inmemory.InMemoryAiRunRepository;
+import com.shiyu.ai.agent.implementation.runtime.service.AiAppService;
 import com.shiyu.ai.agent.implementation.runtime.service.AiRuntimeService;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -30,7 +30,7 @@ class InMemoryAiRunRepositoryCoverageTest {
     @Test
     void enforcesTenantScopeVersionAndTerminalEventIdempotency() {
         InMemoryAiRunRepository repository = new InMemoryAiRunRepository();
-        AiRuntimeService runtime = new AiRuntimeService(repository, new InMemoryAiAppRepository());
+        AiRuntimeService runtime = new AiRuntimeService(repository, new AiAppService());
         AiRun run =
                 runtime.startRun(
                         new AiRunContext(
@@ -97,7 +97,7 @@ class InMemoryAiRunRepositoryCoverageTest {
     @Test
     void rejectsNonContiguousExternalEventsAndAcceptsIdempotentReplay() {
         InMemoryAiRunRepository repository = new InMemoryAiRunRepository();
-        AiRuntimeService runtime = new AiRuntimeService(repository, new InMemoryAiAppRepository());
+        AiRuntimeService runtime = new AiRuntimeService(repository, new AiAppService());
         AiRun run =
                 runtime.startRun(
                         new AiRunContext(
@@ -144,7 +144,7 @@ class InMemoryAiRunRepositoryCoverageTest {
     @Test
     void treatsNullTerminalPayloadAsTheCanonicalEmptyPayloadOnReplay() {
         InMemoryAiRunRepository repository = new InMemoryAiRunRepository();
-        AiRuntimeService runtime = new AiRuntimeService(repository, new InMemoryAiAppRepository());
+        AiRuntimeService runtime = new AiRuntimeService(repository, new AiAppService());
         AiRun run =
                 runtime.startRun(
                         new AiRunContext(
@@ -179,7 +179,7 @@ class InMemoryAiRunRepositoryCoverageTest {
     @Test
     void externalEventsAdvanceRunSequenceAndCannotFollowTerminalState() {
         InMemoryAiRunRepository repository = new InMemoryAiRunRepository();
-        AiRuntimeService runtime = new AiRuntimeService(repository, new InMemoryAiAppRepository());
+        AiRuntimeService runtime = new AiRuntimeService(repository, new AiAppService());
         AiRun run =
                 runtime.startRun(
                         new AiRunContext(
@@ -221,7 +221,7 @@ class InMemoryAiRunRepositoryCoverageTest {
     @Test
     void rollsBackTerminalStateWhenEventAppendFails() {
         InMemoryAiRunRepository repository = new InMemoryAiRunRepository();
-        AiRuntimeService runtime = new AiRuntimeService(repository, new InMemoryAiAppRepository());
+        AiRuntimeService runtime = new AiRuntimeService(repository, new AiAppService());
         AiRun run =
                 runtime.startRun(
                         new AiRunContext(
@@ -256,7 +256,7 @@ class InMemoryAiRunRepositoryCoverageTest {
     @Test
     void escapesControlCharactersInTerminalErrorCodesAsValidJson() {
         InMemoryAiRunRepository repository = new InMemoryAiRunRepository();
-        AiRuntimeService runtime = new AiRuntimeService(repository, new InMemoryAiAppRepository());
+        AiRuntimeService runtime = new AiRuntimeService(repository, new AiAppService());
         AiRun run = runtime.startRun(
                 new AiRunContext(new TenantId(1), 2, null, null, null, null, null, null, Map.of()),
                 AiRunSource.API, "api", "model", "prompt");
@@ -277,7 +277,7 @@ class InMemoryAiRunRepositoryCoverageTest {
     @Test
     void readsEventStreamSafelyWhileEventsAreAppended() throws Exception {
         InMemoryAiRunRepository repository = new InMemoryAiRunRepository();
-        AiRuntimeService runtime = new AiRuntimeService(repository, new InMemoryAiAppRepository());
+        AiRuntimeService runtime = new AiRuntimeService(repository, new AiAppService());
         AiRun run =
                 runtime.startRun(
                         new AiRunContext(
@@ -335,7 +335,7 @@ class InMemoryAiRunRepositoryCoverageTest {
     @Test
     void coversGenerationLinkTerminalUpdateAndEventQueryBoundaries() {
         InMemoryAiRunRepository repository = new InMemoryAiRunRepository();
-        AiRuntimeService runtime = new AiRuntimeService(repository, new InMemoryAiAppRepository());
+        AiRuntimeService runtime = new AiRuntimeService(repository, new AiAppService());
         AiRun run =
                 runtime.startRun(
                         new AiRunContext(
@@ -403,7 +403,7 @@ class InMemoryAiRunRepositoryCoverageTest {
                 return super.update(run, expectedVersion);
             }
         };
-        AiRuntimeService runtime = new AiRuntimeService(repository, new InMemoryAiAppRepository());
+        AiRuntimeService runtime = new AiRuntimeService(repository, new AiAppService());
         AiRun run = runtime.startRun(
                 new AiRunContext(
                         new TenantId(3), 4, null, null, null, null, "execution", null, Map.of()),
@@ -434,7 +434,7 @@ class InMemoryAiRunRepositoryCoverageTest {
                 return super.events(runId, tenantId, ownerUserId, afterSeq, limit);
             }
         };
-        AiRuntimeService runtime = new AiRuntimeService(repository, new InMemoryAiAppRepository());
+        AiRuntimeService runtime = new AiRuntimeService(repository, new AiAppService());
         AiRun run = runtime.startRun(
                 new AiRunContext(
                         new TenantId(3), 4, null, null, null, null, "execution", null, Map.of()),
@@ -474,7 +474,7 @@ class InMemoryAiRunRepositoryCoverageTest {
                 return super.events(runId, tenantId, ownerUserId, afterSeq, limit);
             }
         };
-        AiRuntimeService runtime = new AiRuntimeService(repository, new InMemoryAiAppRepository());
+        AiRuntimeService runtime = new AiRuntimeService(repository, new AiAppService());
         AiRun run = runtime.startRun(
                 new AiRunContext(
                         new TenantId(3), 4, null, null, null, null, "execution", null, Map.of()),
@@ -525,7 +525,7 @@ class InMemoryAiRunRepositoryCoverageTest {
                         limit);
             }
         };
-        AiRuntimeService runtime = new AiRuntimeService(repository, new InMemoryAiAppRepository());
+        AiRuntimeService runtime = new AiRuntimeService(repository, new AiAppService());
         AiRun run = runtime.startRun(
                 new AiRunContext(
                         new TenantId(3), 4, null, null, null, null, "execution", null, Map.of()),
@@ -564,7 +564,7 @@ class InMemoryAiRunRepositoryCoverageTest {
                 return super.events(runId, tenantId, ownerUserId, afterSeq, limit);
             }
         };
-        AiRuntimeService runtime = new AiRuntimeService(repository, new InMemoryAiAppRepository());
+        AiRuntimeService runtime = new AiRuntimeService(repository, new AiAppService());
         AiRun run = runtime.startRun(
                 new AiRunContext(
                         new TenantId(3), 4, null, null, null, null, "execution", null, Map.of()),

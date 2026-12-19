@@ -26,7 +26,6 @@ import com.shiyu.ai.common.storage.lease.*;
 import com.shiyu.ai.common.storage.metadata.*;
 import com.shiyu.ai.common.storage.rate.*;
 import com.shiyu.ai.common.storage.security.*;
-import com.shiyu.ai.common.storage.vector.*;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.RoleId;
 import com.shiyu.ai.kernel.context.TenantId;
@@ -41,7 +40,10 @@ import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeDocumentVersi
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeIngestionJobBO;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeSpaceBO;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeDocumentRepository;
-import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeEnterpriseRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeDocumentVersionRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeIngestionJobRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeRecordRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeSpaceRepository;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -68,7 +70,10 @@ class EnterpriseDocumentServiceImplTenantTest {
         EnterpriseDocumentServiceImpl service =
                 new EnterpriseDocumentServiceImpl(
                         documents,
-                        mock(KnowledgeEnterpriseRepository.class),
+                        mock(KnowledgeSpaceRepository.class),
+                        mock(KnowledgeDocumentVersionRepository.class),
+                        mock(KnowledgeIngestionJobRepository.class),
+                        mock(KnowledgeRecordRepository.class),
                         spaces,
                         mock(KnowledgeAuditService.class),
                         mock(KnowledgeDocumentRelationService.class),
@@ -97,7 +102,10 @@ class EnterpriseDocumentServiceImplTenantTest {
         EnterpriseDocumentServiceImpl service =
                 new EnterpriseDocumentServiceImpl(
                         documents,
-                        mock(KnowledgeEnterpriseRepository.class),
+                        mock(KnowledgeSpaceRepository.class),
+                        mock(KnowledgeDocumentVersionRepository.class),
+                        mock(KnowledgeIngestionJobRepository.class),
+                        mock(KnowledgeRecordRepository.class),
                         spaces,
                         mock(KnowledgeAuditService.class),
                         mock(KnowledgeDocumentRelationService.class),
@@ -123,7 +131,10 @@ class EnterpriseDocumentServiceImplTenantTest {
         EnterpriseDocumentServiceImpl service =
                 new EnterpriseDocumentServiceImpl(
                         documents,
-                        mock(KnowledgeEnterpriseRepository.class),
+                        mock(KnowledgeSpaceRepository.class),
+                        mock(KnowledgeDocumentVersionRepository.class),
+                        mock(KnowledgeIngestionJobRepository.class),
+                        mock(KnowledgeRecordRepository.class),
                         spaces,
                         mock(KnowledgeAuditService.class),
                         mock(KnowledgeDocumentRelationService.class),
@@ -150,7 +161,11 @@ class EnterpriseDocumentServiceImplTenantTest {
     @Test
     void registersNewStoredFileWithVersionAndIngestionJob() {
         KnowledgeDocumentRepository documents = mock(KnowledgeDocumentRepository.class);
-        KnowledgeEnterpriseRepository enterprise = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeSpaceRepository spaceRepository = mock(KnowledgeSpaceRepository.class);
+        KnowledgeDocumentVersionRepository versionRepository =
+                mock(KnowledgeDocumentVersionRepository.class);
+        KnowledgeIngestionJobRepository jobRepository = mock(KnowledgeIngestionJobRepository.class);
+        KnowledgeRecordRepository recordRepository = mock(KnowledgeRecordRepository.class);
         KnowledgeSpaceService spaces = mock(KnowledgeSpaceService.class);
         KnowledgeAuditService audit = mock(KnowledgeAuditService.class);
         StorageMetadataStore metadata = mock(StorageMetadataStore.class);
@@ -158,7 +173,7 @@ class EnterpriseDocumentServiceImplTenantTest {
         space.setId(5L);
         space.setTenantId(1L);
         space.setEmbeddingProfile("embed-v1");
-        when(enterprise.findSpace(new TenantId(1L), 5L)).thenReturn(space);
+        when(spaceRepository.findSpace(new TenantId(1L), 5L)).thenReturn(space);
         when(metadata.findObjectByKey(1L, "objects/guide")).thenReturn(java.util.Optional.empty());
         when(documents.findBySpaceAndChecksum(new TenantId(1L), 5L, "sha-new")).thenReturn(null);
         doAnswer(
@@ -175,9 +190,9 @@ class EnterpriseDocumentServiceImplTenantTest {
                             value.setId(21L);
                             return null;
                         })
-                .when(enterprise)
+                .when(versionRepository)
                 .insertVersion(eq(new TenantId(1L)), any(KnowledgeDocumentVersionBO.class));
-        when(enterprise.findJobByKey(new TenantId(1L), "INGEST:5:sha-new")).thenReturn(null);
+        when(jobRepository.findJobByKey(new TenantId(1L), "INGEST:5:sha-new")).thenReturn(null);
         doAnswer(
                         invocation -> {
                             com.shiyu.ai.knowledge.implementation.domain.model
@@ -186,12 +201,12 @@ class EnterpriseDocumentServiceImplTenantTest {
                             value.setId(22L);
                             return null;
                         })
-                .when(enterprise)
+                .when(jobRepository)
                 .insertJob(eq(new TenantId(1L)), any());
         EnterpriseDocumentServiceImpl service =
                 new EnterpriseDocumentServiceImpl(
                         documents,
-                        enterprise,
+                        spaceRepository,                        versionRepository,                        jobRepository,                        recordRepository,
                         spaces,
                         audit,
                         mock(KnowledgeDocumentRelationService.class),
@@ -228,7 +243,10 @@ class EnterpriseDocumentServiceImplTenantTest {
         EnterpriseDocumentServiceImpl service =
                 new EnterpriseDocumentServiceImpl(
                         documents,
-                        mock(KnowledgeEnterpriseRepository.class),
+                        mock(KnowledgeSpaceRepository.class),
+                        mock(KnowledgeDocumentVersionRepository.class),
+                        mock(KnowledgeIngestionJobRepository.class),
+                        mock(KnowledgeRecordRepository.class),
                         spaces,
                         mock(KnowledgeAuditService.class),
                         mock(KnowledgeDocumentRelationService.class),
@@ -253,7 +271,11 @@ class EnterpriseDocumentServiceImplTenantTest {
     @Test
     void transitionsDraftAndRollsBackToANewVersion() {
         KnowledgeDocumentRepository documents = mock(KnowledgeDocumentRepository.class);
-        KnowledgeEnterpriseRepository enterprise = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeSpaceRepository spaceRepository = mock(KnowledgeSpaceRepository.class);
+        KnowledgeDocumentVersionRepository versionRepository =
+                mock(KnowledgeDocumentVersionRepository.class);
+        KnowledgeIngestionJobRepository jobRepository = mock(KnowledgeIngestionJobRepository.class);
+        KnowledgeRecordRepository recordRepository = mock(KnowledgeRecordRepository.class);
         KnowledgeSpaceService spaces = mock(KnowledgeSpaceService.class);
         KnowledgeAuditService audit = mock(KnowledgeAuditService.class);
         DocumentIngestionService ingestion = mock(DocumentIngestionService.class);
@@ -262,9 +284,9 @@ class EnterpriseDocumentServiceImplTenantTest {
         when(documents.selectById(new TenantId(1L), 10L)).thenReturn(document);
         when(ingestion.hasChunks(new TenantId(1L), 10L, 9L)).thenReturn(true);
         when(ingestion.copyVersionChunks(new TenantId(1L), 10L, 9L, 11L)).thenReturn(true);
-        when(enterprise.findVersion(new TenantId(1L), 9L)).thenReturn(version);
-        when(enterprise.nextVersionNo(new TenantId(1L), 10L)).thenReturn(2);
-        when(enterprise.insertVersion(eq(new TenantId(1L)), any(KnowledgeDocumentVersionBO.class)))
+        when(versionRepository.findVersion(new TenantId(1L), 9L)).thenReturn(version);
+        when(versionRepository.nextVersionNo(new TenantId(1L), 10L)).thenReturn(2);
+        when(versionRepository.insertVersion(eq(new TenantId(1L)), any(KnowledgeDocumentVersionBO.class)))
                 .thenAnswer(
                         invocation -> {
                             KnowledgeDocumentVersionBO value = invocation.getArgument(1);
@@ -274,7 +296,7 @@ class EnterpriseDocumentServiceImplTenantTest {
         EnterpriseDocumentServiceImpl service =
                 new EnterpriseDocumentServiceImpl(
                         documents,
-                        enterprise,
+                        spaceRepository,                        versionRepository,                        jobRepository,                        recordRepository,
                         spaces,
                         audit,
                         mock(KnowledgeDocumentRelationService.class),
@@ -291,13 +313,17 @@ class EnterpriseDocumentServiceImplTenantTest {
         assertEquals(11L, service.rollback(actor(1L), 10L, 9L).currentVersionId());
         verify(ingestion).hasChunks(new TenantId(1L), 10L, 9L);
         verify(ingestion).copyVersionChunks(new TenantId(1L), 10L, 9L, 11L);
-        verify(enterprise, atLeast(2)).insertReview(eq(new TenantId(1L)), any());
+        verify(recordRepository, atLeast(2)).insertReview(eq(new TenantId(1L)), any());
     }
 
     @Test
     void rejectsInvalidPublishAndDeletesDocumentAfterTransaction() throws Exception {
         KnowledgeDocumentRepository documents = mock(KnowledgeDocumentRepository.class);
-        KnowledgeEnterpriseRepository enterprise = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeSpaceRepository spaceRepository = mock(KnowledgeSpaceRepository.class);
+        KnowledgeDocumentVersionRepository versionRepository =
+                mock(KnowledgeDocumentVersionRepository.class);
+        KnowledgeIngestionJobRepository jobRepository = mock(KnowledgeIngestionJobRepository.class);
+        KnowledgeRecordRepository recordRepository = mock(KnowledgeRecordRepository.class);
         KnowledgeSpaceService spaces = mock(KnowledgeSpaceService.class);
         KnowledgeAuditService audit = mock(KnowledgeAuditService.class);
         KnowledgeDocumentRelationService relations = mock(KnowledgeDocumentRelationService.class);
@@ -309,11 +335,11 @@ class EnterpriseDocumentServiceImplTenantTest {
         document.setTenantId(1L);
         document.setObjectKey("objects/doc");
         when(documents.selectById(new TenantId(1L), 10L)).thenReturn(document);
-        when(enterprise.findSpace(new TenantId(1L), 5L)).thenReturn(new KnowledgeSpaceBO());
+        when(spaceRepository.findSpace(new TenantId(1L), 5L)).thenReturn(new KnowledgeSpaceBO());
         EnterpriseDocumentServiceImpl service =
                 new EnterpriseDocumentServiceImpl(
                         documents,
-                        enterprise,
+                        spaceRepository,                        versionRepository,                        jobRepository,                        recordRepository,
                         spaces,
                         audit,
                         relations,
@@ -330,13 +356,17 @@ class EnterpriseDocumentServiceImplTenantTest {
         verify(relations).removeDocumentRelations(actor(1L), 10L);
         verify(documents).deleteById(new TenantId(1L), 10L);
         verify(storage).delete("objects/doc");
-        verify(enterprise).insertJob(eq(new TenantId(1L)), any(KnowledgeIngestionJobBO.class));
+        verify(jobRepository).insertJob(eq(new TenantId(1L)), any(KnowledgeIngestionJobBO.class));
     }
 
     @Test
     void rebindsDeletedIdempotencyJobAndUsesReviewerForRequiredPublish() {
         KnowledgeDocumentRepository documents = mock(KnowledgeDocumentRepository.class);
-        KnowledgeEnterpriseRepository enterprise = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeSpaceRepository spaceRepository = mock(KnowledgeSpaceRepository.class);
+        KnowledgeDocumentVersionRepository versionRepository =
+                mock(KnowledgeDocumentVersionRepository.class);
+        KnowledgeIngestionJobRepository jobRepository = mock(KnowledgeIngestionJobRepository.class);
+        KnowledgeRecordRepository recordRepository = mock(KnowledgeRecordRepository.class);
         KnowledgeSpaceService spaces = mock(KnowledgeSpaceService.class);
         KnowledgeAuditService audit = mock(KnowledgeAuditService.class);
         StorageMetadataStore metadata = mock(StorageMetadataStore.class);
@@ -349,7 +379,7 @@ class EnterpriseDocumentServiceImplTenantTest {
         existingJob.setVersionId(98L);
         when(documents.findBySpaceAndChecksum(new TenantId(1L), 5L, "sha-rebind")).thenReturn(null);
         when(documents.selectById(new TenantId(1L), 99L)).thenReturn(previous);
-        when(enterprise.findJobByKey(new TenantId(1L), "INGEST:5:sha-rebind"))
+        when(jobRepository.findJobByKey(new TenantId(1L), "INGEST:5:sha-rebind"))
                 .thenReturn(existingJob);
         when(metadata.findObjectByKey(1L, "objects/rebind")).thenReturn(java.util.Optional.empty());
         KnowledgeSpaceBO space = new KnowledgeSpaceBO();
@@ -357,7 +387,7 @@ class EnterpriseDocumentServiceImplTenantTest {
         space.setTenantId(1L);
         space.setBindingMode("REQUIRED");
         space.setReviewMode("REQUIRED");
-        when(enterprise.findSpace(new TenantId(1L), 5L)).thenReturn(space);
+        when(spaceRepository.findSpace(new TenantId(1L), 5L)).thenReturn(space);
         doAnswer(
                         invocation -> {
                             ((KnowledgeDocumentBO) invocation.getArgument(1)).setId(20L);
@@ -370,13 +400,13 @@ class EnterpriseDocumentServiceImplTenantTest {
                             ((KnowledgeDocumentVersionBO) invocation.getArgument(1)).setId(21L);
                             return null;
                         })
-                .when(enterprise)
+                .when(versionRepository)
                 .insertVersion(eq(new TenantId(1L)), any(KnowledgeDocumentVersionBO.class));
 
         EnterpriseDocumentServiceImpl service =
                 new EnterpriseDocumentServiceImpl(
                         documents,
-                        enterprise,
+                        spaceRepository,                        versionRepository,                        jobRepository,                        recordRepository,
                         spaces,
                         audit,
                         mock(KnowledgeDocumentRelationService.class),
@@ -397,20 +427,24 @@ class EnterpriseDocumentServiceImplTenantTest {
         var result = service.registerStoredFile(actor(1L), request);
         assertEquals(33L, result.jobId());
         assertTrue(!result.duplicate());
-        verify(enterprise).updateJob(eq(new TenantId(1L)), eq(existingJob));
+        verify(jobRepository).updateJob(eq(new TenantId(1L)), eq(existingJob));
     }
 
     @Test
     void rejectsInvalidTransitionsAndStorageCleanupFailuresAreDeferred() throws Exception {
         KnowledgeDocumentRepository documents = mock(KnowledgeDocumentRepository.class);
-        KnowledgeEnterpriseRepository enterprise = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeSpaceRepository spaceRepository = mock(KnowledgeSpaceRepository.class);
+        KnowledgeDocumentVersionRepository versionRepository =
+                mock(KnowledgeDocumentVersionRepository.class);
+        KnowledgeIngestionJobRepository jobRepository = mock(KnowledgeIngestionJobRepository.class);
+        KnowledgeRecordRepository recordRepository = mock(KnowledgeRecordRepository.class);
         KnowledgeSpaceService spaces = mock(KnowledgeSpaceService.class);
         KnowledgeDocumentBO document = document(10L, 5L, 9L, "DRAFT", "READY");
         when(documents.selectById(new TenantId(1L), 10L)).thenReturn(document);
         EnterpriseDocumentServiceImpl service =
                 new EnterpriseDocumentServiceImpl(
                         documents,
-                        enterprise,
+                        spaceRepository,                        versionRepository,                        jobRepository,                        recordRepository,
                         spaces,
                         mock(KnowledgeAuditService.class),
                         mock(KnowledgeDocumentRelationService.class),
@@ -425,7 +459,11 @@ class EnterpriseDocumentServiceImplTenantTest {
     @Test
     void approvesReadyDocumentWithRequiredBindingAndReviewRole() {
         KnowledgeDocumentRepository documents = mock(KnowledgeDocumentRepository.class);
-        KnowledgeEnterpriseRepository enterprise = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeSpaceRepository spaceRepository = mock(KnowledgeSpaceRepository.class);
+        KnowledgeDocumentVersionRepository versionRepository =
+                mock(KnowledgeDocumentVersionRepository.class);
+        KnowledgeIngestionJobRepository jobRepository = mock(KnowledgeIngestionJobRepository.class);
+        KnowledgeRecordRepository recordRepository = mock(KnowledgeRecordRepository.class);
         KnowledgeSpaceService spaces = mock(KnowledgeSpaceService.class);
         KnowledgeDocumentRelationService relations = mock(KnowledgeDocumentRelationService.class);
         KnowledgeDocumentBO document = document(10L, 5L, 9L, "REVIEWING", "READY");
@@ -435,14 +473,14 @@ class EnterpriseDocumentServiceImplTenantTest {
         space.setBindingMode("REQUIRED");
         space.setReviewMode("REQUIRED");
         when(documents.selectById(new TenantId(1L), 10L)).thenReturn(document);
-        when(enterprise.findSpace(new TenantId(1L), 5L)).thenReturn(space);
+        when(spaceRepository.findSpace(new TenantId(1L), 5L)).thenReturn(space);
         when(relations.listPointIds(actor(1L), 10L)).thenReturn(List.of(7L));
-        when(enterprise.findVersion(new TenantId(1L), 9L))
+        when(versionRepository.findVersion(new TenantId(1L), 9L))
                 .thenReturn(version(9L, 10L, 1, "REVIEWING", "READY"));
         EnterpriseDocumentServiceImpl service =
                 new EnterpriseDocumentServiceImpl(
                         documents,
-                        enterprise,
+                        spaceRepository,                        versionRepository,                        jobRepository,                        recordRepository,
                         spaces,
                         mock(KnowledgeAuditService.class),
                         relations,
@@ -460,21 +498,25 @@ class EnterpriseDocumentServiceImplTenantTest {
         }
         assertEquals("PUBLISHED", result.lifecycleStatus());
         verify(spaces).requireAccess(5L, KnowledgeSpaceService.SpaceRole.REVIEWER, actor(1L));
-        verify(enterprise).insertReview(eq(new TenantId(1L)), any());
+        verify(recordRepository).insertReview(eq(new TenantId(1L)), any());
     }
 
     @Test
     void publishingQueuesDurableIndexRebuildJobForTheSameTenantAndSpace() {
         KnowledgeDocumentRepository documents = mock(KnowledgeDocumentRepository.class);
-        KnowledgeEnterpriseRepository enterprise = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeSpaceRepository spaceRepository = mock(KnowledgeSpaceRepository.class);
+        KnowledgeDocumentVersionRepository versionRepository =
+                mock(KnowledgeDocumentVersionRepository.class);
+        KnowledgeIngestionJobRepository jobRepository = mock(KnowledgeIngestionJobRepository.class);
+        KnowledgeRecordRepository recordRepository = mock(KnowledgeRecordRepository.class);
         KnowledgeDocumentBO document = document(10L, 5L, 9L, "REVIEWING", "READY");
         KnowledgeDocumentVersionBO version = version(9L, 10L, 1, "REVIEWING", "READY");
         when(documents.selectById(new TenantId(1L), 10L)).thenReturn(document);
-        when(enterprise.findVersion(new TenantId(1L), 9L)).thenReturn(version);
+        when(versionRepository.findVersion(new TenantId(1L), 9L)).thenReturn(version);
         EnterpriseDocumentServiceImpl service =
                 new EnterpriseDocumentServiceImpl(
                         documents,
-                        enterprise,
+                        spaceRepository,                        versionRepository,                        jobRepository,                        recordRepository,
                         mock(KnowledgeSpaceService.class),
                         mock(KnowledgeAuditService.class),
                         mock(KnowledgeDocumentRelationService.class),
@@ -492,7 +534,7 @@ class EnterpriseDocumentServiceImplTenantTest {
 
         ArgumentCaptor<KnowledgeIngestionJobBO> job =
                 ArgumentCaptor.forClass(KnowledgeIngestionJobBO.class);
-        verify(enterprise).insertJob(eq(new TenantId(1L)), job.capture());
+        verify(jobRepository).insertJob(eq(new TenantId(1L)), job.capture());
         assertEquals("INDEX_REBUILD", job.getValue().getJobType());
         assertEquals(5L, job.getValue().getSpaceId());
         assertEquals("PENDING", job.getValue().getJobStatus());
@@ -502,7 +544,11 @@ class EnterpriseDocumentServiceImplTenantTest {
     void coversExistingJobWithoutPreviousDocumentRollbackArchiveAndCleanupFailures()
             throws Exception {
         KnowledgeDocumentRepository documents = mock(KnowledgeDocumentRepository.class);
-        KnowledgeEnterpriseRepository enterprise = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeSpaceRepository spaceRepository = mock(KnowledgeSpaceRepository.class);
+        KnowledgeDocumentVersionRepository versionRepository =
+                mock(KnowledgeDocumentVersionRepository.class);
+        KnowledgeIngestionJobRepository jobRepository = mock(KnowledgeIngestionJobRepository.class);
+        KnowledgeRecordRepository recordRepository = mock(KnowledgeRecordRepository.class);
         KnowledgeSpaceService spaces = mock(KnowledgeSpaceService.class);
         KnowledgeAuditService audit = mock(KnowledgeAuditService.class);
         KnowledgeDocumentRelationService relations = mock(KnowledgeDocumentRelationService.class);
@@ -517,7 +563,7 @@ class EnterpriseDocumentServiceImplTenantTest {
         existingJob.setDocumentId(null);
         when(documents.findBySpaceAndChecksum(new TenantId(1L), 5L, "sha-existing"))
                 .thenReturn(null);
-        when(enterprise.findJobByKey(new TenantId(1L), "INGEST:5:sha-existing"))
+        when(jobRepository.findJobByKey(new TenantId(1L), "INGEST:5:sha-existing"))
                 .thenReturn(existingJob);
         when(metadata.findObjectByKey(1L, "objects/existing"))
                 .thenReturn(java.util.Optional.empty());
@@ -533,12 +579,12 @@ class EnterpriseDocumentServiceImplTenantTest {
                             ((KnowledgeDocumentVersionBO) invocation.getArgument(1)).setId(32L);
                             return null;
                         })
-                .when(enterprise)
+                .when(versionRepository)
                 .insertVersion(eq(new TenantId(1L)), any(KnowledgeDocumentVersionBO.class));
         EnterpriseDocumentServiceImpl service =
                 new EnterpriseDocumentServiceImpl(
                         documents,
-                        enterprise,
+                        spaceRepository,                        versionRepository,                        jobRepository,                        recordRepository,
                         spaces,
                         audit,
                         relations,
@@ -563,19 +609,19 @@ class EnterpriseDocumentServiceImplTenantTest {
         KnowledgeDocumentBO published = document(40L, 5L, 41L, "PUBLISHED", "READY");
         KnowledgeDocumentVersionBO source = version(41L, 40L, 1, "PUBLISHED", "READY");
         when(documents.selectById(new TenantId(1L), 40L)).thenReturn(published);
-        when(enterprise.findVersion(new TenantId(1L), 41L)).thenReturn(source);
+        when(versionRepository.findVersion(new TenantId(1L), 41L)).thenReturn(source);
         when(ingestion.hasChunks(new TenantId(1L), 40L, 41L)).thenReturn(true);
         when(ingestion.copyVersionChunks(new TenantId(1L), 40L, 41L, 42L)).thenReturn(true);
-        when(enterprise.findVersions(new TenantId(1L), 40L)).thenReturn(List.of(source));
+        when(versionRepository.findVersions(new TenantId(1L), 40L)).thenReturn(List.of(source));
         assertEquals(1, service.versions(actor, 40L).size());
         assertEquals(40L, service.get(actor, 40L).id());
-        when(enterprise.nextVersionNo(new TenantId(1L), 40L)).thenReturn(2);
+        when(versionRepository.nextVersionNo(new TenantId(1L), 40L)).thenReturn(2);
         doAnswer(
                         invocation -> {
                             ((KnowledgeDocumentVersionBO) invocation.getArgument(1)).setId(42L);
                             return null;
                         })
-                .when(enterprise)
+                .when(versionRepository)
                 .insertVersion(eq(new TenantId(1L)), any(KnowledgeDocumentVersionBO.class));
         TransactionSynchronizationManager.initSynchronization();
         try {
@@ -586,7 +632,7 @@ class EnterpriseDocumentServiceImplTenantTest {
             TransactionSynchronizationManager.clearSynchronization();
         }
         published.setLifecycleStatus("PUBLISHED");
-        when(enterprise.findVersion(new TenantId(1L), 42L))
+        when(versionRepository.findVersion(new TenantId(1L), 42L))
                 .thenReturn(version(42L, 40L, 2, "PUBLISHED", "READY"));
         TransactionSynchronizationManager.initSynchronization();
         try {
@@ -599,7 +645,7 @@ class EnterpriseDocumentServiceImplTenantTest {
 
         published.setLifecycleStatus("REVIEWING");
         published.setParseStatus("READY");
-        when(enterprise.findVersion(new TenantId(1L), 42L))
+        when(versionRepository.findVersion(new TenantId(1L), 42L))
                 .thenReturn(version(42L, 40L, 2, "REVIEWING", "READY"));
         TransactionSynchronizationManager.initSynchronization();
         try {
@@ -614,7 +660,7 @@ class EnterpriseDocumentServiceImplTenantTest {
 
         KnowledgeSpaceBO requiredBinding = new KnowledgeSpaceBO();
         requiredBinding.setBindingMode("REQUIRED");
-        when(enterprise.findSpace(new TenantId(1L), 5L)).thenReturn(requiredBinding);
+        when(spaceRepository.findSpace(new TenantId(1L), 5L)).thenReturn(requiredBinding);
         when(relations.listPointIds(actor, 40L)).thenReturn(List.of());
         assertThrows(ServiceException.class, () -> service.publish(actor, 40L, "publish"));
 
@@ -630,7 +676,7 @@ class EnterpriseDocumentServiceImplTenantTest {
         service.delete(actor, 40L);
         verify(metadata, never()).markObjectDeleted(anyLong(), anyString());
         service.delete(actor, 40L);
-        verify(enterprise, atLeast(1))
+        verify(jobRepository, atLeast(1))
                 .insertJob(eq(new TenantId(1L)), any(KnowledgeIngestionJobBO.class));
     }
 

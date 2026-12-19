@@ -1,6 +1,7 @@
 package com.shiyu.ai.education.implementation.domain.port.repository;
 
 import com.shiyu.ai.common.foundation.api.PageData;
+import com.shiyu.ai.education.implementation.domain.QuestionType;
 import com.shiyu.ai.education.implementation.domain.model.ExamQuestionBO;
 import com.shiyu.ai.education.implementation.domain.model.ExamSectionBO;
 import com.shiyu.ai.kernel.context.TenantId;
@@ -94,7 +95,7 @@ public interface ExamTakingRepository {
             Integer sectionOrderNo,
             Integer orderNo,
             String title,
-            String type,
+            QuestionType type,
             String optionsJson,
             String correctAnswer,
             String analysis,

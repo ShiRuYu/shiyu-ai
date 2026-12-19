@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
+import com.shiyu.ai.education.implementation.domain.QuestionPurpose;
+import com.shiyu.ai.education.implementation.domain.QuestionType;
 import com.shiyu.ai.education.implementation.domain.model.QuestionBO;
 import com.shiyu.ai.education.implementation.domain.model.StudentBO;
 import com.shiyu.ai.education.implementation.domain.model.StudyRecordBO;
@@ -85,8 +87,8 @@ public class StudentLearningService {
         if (subjectCode == null || subjectCode.isBlank()) throw new ServiceException("学科不能为空");
         return questions.selectBySubjectAndGrade(actor.tenantId(), subjectCode, selectedGrade)
                 .stream().filter(q -> Integer.valueOf(1).equals(q.getStatus())
-                        && "CHOICE".equals(q.getType())
-                        && "PRACTICE".equals(q.getPurpose()))
+                        && q.getType() == QuestionType.CHOICE
+                        && q.getPurpose() == QuestionPurpose.PRACTICE)
                 .map(StudentLearningService::visible).toList();
     }
 
@@ -103,8 +105,8 @@ public class StudentLearningService {
             if (!Integer.valueOf(1).equals(wrong.getStatus())) continue;
             QuestionBO question = questions.selectById(actor.tenantId(), wrong.getQuestionId());
             if (question == null || !Integer.valueOf(1).equals(question.getStatus())
-                    || !"PRACTICE".equals(question.getPurpose())
-                    || !"CHOICE".equals(question.getType())
+                    || question.getPurpose() != QuestionPurpose.PRACTICE
+                    || question.getType() != QuestionType.CHOICE
                     || !Objects.equals(student.getGrade(), question.getGrade())) continue;
             visible.add(new WrongPracticeResponse(wrong.getId(), wrong.getQuestionId(),
                     question.getTitle(), wrong.getStudentAnswer(),
@@ -204,8 +206,8 @@ public class StudentLearningService {
         StudentBO student = requireStudent(actor);
         QuestionBO question = questions.selectById(actor.tenantId(), id);
         if (question == null || !Integer.valueOf(1).equals(question.getStatus())
-                || !"CHOICE".equals(question.getType())
-                || !"PRACTICE".equals(question.getPurpose())
+                || question.getType() != QuestionType.CHOICE
+                || question.getPurpose() != QuestionPurpose.PRACTICE
                 || !student.getGrade().equals(question.getGrade())) {
             throw new ServiceException("练习题不存在");
         }
@@ -225,7 +227,7 @@ public class StudentLearningService {
 
     private static PracticeQuestionResponse visible(QuestionBO question) {
         return new PracticeQuestionResponse(question.getId(), question.getTitle(),
-                question.getType(), question.getSubjectCode(), question.getGrade(),
+                question.getType().getCode(), question.getSubjectCode(), question.getGrade(),
                 options(question.getOptions()));
     }
 

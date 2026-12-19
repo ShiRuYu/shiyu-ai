@@ -28,7 +28,7 @@ public class GraphEdge implements Serializable {
     /**
      * 类型，表示当前对象中的对应属性。
      */
-    private String type;
+    private RelationType type;
 
     /**
      * 权重，表示当前对象中的对应属性。

@@ -2,8 +2,10 @@ package com.shiyu.ai.knowledge.implementation.domain;
 
 import lombok.Getter;
 
+import java.util.Locale;
+
 /**
- * 定义 关系 Type 可用的枚举值及其业务语义。
+ * 知识点图边关系类型，持久化与 API 均使用枚举名作为编码。
  */
 @Getter
 public enum RelationType {
@@ -21,5 +23,33 @@ public enum RelationType {
 
     RelationType(String label) {
         this.label = label;
+    }
+
+    /**
+     * 返回持久化与 API 使用的关系类型编码。
+     *
+     * @return 枚举名编码
+     */
+    public String code() {
+        return name();
+    }
+
+    /**
+     * 按编码解析图边关系类型，忽略大小写与首尾空白。
+     *
+     * @param code 持久化或 API 传入的关系类型编码
+     * @return 对应枚举；编码为空或未知时返回 null，由调用方告警并跳过分类
+     */
+    public static RelationType fromCode(String code) {
+        if (code == null || code.isBlank()) {
+            return null;
+        }
+        String normalized = code.trim().toUpperCase(Locale.ROOT);
+        for (RelationType type : values()) {
+            if (type.name().equals(normalized)) {
+                return type;
+            }
+        }
+        return null;
     }
 }

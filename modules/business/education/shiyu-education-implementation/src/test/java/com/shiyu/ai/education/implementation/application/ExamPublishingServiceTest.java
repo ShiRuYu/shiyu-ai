@@ -12,6 +12,8 @@ import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.education.implementation.domain.model.ExamBO;
 import com.shiyu.ai.education.implementation.domain.model.ExamQuestionBO;
 import com.shiyu.ai.education.implementation.domain.model.ExamSectionBO;
+import com.shiyu.ai.education.implementation.domain.QuestionPurpose;
+import com.shiyu.ai.education.implementation.domain.QuestionType;
 import com.shiyu.ai.education.implementation.domain.model.QuestionBO;
 import com.shiyu.ai.education.implementation.domain.port.repository.ExamRepository;
 import com.shiyu.ai.education.implementation.domain.port.repository.ExamTakingRepository;
@@ -40,7 +42,7 @@ class ExamPublishingServiceTest {
     void rejectsPublicPracticeQuestionBeforeReplacingPaper() {
         when(exams.selectById(ACTOR.tenantId(), 10L)).thenReturn(draft());
         QuestionBO publicQuestion = privateQuestion();
-        publicQuestion.setPurpose("PRACTICE");
+        publicQuestion.setPurpose(QuestionPurpose.PRACTICE);
         when(questions.selectById(ACTOR.tenantId(), 21L)).thenReturn(publicQuestion);
 
         assertThrows(ServiceException.class, () -> service.replaceComposition(ACTOR, 10L,
@@ -151,13 +153,13 @@ class ExamPublishingServiceTest {
         when(composition.sections(ACTOR.tenantId(), 10L)).thenReturn(List.of(section));
         when(composition.questions(ACTOR.tenantId(), 10L)).thenReturn(List.of(link));
         QuestionBO source = privateQuestion();
-        source.setPurpose("PRACTICE");
+        source.setPurpose(QuestionPurpose.PRACTICE);
         when(questions.selectById(ACTOR.tenantId(), 21L)).thenReturn(source);
 
         assertThrows(ServiceException.class, () -> service.publish(ACTOR, 10L));
         verify(exams, never()).update(any(), any());
 
-        source.setPurpose("EXAM_PRIVATE");
+        source.setPurpose(QuestionPurpose.EXAM_PRIVATE);
         source.setAnswer("Z");
         assertThrows(ServiceException.class, () -> service.publish(ACTOR, 10L));
         verify(exams, never()).update(any(), any());
@@ -227,7 +229,7 @@ class ExamPublishingServiceTest {
                 source -> source.setStatus(0),
                 source -> source.setSubjectCode("ENGLISH"),
                 source -> source.setGrade(6),
-                source -> source.setType("ESSAY"),
+                source -> source.setType(QuestionType.ESSAY),
                 source -> source.setAnswer(null),
                 source -> source.setAnswer(" "),
                 source -> source.setAnswer("AA"),
@@ -314,7 +316,7 @@ class ExamPublishingServiceTest {
         when(composition.questions(ACTOR.tenantId(), 10L)).thenReturn(List.of(link));
         List<Consumer<QuestionBO>> invalidSources = List.of(
                 source -> source.setStatus(0),
-                source -> source.setType("ESSAY"),
+                source -> source.setType(QuestionType.ESSAY),
                 source -> source.setSubjectCode("ENGLISH"),
                 source -> source.setGrade(6),
                 source -> source.setAnswer(null),
@@ -387,8 +389,8 @@ class ExamPublishingServiceTest {
         question.setStatus(1);
         question.setSubjectCode("MATH");
         question.setGrade(5);
-        question.setType("CHOICE");
-        question.setPurpose("EXAM_PRIVATE");
+        question.setType(QuestionType.CHOICE);
+        question.setPurpose(QuestionPurpose.EXAM_PRIVATE);
         question.setAnswer("A");
         question.setOptions("[\"A. One\",\"B. Two\"]");
         return question;

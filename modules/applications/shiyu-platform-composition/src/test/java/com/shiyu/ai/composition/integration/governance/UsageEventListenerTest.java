@@ -5,11 +5,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
 
 import com.shiyu.ai.common.event.api.DomainEventPublisher;
-import com.shiyu.ai.common.event.config.EventInfrastructureProperties;
-import com.shiyu.ai.governance.contract.UsageGovernance;
 import com.shiyu.ai.governance.contract.UsageMeasurement;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.TenantScope;
@@ -24,32 +21,25 @@ import org.mockito.ArgumentCaptor;
 /**
  * 验证 用量 事件 Listener 相关功能、边界条件、异常路径和协作行为。
  *
- * <p>用量事件默认经 {@code DomainEventPublisher} 投递，不再直调
- * {@code usageGovernance.record()}；只有 provider 为 postgres-outbox 时
- * （该 provider 没有 relay，投递后无人消费）才直调兜底。
+ * <p>用量事件统一经 {@code DomainEventPublisher} 投递，不再直调
+ * {@code usageGovernance.record()}；postgres-outbox 下由 outbox relay
+ * 投递到 governance 的 relay 监听器消费，与其他 provider 等价。
  */
 class UsageEventListenerTest {
 
-    private final UsageGovernance usage = mock(UsageGovernance.class);
     private final DomainEventPublisher publisher = mock(DomainEventPublisher.class);
-    private final EventInfrastructureProperties properties =
-            mock(EventInfrastructureProperties.class);
-    private final UsageEventListener listener =
-            new UsageEventListener(usage, publisher, properties);
+    private final UsageEventListener listener = new UsageEventListener(publisher);
 
     @Test
     void rejectsModelEventsWithoutCompleteActorAttribution() {
-        when(properties.normalizedProvider()).thenReturn("in-process");
         listener.onModelCall(
                 new ModelCallEvent("OPENAI", "gpt", 10, 4, 12, null, new TenantId(7L), null));
 
-        verifyNoInteractions(usage);
         verifyNoInteractions(publisher);
     }
 
     @Test
     void publishesModelEventsWithTenantAndUserAttribution() {
-        when(properties.normalizedProvider()).thenReturn("in-process");
         ModelCallEvent event =
                 new ModelCallEvent(
                         "OPENAI", "gpt", 10, 4, 12, null, new TenantId(7L), new UserId(11L));
@@ -57,7 +47,6 @@ class UsageEventListenerTest {
 
         ArgumentCaptor<DomainEventEnvelope<UsageMeasurement>> captor = ArgumentCaptor.captor();
         verify(publisher).publish(captor.capture());
-        verifyNoInteractions(usage);
         assertEquals(event.getSourceId(), captor.getValue().event().sourceId());
         assertEquals(event.getCorrelationId(), captor.getValue().correlationId());
         assertEquals(new TenantId(7L), captor.getValue().tenantId());
@@ -66,7 +55,6 @@ class UsageEventListenerTest {
 
     @Test
     void publishesWithinTenantScope() {
-        when(properties.normalizedProvider()).thenReturn("kafka");
         org.mockito.Mockito.doAnswer(
                         invocation -> {
                             assertEquals(
@@ -88,31 +76,26 @@ class UsageEventListenerTest {
 
     @Test
     void publishesEmbeddingEventsWithTenantAndUserAttribution() {
-        when(properties.normalizedProvider()).thenReturn("in-process");
         EmbeddingCallEvent event =
                 new EmbeddingCallEvent("embedding", 20, 5, 1, 8, new TenantId(7L), new UserId(11L));
         listener.onEmbeddingCall(event);
 
         ArgumentCaptor<DomainEventEnvelope<UsageMeasurement>> captor = ArgumentCaptor.captor();
         verify(publisher).publish(captor.capture());
-        verifyNoInteractions(usage);
         assertEquals(event.getSourceId(), captor.getValue().event().sourceId());
         assertEquals("KNOWLEDGE_INDEXING", captor.getValue().event().sourceType().name());
     }
 
     @Test
     void rejectsEmbeddingEventsWithoutCompleteActorAttribution() {
-        when(properties.normalizedProvider()).thenReturn("in-process");
         listener.onEmbeddingCall(
                 new EmbeddingCallEvent("embedding", 20, 5, 1, 8, new TenantId(7L), null));
 
-        verifyNoInteractions(usage);
         verifyNoInteractions(publisher);
     }
 
     @Test
     void skipsModelEventsBelongingToGenerationRuns() {
-        when(properties.normalizedProvider()).thenReturn("in-process");
         listener.onModelCall(
                 new ModelCallEvent(
                         "OPENAI",
@@ -124,21 +107,20 @@ class UsageEventListenerTest {
                         new TenantId(7L),
                         new UserId(11L)));
 
-        verifyNoInteractions(usage);
         verifyNoInteractions(publisher);
     }
 
     @Test
-    void recordsDirectlyWhenProviderIsPostgresOutbox() {
-        when(properties.normalizedProvider()).thenReturn("postgres-outbox");
+    void publishesThroughEventPublisherWithoutDirectRecord() {
+        // postgres-outbox 下同样走 publisher 写 outbox 行，由 relay 投递消费，
+        // 不再直调 record() 绕过 outbox。
         ModelCallEvent event =
                 new ModelCallEvent(
                         "OPENAI", "gpt", 10, 4, 12, null, new TenantId(7L), new UserId(11L));
         listener.onModelCall(event);
 
         ArgumentCaptor<DomainEventEnvelope<UsageMeasurement>> captor = ArgumentCaptor.captor();
-        verify(usage).record(any(), captor.capture());
-        verifyNoInteractions(publisher);
+        verify(publisher).publish(captor.capture());
         assertEquals(event.getSourceId(), captor.getValue().event().sourceId());
     }
 }

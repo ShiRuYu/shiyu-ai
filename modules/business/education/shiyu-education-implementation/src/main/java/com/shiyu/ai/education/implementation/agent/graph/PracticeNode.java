@@ -7,6 +7,8 @@ import com.shiyu.ai.agent.contract.node.NodeOutput;
 import com.shiyu.ai.agent.contract.node.NodeType;
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.education.implementation.domain.DifficultyLevel;
+import com.shiyu.ai.education.implementation.domain.QuestionPurpose;
+import com.shiyu.ai.education.implementation.domain.QuestionType;
 import com.shiyu.ai.education.implementation.domain.model.QuestionBO;
 import com.shiyu.ai.education.implementation.domain.port.repository.QuestionRepository;
 import com.shiyu.ai.kernel.context.TenantId;
@@ -264,13 +266,18 @@ public class PracticeNode extends BaseNode {
             int grade) {
         if (parsed == null || parsed.title() == null || parsed.title().isBlank()) return null;
         if (parsed.answer() == null || parsed.answer().isBlank()) return null;
-        String type =
-                parsed.type() == null || parsed.type().isBlank()
-                        ? (parsed.options() != null && !parsed.options().isEmpty()
-                                ? "CHOICE"
-                                : "FILL")
-                        : parsed.type().strip().toUpperCase();
-        if ("CHOICE".equals(type)) {
+        QuestionType type;
+        try {
+            type =
+                    parsed.type() == null || parsed.type().isBlank()
+                            ? (parsed.options() != null && !parsed.options().isEmpty()
+                                    ? QuestionType.CHOICE
+                                    : QuestionType.FILL)
+                            : QuestionType.fromCode(parsed.type());
+        } catch (IllegalArgumentException unknownType) {
+            return null;
+        }
+        if (type == QuestionType.CHOICE) {
             if (parsed.options() == null || parsed.options().size() < 2 || parsed.options().size() > 26) {
                 return null;
             }
@@ -284,7 +291,7 @@ public class PracticeNode extends BaseNode {
         }
         QuestionBO question = new QuestionBO();
         question.setType(type);
-        question.setPurpose("PRACTICE");
+        question.setPurpose(QuestionPurpose.PRACTICE);
         question.setSubjectCode(parseSubjectCode(knowledge.code()));
         question.setGrade(grade);
         question.setDifficulty(difficulty.getLevel());

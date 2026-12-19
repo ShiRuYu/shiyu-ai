@@ -4,6 +4,7 @@ import com.shiyu.ai.iam.implementation.application.authentication.AuthAuthentica
 import com.shiyu.ai.iam.implementation.application.authorization.AuthPermissionUseCase;
 import com.shiyu.ai.iam.implementation.application.identity.AuthIdentityUseCase;
 import com.shiyu.ai.iam.implementation.application.identity.AuthTenantContextSupport;
+import com.shiyu.ai.iam.implementation.application.identity.LoginContext;
 import com.shiyu.ai.iam.implementation.application.recovery.AuthRecoveryUseCase;
 import com.shiyu.ai.iam.implementation.application.session.AuthSessionUseCase;
 import com.shiyu.ai.iam.implementation.domain.model.RoleBO;
@@ -317,13 +318,9 @@ public class AuthServiceImpl implements AuthService {
         return contextSupport.hasTenantAssignment(assignments, tenantId);
     }
 
-    private Long numberValue(Object value) {
-        return contextSupport.numberValue(value);
-    }
-
     private boolean isDelegatedTenantContext(
-            Map<String, Object> extInfo, List<UserScopeRoleBO> assignments, Long targetTenantId) {
-        return contextSupport.isDelegatedTenantContext(extInfo, assignments, targetTenantId);
+            LoginContext context, List<UserScopeRoleBO> assignments, Long targetTenantId) {
+        return contextSupport.isDelegatedTenantContext(context, assignments, targetTenantId);
     }
 
     private RoleBO findTenantSuperRole(Long tenantId) {

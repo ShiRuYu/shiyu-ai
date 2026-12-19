@@ -165,7 +165,7 @@ def classify_source(text: str, filename: str = "") -> set[str]:
     if any(name.endswith(("BO", "DO", "VO", "DTO", "Request", "Response", "Properties")) for name in names):
         roles.add("transport" if any(name.endswith(("Request", "Response", "DTO")) for name in names) else "model")
     # Provider 接口属于端口；只有具体 Provider 实现才是 adapter。
-    # 这样不会把 VectorStoreProvider、ChatProvider 等契约接口误报为适配器。
+    # 这样不会把 VectorStoreProvider、EmbeddingProvider 等契约接口误报为适配器。
     has_interface = bool(re.search(r"\binterface\s+[A-Za-z_$][\w$]*", code))
     if any(name.endswith("Adapter") for name in concrete_names) or (
         any(name.endswith("Provider") for name in names) and not has_interface

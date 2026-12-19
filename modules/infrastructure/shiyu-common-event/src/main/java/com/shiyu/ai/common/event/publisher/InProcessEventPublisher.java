@@ -1,6 +1,6 @@
 package com.shiyu.ai.common.event.publisher;
 
-import com.shiyu.ai.common.event.api.InfrastructureEventPublisher;
+import com.shiyu.ai.common.event.api.DomainEventPublisher;
 import com.shiyu.ai.kernel.event.DomainEventEnvelope;
 
 import org.springframework.context.ApplicationEventPublisher;
@@ -8,7 +8,7 @@ import org.springframework.context.ApplicationEventPublisher;
 /**
  * 发布 In Process 事件 相关的领域事件或基础设施消息。
  */
-public final class InProcessEventPublisher implements InfrastructureEventPublisher {
+public final class InProcessEventPublisher implements DomainEventPublisher {
 
     /**
      * 发布器，表示当前对象中的对应属性。

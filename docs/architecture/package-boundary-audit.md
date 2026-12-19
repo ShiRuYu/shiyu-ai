@@ -28,7 +28,6 @@
 - Model：模型适配端口归入 `infrastructure.port`，模型管理服务归入 `infrastructure.service`，适配基类和实现保留在 `infrastructure.adapter`。
 - Knowledge：解析、图存储、分块端口归入 `application.port`；格式解析、内存图存储和中文分块实现归入 `infrastructure` 对应能力包；图门面和文档摄取归入 `application.service`；检索服务与适配器分包。
 - Conversation：`domain.chat` 下按 `model`、`codec`、`service` 分开，内部编解码结果及规划结果保留在所属实现中。
-- Memory：`MemoryEntityResolver` 归入 Magma `port` 包。
 - Model 补充复核：`gateway.model` 保存独立路由模型，`gateway.service` 保存路由服务；`media.port` 与 `media.service` 分离媒体契约和注册服务。
 - 基础设施补充复核：租户过滤工厂归入 `common.mybatis.tenant`，文件键生成与解析归入 `common.storage.file.key`；IAM 的认证上下文查询实现归入 `application.service`。
 

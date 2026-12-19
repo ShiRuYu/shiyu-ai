@@ -17,7 +17,7 @@ import com.shiyu.ai.knowledge.implementation.application.service.graph.Knowledge
 import com.shiyu.ai.knowledge.implementation.domain.GraphNode;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeBO;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeRepository;
-import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeEnterpriseRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeSpaceRepository;
 import com.shiyu.ai.knowledge.implementation.infrastructure.point.KnowledgePointService;
 import com.shiyu.ai.knowledge.implementation.web.response.KnowledgeGraphResponse;
 
@@ -34,7 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class KnowledgePointServiceImpl implements KnowledgePointService, KnowledgePointPort {
 
     /** 空间元数据，用于将学生辅导限定在租户已发布的教育空间内。 */
-    private final KnowledgeEnterpriseRepository enterpriseRepository;
+    private final KnowledgeSpaceRepository enterpriseRepository;
 
     /**
      * 仓储，表示当前对象中的对应属性。

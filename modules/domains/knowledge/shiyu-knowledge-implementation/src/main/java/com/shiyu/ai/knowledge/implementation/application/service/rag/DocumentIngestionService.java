@@ -12,7 +12,8 @@ import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeDocumentBO;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeDocumentVersionBO;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeIngestionJobBO;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeChunkRepository;
-import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeEnterpriseRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeDocumentVersionRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeIngestionJobRepository;
 import com.shiyu.ai.model.contract.api.EmbeddingService;
 
 import lombok.extern.slf4j.Slf4j;
@@ -42,7 +43,8 @@ public class DocumentIngestionService {
      * chunkRepository 属性，保存当前对象中的业务数据或协作依赖。
      */
     private final KnowledgeChunkRepository chunkRepository;
-    private final KnowledgeEnterpriseRepository enterpriseRepository;
+    private final KnowledgeIngestionJobRepository jobRepository;
+    private final KnowledgeDocumentVersionRepository versionRepository;
     /**
      * chunkSplitter 属性，保存当前对象中的业务数据或协作依赖。
      */
@@ -65,13 +67,15 @@ public class DocumentIngestionService {
     public DocumentIngestionService(
             EmbeddingService embeddingService,
             KnowledgeChunkRepository chunkRepository,
-            KnowledgeEnterpriseRepository enterpriseRepository,
+            KnowledgeIngestionJobRepository jobRepository,
+            KnowledgeDocumentVersionRepository versionRepository,
             @Qualifier("agentDataSource") javax.sql.DataSource dataSource,
             List<DocumentParser> documentParsers,
             ChunkSplitter chunkSplitter) {
         this.embeddingService = embeddingService;
         this.chunkRepository = chunkRepository;
-        this.enterpriseRepository = enterpriseRepository;
+        this.jobRepository = jobRepository;
+        this.versionRepository = versionRepository;
         this.transactionTemplate =
                 new TransactionTemplate(new DataSourceTransactionManager(dataSource));
         this.chunkSplitter = chunkSplitter;
@@ -81,12 +85,14 @@ public class DocumentIngestionService {
     public DocumentIngestionService(
             EmbeddingService embeddingService,
             KnowledgeChunkRepository chunkRepository,
-            KnowledgeEnterpriseRepository enterpriseRepository,
+            KnowledgeIngestionJobRepository jobRepository,
+            KnowledgeDocumentVersionRepository versionRepository,
             List<DocumentParser> documentParsers,
             ChunkSplitter chunkSplitter) {
         this.embeddingService = embeddingService;
         this.chunkRepository = chunkRepository;
-        this.enterpriseRepository = enterpriseRepository;
+        this.jobRepository = jobRepository;
+        this.versionRepository = versionRepository;
         this.transactionTemplate = null;
         this.chunkSplitter = chunkSplitter;
         this.documentParsers = documentParsers != null ? documentParsers : List.of();
@@ -98,7 +104,7 @@ public class DocumentIngestionService {
             KnowledgeChunkRepository chunkRepository,
             List<DocumentParser> documentParsers,
             ChunkSplitter chunkSplitter) {
-        this(embeddingService, chunkRepository, null, documentParsers, chunkSplitter);
+        this(embeddingService, chunkRepository, null, null, documentParsers, chunkSplitter);
     }
 
     /** 根据文件格式获取对应的文档解析器 */
@@ -137,9 +143,9 @@ public class DocumentIngestionService {
             String content,
             List<Long> knowledgeIds) {
         TenantId ownerTenant = actor.tenantId();
-        if (enterpriseRepository != null) {
+        if (versionRepository != null) {
             KnowledgeDocumentVersionBO version =
-                    enterpriseRepository.findVersion(ownerTenant, versionId);
+                    versionRepository.findVersion(ownerTenant, versionId);
             if (version == null || !documentId.equals(version.getDocumentId())) {
                 throw new IllegalArgumentException("document version does not belong to document");
             }
@@ -267,7 +273,7 @@ public class DocumentIngestionService {
                                     chunks)) {
                                 return false;
                             }
-                            if (!enterpriseRepository.completeClaimedIngestion(
+                            if (!jobRepository.completeClaimedIngestion(
                                     tenantId, job, version, document, title)) {
                                 status.setRollbackOnly();
                                 return false;

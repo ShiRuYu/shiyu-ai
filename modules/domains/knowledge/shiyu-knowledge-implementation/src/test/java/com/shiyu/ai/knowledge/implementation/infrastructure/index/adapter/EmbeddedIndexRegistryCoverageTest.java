@@ -14,6 +14,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.shiyu.ai.knowledge.contract.model.RetrievalMode;
 import com.shiyu.ai.common.vector.model.VectorRecord;
 
 import org.mockito.ArgumentCaptor;
@@ -28,7 +29,8 @@ import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeChunkBO;
 import com.shiyu.ai.knowledge.implementation.domain.port.provider.RerankProvider;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeChunkRepository;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeDocumentRepository;
-import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeEnterpriseRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeIndexRebuildRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeSpaceRepository;
 import com.shiyu.ai.knowledge.implementation.infrastructure.index.port.FullTextIndex.FullTextHit;
 import com.shiyu.ai.knowledge.implementation.infrastructure.index.port.VectorIndex.VectorHit;
 import com.shiyu.ai.knowledge.implementation.infrastructure.index.service.KnowledgeIndexService;
@@ -117,7 +119,8 @@ class EmbeddedIndexRegistryCoverageTest {
         assertEquals(true, Files.exists(spaceRoot.resolve("2")));
         assertEquals(true, Files.exists(spaceRoot.resolve("3")));
 
-        var enterprise = mock(KnowledgeEnterpriseRepository.class);
+        var spaceRepository = mock(KnowledgeSpaceRepository.class);
+        var indexRebuildRepository = mock(KnowledgeIndexRebuildRepository.class);
         var documents = mock(KnowledgeDocumentRepository.class);
         var chunks = mock(KnowledgeChunkRepository.class);
         var failingProvider = mock(VectorStoreProvider.class);
@@ -128,8 +131,8 @@ class EmbeddedIndexRegistryCoverageTest {
         space.setId(10L);
         space.setTenantId(1L);
         space.setActiveIndexVersion(0L);
-        when(enterprise.claimIndexRebuildLease(new TenantId(1L), 10L)).thenReturn(1L);
-        when(enterprise.findSpaceByTenant(new com.shiyu.ai.kernel.context.TenantId(1L), 10L))
+        when(indexRebuildRepository.claimIndexRebuildLease(new TenantId(1L), 10L)).thenReturn(1L);
+        when(spaceRepository.findSpaceByTenant(new com.shiyu.ai.kernel.context.TenantId(1L), 10L))
                 .thenReturn(space);
         when(documents.findBySpace(new com.shiyu.ai.kernel.context.TenantId(1L), 10L))
                 .thenReturn(java.util.List.of());
@@ -137,7 +140,7 @@ class EmbeddedIndexRegistryCoverageTest {
                 .thenReturn(java.util.List.of());
         EmbeddedIndexRegistry failing =
                 new EmbeddedIndexRegistry(
-                        enterprise,
+                        spaceRepository,                        indexRebuildRepository,
                         documents,
                         chunks,
                         mock(EmbeddingProvider.class),
@@ -161,7 +164,8 @@ class EmbeddedIndexRegistryCoverageTest {
         KnowledgeChunkRepository chunks = mock(KnowledgeChunkRepository.class);
         EmbeddedIndexRegistry registry =
                 new EmbeddedIndexRegistry(
-                        mock(KnowledgeEnterpriseRepository.class),
+                        mock(KnowledgeSpaceRepository.class),
+                        mock(KnowledgeIndexRebuildRepository.class),
                         mock(KnowledgeDocumentRepository.class),
                         chunks,
                         mock(EmbeddingProvider.class),
@@ -182,7 +186,7 @@ class EmbeddedIndexRegistryCoverageTest {
                         new FullTextHit(11L, 21L, 0.1F, null));
         Object keyword =
                 invoke(
-                        registry,
+                        searchEngine(registry),
                         "keywordHits",
                         new Class<?>[] {
                             com.shiyu.ai.kernel.context.TenantId.class,
@@ -197,7 +201,7 @@ class EmbeddedIndexRegistryCoverageTest {
         assertEquals(2, ((java.util.List<?>) keyword).size());
         Object filtered =
                 invoke(
-                        registry,
+                        searchEngine(registry),
                         "keywordHits",
                         new Class<?>[] {
                             com.shiyu.ai.kernel.context.TenantId.class,
@@ -214,7 +218,7 @@ class EmbeddedIndexRegistryCoverageTest {
                 "content",
                 ((KnowledgeIndexService.HybridHit)
                                 invoke(
-                                        registry,
+                                        searchEngine(registry),
                                         "vectorHit",
                                         new Class<?>[] {
                                             com.shiyu.ai.kernel.context.TenantId.class,
@@ -229,7 +233,7 @@ class EmbeddedIndexRegistryCoverageTest {
                 "",
                 ((KnowledgeIndexService.HybridHit)
                                 invoke(
-                                        registry,
+                                        searchEngine(registry),
                                         "vectorHit",
                                         new Class<?>[] {
                                             com.shiyu.ai.kernel.context.TenantId.class,
@@ -271,7 +275,7 @@ class EmbeddedIndexRegistryCoverageTest {
 
     @Test
     void coversHybridRankingModesWithTenantScopedResults() {
-        var enterprise = mock(KnowledgeEnterpriseRepository.class);
+        var spaceRepository = mock(KnowledgeSpaceRepository.class);
         KnowledgeChunkRepository chunks = mock(KnowledgeChunkRepository.class);
         VectorStoreProvider provider = mock(VectorStoreProvider.class);
         EmbeddingProvider embedding = mock(EmbeddingProvider.class);
@@ -281,7 +285,7 @@ class EmbeddedIndexRegistryCoverageTest {
         space.setId(10L);
         space.setTenantId(1L);
         space.setActiveIndexVersion(2L);
-        when(enterprise.findSpaceByTenant(new com.shiyu.ai.kernel.context.TenantId(1L), 10L))
+        when(spaceRepository.findSpaceByTenant(new com.shiyu.ai.kernel.context.TenantId(1L), 10L))
                 .thenReturn(space);
         when(embedding.embed(new com.shiyu.ai.kernel.context.TenantId(1L), "q"))
                 .thenReturn(new float[] {1F});
@@ -297,36 +301,27 @@ class EmbeddedIndexRegistryCoverageTest {
                 .thenReturn(java.util.List.of(first, second));
         when(chunks.getById(new com.shiyu.ai.kernel.context.TenantId(1L), 1L)).thenReturn(first);
         when(chunks.getById(new com.shiyu.ai.kernel.context.TenantId(1L), 99L)).thenReturn(null);
-        EmbeddedIndexRegistry base =
-                new EmbeddedIndexRegistry(
-                        enterprise,
-                        mock(KnowledgeDocumentRepository.class),
-                        chunks,
-                        embedding,
-                        rerank,
-                        provider,
-                        tempDir.toString(),
-                        5,
-                        60,
-                        1);
-        EmbeddedIndexRegistry registry = org.mockito.Mockito.spy(base);
+        EmbeddedIndexStorage storage = new EmbeddedIndexStorage(provider, tempDir.toString(), 5, 1);
+        HybridSearchEngine engine =
+                org.mockito.Mockito.spy(
+                        new HybridSearchEngine(spaceRepository, chunks, embedding, rerank, storage, 60));
         doReturn(
                         java.util.List.of(
                                 new FullTextHit(1L, 11L, 0.9F, "hit"),
                                 new FullTextHit(99L, 99L, 0.1F, null)))
-                .when(registry)
+                .when(engine)
                 .search(new TenantId(1L), 10L, 2L, "q", 20);
         doReturn(java.util.List.of(new VectorHit(2L, 0.8D), new VectorHit(1L, 0.2D)))
-                .when(registry)
+                .when(engine)
                 .search(new TenantId(1L), 10L, 2L, new float[] {1F}, 20);
 
         assertEquals(
                 1,
-                registry.hybridSearch(new TenantId(1L), 10L, "q", "KEYWORD", 1, 0.5D, false)
+                engine.hybridSearch(new TenantId(1L), 10L, "q", RetrievalMode.KEYWORD, 1, 0.5D, false)
                         .size());
         assertEquals(
                 1,
-                registry.hybridSearch(new TenantId(1L), 10L, "q", "SEMANTIC", 1, 0.5D, false)
+                engine.hybridSearch(new TenantId(1L), 10L, "q", RetrievalMode.VECTOR, 1, 0.5D, false)
                         .size());
         when(rerank.rerank(
                         new com.shiyu.ai.kernel.context.TenantId(1L),
@@ -335,7 +330,7 @@ class EmbeddedIndexRegistryCoverageTest {
                         2))
                 .thenReturn(java.util.List.of(1, -1, 99));
         assertFalse(
-                registry.hybridSearch(new TenantId(1L), 10L, "q", "HYBRID", 2, 0D, true).isEmpty());
+                engine.hybridSearch(new TenantId(1L), 10L, "q", RetrievalMode.HYBRID, 2, 0D, true).isEmpty());
 
         ActorContext actor =
                 new ActorContext(
@@ -343,13 +338,13 @@ class EmbeddedIndexRegistryCoverageTest {
                         new com.shiyu.ai.kernel.context.UserId(7L),
                         false);
         when(embedding.embed(actor, "q")).thenReturn(new float[] {1F});
-        assertFalse(registry.hybridSearch(actor, 10L, "q", "VECTOR", 2, 0D, false).isEmpty());
-        registry.closeAll();
+        assertFalse(engine.hybridSearch(actor, 10L, "q", RetrievalMode.VECTOR, 2, 0D, false).isEmpty());
+        storage.closeAll();
     }
 
     @Test
     void normalizesHybridParametersAndFailsClosedWhenVectorSearchIsUnavailable() {
-        var enterprise = mock(KnowledgeEnterpriseRepository.class);
+        var spaceRepository = mock(KnowledgeSpaceRepository.class);
         VectorStoreProvider provider = mock(VectorStoreProvider.class);
         EmbeddingProvider embedding = mock(EmbeddingProvider.class);
         KnowledgeChunkRepository chunks = mock(KnowledgeChunkRepository.class);
@@ -358,7 +353,7 @@ class EmbeddedIndexRegistryCoverageTest {
         space.setId(10L);
         space.setTenantId(1L);
         space.setActiveIndexVersion(2L);
-        when(enterprise.findSpaceByTenant(new com.shiyu.ai.kernel.context.TenantId(1L), 10L))
+        when(spaceRepository.findSpaceByTenant(new com.shiyu.ai.kernel.context.TenantId(1L), 10L))
                 .thenReturn(space);
         KnowledgeChunkBO chunk = new KnowledgeChunkBO();
         chunk.setId(1L);
@@ -366,54 +361,47 @@ class EmbeddedIndexRegistryCoverageTest {
         chunk.setContent("text");
         when(chunks.findBySpace(new com.shiyu.ai.kernel.context.TenantId(1L), 10L))
                 .thenReturn(java.util.List.of(chunk));
-        EmbeddedIndexRegistry registry =
+        EmbeddedIndexStorage storage = new EmbeddedIndexStorage(provider, tempDir.toString(), 5, 1);
+        HybridSearchEngine engine =
                 org.mockito.Mockito.spy(
-                        new EmbeddedIndexRegistry(
-                                enterprise,
-                                mock(KnowledgeDocumentRepository.class),
+                        new HybridSearchEngine(
+                                spaceRepository,
                                 chunks,
                                 embedding,
                                 mock(RerankProvider.class),
-                                provider,
-                                tempDir.toString(),
-                                5,
-                                60,
-                                1));
+                                storage,
+                                60));
         doReturn(java.util.List.of(new FullTextHit(1L, 11L, 0.9F, "hit")))
-                .when(registry)
+                .when(engine)
                 .search(eq(new TenantId(1L)), eq(10L), eq(2L), anyString(), anyInt());
         doReturn(java.util.List.of(new VectorHit(1L, 0.9D)))
-                .when(registry)
+                .when(engine)
                 .search(eq(new TenantId(1L)), eq(10L), eq(2L), any(float[].class), anyInt());
         when(embedding.embed(new com.shiyu.ai.kernel.context.TenantId(1L), "q"))
                 .thenReturn(new float[] {1F});
 
         assertEquals(
-                1, registry.hybridSearch(new TenantId(1L), 10L, "q", null, 0, -1D, false).size());
+                1, engine.hybridSearch(new TenantId(1L), 10L, "q", null, 0, -1D, false).size());
         assertEquals(
                 1,
-                registry.hybridSearch(new TenantId(1L), 10L, "q", " semantic ", 200, 0D, false)
+                engine.hybridSearch(new TenantId(1L), 10L, "q", RetrievalMode.VECTOR, 200, 0D, false)
                         .size());
-        assertThrows(
-                RuntimeException.class,
-                () ->
-                        registry.hybridSearch(
-                                new TenantId(1L), 10L, "q", "not-supported", 1, 0D, false));
 
         when(embedding.embed(new com.shiyu.ai.kernel.context.TenantId(1L), "q"))
                 .thenThrow(new IllegalStateException("disabled"));
         assertEquals(
                 1,
-                registry.hybridSearch(new TenantId(1L), 10L, "q", "HYBRID", 1, 0D, false).size());
+                engine.hybridSearch(new TenantId(1L), 10L, "q", RetrievalMode.HYBRID, 1, 0D, false).size());
         assertThrows(
                 RuntimeException.class,
-                () -> registry.hybridSearch(new TenantId(1L), 10L, "q", "VECTOR", 1, 0D, false));
-        registry.closeAll();
+                () -> engine.hybridSearch(new TenantId(1L), 10L, "q", RetrievalMode.VECTOR, 1, 0D, false));
+        storage.closeAll();
     }
 
     @Test
     void rejectsMissingOrForeignSpacesAndBuildsVersionedChunksWithVectorMetadata() {
-        var enterprise = mock(KnowledgeEnterpriseRepository.class);
+        var spaceRepository = mock(KnowledgeSpaceRepository.class);
+        var indexRebuildRepository = mock(KnowledgeIndexRebuildRepository.class);
         var documents = mock(KnowledgeDocumentRepository.class);
         var chunks = mock(KnowledgeChunkRepository.class);
         VectorStoreProvider provider = mock(VectorStoreProvider.class);
@@ -422,7 +410,7 @@ class EmbeddedIndexRegistryCoverageTest {
         when(provider.open(any())).thenReturn(store);
         EmbeddedIndexRegistry registry =
                 new EmbeddedIndexRegistry(
-                        enterprise,
+                        spaceRepository,                        indexRebuildRepository,
                         documents,
                         chunks,
                         mock(EmbeddingProvider.class),
@@ -433,17 +421,17 @@ class EmbeddedIndexRegistryCoverageTest {
                         60,
                         1);
 
-        when(enterprise.claimIndexRebuildLease(new TenantId(1L), 10L))
+        when(indexRebuildRepository.claimIndexRebuildLease(new TenantId(1L), 10L))
                 .thenReturn(1L, 2L, 3L);
         assertThrows(RuntimeException.class, () -> registry.rebuild(new TenantId(1L), 10L));
         var foreign = new com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeSpaceBO();
         foreign.setId(10L);
         foreign.setTenantId(2L);
         foreign.setActiveIndexVersion(0L);
-        when(enterprise.activateIndexRebuild(
+        when(indexRebuildRepository.activateIndexRebuild(
                         eq(new TenantId(1L)), eq(10L), eq(3L), eq(0L), eq(3L)))
                 .thenReturn(true);
-        when(enterprise.findSpaceByTenant(new com.shiyu.ai.kernel.context.TenantId(1L), 10L))
+        when(spaceRepository.findSpaceByTenant(new com.shiyu.ai.kernel.context.TenantId(1L), 10L))
                 .thenReturn(foreign);
         assertThrows(RuntimeException.class, () -> registry.rebuild(new TenantId(1L), 10L));
 
@@ -451,7 +439,7 @@ class EmbeddedIndexRegistryCoverageTest {
         space.setId(10L);
         space.setTenantId(1L);
         space.setActiveIndexVersion(null);
-        when(enterprise.findSpaceByTenant(new com.shiyu.ai.kernel.context.TenantId(1L), 10L))
+        when(spaceRepository.findSpaceByTenant(new com.shiyu.ai.kernel.context.TenantId(1L), 10L))
                 .thenReturn(space);
         var document = new com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeDocumentBO();
         document.setId(20L);
@@ -492,18 +480,19 @@ class EmbeddedIndexRegistryCoverageTest {
 
     @Test
     void returnsEmptyForInactiveIndexesAndMapsPreloadedVectorChunks() throws Exception {
-        var enterprise = mock(KnowledgeEnterpriseRepository.class);
+        var spaceRepository = mock(KnowledgeSpaceRepository.class);
+        var indexRebuildRepository = mock(KnowledgeIndexRebuildRepository.class);
         VectorStoreProvider provider = mock(VectorStoreProvider.class);
         when(provider.type()).thenReturn("jvector");
         var space = new com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeSpaceBO();
         space.setId(10L);
         space.setTenantId(1L);
         space.setActiveIndexVersion(0L);
-        when(enterprise.findSpaceByTenant(new com.shiyu.ai.kernel.context.TenantId(1L), 10L))
+        when(spaceRepository.findSpaceByTenant(new com.shiyu.ai.kernel.context.TenantId(1L), 10L))
                 .thenReturn(space);
         EmbeddedIndexRegistry registry =
                 new EmbeddedIndexRegistry(
-                        enterprise,
+                        spaceRepository,                        indexRebuildRepository,
                         mock(KnowledgeDocumentRepository.class),
                         mock(KnowledgeChunkRepository.class),
                         mock(EmbeddingProvider.class),
@@ -514,7 +503,7 @@ class EmbeddedIndexRegistryCoverageTest {
                         60,
                         1);
         assertTrue(
-                registry.hybridSearch(new TenantId(1L), 10L, "q", "HYBRID", 5, 0D, false)
+                registry.hybridSearch(new TenantId(1L), 10L, "q", RetrievalMode.HYBRID, 5, 0D, false)
                         .isEmpty());
         KnowledgeChunkBO chunk = new KnowledgeChunkBO();
         chunk.setId(10L);
@@ -522,7 +511,7 @@ class EmbeddedIndexRegistryCoverageTest {
         chunk.setContent("preloaded");
         Object mapped =
                 invoke(
-                        registry,
+                        searchEngine(registry),
                         "vectorHit",
                         new Class<?>[] {
                             com.shiyu.ai.kernel.context.TenantId.class, VectorHit.class, Map.class
@@ -547,13 +536,14 @@ class EmbeddedIndexRegistryCoverageTest {
                 IllegalArgumentException.class,
                 () ->
                         registry.hybridSearch(
-                                (TenantId) null, 10L, "query", "KEYWORD", 5, 0D, false));
+                                (TenantId) null, 10L, "query", RetrievalMode.KEYWORD, 5, 0D, false));
         registry.closeAll();
     }
 
     private EmbeddedIndexRegistry registry(VectorStoreProvider provider, int rollbackVersions) {
         return new EmbeddedIndexRegistry(
-                mock(KnowledgeEnterpriseRepository.class),
+                mock(KnowledgeSpaceRepository.class),
+                        mock(KnowledgeIndexRebuildRepository.class),
                 mock(KnowledgeDocumentRepository.class),
                 mock(KnowledgeChunkRepository.class),
                 mock(EmbeddingProvider.class),
@@ -563,6 +553,12 @@ class EmbeddedIndexRegistryCoverageTest {
                 5,
                 60,
                 rollbackVersions);
+    }
+
+    private static HybridSearchEngine searchEngine(EmbeddedIndexRegistry registry) throws Exception {
+        var field = EmbeddedIndexRegistry.class.getDeclaredField("searchEngine");
+        field.setAccessible(true);
+        return (HybridSearchEngine) field.get(registry);
     }
 
     private static Object invoke(Object target, String name, Class<?>[] types, Object... args)

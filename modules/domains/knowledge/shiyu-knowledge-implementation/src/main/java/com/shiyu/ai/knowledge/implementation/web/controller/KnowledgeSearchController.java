@@ -9,6 +9,8 @@ import com.shiyu.ai.knowledge.implementation.web.api.KnowledgeApiVersion;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 
 import com.shiyu.ai.common.foundation.api.Result;
+import com.shiyu.ai.common.foundation.exception.ServiceException;
+import com.shiyu.ai.knowledge.contract.model.RetrievalMode;
 import com.shiyu.ai.common.web.auth.ActorContextHttpAdapter;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeSpaceService;
@@ -72,13 +74,17 @@ public class KnowledgeSearchController {
                 request.mode() == null || request.mode().isBlank()
                         ? "HYBRID"
                         : request.mode().trim().toUpperCase(java.util.Locale.ROOT);
+        RetrievalMode retrievalMode = RetrievalMode.fromCode(mode);
+        if (retrievalMode == null) {
+            throw new ServiceException("不支持的检索模式: " + request.mode());
+        }
         double threshold = request.threshold() == null ? 0D : request.threshold();
         List<KnowledgeIndexService.HybridHit> hits =
                 indexService.hybridSearch(
                         actor,
                         request.spaceId(),
                         request.query(),
-                        mode,
+                        retrievalMode,
                         request.topK() == null ? 5 : request.topK(),
                         threshold,
                         Boolean.TRUE.equals(request.rerank()));

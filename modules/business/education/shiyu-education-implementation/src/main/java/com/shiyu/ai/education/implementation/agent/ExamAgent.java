@@ -3,6 +3,8 @@ package com.shiyu.ai.education.implementation.agent;
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.education.implementation.application.ExamService;
 import com.shiyu.ai.education.implementation.domain.ExamType;
+import com.shiyu.ai.education.implementation.domain.QuestionPurpose;
+import com.shiyu.ai.education.implementation.domain.QuestionType;
 import com.shiyu.ai.education.implementation.domain.model.ExamBO;
 import com.shiyu.ai.education.implementation.domain.model.QuestionBO;
 import com.shiyu.ai.education.implementation.domain.port.repository.ExamRepository;
@@ -247,8 +249,8 @@ public class ExamAgent {
             GeneratedSection section,
             List<String> knowledgeNames) {
         QuestionBO question = new QuestionBO();
-        question.setType("CHOICE");
-        question.setPurpose("EXAM_PRIVATE");
+        question.setType(QuestionType.CHOICE);
+        question.setPurpose(QuestionPurpose.EXAM_PRIVATE);
         question.setSubjectCode(subjectCode);
         question.setGrade(grade);
         question.setDifficulty(

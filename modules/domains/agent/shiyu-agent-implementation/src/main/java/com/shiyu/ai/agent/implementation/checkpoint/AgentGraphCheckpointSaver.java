@@ -27,7 +27,7 @@ public final class AgentGraphCheckpointSaver implements BaseCheckpointSaver {
     private static final String APPROVAL_PENDING_NODE = "__agent_approval_pending__";
     private final TenantId tenantId;
     private final String executionId;
-    private final CheckpointManager manager;
+    private final CheckpointStore checkpointStore;
     private final Consumer<String> checkpointRecorded;
 
     /**
@@ -35,17 +35,17 @@ public final class AgentGraphCheckpointSaver implements BaseCheckpointSaver {
      *
      * @param tenantId 执行所属租户
      * @param executionId 执行标识
-     * @param manager 检查点管理器
+     * @param checkpointStore 检查点仓储
      */
     public AgentGraphCheckpointSaver(TenantId tenantId, String executionId,
-            CheckpointManager manager) {
-        this(tenantId, executionId, manager, ignored -> {});
+            CheckpointStore checkpointStore) {
+        this(tenantId, executionId, checkpointStore, ignored -> {});
     }
 
     /** 检查点数据持久化后，才将其标识记录到所属执行中。 */
     public AgentGraphCheckpointSaver(TenantId tenantId, String executionId,
-            CheckpointManager manager, Consumer<String> checkpointRecorded) {
-        if (tenantId == null || executionId == null || executionId.isBlank() || manager == null) {
+            CheckpointStore checkpointStore, Consumer<String> checkpointRecorded) {
+        if (tenantId == null || executionId == null || executionId.isBlank() || checkpointStore == null) {
             throw new IllegalArgumentException("图检查点需要租户、执行标识和仓储");
         }
         if (checkpointRecorded == null) {
@@ -53,7 +53,7 @@ public final class AgentGraphCheckpointSaver implements BaseCheckpointSaver {
         }
         this.tenantId = tenantId;
         this.executionId = executionId;
-        this.manager = manager;
+        this.checkpointStore = checkpointStore;
         this.checkpointRecorded = checkpointRecorded;
     }
 
@@ -66,7 +66,7 @@ public final class AgentGraphCheckpointSaver implements BaseCheckpointSaver {
     @Override
     public Collection<org.bsc.langgraph4j.checkpoint.Checkpoint> list(RunnableConfig config) {
         requireExecution(config);
-        return manager.listCheckpoints(tenantId, executionId).stream()
+        return checkpointStore.listByExecutionId(tenantId, executionId).stream()
                 .filter(checkpoint -> checkpoint.getNextNodeId() != null
                         && !requiresManualRecovery(checkpoint))
                 .map(AgentGraphCheckpointSaver::toGraphCheckpoint)
@@ -82,7 +82,7 @@ public final class AgentGraphCheckpointSaver implements BaseCheckpointSaver {
     @Override
     public Optional<org.bsc.langgraph4j.checkpoint.Checkpoint> get(RunnableConfig config) {
         requireExecution(config);
-        Checkpoint checkpoint = manager.loadLatestCheckpoint(tenantId, executionId);
+        Checkpoint checkpoint = checkpointStore.loadByExecutionId(tenantId, executionId);
         if (checkpoint == null || !executionId.equals(checkpoint.getExecutionId())
                 || !tenantId.equals(checkpoint.getTenantId())
                 || checkpoint.getNextNodeId() == null) {
@@ -194,7 +194,7 @@ public final class AgentGraphCheckpointSaver implements BaseCheckpointSaver {
     }
 
     private void saveAndRecord(Checkpoint checkpoint) {
-        manager.saveCheckpoint(checkpoint);
+        checkpointStore.save(tenantId, checkpoint);
         checkpointRecorded.accept(checkpoint.getCheckpointId());
     }
 

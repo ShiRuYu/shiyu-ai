@@ -7,7 +7,7 @@ import static org.mockito.Mockito.*;
 
 import com.shiyu.ai.agent.implementation.runtime.model.AiAppVersion;
 import com.shiyu.ai.agent.implementation.runtime.port.AgentRuntime;
-import com.shiyu.ai.agent.implementation.runtime.service.AiRuntimeService;
+import com.shiyu.ai.agent.implementation.runtime.service.AiAppService;
 import com.shiyu.ai.agent.contract.runtime.AiRun;
 import com.shiyu.ai.agent.implementation.execution.Execution;
 import com.shiyu.ai.agent.implementation.execution.ExecutionStatus;
@@ -63,7 +63,7 @@ class AgentConversationServiceTest {
                 .thenReturn(Optional.of(conversation));
 
         AgentConversationService service = new AgentConversationService(repository,
-                conversations, mock(AiRuntimeService.class), mock(AgentRuntime.class));
+                conversations, mock(AiAppService.class), mock(AgentRuntime.class));
         service.completeApprovedRun(ACTOR, run, execution);
         service.completeApprovedRun(ACTOR, run, execution);
 
@@ -76,7 +76,7 @@ class AgentConversationServiceTest {
     void persistsAnOwnedAgentExchangeAndReturnsMessageAndRunIds() {
         ConversationRepository repository = mock(ConversationRepository.class);
         ConversationService conversations = mock(ConversationService.class);
-        AiRuntimeService runtime = mock(AiRuntimeService.class);
+        AiAppService apps = mock(AiAppService.class);
         AgentRuntime agents = mock(AgentRuntime.class);
         Conversation conversation = mock(Conversation.class);
         ConversationMessage input = mock(ConversationMessage.class);
@@ -91,7 +91,7 @@ class AgentConversationServiceTest {
         when(conversations.appendMessage(eq(conversation), eq("user-1"),
                 eq(MessageRole.ASSISTANT), anyString(), isNull(), anyMap()))
                 .thenReturn(assistant);
-        when(runtime.requirePublishedVersion("app-1", ACTOR.tenantId(), 9L))
+        when(apps.requirePublishedVersion("app-1", ACTOR.tenantId(), 9L))
                 .thenReturn(new AiAppVersion("version-1", "app-1", ACTOR.tenantId(),
                         "1", "{\"agentId\":\"agent-1\",\"platform\":\"DEEPSEEK\","
                                 + "\"model\":\"deepseek-flash\"}", "PUBLISHED",
@@ -106,7 +106,7 @@ class AgentConversationServiceTest {
                                 "output", Map.of("content", "ok",
                                         "__knowledgeAccessContext", "private"))));
 
-        var events = new AgentConversationService(repository, conversations, runtime, agents)
+        var events = new AgentConversationService(repository, conversations, apps, agents)
                 .execute(ACTOR, "conversation-1", "app-1", null, "hello", null)
                 .collectList().block();
 
@@ -131,7 +131,7 @@ class AgentConversationServiceTest {
     void persistsFirstReplyEvenWhenAnotherInputAdvancedTheConversation() {
         ConversationRepository repository = mock(ConversationRepository.class);
         ConversationService conversations = mock(ConversationService.class);
-        AiRuntimeService runtime = mock(AiRuntimeService.class);
+        AiAppService apps = mock(AiAppService.class);
         AgentRuntime agents = mock(AgentRuntime.class);
         Conversation initial = mock(Conversation.class);
         Conversation advanced = mock(Conversation.class);
@@ -154,7 +154,7 @@ class AgentConversationServiceTest {
         when(conversations.appendMessagePreservingLeaf(eq(advanced), eq("user-1"),
                 eq(MessageRole.ASSISTANT), anyString(), isNull(), anyMap()))
                 .thenReturn(assistant);
-        when(runtime.requirePublishedVersion("app-1", ACTOR.tenantId(), 9L))
+        when(apps.requirePublishedVersion("app-1", ACTOR.tenantId(), 9L))
                 .thenReturn(new AiAppVersion("version-1", "app-1", ACTOR.tenantId(),
                         "1", "{\"agentId\":\"agent-1\"}", "PUBLISHED",
                         Instant.now(), Instant.now()));
@@ -163,7 +163,7 @@ class AgentConversationServiceTest {
                         Map.of("status", "STARTED", "executionId", "exec-1"),
                         Map.of("status", "COMPLETED", "output", "ok")));
 
-        var events = new AgentConversationService(repository, conversations, runtime, agents)
+        var events = new AgentConversationService(repository, conversations, apps, agents)
                 .execute(ACTOR, "conversation-1", "app-1", null, "hello", null)
                 .collectList().block();
 
@@ -179,7 +179,7 @@ class AgentConversationServiceTest {
     void approvalPausePersistsAnOwnedPendingReplyWithoutInventingFailure() {
         ConversationRepository repository = mock(ConversationRepository.class);
         ConversationService conversations = mock(ConversationService.class);
-        AiRuntimeService runtime = mock(AiRuntimeService.class);
+        AiAppService apps = mock(AiAppService.class);
         AgentRuntime agents = mock(AgentRuntime.class);
         Conversation conversation = mock(Conversation.class);
         ConversationMessage input = mock(ConversationMessage.class);
@@ -194,7 +194,7 @@ class AgentConversationServiceTest {
         when(conversations.appendMessage(eq(conversation), eq("user-1"),
                 eq(MessageRole.ASSISTANT), anyString(), isNull(), anyMap()))
                 .thenReturn(assistant);
-        when(runtime.requirePublishedVersion("app-1", ACTOR.tenantId(), 9L))
+        when(apps.requirePublishedVersion("app-1", ACTOR.tenantId(), 9L))
                 .thenReturn(new AiAppVersion("version-1", "app-1", ACTOR.tenantId(),
                         "1", "{\"agentId\":\"agent-1\"}", "PUBLISHED",
                         Instant.now(), Instant.now()));
@@ -205,7 +205,7 @@ class AgentConversationServiceTest {
                         Map.of("status", "PAUSED", "executionId", "exec-1",
                                 "approvalId", "approval-1")));
 
-        var events = new AgentConversationService(repository, conversations, runtime, agents)
+        var events = new AgentConversationService(repository, conversations, apps, agents)
                 .execute(ACTOR, "conversation-1", "app-1", null, "hello", null)
                 .collectList().block();
 
@@ -223,7 +223,7 @@ class AgentConversationServiceTest {
     void recordsFailureWhenAgentStreamEndsWithoutATerminalEvent() {
         ConversationRepository repository = mock(ConversationRepository.class);
         ConversationService conversations = mock(ConversationService.class);
-        AiRuntimeService runtime = mock(AiRuntimeService.class);
+        AiAppService apps = mock(AiAppService.class);
         AgentRuntime agents = mock(AgentRuntime.class);
         Conversation conversation = mock(Conversation.class);
         ConversationMessage input = mock(ConversationMessage.class);
@@ -238,14 +238,14 @@ class AgentConversationServiceTest {
         when(conversations.appendMessage(eq(conversation), eq("user-1"),
                 eq(MessageRole.ASSISTANT), eq("Agent 执行失败"), isNull(), anyMap()))
                 .thenReturn(assistant);
-        when(runtime.requirePublishedVersion("app-1", ACTOR.tenantId(), 9L))
+        when(apps.requirePublishedVersion("app-1", ACTOR.tenantId(), 9L))
                 .thenReturn(new AiAppVersion("version-1", "app-1", ACTOR.tenantId(),
                         "1", "{\"agentId\":\"agent-1\"}", "PUBLISHED",
                         Instant.now(), Instant.now()));
         when(agents.executeStream(eq(ACTOR), eq("agent-1"), isNull(), anyMap()))
                 .thenReturn(Flux.just(Map.of("status", "STARTED", "executionId", "exec-1")));
 
-        var events = new AgentConversationService(repository, conversations, runtime, agents)
+        var events = new AgentConversationService(repository, conversations, apps, agents)
                 .execute(ACTOR, "conversation-1", "app-1", null, "hello", null)
                 .collectList().block();
 
@@ -262,7 +262,7 @@ class AgentConversationServiceTest {
     void preservesCompletedOutcomeWhenClientDisconnectsDuringFinalization() {
         ConversationRepository repository = mock(ConversationRepository.class);
         ConversationService conversations = mock(ConversationService.class);
-        AiRuntimeService runtime = mock(AiRuntimeService.class);
+        AiAppService apps = mock(AiAppService.class);
         AgentRuntime agents = mock(AgentRuntime.class);
         Conversation conversation = mock(Conversation.class);
         ConversationMessage input = mock(ConversationMessage.class);
@@ -278,7 +278,7 @@ class AgentConversationServiceTest {
         when(conversations.appendMessage(eq(conversation), eq("user-1"),
                 eq(MessageRole.ASSISTANT), eq("finished answer"), isNull(), anyMap()))
                 .thenReturn(assistant);
-        when(runtime.requirePublishedVersion("app-1", ACTOR.tenantId(), 9L))
+        when(apps.requirePublishedVersion("app-1", ACTOR.tenantId(), 9L))
                 .thenReturn(new AiAppVersion("version-1", "app-1", ACTOR.tenantId(),
                         "1", "{\"agentId\":\"agent-1\"}", "PUBLISHED",
                         Instant.now(), Instant.now()));
@@ -290,7 +290,7 @@ class AgentConversationServiceTest {
         when(completed.getStatus()).thenReturn(ExecutionStatus.COMPLETED);
         when(completed.getOutput()).thenReturn(Map.of("content", "finished answer"));
 
-        var events = new AgentConversationService(repository, conversations, runtime, agents)
+        var events = new AgentConversationService(repository, conversations, apps, agents)
                 .execute(ACTOR, "conversation-1", "app-1", null, "hello", null)
                 .take(1).collectList().block();
 
@@ -306,7 +306,7 @@ class AgentConversationServiceTest {
     void recordsCancellationWhenClientDisconnectsAfterStart() {
         ConversationRepository repository = mock(ConversationRepository.class);
         ConversationService conversations = mock(ConversationService.class);
-        AiRuntimeService runtime = mock(AiRuntimeService.class);
+        AiAppService apps = mock(AiAppService.class);
         AgentRuntime agents = mock(AgentRuntime.class);
         Conversation conversation = mock(Conversation.class);
         ConversationMessage input = mock(ConversationMessage.class);
@@ -321,7 +321,7 @@ class AgentConversationServiceTest {
         when(conversations.appendMessage(eq(conversation), eq("user-1"),
                 eq(MessageRole.ASSISTANT), eq("已停止"), isNull(), anyMap()))
                 .thenReturn(assistant);
-        when(runtime.requirePublishedVersion("app-1", ACTOR.tenantId(), 9L))
+        when(apps.requirePublishedVersion("app-1", ACTOR.tenantId(), 9L))
                 .thenReturn(new AiAppVersion("version-1", "app-1", ACTOR.tenantId(),
                         "1", "{\"agentId\":\"agent-1\"}", "PUBLISHED",
                         Instant.now(), Instant.now()));
@@ -329,7 +329,7 @@ class AgentConversationServiceTest {
                 .thenReturn(Flux.<Map<String, Object>>just(Map.of("status", "STARTED", "executionId", "exec-1",
                         "runtimeRunId", "run-1")).concatWith(Flux.never()));
 
-        var events = new AgentConversationService(repository, conversations, runtime, agents)
+        var events = new AgentConversationService(repository, conversations, apps, agents)
                 .execute(ACTOR, "conversation-1", "app-1", null, "hello", null)
                 .take(1).collectList().block();
 

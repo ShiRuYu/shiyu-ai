@@ -2,6 +2,7 @@ package com.shiyu.ai.agent.implementation.web;
 import com.shiyu.ai.agent.implementation.runtime.model.AiApp;
 import com.shiyu.ai.agent.implementation.runtime.model.AiAppPreview;
 import com.shiyu.ai.agent.implementation.runtime.model.AiAppVersion;
+import com.shiyu.ai.agent.implementation.runtime.service.AiAppService;
 import com.shiyu.ai.agent.implementation.runtime.service.AiRuntimeService;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -37,7 +38,7 @@ class AiRuntimeControllerCoverageTest {
         for (AiRunStatus terminal : List.of(AiRunStatus.COMPLETED, AiRunStatus.CANCELLED, AiRunStatus.FAILED)) {
             AiRuntimeService runtime = mock(AiRuntimeService.class);
             AgentRuntime agents = mock(AgentRuntime.class);
-            AiRuntimeController controller = new AiRuntimeController(runtime, agents);
+            AiRuntimeController controller = new AiRuntimeController(runtime, mock(AiAppService.class), agents);
             AiRun current = run("reconcile", "generation", "execution");
             Execution execution = new Execution("agent", "v1", Map.of());
             execution.start();
@@ -69,7 +70,7 @@ class AiRuntimeControllerCoverageTest {
         for (boolean conflict : List.of(true, false)) {
             AiRuntimeService runtime = mock(AiRuntimeService.class);
             AgentRuntime agents = mock(AgentRuntime.class);
-            AiRuntimeController controller = new AiRuntimeController(runtime, agents);
+            AiRuntimeController controller = new AiRuntimeController(runtime, mock(AiAppService.class), agents);
             AiRun current = run("repair", "generation", "execution");
             Execution execution = new Execution("agent", "v1", Map.of());
             execution.start();
@@ -99,7 +100,7 @@ class AiRuntimeControllerCoverageTest {
         for (AiRunStatus terminal : List.of(AiRunStatus.COMPLETED, AiRunStatus.CANCELLED, AiRunStatus.FAILED)) {
             AiRuntimeService runtime = mock(AiRuntimeService.class);
             AgentRuntime agents = mock(AgentRuntime.class);
-            AiRuntimeController controller = new AiRuntimeController(runtime, agents);
+            AiRuntimeController controller = new AiRuntimeController(runtime, mock(AiAppService.class), agents);
             AiRun current = run("terminal", "generation", "execution").transition(terminal);
             Execution stale = new Execution("agent", "v1", Map.of());
             stale.start();
@@ -120,7 +121,8 @@ class AiRuntimeControllerCoverageTest {
     void mapsCrudRunsSnapshotsAndNonFollowingStreams() {
         AiRuntimeService runtime = mock(AiRuntimeService.class);
         AgentRuntime agents = mock(AgentRuntime.class);
-        AiRuntimeController controller = new AiRuntimeController(runtime, agents);
+        AiAppService apps = mock(AiAppService.class);
+        AiRuntimeController controller = new AiRuntimeController(runtime, apps, agents);
         AiApp app =
                 new AiApp(
                         "app",
@@ -152,14 +154,14 @@ class AiRuntimeControllerCoverageTest {
                         "{}",
                         true,
                         Instant.now());
-        when(runtime.createApp(new TenantId(7), 9, "Demo", "desc")).thenReturn(app);
-        when(runtime.listApps(new TenantId(7), 9, 50)).thenReturn(List.of(app));
-        when(runtime.createVersion(eq("app"), eq(new TenantId(7L)), eq(9L), eq("1"), anyString()))
+        when(apps.createApp(new TenantId(7), 9, "Demo", "desc")).thenReturn(app);
+        when(apps.listApps(new TenantId(7), 9, 50)).thenReturn(List.of(app));
+        when(apps.createVersion(eq("app"), eq(new TenantId(7L)), eq(9L), eq("1"), anyString()))
                 .thenReturn(version);
-        when(runtime.versions("app", new TenantId(7), 9)).thenReturn(List.of(version));
-        when(runtime.publish("app", "v1", new TenantId(7), 9)).thenReturn(version);
-        when(runtime.archive("app", "v1", new TenantId(7), 9)).thenReturn(version);
-        when(runtime.preview("app", "v1", new TenantId(7), 9, "hello"))
+        when(apps.versions("app", new TenantId(7), 9)).thenReturn(List.of(version));
+        when(apps.publish("app", "v1", new TenantId(7), 9)).thenReturn(version);
+        when(apps.archive("app", "v1", new TenantId(7), 9)).thenReturn(version);
+        when(apps.preview("app", "v1", new TenantId(7), 9, "hello"))
                 .thenReturn(
                         new AiAppPreview(
                                 "app", "v1", "PUBLISHED", "hash", "model", Map.of(), true));
@@ -238,7 +240,8 @@ class AiRuntimeControllerCoverageTest {
     void executesPublishedAppAndRejectsMismatchedOrIncompleteBindings() {
         AiRuntimeService runtime = mock(AiRuntimeService.class);
         AgentRuntime agents = mock(AgentRuntime.class);
-        AiRuntimeController controller = new AiRuntimeController(runtime, agents);
+        AiAppService apps = mock(AiAppService.class);
+        AiRuntimeController controller = new AiRuntimeController(runtime, apps, agents);
         AiAppVersion version =
                 new AiAppVersion(
                         "v1",
@@ -253,7 +256,7 @@ class AiRuntimeControllerCoverageTest {
         execution.start();
         execution.complete(Map.of("ok", true));
         AiRun run = run("run-1", null, execution.getExecutionId());
-        when(runtime.requirePublishedVersion("app", new TenantId(7), 9)).thenReturn(version);
+        when(apps.requirePublishedVersion("app", new TenantId(7), 9)).thenReturn(version);
         when(agents.execute(eq(ACTOR), eq("agent-1"), nullable(String.class), anyMap()))
                 .thenReturn(execution);
         when(runtime.requireExecutionRun(execution.getExecutionId(), new TenantId(7), 9))
@@ -281,7 +284,7 @@ class AiRuntimeControllerCoverageTest {
                             "PUBLISHED",
                             Instant.now(),
                             Instant.now());
-            when(runtime.requirePublishedVersion("app", new TenantId(7), 9))
+            when(apps.requirePublishedVersion("app", new TenantId(7), 9))
                     .thenReturn(versionWithAgentVersion);
             request.setPrompt("with-version");
             assertTrue(controller.executeApp("app", request).isSuccess());
@@ -289,7 +292,7 @@ class AiRuntimeControllerCoverageTest {
             assertThrows(
                     org.springframework.web.server.ResponseStatusException.class,
                     () -> controller.executeApp("app", request));
-            when(runtime.requirePublishedVersion("app", new TenantId(7), 9))
+            when(apps.requirePublishedVersion("app", new TenantId(7), 9))
                     .thenReturn(
                             new AiAppVersion(
                                     "v2",
@@ -310,7 +313,7 @@ class AiRuntimeControllerCoverageTest {
     @Test
     void acceptsLastEventIdAndFallsBackForInvalidCursor() {
         AiRuntimeService runtime = mock(AiRuntimeService.class);
-        AiRuntimeController controller = new AiRuntimeController(runtime, mock(AgentRuntime.class));
+        AiRuntimeController controller = new AiRuntimeController(runtime, mock(AiAppService.class), mock(AgentRuntime.class));
         AiRun run = run("run-1", "gen-1", null);
         when(runtime.requireRun("run-1", new TenantId(7), 9)).thenReturn(run);
         when(runtime.requireGenerationRun("gen-1", new TenantId(7), 9)).thenReturn(run);
@@ -332,7 +335,7 @@ class AiRuntimeControllerCoverageTest {
     @Test
     void classifiesAllTerminalEventTypes() throws Exception {
         AiRuntimeController controller =
-                new AiRuntimeController(mock(AiRuntimeService.class), mock(AgentRuntime.class));
+                new AiRuntimeController(mock(AiRuntimeService.class), mock(AiAppService.class), mock(AgentRuntime.class));
         var method =
                 AiRuntimeController.class.getDeclaredMethod("isTerminal", AiRunEventType.class);
         method.setAccessible(true);
@@ -345,7 +348,7 @@ class AiRuntimeControllerCoverageTest {
     @Test
     void streamsFollowModeUntilTerminalEvent() {
         AiRuntimeService runtime = mock(AiRuntimeService.class);
-        AiRuntimeController controller = new AiRuntimeController(runtime, mock(AgentRuntime.class));
+        AiRuntimeController controller = new AiRuntimeController(runtime, mock(AiAppService.class), mock(AgentRuntime.class));
         AiRun run = run("run-follow", "gen-follow", null);
         AiRunEvent terminal =
                 new AiRunEvent(
@@ -372,7 +375,7 @@ class AiRuntimeControllerCoverageTest {
     @Test
     void followingStreamSendsHeartbeatBeforeLaterTerminalEvent() {
         AiRuntimeService runtime = mock(AiRuntimeService.class);
-        AiRuntimeController controller = new AiRuntimeController(runtime, mock(AgentRuntime.class));
+        AiRuntimeController controller = new AiRuntimeController(runtime, mock(AiAppService.class), mock(AgentRuntime.class));
         AiRun run = run("run-follow", null, null);
         AiRunEvent terminal = new AiRunEvent("run-follow", new TenantId(7), 2,
                 AiRunEventType.RUN_COMPLETED, "{}", true, Instant.now());
@@ -395,7 +398,7 @@ class AiRuntimeControllerCoverageTest {
     @Test
     void followingGenerationStreamBindsTenantOnPollingThread() {
         AiRuntimeService runtime = mock(AiRuntimeService.class);
-        AiRuntimeController controller = new AiRuntimeController(runtime, mock(AgentRuntime.class));
+        AiRuntimeController controller = new AiRuntimeController(runtime, mock(AiAppService.class), mock(AgentRuntime.class));
         AiRun run = run("run-generation-follow", "gen-follow", null);
         AiRunEvent terminal =
                 new AiRunEvent(
@@ -441,7 +444,7 @@ class AiRuntimeControllerCoverageTest {
     void cancelPropagatesConflictWhenExecutionIsStillRunning() {
         AiRuntimeService runtime = mock(AiRuntimeService.class);
         AgentRuntime agents = mock(AgentRuntime.class);
-        AiRuntimeController controller = new AiRuntimeController(runtime, agents);
+        AiRuntimeController controller = new AiRuntimeController(runtime, mock(AiAppService.class), agents);
         AiRun run = run("run-1", null, "exec-1");
         when(runtime.requireRun("run-1", new TenantId(7), 9)).thenReturn(run);
         doThrow(new IllegalStateException("execution changed state"))
@@ -466,7 +469,7 @@ class AiRuntimeControllerCoverageTest {
                 com.shiyu.ai.agent.implementation.execution.ExecutionStatus.CANCELLED)) {
             AiRuntimeService runtime = mock(AiRuntimeService.class);
             AgentRuntime agents = mock(AgentRuntime.class);
-            AiRuntimeController controller = new AiRuntimeController(runtime, agents);
+            AiRuntimeController controller = new AiRuntimeController(runtime, mock(AiAppService.class), agents);
             AiRun running = mock(AiRun.class);
             AiRun terminal = mock(AiRun.class);
             when(running.id()).thenReturn("run-1");
@@ -501,7 +504,7 @@ class AiRuntimeControllerCoverageTest {
                 ignored.when(ActorContextHttpAdapter::tenantId).thenReturn(7L);
                 ignored.when(ActorContextHttpAdapter::userId).thenReturn(9L);
                 assertSame(terminal,
-                        new AiRuntimeController(runtime, agents).cancel("run-1").getData());
+                        new AiRuntimeController(runtime, mock(AiAppService.class), agents).cancel("run-1").getData());
             }
             verifyNoInteractions(agents);
             verify(runtime, never()).finish(eq("run-1"), any(), anyLong(), any(), any());
@@ -526,7 +529,7 @@ class AiRuntimeControllerCoverageTest {
                 ignored.when(ActorContextHttpAdapter::tenantId).thenReturn(7L);
                 ignored.when(ActorContextHttpAdapter::userId).thenReturn(9L);
                 assertSame(cancelled,
-                        new AiRuntimeController(runtime, agents).cancel("run-1").getData());
+                        new AiRuntimeController(runtime, mock(AiAppService.class), agents).cancel("run-1").getData());
             }
             verifyNoInteractions(agents);
             verify(runtime).finish("run-1", new TenantId(7), 9, AiRunStatus.CANCELLED,

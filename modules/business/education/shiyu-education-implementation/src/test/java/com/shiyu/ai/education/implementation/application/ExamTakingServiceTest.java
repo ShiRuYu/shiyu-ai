@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
@@ -19,6 +20,8 @@ import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.education.implementation.domain.model.ExamBO;
 import com.shiyu.ai.education.implementation.domain.model.ExamQuestionBO;
 import com.shiyu.ai.education.implementation.domain.model.ExamSectionBO;
+import com.shiyu.ai.education.implementation.domain.QuestionPurpose;
+import com.shiyu.ai.education.implementation.domain.QuestionType;
 import com.shiyu.ai.education.implementation.domain.model.QuestionBO;
 import com.shiyu.ai.education.implementation.domain.model.StudentBO;
 import com.shiyu.ai.education.implementation.domain.port.repository.ExamRepository;
@@ -47,8 +50,10 @@ class ExamTakingServiceTest {
     private final ExamTakingRepository taking = mock(ExamTakingRepository.class);
     private final QuestionRepository questions = mock(QuestionRepository.class);
     private final StudentRepository students = mock(StudentRepository.class);
+    private final ExamPaperQueryService queryService =
+            new ExamPaperQueryService(exams, taking, questions, students);
     private final ExamTakingService service =
-            new ExamTakingService(exams, taking, questions, students);
+            new ExamTakingService(exams, taking, questions, students, queryService);
 
     @Test
     void paperIsOrderedAndNeverContainsTheAnswerOrAnalysis() {
@@ -70,30 +75,60 @@ class ExamTakingServiceTest {
         QuestionBO question = new QuestionBO();
         question.setId(30L);
         question.setTitle("2 + 2?");
-        question.setType("CHOICE");
-        question.setPurpose("EXAM_PRIVATE");
+        question.setType(QuestionType.CHOICE);
+        question.setPurpose(QuestionPurpose.EXAM_PRIVATE);
         question.setOptions("[\"A. 3\",\"B. 4\"]");
         question.setAnswer("B");
         question.setAnalysis("Add the terms");
         question.setStatus(1);
         when(taking.sections(ACTOR.tenantId(), 5L)).thenReturn(List.of(section));
         when(taking.questions(ACTOR.tenantId(), 5L)).thenReturn(List.of(link));
-        when(questions.selectById(ACTOR.tenantId(), 30L)).thenReturn(question);
+        when(questions.selectByIds(ACTOR.tenantId(), List.of(30L))).thenReturn(List.of(question));
 
-        var paper = service.paper(ACTOR, 5L);
+        var paper = queryService.paper(ACTOR, 5L);
 
         assertEquals("选择题", paper.sections().getFirst().name());
         assertEquals("A", paper.sections().getFirst().questions().getFirst().options().getFirst().value());
         assertEquals("A. 3", paper.sections().getFirst().questions().getFirst().options().getFirst().label());
         assertFalse(paper.toString().contains("Add the terms"));
         assertFalse(paper.toString().contains("answer="));
+        verify(questions).selectByIds(ACTOR.tenantId(), List.of(30L));
+        verify(questions, never()).selectById(any(), any());
+    }
+
+    @Test
+    void paperBatchesQuestionLookupAndPreservesSectionAndLinkOrder() {
+        when(exams.selectById(ACTOR.tenantId(), 5L)).thenReturn(exam(1));
+        when(students.selectByUserId(ACTOR.tenantId(), 37L)).thenReturn(student());
+        when(taking.sections(ACTOR.tenantId(), 5L)).thenReturn(List.of(
+                examSection(11L, "第二大题", 2), examSection(10L, "第一大题", 1)));
+        when(taking.questions(ACTOR.tenantId(), 5L)).thenReturn(List.of(
+                examLink(23L, 11L, 33L, 2),
+                examLink(21L, 10L, 31L, 2),
+                examLink(20L, 10L, 30L, 1),
+                examLink(22L, 11L, 32L, 1)));
+        when(questions.selectByIds(ACTOR.tenantId(), List.of(30L, 32L, 33L, 31L)))
+                .thenReturn(List.of(
+                        examQuestion(32L), examQuestion(31L),
+                        examQuestion(30L), examQuestion(33L)));
+
+        var paper = queryService.paper(ACTOR, 5L);
+
+        assertEquals(List.of(10L, 11L),
+                paper.sections().stream().map(section -> section.id()).toList());
+        assertEquals(List.of(30L, 31L), paper.sections().getFirst().questions().stream()
+                .map(question -> question.questionId()).toList());
+        assertEquals(List.of(32L, 33L), paper.sections().get(1).questions().stream()
+                .map(question -> question.questionId()).toList());
+        verify(questions).selectByIds(ACTOR.tenantId(), List.of(30L, 32L, 33L, 31L));
+        verify(questions, never()).selectById(any(), any());
     }
 
     @Test
     void draftExamCannotExposeItsPaper() {
         when(exams.selectById(ACTOR.tenantId(), 5L)).thenReturn(exam(0));
         when(students.selectByUserId(ACTOR.tenantId(), 37L)).thenReturn(student());
-        assertThrows(ServiceException.class, () -> service.paper(ACTOR, 5L));
+        assertThrows(ServiceException.class, () -> queryService.paper(ACTOR, 5L));
     }
 
     @Test
@@ -102,32 +137,32 @@ class ExamTakingServiceTest {
         ExamBO outsideGrade = exam(1);
         outsideGrade.setGrade(8);
         when(exams.selectById(ACTOR.tenantId(), 5L)).thenReturn(outsideGrade);
-        assertThrows(ServiceException.class, () -> service.paper(ACTOR, 5L));
+        assertThrows(ServiceException.class, () -> queryService.paper(ACTOR, 5L));
 
         ExamBO future = exam(1);
         future.setStartTime(LocalDateTime.now().plusMinutes(10));
         when(exams.selectById(ACTOR.tenantId(), 5L)).thenReturn(future);
-        assertThrows(ServiceException.class, () -> service.paper(ACTOR, 5L));
+        assertThrows(ServiceException.class, () -> queryService.paper(ACTOR, 5L));
 
         ExamBO ended = exam(1);
         ended.setEndTime(LocalDateTime.now().minusMinutes(1));
         when(exams.selectById(ACTOR.tenantId(), 5L)).thenReturn(ended);
-        assertThrows(ServiceException.class, () -> service.paper(ACTOR, 5L));
+        assertThrows(ServiceException.class, () -> queryService.paper(ACTOR, 5L));
     }
 
     @Test
     void paperRequiresAnExistingExamWithACompleteTimeWindow() {
         paperFixture();
         when(exams.selectById(ACTOR.tenantId(), 5L)).thenReturn(null);
-        assertThrows(ServiceException.class, () -> service.paper(ACTOR, 5L));
+        assertThrows(ServiceException.class, () -> queryService.paper(ACTOR, 5L));
         ExamBO missingStart = exam(1);
         missingStart.setStartTime(null);
         when(exams.selectById(ACTOR.tenantId(), 5L)).thenReturn(missingStart);
-        assertThrows(ServiceException.class, () -> service.paper(ACTOR, 5L));
+        assertThrows(ServiceException.class, () -> queryService.paper(ACTOR, 5L));
         ExamBO missingEnd = exam(1);
         missingEnd.setEndTime(null);
         when(exams.selectById(ACTOR.tenantId(), 5L)).thenReturn(missingEnd);
-        assertThrows(ServiceException.class, () -> service.paper(ACTOR, 5L));
+        assertThrows(ServiceException.class, () -> queryService.paper(ACTOR, 5L));
         verify(taking, never()).insertAttempt(any(), any());
     }
 
@@ -156,10 +191,11 @@ class ExamTakingServiceTest {
         QuestionBO publicQuestion = new QuestionBO();
         publicQuestion.setId(30L);
         publicQuestion.setStatus(1);
-        publicQuestion.setType("CHOICE");
-        publicQuestion.setPurpose("PRACTICE");
-        when(questions.selectById(ACTOR.tenantId(), 30L)).thenReturn(publicQuestion);
-        assertThrows(ServiceException.class, () -> service.paper(ACTOR, 5L));
+        publicQuestion.setType(QuestionType.CHOICE);
+        publicQuestion.setPurpose(QuestionPurpose.PRACTICE);
+        when(questions.selectByIds(ACTOR.tenantId(), List.of(30L)))
+                .thenReturn(List.of(publicQuestion));
+        assertThrows(ServiceException.class, () -> queryService.paper(ACTOR, 5L));
     }
 
     @Test
@@ -181,7 +217,7 @@ class ExamTakingServiceTest {
         valid.setScore(BigDecimal.TEN);
         when(taking.questions(ACTOR.tenantId(), 5L)).thenReturn(List.of(valid, orphan));
 
-        assertThrows(ServiceException.class, () -> service.paper(ACTOR, 5L));
+        assertThrows(ServiceException.class, () -> queryService.paper(ACTOR, 5L));
     }
 
     @Test
@@ -196,35 +232,35 @@ class ExamTakingServiceTest {
         unscored.setScore(BigDecimal.ZERO);
         when(taking.questions(ACTOR.tenantId(), 5L)).thenReturn(List.of(unscored));
 
-        assertThrows(ServiceException.class, () -> service.paper(ACTOR, 5L));
+        assertThrows(ServiceException.class, () -> queryService.paper(ACTOR, 5L));
     }
 
     @Test
     void publishedPaperRejectsMissingSectionsAndRemovedSourceQuestions() {
         paperFixture();
         when(taking.sections(ACTOR.tenantId(), 5L)).thenReturn(List.of());
-        assertThrows(ServiceException.class, () -> service.paper(ACTOR, 5L));
+        assertThrows(ServiceException.class, () -> queryService.paper(ACTOR, 5L));
         paperFixture();
-        when(questions.selectById(ACTOR.tenantId(), 30L)).thenReturn(null);
-        assertThrows(ServiceException.class, () -> service.paper(ACTOR, 5L));
+        when(questions.selectByIds(ACTOR.tenantId(), List.of(30L))).thenReturn(List.of());
+        assertThrows(ServiceException.class, () -> queryService.paper(ACTOR, 5L));
         verify(taking, never()).insertAttempt(any(), any());
     }
 
     @Test
     void publishedPaperRejectsDeactivatedAndNonChoiceQuestionSources() {
         paperFixture();
-        QuestionBO source = questions.selectById(ACTOR.tenantId(), 30L);
+        QuestionBO source = questions.selectByIds(ACTOR.tenantId(), List.of(30L)).getFirst();
         source.setStatus(0);
-        assertThrows(ServiceException.class, () -> service.paper(ACTOR, 5L));
+        assertThrows(ServiceException.class, () -> queryService.paper(ACTOR, 5L));
         source.setStatus(1);
-        source.setType("ESSAY");
-        assertThrows(ServiceException.class, () -> service.paper(ACTOR, 5L));
+        source.setType(QuestionType.ESSAY);
+        assertThrows(ServiceException.class, () -> queryService.paper(ACTOR, 5L));
     }
 
     @Test
     void aUserWithoutAnEnrolledStudentCannotReadThePaper() {
         when(exams.selectById(ACTOR.tenantId(), 5L)).thenReturn(exam(1));
-        assertThrows(ServiceException.class, () -> service.paper(ACTOR, 5L));
+        assertThrows(ServiceException.class, () -> queryService.paper(ACTOR, 5L));
     }
 
     @Test
@@ -280,11 +316,12 @@ class ExamTakingServiceTest {
         QuestionBO answerless = new QuestionBO();
         answerless.setId(30L);
         answerless.setTitle("2 + 2?");
-        answerless.setType("CHOICE");
-        answerless.setPurpose("EXAM_PRIVATE");
+        answerless.setType(QuestionType.CHOICE);
+        answerless.setPurpose(QuestionPurpose.EXAM_PRIVATE);
         answerless.setStatus(1);
         answerless.setOptions("[\"3\",\"4\"]");
-        when(questions.selectById(ACTOR.tenantId(), 30L)).thenReturn(answerless);
+        when(questions.selectByIds(ACTOR.tenantId(), List.of(30L)))
+                .thenReturn(List.of(answerless));
         when(taking.insertAttempt(any(), any())).thenReturn(new ExamTakingRepository.Attempt(
                 99L, 5L, 4L, "STARTED", LocalDateTime.now(),
                 LocalDateTime.now().plusMinutes(30), null, null, BigDecimal.TEN));
@@ -325,14 +362,14 @@ class ExamTakingServiceTest {
 
     @Test
     void invalidChoiceOptionsCannotProduceMisleadingExamPaperChoices() {
-        assertEquals(List.of(), ExamTakingService.options(null));
-        assertEquals(List.of(), ExamTakingService.options(" "));
-        assertThrows(ServiceException.class, () -> ExamTakingService.options("not json"));
-        assertThrows(ServiceException.class, () -> ExamTakingService.options("[\"only one\"]"));
+        assertEquals(List.of(), ExamTakingSupport.options(null));
+        assertEquals(List.of(), ExamTakingSupport.options(" "));
+        assertThrows(ServiceException.class, () -> ExamTakingSupport.options("not json"));
+        assertThrows(ServiceException.class, () -> ExamTakingSupport.options("[\"only one\"]"));
         assertThrows(ServiceException.class,
-                () -> ExamTakingService.options("[\"A\",null]"));
+                () -> ExamTakingSupport.options("[\"A\",null]"));
         assertThrows(ServiceException.class,
-                () -> ExamTakingService.options("[\"A\",\" \"]"));
+                () -> ExamTakingSupport.options("[\"A\",\" \"]"));
     }
 
     @Test
@@ -393,7 +430,7 @@ class ExamTakingServiceTest {
         when(taking.findAttemptById(ACTOR.tenantId(), 99L)).thenReturn(attempt);
         when(taking.attemptQuestions(ACTOR.tenantId(), 99L))
                 .thenReturn(List.of(new ExamTakingRepository.AttemptQuestion(
-                        100L, 99L, 20L, 30L, 10L, "选择题", 1, 1, "2 + 2?", "CHOICE",
+                        100L, 99L, 20L, 30L, 10L, "选择题", 1, 1, "2 + 2?", QuestionType.CHOICE,
                         "[\"A. 3\",\"B. 4\"]", "B", "Add the terms", BigDecimal.TEN,
                         null, null)));
         when(taking.claimAttempt(any(), any(), any(), any(), anyBoolean())).thenReturn(1);
@@ -475,13 +512,13 @@ class ExamTakingServiceTest {
         when(taking.findAttemptById(ACTOR.tenantId(), 99L)).thenReturn(settled);
         when(taking.attemptQuestions(ACTOR.tenantId(), 99L)).thenReturn(List.of(
                 new ExamTakingRepository.AttemptQuestion(
-                        100L, 99L, 20L, 30L, 10L, "选择题", 1, 1, "2 + 2?", "CHOICE",
+                        100L, 99L, 20L, 30L, 10L, "选择题", 1, 1, "2 + 2?", QuestionType.CHOICE,
                         "[\"A. 3\",\"B. 4\"]", "B", "Add the terms", BigDecimal.TEN,
                         "B", null)));
         when(taking.claimAttempt(any(), any(), any(), any(), anyBoolean())).thenReturn(1);
         when(taking.finishAttempt(any(), any(), any(), any(), any())).thenReturn(1);
 
-        var summary = service.history(ACTOR, 1, 10).getItems().getFirst();
+        var summary = queryService.history(ACTOR, 1, 10).getItems().getFirst();
 
         assertEquals("EXPIRED", summary.attemptStatus());
         assertEquals(BigDecimal.TEN, summary.score());
@@ -496,7 +533,7 @@ class ExamTakingServiceTest {
         when(taking.findAttemptById(ACTOR.tenantId(), 99L)).thenReturn(expired);
         when(taking.attemptQuestions(ACTOR.tenantId(), 99L)).thenReturn(List.of(
                 new ExamTakingRepository.AttemptQuestion(
-                        100L, 99L, 20L, 30L, 10L, "选择题", 1, 1, "2 + 2?", "CHOICE",
+                        100L, 99L, 20L, 30L, 10L, "选择题", 1, 1, "2 + 2?", QuestionType.CHOICE,
                         "[\"A. 3\",\"B. 4\"]", "B", "Add the terms", BigDecimal.TEN,
                         "B", null)));
         when(taking.claimAttempt(any(), any(), any(), any(), anyBoolean())).thenReturn(1);
@@ -540,7 +577,7 @@ class ExamTakingServiceTest {
                         BigDecimal.TEN, BigDecimal.TEN));
         when(taking.attemptQuestions(ACTOR.tenantId(), 99L))
                 .thenReturn(List.of(new ExamTakingRepository.AttemptQuestion(
-                        100L, 99L, 20L, 30L, 10L, "选择题", 1, 1, "2 + 2?", "CHOICE",
+                        100L, 99L, 20L, 30L, 10L, "选择题", 1, 1, "2 + 2?", QuestionType.CHOICE,
                         "[\"A. 3\",\"B. 4\"]", "B", "Add the terms", BigDecimal.TEN,
                         "B", BigDecimal.TEN)));
 
@@ -561,7 +598,7 @@ class ExamTakingServiceTest {
                         LocalDateTime.now().plusMinutes(20), null, null, BigDecimal.TEN));
         when(taking.attemptQuestions(ACTOR.tenantId(), 99L))
                 .thenReturn(List.of(new ExamTakingRepository.AttemptQuestion(
-                        100L, 99L, 20L, 30L, 10L, "选择题", 1, 1, "2 + 2?", "CHOICE",
+                        100L, 99L, 20L, 30L, 10L, "选择题", 1, 1, "2 + 2?", QuestionType.CHOICE,
                         "[\"A. 3\",\"B. 4\"]", "B", "Add the terms", BigDecimal.TEN,
                         "B", null)));
         when(taking.claimAttempt(any(), any(), any(), any(), anyBoolean())).thenReturn(1);
@@ -583,7 +620,7 @@ class ExamTakingServiceTest {
                         LocalDateTime.now().plusMinutes(20), null, null, BigDecimal.TEN));
         when(taking.attemptQuestions(ACTOR.tenantId(), 99L))
                 .thenReturn(List.of(new ExamTakingRepository.AttemptQuestion(
-                        100L, 99L, 20L, 30L, 10L, "选择题", 1, 1, "2 + 2?", "CHOICE",
+                        100L, 99L, 20L, 30L, 10L, "选择题", 1, 1, "2 + 2?", QuestionType.CHOICE,
                         "[\"A. 3\",\"B. 4\"]", "B", "Add the terms", BigDecimal.TEN,
                         "B", null)));
         when(taking.claimAttempt(any(), any(), any(), any(), anyBoolean())).thenReturn(1);
@@ -608,13 +645,13 @@ class ExamTakingServiceTest {
                         LocalDateTime.now().minusMinutes(2),
                         LocalDateTime.now().plusMinutes(20), null, null, BigDecimal.TEN));
 
-        var page = service.availableSummaries(ACTOR, "MATH", 1, 10);
+        var page = queryService.availableSummaries(ACTOR, "MATH", 1, 10);
 
         assertEquals(1, page.getTotal());
         assertEquals("IN_PROGRESS", page.getItems().getFirst().attemptStatus());
         assertEquals(99L, page.getItems().getFirst().attemptId());
         assertThrows(ServiceException.class,
-                () -> service.availableSummaries(ACTOR, "MATH", 1, 101));
+                () -> queryService.availableSummaries(ACTOR, "MATH", 1, 101));
     }
 
     @Test
@@ -628,7 +665,7 @@ class ExamTakingServiceTest {
                         LocalDateTime.now().plusMinutes(20), null, null, BigDecimal.TEN));
         when(taking.attemptQuestions(ACTOR.tenantId(), 99L)).thenReturn(List.of(
                 new ExamTakingRepository.AttemptQuestion(
-                        100L, 99L, 20L, 30L, 10L, "选择题", 1, 1, "2 + 2?", "CHOICE",
+                        100L, 99L, 20L, 30L, 10L, "选择题", 1, 1, "2 + 2?", QuestionType.CHOICE,
                         "[\"A. 3\",\"B. 4\"]", "B", "Add the terms", BigDecimal.TEN,
                         "A", null)));
 
@@ -652,7 +689,7 @@ class ExamTakingServiceTest {
                         LocalDateTime.now().minusMinutes(30), BigDecimal.TEN, BigDecimal.TEN));
         when(taking.attemptQuestions(ACTOR.tenantId(), 99L)).thenReturn(List.of(
                 new ExamTakingRepository.AttemptQuestion(
-                        100L, 99L, 20L, 30L, 10L, "选择题", 1, 1, "2 + 2?", "CHOICE",
+                        100L, 99L, 20L, 30L, 10L, "选择题", 1, 1, "2 + 2?", QuestionType.CHOICE,
                         "[\"A. 3\",\"B. 4\"]", "B", "Add the terms", BigDecimal.TEN,
                         "B", BigDecimal.TEN)));
 
@@ -677,7 +714,7 @@ class ExamTakingServiceTest {
                 .thenReturn(started, completed);
         when(taking.attemptQuestions(ACTOR.tenantId(), 99L)).thenReturn(List.of(
                 new ExamTakingRepository.AttemptQuestion(
-                        100L, 99L, 20L, 30L, 10L, "选择题", 1, 1, "2 + 2?", "CHOICE",
+                        100L, 99L, 20L, 30L, 10L, "选择题", 1, 1, "2 + 2?", QuestionType.CHOICE,
                         "[\"A. 3\",\"B. 4\"]", "B", "Add the terms", BigDecimal.TEN,
                         "B", BigDecimal.TEN)));
 
@@ -704,7 +741,7 @@ class ExamTakingServiceTest {
         startedAttempt(LocalDateTime.now().plusMinutes(20));
         when(taking.attemptQuestions(ACTOR.tenantId(), 99L)).thenReturn(List.of(
                 new ExamTakingRepository.AttemptQuestion(
-                        100L, 99L, 20L, 30L, 10L, "选择题", 1, 1, "2 + 2?", "CHOICE",
+                        100L, 99L, 20L, 30L, 10L, "选择题", 1, 1, "2 + 2?", QuestionType.CHOICE,
                         "[\"A. 3\",\"B. 4\"]", "B", "Add the terms", BigDecimal.TEN,
                         "A", null)));
 
@@ -736,11 +773,11 @@ class ExamTakingServiceTest {
         when(exams.selectByIds(ACTOR.tenantId(), List.of(4L, 5L)))
                 .thenReturn(List.of(exam(1)));
 
-        var page = service.history(ACTOR, 1, 10);
+        var page = queryService.history(ACTOR, 1, 10);
 
         assertEquals(1, page.getTotal());
         assertEquals(List.of(5L), page.getItems().stream().map(item -> item.examId()).toList());
-        assertEquals(List.of(), service.history(ACTOR, 2, 10).getItems());
+        assertEquals(List.of(), queryService.history(ACTOR, 2, 10).getItems());
     }
 
     @Test
@@ -754,7 +791,7 @@ class ExamTakingServiceTest {
                 .thenReturn(new PageData<>(List.of(attempt), 1L));
         when(exams.selectByIds(ACTOR.tenantId(), List.of(5L))).thenReturn(List.of(exam(1)));
 
-        var page = service.history(ACTOR, 1, 10);
+        var page = queryService.history(ACTOR, 1, 10);
 
         assertEquals(1L, page.getTotal());
         assertEquals(List.of(5L), page.getItems().stream().map(item -> item.examId()).toList());
@@ -767,9 +804,9 @@ class ExamTakingServiceTest {
     void historyRejectsInvalidPaginationBeforeReadingStudentAttempts() {
         when(students.selectByUserId(ACTOR.tenantId(), 37L)).thenReturn(student());
 
-        assertThrows(ServiceException.class, () -> service.history(ACTOR, 0, 10));
-        assertThrows(ServiceException.class, () -> service.history(ACTOR, 1, 0));
-        assertThrows(ServiceException.class, () -> service.history(ACTOR, 1, 101));
+        assertThrows(ServiceException.class, () -> queryService.history(ACTOR, 0, 10));
+        assertThrows(ServiceException.class, () -> queryService.history(ACTOR, 1, 0));
+        assertThrows(ServiceException.class, () -> queryService.history(ACTOR, 1, 101));
         verify(taking, never()).findHistoryPageByStudent(any(), any(), anyInt(), anyInt());
         verify(taking, never()).findExpiredAttemptsByStudent(any(), any(), any(), any(), anyInt());
     }
@@ -789,12 +826,12 @@ class ExamTakingServiceTest {
                 org.mockito.Mockito.mockStatic(MapstructUtils.class)) {
             mapping.when(() -> MapstructUtils.convert(List.of(visible), ExamResponse.class))
                     .thenReturn(List.of(response));
-            var page = service.available(ACTOR, "MATH", 2, 10);
+            var page = queryService.available(ACTOR, "MATH", 2, 10);
             assertEquals(11L, page.getTotal());
             assertEquals(List.of(5L), page.getItems().stream().map(ExamResponse::id).toList());
         }
-        assertThrows(ServiceException.class, () -> service.available(ACTOR, "MATH", 0, 10));
-        assertThrows(ServiceException.class, () -> service.available(ACTOR, "MATH", 1, 101));
+        assertThrows(ServiceException.class, () -> queryService.available(ACTOR, "MATH", 0, 10));
+        assertThrows(ServiceException.class, () -> queryService.available(ACTOR, "MATH", 1, 101));
     }
 
     @Test
@@ -853,9 +890,42 @@ class ExamTakingServiceTest {
                         deadline, null, null, BigDecimal.TEN));
         org.mockito.Mockito.lenient().when(taking.attemptQuestions(ACTOR.tenantId(), 99L))
                 .thenReturn(List.of(new ExamTakingRepository.AttemptQuestion(
-                        100L, 99L, 20L, 30L, 10L, "选择题", 1, 1, "2 + 2?", "CHOICE",
+                        100L, 99L, 20L, 30L, 10L, "选择题", 1, 1, "2 + 2?", QuestionType.CHOICE,
                         "[\"A. 3\",\"B. 4\"]", "B", "Add the terms", BigDecimal.TEN,
                         null, null)));
+    }
+
+    private static ExamSectionBO examSection(Long id, String name, int orderNo) {
+        ExamSectionBO section = new ExamSectionBO();
+        section.setId(id);
+        section.setExamId(5L);
+        section.setName(name);
+        section.setOrderNo(orderNo);
+        return section;
+    }
+
+    private static ExamQuestionBO examLink(
+            Long id, Long sectionId, Long questionId, int orderNo) {
+        ExamQuestionBO link = new ExamQuestionBO();
+        link.setId(id);
+        link.setExamId(5L);
+        link.setSectionId(sectionId);
+        link.setQuestionId(questionId);
+        link.setOrderNo(orderNo);
+        link.setScore(BigDecimal.TEN);
+        return link;
+    }
+
+    private static QuestionBO examQuestion(Long id) {
+        QuestionBO question = new QuestionBO();
+        question.setId(id);
+        question.setTitle("Question " + id);
+        question.setType(QuestionType.CHOICE);
+        question.setPurpose(QuestionPurpose.EXAM_PRIVATE);
+        question.setOptions("[\"3\",\"4\"]");
+        question.setAnswer("B");
+        question.setStatus(1);
+        return question;
     }
 
     private void paperFixture() {
@@ -876,14 +946,15 @@ class ExamTakingServiceTest {
         QuestionBO question = new QuestionBO();
         question.setId(30L);
         question.setTitle("2 + 2?");
-        question.setType("CHOICE");
-        question.setPurpose("EXAM_PRIVATE");
+        question.setType(QuestionType.CHOICE);
+        question.setPurpose(QuestionPurpose.EXAM_PRIVATE);
         question.setOptions("[\"A. 3\",\"B. 4\"]");
         question.setAnswer("B");
         question.setStatus(1);
         when(taking.sections(ACTOR.tenantId(), 5L)).thenReturn(List.of(section));
         when(taking.questions(ACTOR.tenantId(), 5L)).thenReturn(List.of(link));
-        when(questions.selectById(ACTOR.tenantId(), 30L)).thenReturn(question);
+        when(questions.selectByIds(eq(ACTOR.tenantId()), anyList()))
+                .thenReturn(List.of(question));
     }
 
     private static ExamBO exam(int status) {

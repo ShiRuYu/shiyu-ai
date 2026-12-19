@@ -8,7 +8,7 @@ import com.shiyu.ai.agent.contract.node.NodeActorContext;
 import com.shiyu.ai.agent.implementation.cache.AgentCacheManager;
 import com.shiyu.ai.agent.implementation.cache.AgentLoader;
 import com.shiyu.ai.agent.implementation.checkpoint.Checkpoint;
-import com.shiyu.ai.agent.implementation.checkpoint.CheckpointManager;
+import com.shiyu.ai.agent.implementation.checkpoint.CheckpointStore;
 import com.shiyu.ai.agent.implementation.checkpoint.AgentGraphCheckpointSaver;
 import com.shiyu.ai.agent.implementation.graph.StateGraphBuilder;
 import com.shiyu.ai.agent.implementation.runtime.model.ToolApproval;
@@ -69,9 +69,9 @@ final class AgentExecutionLifecycle {
      */
     private final AgentExecutor agentExecutor;
     /**
-     * checkpointManager 属性，保存当前对象中的业务数据或协作依赖。
+     * checkpointStore 属性，保存当前对象中的业务数据或协作依赖。
      */
-    private final CheckpointManager checkpointManager;
+    private final CheckpointStore checkpointStore;
     /**
      * eventPublisher 属性，保存当前对象中的业务数据或协作依赖。
      */
@@ -95,7 +95,7 @@ final class AgentExecutionLifecycle {
             AgentLoader agentLoader,
             AgentExecutionRepository executionRepository,
             AgentExecutor agentExecutor,
-            CheckpointManager checkpointManager,
+            CheckpointStore checkpointStore,
             EventPublisher eventPublisher,
             AgentRuntimeStateStore stateStore,
             AgentRuntimeEventBridge eventBridge,
@@ -104,7 +104,7 @@ final class AgentExecutionLifecycle {
         this.agentLoader = agentLoader;
         this.executionRepository = executionRepository;
         this.agentExecutor = agentExecutor;
-        this.checkpointManager = checkpointManager;
+        this.checkpointStore = checkpointStore;
         this.eventPublisher = eventPublisher;
         this.stateStore = stateStore;
         this.eventBridge = eventBridge;
@@ -362,7 +362,7 @@ final class AgentExecutionLifecycle {
                                                         runtimeRun));
                                 AgentGraphCheckpointSaver saver = new AgentGraphCheckpointSaver(
                                         actor.tenantId(), execution.getExecutionId(),
-                                        checkpointManager, checkpointRecorder(actor, execution));
+                                        checkpointStore, checkpointRecorder(actor, execution));
                                 var compiled = StateGraphBuilder.fromGraph(agentVersion.getGraph())
                                         .pauseGate(pauseGate(actor, execution))
                                         .build(CompileConfig.builder().checkpointSaver(saver)
@@ -436,11 +436,11 @@ final class AgentExecutionLifecycle {
                                     if (execution.getStatus() == ExecutionStatus.PAUSED) {
                                         // 暂停在最后一个节点期间到达：保存最终结果检查点，
                                         // 恢复时直接返回结果，不重跑节点
-                                        Checkpoint finalCheckpoint =
-                                                checkpointManager.createCheckpoint(
-                                                        actor.tenantId(),
-                                                        execution.getExecutionId(),
-                                                        "graph_final", output);
+                                        Checkpoint finalCheckpoint = new Checkpoint(
+                                                actor.tenantId(),
+                                                execution.getExecutionId(),
+                                                "graph_final", output);
+                                        checkpointStore.save(actor.tenantId(), finalCheckpoint);
                                         checkpointRecorder(actor, execution)
                                                 .accept(finalCheckpoint.getCheckpointId());
                                         sink.next(Map.of(
@@ -593,7 +593,7 @@ final class AgentExecutionLifecycle {
                     throw new IllegalStateException("执行未处于可恢复的暂停状态");
                 }
                 Checkpoint latest =
-                        checkpointManager.loadLatestCheckpoint(actor.tenantId(), executionId);
+                        checkpointStore.loadByExecutionId(actor.tenantId(), executionId);
                 Thread worker = executionWorkers.get(executionId);
                 boolean workerAlive = worker != null && worker.isAlive()
                         && worker != Thread.currentThread();
@@ -649,7 +649,7 @@ final class AgentExecutionLifecycle {
 
     private Execution resumeFromCheckpoint(ActorContext actor, Execution execution) {
         AgentStateMachine.transition(execution.getStatus(), ExecutionStatus.RUNNING);
-        Checkpoint checkpoint = checkpointManager.loadLatestCheckpoint(
+        Checkpoint checkpoint = checkpointStore.loadByExecutionId(
                 actor.tenantId(), execution.getExecutionId());
         if (checkpoint == null) {
             throw new IllegalStateException("无可恢复检查点，拒绝重跑已执行节点");
@@ -746,7 +746,7 @@ final class AgentExecutionLifecycle {
         stateStore.ensureAccessible(actor, execution);
         boolean approvalPaused = execution.getStatus() == ExecutionStatus.PAUSED
                 && AgentGraphCheckpointSaver.isApprovalPending(
-                        checkpointManager.loadLatestCheckpoint(actor.tenantId(), executionId));
+                        checkpointStore.loadByExecutionId(actor.tenantId(), executionId));
         RuntimeException persistenceFailure = null;
         boolean cancellationRequested = false;
         synchronized (execution) {

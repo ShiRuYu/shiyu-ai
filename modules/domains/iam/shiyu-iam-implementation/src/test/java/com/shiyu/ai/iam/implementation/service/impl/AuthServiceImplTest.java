@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.shiyu.ai.iam.implementation.application.identity.LoginContextCodec;
 import com.shiyu.ai.iam.implementation.domain.model.RoleBO;
 import com.shiyu.ai.iam.implementation.domain.model.TenantBO;
 import com.shiyu.ai.iam.implementation.domain.model.UserBO;
@@ -654,7 +655,12 @@ class AuthServiceImplTest {
         Map<String, Object> normal = Map.of("switchMode", "NORMAL", "homeTenantId", 10L);
         assertFalse(
                 (Boolean)
-                        invoke(service, "isDelegatedTenantContext", normal, List.of(active), 11L));
+                        invoke(
+                                service,
+                                "isDelegatedTenantContext",
+                                LoginContextCodec.decode(normal),
+                                List.of(active),
+                                11L));
         Map<String, Object> delegated =
                 Map.of("switchMode", "PARENT_SUPER_ADMIN", "homeTenantId", 10L);
         RoleBO parentSuper = role(7L, 10L, "tenant_super", "Parent");
@@ -667,7 +673,7 @@ class AuthServiceImplTest {
                         invoke(
                                 service,
                                 "isDelegatedTenantContext",
-                                delegated,
+                                LoginContextCodec.decode(delegated),
                                 List.of(assignment(20L, 10L, 7L)),
                                 11L));
         when(tenantRoles.selectRoleById(7L))
@@ -677,7 +683,7 @@ class AuthServiceImplTest {
                         invoke(
                                 service,
                                 "isDelegatedTenantContext",
-                                delegated,
+                                LoginContextCodec.decode(delegated),
                                 List.of(assignment(20L, 10L, 7L)),
                                 11L));
         when(tenantRoles.selectRoleById(7L)).thenReturn(parentSuper);
@@ -686,7 +692,7 @@ class AuthServiceImplTest {
                         invoke(
                                 service,
                                 "isDelegatedTenantContext",
-                                delegated,
+                                LoginContextCodec.decode(delegated),
                                 List.of(active),
                                 99L));
         assertTrue((Boolean) invoke(service, "isTenantSuperRole", parentSuper));

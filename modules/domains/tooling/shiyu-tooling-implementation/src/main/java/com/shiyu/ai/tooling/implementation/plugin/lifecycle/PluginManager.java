@@ -14,7 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * 管理 插件 相关的运行时状态、注册信息或临时数据。
  *
- * <p>插件生命周期调用（init/start/stop）经 {@link PluginSandbox} 执行：超时未返回会
+ * <p>插件生命周期调用（init/start/stop/destroy）经 {@link PluginSandbox} 执行：超时未返回会
  * 中断并失败，插件异常不会直接拖垮调用线程。沙箱不做代码级隔离，同进程插件仍需
  * 事先通过签名校验（见 {@code PluginLoader}），真正隔离的执行路径是 Worker 进程。
  */
@@ -121,12 +121,39 @@ public class PluginManager {
         }
     }
 
-    /** 卸载插件 */
+    /**
+     * 卸载插件：先停止，再销毁实例，最后移除注册信息。destroy 异常或超时只记录日志，
+     * 不阻断卸载；重复卸载时实例已移除，不会重复销毁。ClassLoader 的关闭由
+     * {@code PluginRegistry.uninstall} 在此之后调用 {@code PluginLoader} 完成。
+     */
     public void uninstall(String pluginId) {
+        Plugin plugin = instances.get(pluginId);
         stop(pluginId);
+        if (plugin != null) {
+            destroyQuietly(pluginId, plugin);
+        }
         descriptors.remove(pluginId);
         instances.remove(pluginId);
         log.info("插件已卸载: {}", pluginId);
+    }
+
+    /** 销毁插件实例，异常或超时只记录不抛出。 */
+    private void destroyQuietly(String pluginId, Plugin plugin) {
+        try {
+            sandbox.executeInSandbox(
+                    pluginId,
+                    () -> {
+                        plugin.destroy();
+                        return null;
+                    });
+        } catch (Exception e) {
+            log.warn(
+                    "插件销毁失败（不阻断卸载）: pluginIdLength={}, errorType={},"
+                            + " errorMessageLength={}",
+                    valueLength(pluginId),
+                    e.getClass().getSimpleName(),
+                    valueLength(e.getMessage()));
+        }
     }
 
     /** 获取插件描述 */

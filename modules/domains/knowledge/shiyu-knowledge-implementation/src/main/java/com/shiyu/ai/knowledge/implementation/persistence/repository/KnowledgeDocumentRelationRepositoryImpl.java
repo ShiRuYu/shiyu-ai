@@ -12,6 +12,7 @@ import com.shiyu.ai.knowledge.implementation.persistence.mapper.KnowledgeDocumen
 
 import jakarta.annotation.Resource;
 
+
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -81,8 +82,8 @@ public class KnowledgeDocumentRelationRepositoryImpl
     }
 
     private List<KnowledgeDocumentRelationBO> convert(QueryWrapper wrapper) {
-        return MapstructUtils.convert(
-                mapper.selectListByQuery(wrapper), KnowledgeDocumentRelationBO.class);
+        List<KnowledgeDocumentRelationDO> records = mapper.selectListByQuery(wrapper);
+        return MapstructUtils.convert(records, KnowledgeDocumentRelationBO.class);
     }
 
     private static void requireTenant(TenantId tenantId) {

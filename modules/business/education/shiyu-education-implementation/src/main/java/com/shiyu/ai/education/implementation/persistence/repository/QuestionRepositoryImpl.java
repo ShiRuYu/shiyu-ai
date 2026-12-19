@@ -3,6 +3,7 @@ package com.shiyu.ai.education.implementation.persistence.repository;
 import com.mybatisflex.core.query.QueryWrapper;
 import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
+import com.shiyu.ai.education.implementation.domain.QuestionType;
 import com.shiyu.ai.education.implementation.domain.model.QuestionBO;
 import com.shiyu.ai.education.implementation.persistence.dataobject.QuestionDO;
 import com.shiyu.ai.education.implementation.persistence.mapper.QuestionMapper;
@@ -71,6 +72,18 @@ public class QuestionRepositoryImpl
                 QuestionBO.class);
     }
 
+    @Override
+    public List<QuestionBO> selectByIds(TenantId tenantId, List<Long> ids) {
+        if (ids == null || ids.isEmpty()) return List.of();
+        return MapstructUtils.convert(
+                questionMapper.selectListByQuery(
+                        QueryWrapper.create()
+                                .eq("tenant_id", tenantId.value())
+                                .in("id", ids)
+                                .eq("del_flag", 0)),
+                QuestionBO.class);
+    }
+
     public PageData<QuestionBO> selectPage(TenantId tenantId, int pageNum, int pageSize) {
         com.mybatisflex.core.paginate.Page<QuestionDO> page =
                 questionMapper.paginate(
@@ -105,10 +118,12 @@ public class QuestionRepositoryImpl
                 QuestionBO.class);
     }
 
-    public List<QuestionBO> selectByType(TenantId tenantId, String type) {
+    public List<QuestionBO> selectByType(TenantId tenantId, QuestionType type) {
         return MapstructUtils.convert(
                 questionMapper.selectListByQuery(
-                        QueryWrapper.create().eq("tenant_id", tenantId.value()).eq("type", type)),
+                        QueryWrapper.create()
+                                .eq("tenant_id", tenantId.value())
+                                .eq("type", type.getCode())),
                 QuestionBO.class);
     }
 

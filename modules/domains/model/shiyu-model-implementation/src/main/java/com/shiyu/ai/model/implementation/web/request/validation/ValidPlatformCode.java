@@ -14,24 +14,12 @@ import java.lang.annotation.Target;
 @Constraint(validatedBy = {PlatformCodeValidator.class})
 public @interface ValidPlatformCode {
 
-    /**
-     * 执行 ValidPlatformCode 相关业务数据，并返回处理结果。
-     *
-     * @return 返回 ValidPlatformCode 相关操作生成的结果数据。
-     */
+    /** 校验失败时的默认错误消息，列出全部合法平台编码。 */
     String message() default "平台编码非法，仅支持 OPENAI、DEEPSEEK、OPENROUTER、SILICON_FLOW、OLLAMA";
 
-    /**
-     * 执行 ValidPlatformCode 相关业务数据，并返回处理结果。
-     *
-     * @return 返回 ValidPlatformCode 相关操作生成的结果数据。
-     */
+    /** 校验分组；默认空数组表示 Default 分组，标准约束注解元素。 */
     Class<?>[] groups() default {};
 
-    /**
-     * 执行 ValidPlatformCode 相关业务数据，并返回处理结果。
-     *
-     * @return 返回 ValidPlatformCode 相关操作生成的结果数据。
-     */
+    /** 约束负载，供调用方附加元数据；本校验不使用，标准约束注解元素。 */
     Class<? extends Payload>[] payload() default {};
 }

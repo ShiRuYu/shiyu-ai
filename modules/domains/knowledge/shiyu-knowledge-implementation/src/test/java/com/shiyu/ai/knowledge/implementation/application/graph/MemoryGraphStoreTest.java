@@ -1,5 +1,6 @@
 package com.shiyu.ai.knowledge.implementation.application.graph;
 
+import com.shiyu.ai.knowledge.implementation.domain.RelationType;
 import com.shiyu.ai.knowledge.implementation.infrastructure.graph.MemoryGraphStore;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -44,11 +45,11 @@ class MemoryGraphStoreTest {
         when(relations.findBySpace(TENANT, 10L))
                 .thenReturn(
                         List.of(
-                                relation(1L, 2L, "PRE"),
-                                relation(2L, 3L, "NEXT"),
-                                relation(1L, 3L, "RELATED"),
-                                relation(3L, 1L, "INCLUDE"),
-                                relation(3L, 2L, "UNKNOWN")));
+                                relation(1L, 2L, RelationType.PRE),
+                                relation(2L, 3L, RelationType.NEXT),
+                                relation(1L, 3L, RelationType.RELATED),
+                                relation(3L, 1L, RelationType.INCLUDE),
+                                relation(3L, 2L, null)));
         MemoryGraphStore store = new MemoryGraphStore(knowledge, relations);
 
         GraphNode first = store.getNode(TENANT, 1L);
@@ -57,6 +58,11 @@ class MemoryGraphStoreTest {
         assertEquals(List.of(1L, 3L), store.children(TENANT, 2L));
         assertEquals(List.of(3L), store.related(TENANT, 1L));
         assertEquals(2, store.edges(TENANT, 1L).size());
+        // 未知存量类型加载为 null：边保留但不参与父子/相关分类，且不崩溃
+        assertTrue(
+                store.edges(TENANT, 3L).stream()
+                        .anyMatch(edge -> edge.getTargetId() == 2L && edge.getType() == null));
+        assertEquals(List.of(1L), store.parents(TENANT, 3L));
         assertTrue(store.getParentNodes(TENANT, 1L).stream().allMatch(node -> node.getId() == 2L));
         assertEquals(2, store.getChildNodes(TENANT, 2L).size());
         assertEquals(1, store.getRelatedNodes(TENANT, 1L).size());
@@ -71,8 +77,8 @@ class MemoryGraphStoreTest {
         assertTrue(store.findMissingPrerequisites(TENANT, 1L, Set.of(2L)).isEmpty());
 
         store.addNode(TENANT, GraphNode.of(1L, "N1", "n1"));
-        store.addEdge(TENANT, 1L, 2L, "PRE", 1D);
-        store.removeEdge(TENANT, 1L, 2L, "PRE");
+        store.addEdge(TENANT, 1L, 2L, RelationType.PRE, 1D);
+        store.removeEdge(TENANT, 1L, 2L, RelationType.PRE);
         store.removeNode(TENANT, 1L);
         store.loadAll();
         assertNull(store.getNode(TENANT, 99L));
@@ -103,7 +109,7 @@ class MemoryGraphStoreTest {
         return value;
     }
 
-    private static KnowledgeRelationBO relation(Long source, Long target, String type) {
+    private static KnowledgeRelationBO relation(Long source, Long target, RelationType type) {
         KnowledgeRelationBO value = new KnowledgeRelationBO();
         value.setSpaceId(10L);
         value.setSourceId(source);

@@ -11,7 +11,7 @@ import com.shiyu.ai.agent.contract.runtime.AiRunStatus;
 import com.shiyu.ai.agent.implementation.cache.AgentCacheManager;
 import com.shiyu.ai.agent.implementation.cache.AgentLoader;
 import com.shiyu.ai.agent.implementation.checkpoint.Checkpoint;
-import com.shiyu.ai.agent.implementation.checkpoint.CheckpointManager;
+import com.shiyu.ai.agent.implementation.checkpoint.CheckpointStore;
 import com.shiyu.ai.agent.implementation.domain.model.AgentExecutionBO;
 import com.shiyu.ai.agent.implementation.event.model.AgentExecutionCompletedEvent;
 import com.shiyu.ai.agent.implementation.event.model.AgentExecutionFailedEvent;
@@ -168,7 +168,7 @@ class AgentExecutionLifecycleRecoveryTest {
                     unsafe.equals("tenant") ? new TenantId(8) : ACTOR.tenantId(),
                     unsafe.equals("execution") ? "other" : paused.getExecutionId(),
                     "checkpoint", node, unsafe.equals("legacy") ? null : "next", Map.of());
-            when(f.checkpoints.loadLatestCheckpoint(ACTOR.tenantId(), paused.getExecutionId()))
+            when(f.checkpoints.loadByExecutionId(ACTOR.tenantId(), paused.getExecutionId()))
                     .thenReturn(checkpoint);
 
             assertThrows(IllegalStateException.class,
@@ -184,7 +184,7 @@ class AgentExecutionLifecycleRecoveryTest {
                 ExecutionStatus.CANCELLED, ExecutionStatus.PAUSED)) {
             Fixture f = new Fixture();
             Execution paused = f.persistPaused();
-            when(f.checkpoints.loadLatestCheckpoint(ACTOR.tenantId(), paused.getExecutionId()))
+            when(f.checkpoints.loadByExecutionId(ACTOR.tenantId(), paused.getExecutionId()))
                     .thenReturn(new Checkpoint(ACTOR.tenantId(), paused.getExecutionId(), "final", "graph_final", null, Map.of()));
             when(f.store.claimPausedForResume(ACTOR, paused)).thenReturn(true);
             when(f.executor.resumeFromCheckpoint(any(), any(), any(), any(), any(), any(), any(), any()))
@@ -218,7 +218,7 @@ class AgentExecutionLifecycleRecoveryTest {
             paused.pause();
             when(f.store.active(paused.getExecutionId())).thenReturn(paused);
             // 没有存活工作线程时恢复统一走检查点续跑，抢占仍是唯一闸门
-            when(f.checkpoints.loadLatestCheckpoint(ACTOR.tenantId(), paused.getExecutionId()))
+            when(f.checkpoints.loadByExecutionId(ACTOR.tenantId(), paused.getExecutionId()))
                     .thenReturn(new Checkpoint(ACTOR.tenantId(), paused.getExecutionId(),
                             "final", "graph_final", null, Map.of("restored", true)));
             when(f.store.claimPausedForResume(ACTOR, paused)).thenReturn(claimed);
@@ -249,7 +249,7 @@ class AgentExecutionLifecycleRecoveryTest {
         for (String reason : List.of("missing-runtime", "rejected", "wrong-run", "claim-lost")) {
             Fixture f = new Fixture();
             Execution paused = f.persistPaused();
-            when(f.checkpoints.loadLatestCheckpoint(ACTOR.tenantId(), paused.getExecutionId()))
+            when(f.checkpoints.loadByExecutionId(ACTOR.tenantId(), paused.getExecutionId()))
                     .thenReturn(new Checkpoint(ACTOR.tenantId(), paused.getExecutionId(), "approval", "__agent_approval_pending__",
                             "tool", Map.of("agentApprovalId", "approval-1")));
             if (!reason.equals("missing-runtime")) {
@@ -305,7 +305,7 @@ class AgentExecutionLifecycleRecoveryTest {
         for (boolean consistent : List.of(true, false)) {
             Fixture f = new Fixture();
             Execution paused = f.persistPaused();
-            when(f.checkpoints.loadLatestCheckpoint(ACTOR.tenantId(), paused.getExecutionId()))
+            when(f.checkpoints.loadByExecutionId(ACTOR.tenantId(), paused.getExecutionId()))
                     .thenReturn(new Checkpoint(ACTOR.tenantId(), paused.getExecutionId(), "final", "graph_final", null, Map.of()));
             when(f.store.claimPausedForResume(ACTOR, paused)).thenReturn(true);
             when(f.executor.resumeFromCheckpoint(any(), any(), any(), any(), any(), any(), any(), any()))
@@ -414,7 +414,7 @@ class AgentExecutionLifecycleRecoveryTest {
     private static final class Fixture {
         private final AgentCacheManager cache = mock(AgentCacheManager.class);
         private final AgentExecutor executor = mock(AgentExecutor.class);
-        private final CheckpointManager checkpoints = mock(CheckpointManager.class);
+        private final CheckpointStore checkpoints = mock(CheckpointStore.class);
         private final EventPublisher publisher = mock(EventPublisher.class);
         private final AgentRuntimeStateStore store = mock(AgentRuntimeStateStore.class);
         private final AgentRuntimeEventBridge bridge = mock(AgentRuntimeEventBridge.class);

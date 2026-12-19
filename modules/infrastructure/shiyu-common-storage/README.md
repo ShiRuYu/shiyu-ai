@@ -14,7 +14,6 @@
 - `/api/iam/files` 提供配置查询、列表、上传、下载和删除：配置/列表要求 `file:list`，上传要求 `file:upload`，删除要求 `file:delete`；下载/删除还会验证对象键属于当前租户的命名空间。
 - 提供文件安全扫描、存储后端迁移 runner，以及嵌入式数据库备份、清单和恢复前校验能力。迁移不会随普通请求隐式执行。
 - Redis 适配提供幂等键、租约和限流等短期状态能力；`shiyu.infrastructure.redis.provider` 默认 `disabled`，此时使用 JVM 内本地实现，本地状态不具备跨实例共享或分布式协调保证。设置为 `redis` 才会装配 Redis provider。
-- `VectorIndexStore` 定义按命名空间 upsert/search/delete 的接口；本模块没有该接口的实现。通用向量引擎适配位于 `shiyu-common-vector`。
 - 本模块提供存储适配而非租户授权。调用者必须使用可信租户上下文/命名空间；不能假设每种存储后端自动完成租户隔离。
 
 ## 文件与短期状态调用链
@@ -23,9 +22,9 @@
 2. `ResumableUploadService` 管理分片上传会话；`StorageMetadataStore` 的 JDBC/Noop 实现决定元数据是否可持久查询。Noop 不是数据库元数据的等价替代。
 3. `FileController` 接收 `/api/iam/files` 请求，在调用存储前执行接口权限和租户对象键检查；文件内容的存放位置不决定用户是否有权访问。
 4. `FileStorageMigrationRunner` 只在明确开启迁移配置时搬迁对象；`EmbeddedBackupService` 与 `BackupManifestContributor` 服务于嵌入式数据备份及恢复核对。
-5. `IdempotencyStore`、`LeaseStore`、`RateLimitStore` 分别有本地与 Redis 路径。本地实现适合单进程，不提供跨节点一致性。
+5. `IdempotencyStore`、`DistributedLeaseStore`、`RateLimitStore` 分别有本地与 Redis 路径。本地实现适合单进程，不提供跨节点一致性。
 
-S3 SDK 在存储模块是可选依赖；可执行应用使用 S3/MinIO 时，还必须启用 Bootstrap 的 `s3` Maven profile。`VectorIndexStore` 只是存储侧端口，不能误认为本模块实现了向量检索引擎。
+S3 SDK 在存储模块是可选依赖；可执行应用使用 S3/MinIO 时，还必须启用 Bootstrap 的 `s3` Maven profile。向量检索引擎适配位于 `shiyu-common-vector`，本模块不实现向量检索。
 
 ## 使用前提与示例
 

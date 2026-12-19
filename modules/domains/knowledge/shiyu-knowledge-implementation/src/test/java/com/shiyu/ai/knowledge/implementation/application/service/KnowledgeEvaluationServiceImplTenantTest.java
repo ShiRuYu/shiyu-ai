@@ -13,7 +13,7 @@ import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.UserId;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeSpaceService;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeEvaluationCaseBO;
-import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeEnterpriseRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeRecordRepository;
 import com.shiyu.ai.knowledge.implementation.infrastructure.index.service.KnowledgeIndexService;
 
 import org.junit.jupiter.api.Test;
@@ -25,7 +25,7 @@ class KnowledgeEvaluationServiceImplTenantTest {
 
     @Test
     void scopesEvaluationDeletionToActorTenant() {
-        KnowledgeEnterpriseRepository repository = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeRecordRepository repository = mock(KnowledgeRecordRepository.class);
         KnowledgeSpaceService spaces = mock(KnowledgeSpaceService.class);
         KnowledgeEvaluationCaseBO evaluation = new KnowledgeEvaluationCaseBO();
         evaluation.setId(8L);
@@ -46,7 +46,7 @@ class KnowledgeEvaluationServiceImplTenantTest {
 
     @Test
     void rejectsMissingActorBeforeRepositoryAccess() {
-        KnowledgeEnterpriseRepository repository = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeRecordRepository repository = mock(KnowledgeRecordRepository.class);
         KnowledgeEvaluationServiceImpl service =
                 new KnowledgeEvaluationServiceImpl(
                         repository,

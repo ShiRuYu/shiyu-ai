@@ -13,7 +13,7 @@ import com.shiyu.ai.common.thread.api.ThreadPoolManager;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.TenantScope;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeIngestionJobBO;
-import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeEnterpriseRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeIndexRebuildRepository;
 import com.shiyu.ai.knowledge.implementation.infrastructure.index.service.KnowledgeIndexService;
 
 import org.junit.jupiter.api.AfterEach;
@@ -35,7 +35,7 @@ class KnowledgeIndexRebuildWorkerTest {
     @Test
     void retriesFailedRebuildWhileAttemptsRemain() {
         TenantScope.set(TENANT);
-        KnowledgeEnterpriseRepository enterprise = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeIndexRebuildRepository enterprise = mock(KnowledgeIndexRebuildRepository.class);
         KnowledgeIndexService index = mock(KnowledgeIndexService.class);
         ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
         ScheduledFuture<?> heartbeat = mock(ScheduledFuture.class);
@@ -75,7 +75,7 @@ class KnowledgeIndexRebuildWorkerTest {
     @Test
     void completesRebuildAndMarksJobSucceeded() {
         TenantScope.set(TENANT);
-        KnowledgeEnterpriseRepository enterprise = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeIndexRebuildRepository enterprise = mock(KnowledgeIndexRebuildRepository.class);
         KnowledgeIndexService index = mock(KnowledgeIndexService.class);
         ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
         ScheduledFuture<?> heartbeat = mock(ScheduledFuture.class);
@@ -113,7 +113,7 @@ class KnowledgeIndexRebuildWorkerTest {
     }
 
     private static void stubClaimedJob(
-            KnowledgeEnterpriseRepository enterprise, KnowledgeIngestionJobBO job) {
+            KnowledgeIndexRebuildRepository enterprise, KnowledgeIngestionJobBO job) {
         when(enterprise.claimIndexRebuildJob(TENANT, 7L)).thenReturn(job);
         when(enterprise.claimIndexRebuildLease(TENANT, 5L, 7L)).thenReturn(8L);
         when(enterprise.beginIndexRebuildAttempt(TENANT, 7L, 4L)).thenReturn(true);

@@ -9,7 +9,8 @@ import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.TenantScope;
 import com.shiyu.ai.model.implementation.domain.event.ModelCallEvent;
 import com.shiyu.ai.model.implementation.infrastructure.service.ModelManager;
-import com.shiyu.ai.model.implementation.infrastructure.adapter.impl.DeepSeekHttpProvider;
+import com.shiyu.ai.model.implementation.infrastructure.adapter.impl.DeepSeekPlatformAdapter;
+import com.shiyu.ai.model.implementation.infrastructure.port.ModelAdapter;
 import com.shiyu.ai.model.implementation.infrastructure.adapter.impl.GenericPlatformAdapter;
 import com.shiyu.ai.model.implementation.infrastructure.chat.impl.ChatEngineImpl;
 import com.shiyu.ai.model.implementation.infrastructure.gateway.model.ModelRoutePolicy;
@@ -42,13 +43,11 @@ class ChatEngineImplTest {
     @Test
     void defaultAliasUsesTenantDefaultDeepSeekForChatAndStream() {
         ModelManager manager = mock(ModelManager.class);
-        DeepSeekHttpProvider provider = mock(DeepSeekHttpProvider.class);
+        ModelAdapter provider = stubNativeAdapter(manager, "DEEPSEEK");
         when(manager.getDefaultPlatform()).thenAnswer(invocation -> {
             assertEquals(new TenantId(7), TenantScope.current().orElse(null));
             return "DEEPSEEK";
         });
-        when(manager.getDeepSeekProvider()).thenReturn(provider);
-        when(provider.isAvailable()).thenReturn(true);
         when(provider.chat(any())).thenReturn(ChatResponse.builder()
                 .success(true).content("ok").platform("DEEPSEEK")
                 .model("deepseek-flash").build());
@@ -72,7 +71,7 @@ class ChatEngineImplTest {
         java.util.concurrent.atomic.AtomicReference<TenantId> selectedTenant =
                 new java.util.concurrent.atomic.AtomicReference<>();
         ChatModel model = mock(ChatModel.class);
-        when(manager.getChatModel("OPENAI", "gpt")).thenAnswer(invocation -> {
+        when(stubAdapter(manager, "OPENAI").getChatModel("gpt")).thenAnswer(invocation -> {
             selectedTenant.set(TenantScope.current().orElse(null));
             return model;
         });
@@ -86,7 +85,7 @@ class ChatEngineImplTest {
         assertEquals(new TenantId(7L), selectedTenant.get());
 
         StreamingChatModel streaming = mock(StreamingChatModel.class);
-        when(manager.getStreamingChatModel("OPENAI", "gpt")).thenAnswer(invocation -> {
+        when(stubAdapter(manager, "OPENAI").getStreamingChatModel("gpt")).thenAnswer(invocation -> {
             selectedTenant.set(TenantScope.current().orElse(null));
             return streaming;
         });
@@ -101,7 +100,7 @@ class ChatEngineImplTest {
         ModelManager manager = mock(ModelManager.class);
         ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
         ChatModel model = mock(ChatModel.class);
-        when(manager.getChatModel("OPENAI", "gpt")).thenReturn(model);
+        when(stubAdapter(manager, "OPENAI").getChatModel("gpt")).thenReturn(model);
         AiMessage aiMessage = mock(AiMessage.class);
         when(aiMessage.text()).thenReturn(null);
         when(aiMessage.toolExecutionRequests()).thenReturn(List.of());
@@ -129,7 +128,7 @@ class ChatEngineImplTest {
     void streamEmitsProviderMetadataAndFailedEventWhenCallbackErrors() {
         ModelManager manager = mock(ModelManager.class);
         StreamingChatModel model = mock(StreamingChatModel.class);
-        when(manager.getStreamingChatModel("OPENAI", "gpt")).thenReturn(model);
+        when(stubAdapter(manager, "OPENAI").getStreamingChatModel("gpt")).thenReturn(model);
         doAnswer(
                         invocation -> {
                             var handler =
@@ -183,7 +182,7 @@ class ChatEngineImplTest {
                                                 && "done".equals(e.getContent())));
 
         StreamingChatModel failing = mock(StreamingChatModel.class);
-        when(manager.getStreamingChatModel("OPENAI", "failed")).thenReturn(failing);
+        when(stubAdapter(manager, "OPENAI").getStreamingChatModel("failed")).thenReturn(failing);
         doAnswer(
                         invocation -> {
                             var handler =
@@ -215,7 +214,7 @@ class ChatEngineImplTest {
         ModelManager manager = mock(ModelManager.class);
         ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
         ChatModel model = mock(ChatModel.class);
-        when(manager.getChatModel("OPENAI", "gpt")).thenReturn(model);
+        when(stubAdapter(manager, "OPENAI").getChatModel("gpt")).thenReturn(model);
         when(model.chat(any(dev.langchain4j.model.chat.request.ChatRequest.class)))
                 .thenReturn(
                         dev.langchain4j.model.chat.response.ChatResponse.builder()
@@ -239,7 +238,7 @@ class ChatEngineImplTest {
         ModelManager manager = mock(ModelManager.class);
         ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
         ChatModel model = mock(ChatModel.class);
-        when(manager.getChatModel("OPENAI", "gpt")).thenReturn(model);
+        when(stubAdapter(manager, "OPENAI").getChatModel("gpt")).thenReturn(model);
         when(model.chat(any(dev.langchain4j.model.chat.request.ChatRequest.class)))
                 .thenReturn(
                         dev.langchain4j.model.chat.response.ChatResponse.builder()
@@ -292,7 +291,7 @@ class ChatEngineImplTest {
     void streamEmitsLifecycleAndUsageEvents() {
         ModelManager manager = mock(ModelManager.class);
         StreamingChatModel model = mock(StreamingChatModel.class);
-        when(manager.getStreamingChatModel("OPENAI", "gpt")).thenReturn(model);
+        when(stubAdapter(manager, "OPENAI").getStreamingChatModel("gpt")).thenReturn(model);
         doAnswer(
                         invocation -> {
                             dev.langchain4j.model.chat.response.StreamingChatResponseHandler
@@ -335,7 +334,7 @@ class ChatEngineImplTest {
     void streamPropagatesProviderErrorAfterFailureEvent() {
         ModelManager manager = mock(ModelManager.class);
         StreamingChatModel model = mock(StreamingChatModel.class);
-        when(manager.getStreamingChatModel("OPENAI", "gpt")).thenReturn(model);
+        when(stubAdapter(manager, "OPENAI").getStreamingChatModel("gpt")).thenReturn(model);
         doAnswer(
                         invocation -> {
                             dev.langchain4j.model.chat.response.StreamingChatResponseHandler
@@ -360,7 +359,7 @@ class ChatEngineImplTest {
     void nativeMessageValidationRejectsUnsupportedFileContent() {
         ModelManager manager = mock(ModelManager.class);
         ChatModel model = mock(ChatModel.class);
-        when(manager.getChatModel("OPENAI", "gpt")).thenReturn(model);
+        when(stubAdapter(manager, "OPENAI").getChatModel("gpt")).thenReturn(model);
         ChatMessage file =
                 new ChatMessage(
                         "user",
@@ -382,7 +381,7 @@ class ChatEngineImplTest {
     void chatEstimatesUsageAndMapsToolCallsWhenProviderOmitsUsage() {
         ModelManager manager = mock(ModelManager.class);
         ChatModel model = mock(ChatModel.class);
-        when(manager.getChatModel("OPENAI", "gpt")).thenReturn(model);
+        when(stubAdapter(manager, "OPENAI").getChatModel("gpt")).thenReturn(model);
         dev.langchain4j.agent.tool.ToolExecutionRequest call =
                 dev.langchain4j.agent.tool.ToolExecutionRequest.builder()
                         .id("call-1")
@@ -409,7 +408,7 @@ class ChatEngineImplTest {
     void translatesSystemAssistantToolImageAndAudioMessages() {
         ModelManager manager = mock(ModelManager.class);
         ChatModel model = mock(ChatModel.class);
-        when(manager.getChatModel("OPENAI", "gpt")).thenReturn(model);
+        when(stubAdapter(manager, "OPENAI").getChatModel("gpt")).thenReturn(model);
         when(model.chat(any(dev.langchain4j.model.chat.request.ChatRequest.class)))
                 .thenReturn(
                         dev.langchain4j.model.chat.response.ChatResponse.builder()
@@ -466,7 +465,7 @@ class ChatEngineImplTest {
     void translatesEmptyAssistantAndToolMessagesAndTextFallbackParts() {
         ModelManager manager = mock(ModelManager.class);
         ChatModel model = mock(ChatModel.class);
-        when(manager.getChatModel("OPENAI", "gpt")).thenReturn(model);
+        when(stubAdapter(manager, "OPENAI").getChatModel("gpt")).thenReturn(model);
         when(model.chat(any(dev.langchain4j.model.chat.request.ChatRequest.class)))
                 .thenReturn(
                         dev.langchain4j.model.chat.response.ChatResponse.builder()
@@ -505,11 +504,9 @@ class ChatEngineImplTest {
     }
 
     @Test
-    void deepSeekProviderIsUsedForStructuredChat() {
+    void deepSeekAdapterIsUsedForStructuredChat() {
         ModelManager manager = mock(ModelManager.class);
-        DeepSeekHttpProvider provider = mock(DeepSeekHttpProvider.class);
-        when(manager.getDeepSeekProvider()).thenReturn(provider);
-        when(provider.isAvailable()).thenReturn(true);
+        ModelAdapter provider = stubNativeAdapter(manager, "DEEPSEEK");
         when(provider.chat(any()))
                 .thenReturn(
                         ChatResponse.builder()
@@ -536,7 +533,7 @@ class ChatEngineImplTest {
                 new ModelRoutePolicy(
                         "route-1", 7L, "Primary", List.of("OPENAI:gpt-4o"), 1000, true, 1000));
         ChatModel chat = mock(ChatModel.class);
-        when(manager.getChatModel("OPENAI", "gpt-4o")).thenReturn(chat);
+        when(stubAdapter(manager, "OPENAI").getChatModel("gpt-4o")).thenReturn(chat);
         when(chat.chat(any(dev.langchain4j.model.chat.request.ChatRequest.class)))
                 .thenReturn(
                         dev.langchain4j.model.chat.response.ChatResponse.builder()
@@ -555,7 +552,7 @@ class ChatEngineImplTest {
         assertEquals("routed", engine.chat(request).getContent());
 
         StreamingChatModel streaming = mock(StreamingChatModel.class);
-        when(manager.getStreamingChatModel("OPENAI", "gpt-4o")).thenReturn(streaming);
+        when(stubAdapter(manager, "OPENAI").getStreamingChatModel("gpt-4o")).thenReturn(streaming);
         doAnswer(
                         invocation -> {
                             dev.langchain4j.model.chat.response.StreamingChatResponseHandler
@@ -592,7 +589,7 @@ class ChatEngineImplTest {
                 new ModelRoutePolicy(
                         "route-1", 7L, "Primary", List.of("OPENAI:gpt-4o"), 1000, true, 1000));
         ChatModel chat = mock(ChatModel.class);
-        when(manager.getChatModel("OPENAI", "gpt-4o")).thenReturn(chat);
+        when(stubAdapter(manager, "OPENAI").getChatModel("gpt-4o")).thenReturn(chat);
         when(chat.chat(any(dev.langchain4j.model.chat.request.ChatRequest.class)))
                 .thenReturn(
                         dev.langchain4j.model.chat.response.ChatResponse.builder()
@@ -626,9 +623,7 @@ class ChatEngineImplTest {
     @Test
     void appliesRouteTokenLimitToSynchronousAndStreamingProviderRequests() {
         ModelManager manager = mock(ModelManager.class);
-        DeepSeekHttpProvider provider = mock(DeepSeekHttpProvider.class);
-        when(manager.getDeepSeekProvider()).thenReturn(provider);
-        when(provider.isAvailable()).thenReturn(true);
+        ModelAdapter provider = stubNativeAdapter(manager, "DEEPSEEK");
         when(provider.chat(any()))
                 .thenReturn(ChatResponse.builder().success(true).content("ok").build());
         when(provider.stream(any()))
@@ -674,11 +669,9 @@ class ChatEngineImplTest {
     @Test
     void routeTimeoutCancelsAStalledProviderStream() {
         ModelManager manager = mock(ModelManager.class);
-        DeepSeekHttpProvider provider = mock(DeepSeekHttpProvider.class);
+        ModelAdapter provider = stubNativeAdapter(manager, "DEEPSEEK");
         java.util.concurrent.atomic.AtomicBoolean cancelled =
                 new java.util.concurrent.atomic.AtomicBoolean();
-        when(manager.getDeepSeekProvider()).thenReturn(provider);
-        when(provider.isAvailable()).thenReturn(true);
         when(provider.stream(any()))
                 .thenReturn(Flux.<ChatResponse>never().doOnCancel(() -> cancelled.set(true)));
         ModelRouter router = new ModelRouter();
@@ -772,7 +765,7 @@ class ChatEngineImplTest {
     void streamCoversThinkingToolCallsEmptyDeltasAndFinalFlush() {
         ModelManager manager = mock(ModelManager.class);
         StreamingChatModel model = mock(StreamingChatModel.class);
-        when(manager.getStreamingChatModel("OPENAI", "gpt")).thenReturn(model);
+        when(stubAdapter(manager, "OPENAI").getStreamingChatModel("gpt")).thenReturn(model);
         doAnswer(
                         invocation -> {
                             dev.langchain4j.model.chat.response.StreamingChatResponseHandler
@@ -853,13 +846,7 @@ class ChatEngineImplTest {
                         .getErrorMessage());
 
         ModelManager deepManager = mock(ModelManager.class);
-        com.shiyu.ai.model.implementation.infrastructure.adapter.impl.DeepSeekHttpProvider
-                deepSeek =
-                        mock(
-                                com.shiyu.ai.model.implementation.infrastructure.adapter.impl
-                                        .DeepSeekHttpProvider.class);
-        when(deepManager.getDeepSeekProvider()).thenReturn(deepSeek);
-        when(deepSeek.isAvailable()).thenReturn(true);
+        ModelAdapter deepSeek = stubNativeAdapter(deepManager, "DEEPSEEK");
         when(deepSeek.stream(any()))
                 .thenReturn(Flux.just(ChatResponse.builder().eventType("USAGE").build()));
         List<ChatResponse> deepEvents =
@@ -868,7 +855,7 @@ class ChatEngineImplTest {
         assertEquals(1, deepEvents.size());
 
         ModelManager unavailable = mock(ModelManager.class);
-        when(unavailable.getStreamingChatModel("OPENAI", "missing")).thenReturn(null);
+        when(stubAdapter(unavailable, "OPENAI").getStreamingChatModel("missing")).thenReturn(null);
         assertThrows(
                 Exception.class,
                 () ->
@@ -879,9 +866,14 @@ class ChatEngineImplTest {
     @Test
     void rejectsUnavailableDeepSeekAndHandlesNullProviderResponse() {
         ModelManager deepManager = mock(ModelManager.class);
-        DeepSeekHttpProvider provider = mock(DeepSeekHttpProvider.class);
-        when(deepManager.getDeepSeekProvider()).thenReturn(provider);
-        when(provider.isAvailable()).thenReturn(false);
+        when(deepManager.getAdapter("DEEPSEEK"))
+                .thenReturn(
+                        new DeepSeekPlatformAdapter(
+                                "DEEPSEEK",
+                                "https://api.deepseek.com",
+                                "",
+                                "deepseek-chat",
+                                "deepseek-chat"));
         ChatEngineImpl engine =
                 new ChatEngineImpl(deepManager, mock(ApplicationEventPublisher.class));
         assertFalse(engine.chat(request("DEEPSEEK", "deepseek-chat")).isSuccess());
@@ -891,7 +883,7 @@ class ChatEngineImplTest {
 
         ModelManager manager = mock(ModelManager.class);
         ChatModel model = mock(ChatModel.class);
-        when(manager.getChatModel("OPENAI", "gpt")).thenReturn(model);
+        when(stubAdapter(manager, "OPENAI").getChatModel("gpt")).thenReturn(model);
         when(model.chat(any(dev.langchain4j.model.chat.request.ChatRequest.class)))
                 .thenReturn(null);
         assertFalse(
@@ -904,7 +896,7 @@ class ChatEngineImplTest {
     void serializesToolDefinitionsAndRejectsMalformedToolDefinitions() {
         ModelManager manager = mock(ModelManager.class);
         ChatModel model = mock(ChatModel.class);
-        when(manager.getChatModel("OPENAI", "gpt")).thenReturn(model);
+        when(stubAdapter(manager, "OPENAI").getChatModel("gpt")).thenReturn(model);
         when(model.chat(any(dev.langchain4j.model.chat.request.ChatRequest.class)))
                 .thenReturn(
                         dev.langchain4j.model.chat.response.ChatResponse.builder()
@@ -951,7 +943,7 @@ class ChatEngineImplTest {
                 new ModelRoutePolicy(
                         "route-mm", 7L, "MM", List.of("OPENAI:gpt-4o"), 1000, true, 1000));
         ChatModel model = mock(ChatModel.class);
-        when(manager.getChatModel("OPENAI", "gpt-4o")).thenReturn(model);
+        when(stubAdapter(manager, "OPENAI").getChatModel("gpt-4o")).thenReturn(model);
         when(model.chat(any(dev.langchain4j.model.chat.request.ChatRequest.class)))
                 .thenReturn(
                         dev.langchain4j.model.chat.response.ChatResponse.builder()
@@ -995,9 +987,7 @@ class ChatEngineImplTest {
                         1000,
                         false,
                         1000));
-        DeepSeekHttpProvider provider = mock(DeepSeekHttpProvider.class);
-        when(manager.getDeepSeekProvider()).thenReturn(provider);
-        when(provider.isAvailable()).thenReturn(true);
+        ModelAdapter provider = stubNativeAdapter(manager, "DEEPSEEK");
         when(provider.chat(any()))
                 .thenReturn(
                         ChatResponse.builder()
@@ -1037,9 +1027,9 @@ class ChatEngineImplTest {
                         1000));
         StreamingChatModel first = mock(StreamingChatModel.class);
         StreamingChatModel second = mock(StreamingChatModel.class);
-        when(manager.getStreamingChatModel("OPENAI", "gpt-4o")).thenReturn(first);
+        when(stubAdapter(manager, "OPENAI").getStreamingChatModel("gpt-4o")).thenReturn(first);
         when(manager.getDefaultPlatform()).thenReturn("OPENAI");
-        when(manager.getStreamingChatModel("OPENAI", "configured")).thenReturn(second);
+        when(stubAdapter(manager, "OPENAI").getStreamingChatModel("configured")).thenReturn(second);
         doAnswer(
                         invocation -> {
                             var handler =
@@ -1119,8 +1109,8 @@ class ChatEngineImplTest {
                         1000));
         StreamingChatModel first = mock(StreamingChatModel.class);
         StreamingChatModel second = mock(StreamingChatModel.class);
-        when(manager.getStreamingChatModel("OPENAI", "gpt-4o")).thenReturn(first);
-        when(manager.getStreamingChatModel("default", "configured")).thenReturn(second);
+        when(stubAdapter(manager, "OPENAI").getStreamingChatModel("gpt-4o")).thenReturn(first);
+        when(stubAdapter(manager, "default").getStreamingChatModel("configured")).thenReturn(second);
         doAnswer(
                         invocation -> {
                             var handler =
@@ -1152,6 +1142,30 @@ class ChatEngineImplTest {
                         new ChatEngineImpl(manager, mock(ApplicationEventPublisher.class), router)
                                 .stream(request).collectList().block());
         verifyNoInteractions(second);
+    }
+
+    /**
+     * 按管理器与平台缓存适配器桩，保证同一测试内多次打桩落在同一个适配器上。
+     */
+    private final java.util.Map<ModelManager, java.util.Map<String, ModelAdapter>> stubAdapters =
+            new java.util.IdentityHashMap<>();
+
+    private ModelAdapter stubAdapter(ModelManager manager, String platform) {
+        return stubAdapters
+                .computeIfAbsent(manager, ignored -> new java.util.HashMap<>())
+                .computeIfAbsent(
+                        platform,
+                        ignored -> {
+                            ModelAdapter adapter = mock(ModelAdapter.class);
+                            when(manager.getAdapter(platform)).thenReturn(adapter);
+                            return adapter;
+                        });
+    }
+
+    private ModelAdapter stubNativeAdapter(ModelManager manager, String platform) {
+        ModelAdapter adapter = stubAdapter(manager, platform);
+        when(adapter.supportsNativeChat()).thenReturn(true);
+        return adapter;
     }
 
     private ChatRequest request(String platform, String model) {

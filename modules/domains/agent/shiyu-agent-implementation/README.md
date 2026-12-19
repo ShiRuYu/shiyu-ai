@@ -20,9 +20,9 @@
 
 1. `AgentDefinitionController`、`AgentVersionController` 和 `AgentVersionCrudController` 管理定义、草稿与版本；`StateGraphBuilder` 验证图节点/边后生成可执行结构。
 2. `NodeFactory`、`NodeInstanceFactory` 按节点类型创建执行实例。知识检索、记忆检索、LLM 与工具节点通过各领域 contract 接入能力，不直接访问外域 Repository。
-3. `AgentExecutor` 与 `AgentRuntimeImpl` 推进执行；`AiRuntimeService` 管理运行记录，`AgentExecutionLifecycle` 和 `AgentRuntimeEventBridge` 将状态及事件写入运行仓储。
+3. `AgentExecutor` 与 `AgentRuntimeImpl` 推进执行；`AiAppService` 管理应用与版本，`AiRuntimeService` 管理运行记录，`AgentExecutionLifecycle` 和 `AgentRuntimeEventBridge` 将状态及事件写入运行仓储。
 4. `ContextAssemblyService` 根据检索端口与 `DefaultContextPolicy` 组织上下文；`ToolExecutionPipeline` 配合 `ToolApprovalService` 处理需要批准的工具执行。
-5. `CheckpointManager` 管理执行恢复点，`EvaluationService` 和评估仓储保存数据集/运行结果；`ExecutionController`、`EvaluationController` 等 Web 入口分别暴露执行与评估功能。
+5. `CheckpointStore` 管理执行恢复点，`EvaluationService` 和评估仓储保存数据集/运行结果；`ExecutionController`、`EvaluationController` 等 Web 入口分别暴露执行与评估功能。
 
 内存 Repository 用于明确选择的运行/测试场景，JDBC 仓储承载持久化场景；两者不是可随意互换的运行保障。Agent 的运行状态、外部模型调用、知识检索和工具权限要分别由各自边界负责。
 

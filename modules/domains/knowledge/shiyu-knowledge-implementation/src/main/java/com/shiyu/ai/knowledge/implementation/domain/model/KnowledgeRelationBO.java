@@ -1,6 +1,7 @@
 package com.shiyu.ai.knowledge.implementation.domain.model;
 
 import com.shiyu.ai.common.foundation.domain.TenantModel;
+import com.shiyu.ai.knowledge.implementation.domain.RelationType;
 
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -32,7 +33,7 @@ public class KnowledgeRelationBO extends TenantModel {
     /**
      * relationType 属性，保存当前对象中的业务数据或协作依赖。
      */
-    private String relationType;
+    private RelationType relationType;
     /**
      * 权重，表示当前对象中的对应属性。
      */

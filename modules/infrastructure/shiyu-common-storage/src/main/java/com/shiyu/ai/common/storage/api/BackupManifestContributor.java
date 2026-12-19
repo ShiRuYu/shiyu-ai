@@ -6,7 +6,6 @@ import com.shiyu.ai.common.storage.lease.*;
 import com.shiyu.ai.common.storage.metadata.*;
 import com.shiyu.ai.common.storage.rate.*;
 import com.shiyu.ai.common.storage.security.*;
-import com.shiyu.ai.common.storage.vector.*;
 
 /**
  * 向 Backup Manifest 所属的应用或基础设施注册必要的扩展能力。

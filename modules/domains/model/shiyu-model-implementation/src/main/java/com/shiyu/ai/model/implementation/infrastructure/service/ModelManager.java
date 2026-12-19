@@ -12,7 +12,7 @@ import com.shiyu.ai.model.contract.model.PlatformAdapterType;
 import com.shiyu.ai.model.implementation.domain.port.repository.AiModelRepository;
 import com.shiyu.ai.model.implementation.domain.port.repository.AiPlatformRepository;
 import com.shiyu.ai.model.implementation.infrastructure.adapter.config.PlatformConfig;
-import com.shiyu.ai.model.implementation.infrastructure.adapter.impl.DeepSeekHttpProvider;
+import com.shiyu.ai.model.implementation.infrastructure.adapter.impl.DeepSeekPlatformAdapter;
 import com.shiyu.ai.model.implementation.infrastructure.adapter.impl.GenericPlatformAdapter;
 import com.shiyu.ai.model.implementation.infrastructure.adapter.impl.OllamaPlatformAdapter;
 import com.shiyu.ai.model.implementation.infrastructure.config.PlatformProperties;
@@ -63,11 +63,6 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
      */
     private final PlatformProperties platformProperties;
     /**
-     * deepSeekProvider 属性，保存当前对象中的业务数据或协作依赖。
-     */
-    private volatile DeepSeekHttpProvider deepSeekProvider;
-
-    /**
      * 执行 模型 相关业务操作，并维护必要的状态和协作关系。
      *
      * @param platformRepository 用于完成本次业务处理的 platformRepository 参数。
@@ -81,13 +76,6 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
         this.platformRepository = platformRepository;
         this.modelRepository = modelRepository;
         this.platformProperties = platformProperties;
-        this.deepSeekProvider =
-                new DeepSeekHttpProvider(
-                        platformProperties.getDeepseek().getBaseUrl(),
-                        StringUtils.getIfEmpty(
-                                platformProperties.getDeepseek().getApiKey(),
-                                () -> getExternalApiKey(PlatformCode.DEEPSEEK.code())),
-                        platformProperties.getDeepseek().getModel());
         log.info("模型管理器已创建，等待启动后加载适配器");
     }
 
@@ -110,11 +98,6 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
 
         adapterMap.values().forEach(ModelAdapter::clearCache);
         adapterMap.clear();
-        deepSeekProvider =
-                new DeepSeekHttpProvider(
-                        platformProperties.getDeepseek().getBaseUrl(),
-                        "",
-                        platformProperties.getDeepseek().getModel());
 
         try {
             TenantId tenantId = configuredTenant();
@@ -188,8 +171,9 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
         int maxRetries = platform.getMaxRetries() != null ? platform.getMaxRetries() : 3;
 
         String defaultModelName = null;
+        AiModelBO defaultModel = null;
         try {
-            AiModelBO defaultModel =
+            defaultModel =
                     modelRepository.selectDefaultByPlatformId(tenantId, platform.getId());
             if (defaultModel != null) {
                 defaultModelName = defaultModel.getModelName();
@@ -202,17 +186,23 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
                     e.getMessage() == null ? 0 : e.getMessage().length());
         }
 
-        if (PlatformAdapterType.OLLAMA == PlatformAdapterType.parse(platform.getAdapterType())) {
-            return new OllamaPlatformAdapter(baseUrl, defaultModelName, temperature, maxRetries);
+        PlatformAdapterType adapterType = PlatformAdapterType.parse(platform.getAdapterType());
+        if (PlatformCode.DEEPSEEK.matches(code)) {
+            // DeepSeek 统一注册原生适配器，不再同时维护 Generic 注册条目与独立 Provider。
+            // 执行侧兜底默认模型保持入体系前的取值：配置租户以数据库默认模型优先、
+            // 空白时回退配置模型；其他租户仅在无数据库默认模型行时回退配置模型。
+            String providerDefaultModel =
+                    tenantId.equals(configuredTenant())
+                            ? StringUtils.defaultIfBlank(
+                                    defaultModelName, platformProperties.getDeepseek().getModel())
+                            : defaultModel == null
+                                    ? platformProperties.getDeepseek().getModel()
+                                    : defaultModelName;
+            return new DeepSeekPlatformAdapter(
+                    code, baseUrl, apiKey, defaultModelName, providerDefaultModel);
         }
-
-        if (PlatformCode.DEEPSEEK.matches(code) && tenantId.equals(configuredTenant())) {
-            deepSeekProvider =
-                    new DeepSeekHttpProvider(
-                            baseUrl,
-                            apiKey,
-                            StringUtils.defaultIfBlank(
-                                    defaultModelName, platformProperties.getDeepseek().getModel()));
+        if (PlatformAdapterType.OLLAMA == adapterType) {
+            return new OllamaPlatformAdapter(baseUrl, defaultModelName, temperature, maxRetries);
         }
 
         return new GenericPlatformAdapter(code, baseUrl, apiKey, defaultModelName, maxRetries);
@@ -226,11 +216,6 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
     }
 
     private void loadHardcodedDefaults() {
-        deepSeekProvider =
-                new DeepSeekHttpProvider(
-                        platformProperties.getDeepseek().getBaseUrl(),
-                        getExternalApiKey(PlatformCode.DEEPSEEK.code()),
-                        platformProperties.getDeepseek().getModel());
         adapterMap.put(
                 PlatformCode.OPENAI.code(),
                 new GenericPlatformAdapter(
@@ -242,12 +227,12 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
 
         adapterMap.put(
                 PlatformCode.DEEPSEEK.code(),
-                new GenericPlatformAdapter(
+                new DeepSeekPlatformAdapter(
                         PlatformCode.DEEPSEEK.code(),
                         platformProperties.getDeepseek().getBaseUrl(),
                         StringUtils.getIfEmpty(getExternalApiKey(PlatformCode.DEEPSEEK.code()), () -> ""),
                         platformProperties.getDeepseek().getModel(),
-                        3));
+                        platformProperties.getDeepseek().getModel()));
 
         adapterMap.put(
                 PlatformCode.OPENROUTER.code(),
@@ -307,31 +292,6 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
      */
     public ChatModel getChatModel(String platformType, String modelName) {
         return getAdapter(platformType).getChatModel(modelName);
-    }
-
-    /**
-     * 获取 DeepSeek 模型提供者。
-     *
-     * @return 处理结果。
-     */
-    public DeepSeekHttpProvider getDeepSeekProvider() {
-        TenantId scopedTenant = TenantScope.current().orElse(null);
-        if (scopedTenant != null && !scopedTenant.equals(configuredTenant())) {
-            AiPlatformBO platform = requireTenantPlatform(scopedTenant, PlatformCode.DEEPSEEK.code());
-            AiModelBO defaultModel = TenantScope.withTenant(scopedTenant,
-                    () -> modelRepository.selectDefaultByPlatformId(scopedTenant,
-                            platform.getId()));
-            String modelName = defaultModel == null ? platformProperties.getDeepseek().getModel()
-                    : defaultModel.getModelName();
-            return new DeepSeekHttpProvider(platform.getBaseUrl(), platform.getApiKey(),
-                    modelName);
-        }
-        if (!initialized) {
-            synchronized (this) {
-                if (!initialized) reloadFromDb();
-            }
-        }
-        return deepSeekProvider;
     }
 
     /**
@@ -450,9 +410,13 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
     public ModelAdapter getAdapter(String platformType) {
         TenantId scopedTenant = TenantScope.current().orElse(null);
         if (scopedTenant != null && !scopedTenant.equals(configuredTenant())) {
+            // 已知平台代码按规范写法查租户平台行：入体系前 DeepSeek 租户路径恒用
+            // 规范代码查询，请求里的小写写法也能命中；统一查找后保持该行为。
+            PlatformCode knownCode = PlatformCode.parse(platformType);
+            String lookupCode = knownCode == null ? platformType : knownCode.code();
             return TenantScope.withTenant(scopedTenant,
                     () -> createAdapterFromDb(scopedTenant,
-                            requireTenantPlatform(scopedTenant, platformType)));
+                            requireTenantPlatform(scopedTenant, lookupCode)));
         }
         if (!initialized) {
             synchronized (this) {
@@ -462,6 +426,16 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
             }
         }
         ModelAdapter adapter = adapterMap.get(platformType);
+        if (adapter == null && platformType != null) {
+            // 平台代码大小写不敏感：入体系前 DeepSeek 特判以大小写不敏感方式拦截，
+            // 小写写法可执行；统一走适配器查找后以同样的容错命中注册条目。
+            for (Map.Entry<String, ModelAdapter> entry : adapterMap.entrySet()) {
+                if (entry.getKey().equalsIgnoreCase(platformType)) {
+                    adapter = entry.getValue();
+                    break;
+                }
+            }
+        }
         if (adapter == null) {
             throw new IllegalArgumentException("未找到平台适配器：" + platformType);
         }

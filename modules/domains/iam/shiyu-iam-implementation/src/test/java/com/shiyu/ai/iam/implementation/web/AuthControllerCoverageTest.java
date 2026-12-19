@@ -224,12 +224,12 @@ class AuthControllerCoverageTest {
             when(auth.switchCurrentRole(9L, 3L)).thenReturn(true);
             UserVO switchContext = new UserVO();
             switchContext.setExtInfo(
-                    "{\"currentTenantId\":8,\"homeTenantId\":7,\"switchMode\":\"CHILD\"}");
+                    "{\"currentTenantId\":8,\"homeTenantId\":7,\"switchMode\":\"PARENT_SUPER_ADMIN\"}");
             when(users.detailView(actor, 9L)).thenReturn(switchContext);
             assertTrue(controller.switchCurrentRole(role).isSuccess());
             assertEquals(8L, switchContext.getCurrentTenantId());
             assertEquals(7L, switchContext.getHomeTenantId());
-            assertEquals("CHILD", switchContext.getSwitchMode());
+            assertEquals("PARENT_SUPER_ADMIN", switchContext.getSwitchMode());
             switchContext.setExtInfo("not-json");
             assertTrue(controller.switchCurrentRole(role).isSuccess());
             when(users.detailView(actor, 9L)).thenReturn(null);

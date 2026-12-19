@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -24,7 +24,7 @@ import com.shiyu.ai.agent.contract.node.NodeOutput;
 import com.shiyu.ai.agent.contract.node.NodeType;
 import com.shiyu.ai.agent.contract.runtime.*;
 import com.shiyu.ai.agent.implementation.checkpoint.Checkpoint;
-import com.shiyu.ai.agent.implementation.checkpoint.CheckpointManager;
+import com.shiyu.ai.agent.implementation.checkpoint.CheckpointStore;
 import com.shiyu.ai.agent.implementation.execution.Execution;
 import com.shiyu.ai.agent.implementation.execution.ExecutionStatus;
 import com.shiyu.ai.agent.implementation.graph.Graph;
@@ -49,14 +49,9 @@ class AgentExecutorCoverageTest {
 
     @Test
     void executesPendingExecutionAndPersistsFinalCheckpoint() throws Exception {
-        CheckpointManager checkpoints = mock(CheckpointManager.class);
+        CheckpointStore checkpoints = mock(CheckpointStore.class);
         Graph graph = graph(() -> {}, "answer", "ok");
         Execution execution = new Execution("agent-1", "v1", Map.of("input", "value"));
-        when(checkpoints.createCheckpoint(eq(TENANT), eq(execution.getExecutionId()),
-                eq("graph_final"), any())).thenAnswer(invocation ->
-                new com.shiyu.ai.agent.implementation.checkpoint.Checkpoint(TENANT,
-                        execution.getExecutionId(), "graph_final", invocation.getArgument(3)));
-
         Execution result =
                 new AgentExecutor(checkpoints)
                         .executeAgent(
@@ -70,14 +65,15 @@ class AgentExecutorCoverageTest {
         assertEquals(ExecutionStatus.COMPLETED, result.getStatus());
         assertEquals("ok", result.getOutput().get("answer"));
         assertEquals(1, result.getNodeExecutions().size());
-        verify(checkpoints)
-                .createCheckpoint(TENANT, execution.getExecutionId(), "graph_final",
-                        result.getOutput());
+        verify(checkpoints).save(eq(TENANT), argThat(checkpoint ->
+                execution.getExecutionId().equals(checkpoint.getExecutionId())
+                        && "graph_final".equals(checkpoint.getNodeId())
+                        && result.getOutput().equals(checkpoint.getState())));
     }
 
     @Test
     void returnsCancelledExecutionBeforeGraphInvocation() throws Exception {
-        CheckpointManager checkpoints = mock(CheckpointManager.class);
+        CheckpointStore checkpoints = mock(CheckpointStore.class);
         Graph graph = mock(Graph.class);
         Execution execution = new Execution("agent-1", "v1", Map.of());
         execution.cancel();
@@ -88,12 +84,13 @@ class AgentExecutorCoverageTest {
 
         assertEquals(ExecutionStatus.CANCELLED, result.getStatus());
         verify(graph, never()).execute(any());
-        verify(checkpoints, never()).createCheckpoint(any(), anyString(), anyString(), any());
+        verify(checkpoints, never()).save(any(), argThat(checkpoint ->
+                "graph_final".equals(checkpoint.getNodeId())));
     }
 
     @Test
     void failsWhenGraphIsMissingOrCheckpointWriteFails() throws Exception {
-        CheckpointManager checkpoints = mock(CheckpointManager.class);
+        CheckpointStore checkpoints = mock(CheckpointStore.class);
         Execution missingGraph = new Execution("agent-1", "v1", Map.of());
         Execution failed =
                 new AgentExecutor(checkpoints)
@@ -104,7 +101,8 @@ class AgentExecutorCoverageTest {
         Graph graph = graph(() -> {}, "ok", true);
         doThrow(new IllegalStateException("storage unavailable"))
                 .when(checkpoints)
-                .createCheckpoint(any(), anyString(), anyString(), any());
+                .save(any(), argThat(checkpoint ->
+                        "graph_final".equals(checkpoint.getNodeId())));
         Execution checkpointFailure = new Execution("agent-1", "v1", Map.of());
         Execution result =
                 new AgentExecutor(checkpoints)
@@ -116,7 +114,7 @@ class AgentExecutorCoverageTest {
 
     @Test
     void cancellationAfterGraphExecutionSkipsCheckpointAndCompletion() throws Exception {
-        CheckpointManager checkpoints = mock(CheckpointManager.class);
+        CheckpointStore checkpoints = mock(CheckpointStore.class);
         Execution execution = new Execution("agent-1", "v1", Map.of());
         Graph graph = graph(execution::cancel, "ignored", true);
 
@@ -125,12 +123,13 @@ class AgentExecutorCoverageTest {
                         .executeAgent(TENANT, DEFINITION, version(graph), Map.of(), execution);
 
         assertEquals(ExecutionStatus.CANCELLED, result.getStatus());
-        verify(checkpoints, never()).createCheckpoint(any(), anyString(), anyString(), any());
+        verify(checkpoints, never()).save(any(), argThat(checkpoint ->
+                "graph_final".equals(checkpoint.getNodeId())));
     }
 
     @Test
     void intermediateCheckpointNeverReplaysCompletedSideEffect() throws Exception {
-        CheckpointManager checkpoints = mock(CheckpointManager.class);
+        CheckpointStore checkpoints = mock(CheckpointStore.class);
         Graph graph = mock(Graph.class);
         AtomicInteger sideEffects = new AtomicInteger(1); // The completed node already called a tool.
         doAnswer(invocation -> {
@@ -157,7 +156,7 @@ class AgentExecutorCoverageTest {
 
     @Test
     void finalCheckpointCompletesFromSavedOutputWithoutReexecutingGraph() throws Exception {
-        CheckpointManager checkpoints = mock(CheckpointManager.class);
+        CheckpointStore checkpoints = mock(CheckpointStore.class);
         Graph graph = mock(Graph.class);
         Execution execution = new Execution("agent-1", "v1", Map.of());
         execution.start();
@@ -180,7 +179,7 @@ class AgentExecutorCoverageTest {
     @Test
     void rejectsCheckpointFromAnotherExecutionOrTenantAndDoesNotReviveCancellation()
             throws Exception {
-        AgentExecutor executor = new AgentExecutor(mock(CheckpointManager.class));
+        AgentExecutor executor = new AgentExecutor(mock(CheckpointStore.class));
         Graph graph = mock(Graph.class);
         ActorContext actor = new ActorContext(TENANT, new UserId(7L), false);
         Execution wrongExecution = new Execution("agent-1", "v1", Map.of());
@@ -207,7 +206,7 @@ class AgentExecutorCoverageTest {
         Map<String, Object> output = Map.of("ok", true);
         when(graph.execute(any())).thenReturn(output);
         Map<String, Object> result =
-                new AgentExecutor(mock(CheckpointManager.class))
+                new AgentExecutor(mock(CheckpointStore.class))
                         .executeWithRetryAndTimeout(
                                 DEFINITION, version(graph), Map.of("input", "x"));
         assertEquals(output, result);
@@ -215,7 +214,7 @@ class AgentExecutorCoverageTest {
 
     @Test
     void globalTimeoutFailsLongGraphInsteadOfHangingCallerThread() throws Exception {
-        CheckpointManager checkpoints = mock(CheckpointManager.class);
+        CheckpointStore checkpoints = mock(CheckpointStore.class);
         // 节点自身不设超时（timeout(0L) 走 doExecute 直跑），只睡 10 秒：
         // 能让它停下来的只能是全局超时。
         Graph graph = graph(

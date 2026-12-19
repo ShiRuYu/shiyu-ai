@@ -10,18 +10,7 @@ import com.shiyu.ai.agent.implementation.domain.model.AgentVersionBO;
 import com.shiyu.ai.agent.implementation.graph.ConditionEdge;
 import com.shiyu.ai.agent.implementation.graph.Graph;
 import com.shiyu.ai.agent.implementation.node.NodeFactory;
-import com.shiyu.ai.agent.implementation.node.agent.AgentCallConfig;
-import com.shiyu.ai.agent.implementation.node.condition.ConditionConfig;
-import com.shiyu.ai.agent.implementation.node.intent.IntentConfig;
-import com.shiyu.ai.agent.implementation.node.llm.LlmCallConfig;
-import com.shiyu.ai.agent.implementation.node.memory.LongTermMemoryConfig;
-import com.shiyu.ai.agent.implementation.node.memory.MemoryRetrievalConfig;
-import com.shiyu.ai.agent.implementation.node.memory.ShortTermMemoryConfig;
-import com.shiyu.ai.agent.implementation.node.output.OutputFormatConfig;
-import com.shiyu.ai.agent.implementation.node.rag.RagEnhancementConfig;
-import com.shiyu.ai.agent.implementation.node.rag.RagRetrievalConfig;
-import com.shiyu.ai.agent.implementation.node.tool.ToolCallConfig;
-import com.shiyu.ai.agent.implementation.node.transform.TransformConfig;
+import com.shiyu.ai.agent.implementation.node.NodeTypeRegistry;
 import com.shiyu.ai.agent.implementation.port.repository.AgentAdminRepository;
 import com.shiyu.ai.agent.implementation.request.GraphConfigRequest;
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
@@ -282,7 +271,7 @@ public class AgentLoader {
 
     private NodeConfig buildNodeConfig(String nodeId, GraphConfigRequest.NodeConfigDTO dto) {
         NodeType nodeType = NodeType.fromCode(dto.getNodeType());
-        Class<? extends NodeConfig> configClass = getConfigClass(nodeType);
+        Class<? extends NodeConfig> configClass = NodeTypeRegistry.configClass(nodeType);
 
         Map<String, Object> merged = new LinkedHashMap<>();
         merged.put("nodeId", nodeId);
@@ -340,23 +329,5 @@ public class AgentLoader {
                             return intentCode.isEmpty() ? "UNKNOWN" : intentCode;
                         })
                 .build();
-    }
-
-    private Class<? extends NodeConfig> getConfigClass(NodeType nodeType) {
-        return switch (nodeType.getCode()) {
-            case "INTENT" -> IntentConfig.class;
-            case "LLM_CALL" -> LlmCallConfig.class;
-            case "RAG_RETRIEVAL" -> RagRetrievalConfig.class;
-            case "RAG_ENHANCEMENT" -> RagEnhancementConfig.class;
-            case "TOOL_CALL" -> ToolCallConfig.class;
-            case "CONDITION" -> ConditionConfig.class;
-            case "TRANSFORM" -> TransformConfig.class;
-            case "OUTPUT_FORMAT" -> OutputFormatConfig.class;
-            case "MEMORY_SHORT_TERM" -> ShortTermMemoryConfig.class;
-            case "MEMORY_LONG_TERM" -> LongTermMemoryConfig.class;
-            case "MEMORY_RETRIEVAL" -> MemoryRetrievalConfig.class;
-            case "AGENT_CALL" -> AgentCallConfig.class;
-            default -> NodeConfig.class;
-        };
     }
 }

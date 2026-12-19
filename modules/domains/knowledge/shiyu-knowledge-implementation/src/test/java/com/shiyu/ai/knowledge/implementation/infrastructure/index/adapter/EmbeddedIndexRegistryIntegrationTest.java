@@ -11,6 +11,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.shiyu.ai.knowledge.contract.model.RetrievalMode;
 import com.shiyu.ai.common.vector.api.VectorStoreProvider;
 import com.shiyu.ai.common.vector.config.VectorStoreProperties;
 import com.shiyu.ai.common.vector.factory.ConfiguredVectorStoreProvider;
@@ -24,7 +25,8 @@ import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeSpaceBO;
 import com.shiyu.ai.knowledge.implementation.domain.port.provider.RerankProvider;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeChunkRepository;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeDocumentRepository;
-import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeEnterpriseRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeIndexRebuildRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeSpaceRepository;
 import com.shiyu.ai.knowledge.implementation.infrastructure.index.service.KnowledgeIndexService;
 
 import org.junit.jupiter.api.AfterEach;
@@ -58,8 +60,9 @@ class EmbeddedIndexRegistryIntegrationTest {
 
     @Test
     void shouldBuildAndSearchVersionedIndexThroughVectorProvider() {
-        KnowledgeEnterpriseRepository enterpriseRepository =
-                mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeSpaceRepository spaceRepository = mock(KnowledgeSpaceRepository.class);
+        KnowledgeIndexRebuildRepository indexRebuildRepository =
+                mock(KnowledgeIndexRebuildRepository.class);
         KnowledgeDocumentRepository documentRepository = mock(KnowledgeDocumentRepository.class);
         KnowledgeChunkRepository chunkRepository = mock(KnowledgeChunkRepository.class);
 
@@ -99,16 +102,16 @@ class EmbeddedIndexRegistryIntegrationTest {
         staleChunk.setEmbeddingDimension(3);
         staleChunk.setEmbeddingBinary(toBytes(new float[] {0F, 1F, 0F}));
 
-        when(enterpriseRepository.claimIndexRebuildLease(any(TenantId.class), eq(10L)))
+        when(indexRebuildRepository.claimIndexRebuildLease(any(TenantId.class), eq(10L)))
                 .thenAnswer(
                         invocation ->
                                 ((TenantId) invocation.getArgument(0)).equals(new TenantId(1L))
                                         ? 1L
                                         : 2L);
-        when(enterpriseRepository.activateIndexRebuild(
+        when(indexRebuildRepository.activateIndexRebuild(
                         eq(new TenantId(1L)), eq(10L), eq(1L), eq(0L), eq(1L)))
                 .thenReturn(true);
-        when(enterpriseRepository.findSpaceByTenant(new TenantId(1L), 10L)).thenReturn(space);
+        when(spaceRepository.findSpaceByTenant(new TenantId(1L), 10L)).thenReturn(space);
         when(documentRepository.findBySpace(new TenantId(1L), 10L)).thenReturn(List.of(document));
         when(chunkRepository.findBySpace(new TenantId(1L), 10L))
                 .thenReturn(List.of(chunk, staleChunk));
@@ -149,7 +152,7 @@ class EmbeddedIndexRegistryIntegrationTest {
 
         registry =
                 new EmbeddedIndexRegistry(
-                        enterpriseRepository,
+                        spaceRepository,                        indexRebuildRepository,
                         documentRepository,
                         chunkRepository,
                         embeddingProvider,
@@ -163,7 +166,7 @@ class EmbeddedIndexRegistryIntegrationTest {
         long version = registry.rebuild(new TenantId(1L), 10L);
         clearInvocations(chunkRepository);
         List<KnowledgeIndexService.HybridHit> hits =
-                registry.hybridSearch(new TenantId(1L), 10L, "统一向量接口", "HYBRID", 5, 0D, false);
+                registry.hybridSearch(new TenantId(1L), 10L, "统一向量接口", RetrievalMode.HYBRID, 5, 0D, false);
 
         assertThat(version).isEqualTo(1L);
         assertThat(space.getActiveIndexVersion()).isEqualTo(1L);
@@ -173,68 +176,65 @@ class EmbeddedIndexRegistryIntegrationTest {
         assertThat(hits.getFirst().bm25Score()).isGreaterThan(0D);
         assertThat(
                         registry.hybridSearch(
-                                new TenantId(1L), 10L, "旧版本内容", "KEYWORD", 5, 0D, false))
+                                new TenantId(1L), 10L, "旧版本内容", RetrievalMode.KEYWORD, 5, 0D, false))
                 .isEmpty();
         verify(chunkRepository, never()).findBySpace(new TenantId(1L), 10L);
 
         ActorContext actor = new ActorContext(new TenantId(1), new UserId(42), false);
-        assertThat(registry.hybridSearch(actor, 10L, "统一向量接口", "SEMANTIC", 5, 0D, false))
+        assertThat(registry.hybridSearch(actor, 10L, "统一向量接口", RetrievalMode.VECTOR, 5, 0D, false))
                 .hasSize(1);
         assertThat(capturedActor.get()).isEqualTo(actor);
-        assertThat(registry.hybridSearch(new TenantId(1L), 10L, "统一向量接口", "KEYWORD", 5, 0D, false))
+        assertThat(registry.hybridSearch(new TenantId(1L), 10L, "统一向量接口", RetrievalMode.KEYWORD, 5, 0D, false))
                 .hasSize(1);
-        assertThat(registry.hybridSearch(new TenantId(1L), 10L, "统一向量接口", "VECTOR", 5, 0D, false))
+        assertThat(registry.hybridSearch(new TenantId(1L), 10L, "统一向量接口", RetrievalMode.VECTOR, 5, 0D, false))
                 .hasSize(1);
         when(rerankProvider.rerank(any(), any(), any(), anyInt()))
                 .thenReturn(java.util.Arrays.asList(0, null, 99));
-        assertThat(registry.hybridSearch(new TenantId(1L), 10L, "统一向量接口", "HYBRID", 5, 0D, true))
+        assertThat(registry.hybridSearch(new TenantId(1L), 10L, "统一向量接口", RetrievalMode.HYBRID, 5, 0D, true))
                 .hasSize(1);
-        assertThat(registry.hybridSearch(new TenantId(1L), 10L, "统一向量接口", "HYBRID", 5, 999D, false))
+        assertThat(registry.hybridSearch(new TenantId(1L), 10L, "统一向量接口", RetrievalMode.HYBRID, 5, 999D, false))
                 .isEmpty();
-        assertThatThrownBy(
-                        () ->
-                                registry.hybridSearch(
-                                        new TenantId(1L), 10L, "q", "UNKNOWN", 5, 0D, false))
-                .isInstanceOf(RuntimeException.class);
-        when(enterpriseRepository.findSpaceByTenant(new TenantId(1L), 99L)).thenReturn(null);
-        assertThat(registry.hybridSearch(new TenantId(1L), 99L, "q", "HYBRID", 5, 0D, false))
+        when(spaceRepository.findSpaceByTenant(new TenantId(1L), 99L)).thenReturn(null);
+        assertThat(registry.hybridSearch(new TenantId(1L), 99L, "q", RetrievalMode.HYBRID, 5, 0D, false))
                 .isEmpty();
         assertThatThrownBy(() -> registry.rebuild(new TenantId(2L), 10L))
                 .isInstanceOf(RuntimeException.class);
-        when(enterpriseRepository.findSpaceByTenant(new TenantId(2L), 10L)).thenReturn(space);
+        when(spaceRepository.findSpaceByTenant(new TenantId(2L), 10L)).thenReturn(space);
         assertThatThrownBy(() -> registry.rebuild(new TenantId(2L), 10L))
                 .isInstanceOf(RuntimeException.class);
         assertThatThrownBy(
                         () ->
                                 registry.hybridSearch(
-                                        (ActorContext) null, 10L, "q", "HYBRID", 5, 0D, false))
+                                        (ActorContext) null, 10L, "q", RetrievalMode.HYBRID, 5, 0D, false))
                 .isInstanceOf(IllegalArgumentException.class);
         embeddingEnabled.set(false);
-        assertThat(registry.hybridSearch(new TenantId(1L), 10L, "统一向量接口", "HYBRID", 5, 0D, false))
+        assertThat(registry.hybridSearch(new TenantId(1L), 10L, "统一向量接口", RetrievalMode.HYBRID, 5, 0D, false))
                 .hasSize(1);
         assertThatThrownBy(
                         () ->
                                 registry.hybridSearch(
-                                        new TenantId(1L), 10L, "q", "SEMANTIC", 5, 0D, false))
+                                        new TenantId(1L), 10L, "q", RetrievalMode.VECTOR, 5, 0D, false))
                 .isInstanceOf(RuntimeException.class);
-        verify(enterpriseRepository)
+        verify(indexRebuildRepository)
                 .activateIndexRebuild(
                         new TenantId(1L), 10L, 1L, 0L, 1L);
     }
 
     @Test
     void retainsActivatedIndexWhenOldVersionCleanupFails() {
-        KnowledgeEnterpriseRepository enterprise = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeSpaceRepository spaceRepository = mock(KnowledgeSpaceRepository.class);
+        KnowledgeIndexRebuildRepository indexRebuildRepository =
+                mock(KnowledgeIndexRebuildRepository.class);
         KnowledgeDocumentRepository documents = mock(KnowledgeDocumentRepository.class);
         KnowledgeChunkRepository chunks = mock(KnowledgeChunkRepository.class);
         VectorStoreProvider provider = mock(VectorStoreProvider.class);
         when(provider.type()).thenReturn("jvector");
         when(provider.open(any())).thenReturn(mock(com.shiyu.ai.common.vector.api.VectorStore.class));
-        when(enterprise.claimIndexRebuildLease(new TenantId(1L), 10L)).thenReturn(1L);
+        when(indexRebuildRepository.claimIndexRebuildLease(new TenantId(1L), 10L)).thenReturn(1L);
 
         KnowledgeSpaceBO space = space(10L);
-        when(enterprise.findSpaceByTenant(new TenantId(1L), 10L)).thenReturn(space);
-        when(enterprise.activateIndexRebuild(
+        when(spaceRepository.findSpaceByTenant(new TenantId(1L), 10L)).thenReturn(space);
+        when(indexRebuildRepository.activateIndexRebuild(
                         new TenantId(1L), 10L, 1L, 0L, 1L))
                 .thenReturn(true);
         when(documents.findBySpace(new TenantId(1L), 10L)).thenReturn(List.of());
@@ -242,7 +242,7 @@ class EmbeddedIndexRegistryIntegrationTest {
 
         EmbeddedIndexRegistry registry =
                 new EmbeddedIndexRegistry(
-                        enterprise,
+                        spaceRepository,                        indexRebuildRepository,
                         documents,
                         chunks,
                         mock(EmbeddingProvider.class),
@@ -261,7 +261,7 @@ class EmbeddedIndexRegistryIntegrationTest {
             assertThat(registry.rebuild(new TenantId(1L), 10L)).isEqualTo(1L);
             assertThat(space.getActiveIndexVersion()).isEqualTo(1L);
             assertThat(tempDir.resolve("index/1/10/1")).isDirectory();
-            verify(enterprise).activateIndexRebuild(new TenantId(1L), 10L, 1L, 0L, 1L);
+            verify(indexRebuildRepository).activateIndexRebuild(new TenantId(1L), 10L, 1L, 0L, 1L);
         } finally {
             registry.closeAll();
         }
@@ -269,17 +269,19 @@ class EmbeddedIndexRegistryIntegrationTest {
 
     @Test
     void rebuildsForDifferentSpacesDoNotWaitOnOneInstanceWideLock() throws Exception {
-        KnowledgeEnterpriseRepository enterprise = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeSpaceRepository spaceRepository = mock(KnowledgeSpaceRepository.class);
+        KnowledgeIndexRebuildRepository indexRebuildRepository =
+                mock(KnowledgeIndexRebuildRepository.class);
         KnowledgeDocumentRepository documents = mock(KnowledgeDocumentRepository.class);
         KnowledgeChunkRepository chunks = mock(KnowledgeChunkRepository.class);
         VectorStoreProvider provider = mock(VectorStoreProvider.class);
         when(provider.type()).thenReturn("jvector");
         when(provider.open(any())).thenReturn(mock(com.shiyu.ai.common.vector.api.VectorStore.class));
-        when(enterprise.claimIndexRebuildLease(any(TenantId.class), any(Long.class)))
+        when(indexRebuildRepository.claimIndexRebuildLease(any(TenantId.class), any(Long.class)))
                 .thenAnswer(
                         invocation ->
                                 ((Long) invocation.getArgument(1)).equals(10L) ? 1L : 2L);
-        when(enterprise.activateIndexRebuild(
+        when(indexRebuildRepository.activateIndexRebuild(
                         any(TenantId.class),
                         any(Long.class),
                         any(Long.class),
@@ -288,8 +290,8 @@ class EmbeddedIndexRegistryIntegrationTest {
                 .thenReturn(true);
         KnowledgeSpaceBO firstSpace = space(10L);
         KnowledgeSpaceBO secondSpace = space(20L);
-        when(enterprise.findSpaceByTenant(new TenantId(1L), 10L)).thenReturn(firstSpace);
-        when(enterprise.findSpaceByTenant(new TenantId(1L), 20L)).thenReturn(secondSpace);
+        when(spaceRepository.findSpaceByTenant(new TenantId(1L), 10L)).thenReturn(firstSpace);
+        when(spaceRepository.findSpaceByTenant(new TenantId(1L), 20L)).thenReturn(secondSpace);
 
         CountDownLatch firstEntered = new CountDownLatch(1);
         CountDownLatch secondEntered = new CountDownLatch(1);
@@ -309,7 +311,7 @@ class EmbeddedIndexRegistryIntegrationTest {
         when(chunks.findBySpace(any(TenantId.class), any(Long.class))).thenReturn(List.of());
         EmbeddedIndexRegistry registry =
                 new EmbeddedIndexRegistry(
-                        enterprise,
+                        spaceRepository,                        indexRebuildRepository,
                         documents,
                         chunks,
                         mock(EmbeddingProvider.class),

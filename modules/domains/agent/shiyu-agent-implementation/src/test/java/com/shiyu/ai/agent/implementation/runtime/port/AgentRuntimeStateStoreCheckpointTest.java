@@ -12,7 +12,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.shiyu.ai.agent.implementation.checkpoint.CheckpointManager;
+import com.shiyu.ai.agent.implementation.checkpoint.CheckpointStore;
 import com.shiyu.ai.agent.implementation.domain.model.AgentExecutionBO;
 import com.shiyu.ai.agent.implementation.execution.Execution;
 import com.shiyu.ai.agent.implementation.execution.ExecutionStatus;
@@ -34,7 +34,7 @@ class AgentRuntimeStateStoreCheckpointTest {
         ActorContext actor = new ActorContext(new TenantId(9), new UserId(7), false);
         AgentExecutionRepository repository = mock(AgentExecutionRepository.class);
         AgentRuntimeStateStore store = new AgentRuntimeStateStore(
-                repository, mock(CheckpointManager.class));
+                repository, mock(CheckpointStore.class));
         Execution execution = new Execution("agent-1", "v1", Map.of("message", "hello"));
         execution.start();
         execution.setLastCheckpointId("checkpoint-1");
@@ -52,7 +52,7 @@ class AgentRuntimeStateStoreCheckpointTest {
         ActorContext actor = new ActorContext(new TenantId(9), new UserId(7), false);
         AgentExecutionRepository repository = mock(AgentExecutionRepository.class);
         AgentRuntimeStateStore store = new AgentRuntimeStateStore(
-                repository, mock(CheckpointManager.class));
+                repository, mock(CheckpointStore.class));
         Execution stale = new Execution("agent-1", "v1", Map.of("message", "hello"));
         stale.start();
         AgentExecutionBO persisted = new AgentExecutionBO();
@@ -94,7 +94,7 @@ class AgentRuntimeStateStoreCheckpointTest {
         ActorContext actor = new ActorContext(new TenantId(9), new UserId(7), false);
         AgentExecutionRepository repository = mock(AgentExecutionRepository.class);
         AgentRuntimeStateStore store = new AgentRuntimeStateStore(
-                repository, mock(CheckpointManager.class));
+                repository, mock(CheckpointStore.class));
         Execution execution = new Execution("agent-1", "v1", Map.of());
         execution.start();
         AgentExecutionBO persisted = new AgentExecutionBO();
@@ -123,7 +123,7 @@ class AgentRuntimeStateStoreCheckpointTest {
         ActorContext actor = new ActorContext(new TenantId(9), new UserId(7), false);
         AgentExecutionRepository repository = mock(AgentExecutionRepository.class);
         AgentRuntimeStateStore store = new AgentRuntimeStateStore(
-                repository, mock(CheckpointManager.class));
+                repository, mock(CheckpointStore.class));
         Execution execution = new Execution("agent-1", "v1", Map.of());
         execution.start();
         execution.pause();
@@ -152,7 +152,7 @@ class AgentRuntimeStateStoreCheckpointTest {
         ActorContext actor = new ActorContext(new TenantId(9), new UserId(7), false);
         AgentExecutionRepository repository = mock(AgentExecutionRepository.class);
         AgentRuntimeStateStore store = new AgentRuntimeStateStore(
-                repository, mock(CheckpointManager.class));
+                repository, mock(CheckpointStore.class));
         Execution staleRunning = new Execution("agent-1", "v1", Map.of());
         staleRunning.start();
         AgentExecutionBO paused = new AgentExecutionBO();
@@ -189,7 +189,7 @@ class AgentRuntimeStateStoreCheckpointTest {
         ActorContext actor = new ActorContext(new TenantId(9), new UserId(7), false);
         AgentExecutionRepository repository = mock(AgentExecutionRepository.class);
         AgentRuntimeStateStore store = new AgentRuntimeStateStore(
-                repository, mock(CheckpointManager.class));
+                repository, mock(CheckpointStore.class));
         Execution stale = new Execution("agent-1", "v1", Map.of());
         stale.start();
         AgentExecutionBO running = new AgentExecutionBO();

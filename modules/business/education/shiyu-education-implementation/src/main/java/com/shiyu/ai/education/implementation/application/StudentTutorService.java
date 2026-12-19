@@ -1,6 +1,7 @@
 package com.shiyu.ai.education.implementation.application;
 
 import com.shiyu.ai.common.foundation.exception.ServiceException;
+import com.shiyu.ai.education.implementation.domain.TeachStyle;
 import com.shiyu.ai.education.implementation.domain.model.StudentBO;
 import com.shiyu.ai.education.implementation.domain.model.StudyRecordBO;
 import com.shiyu.ai.education.implementation.domain.port.repository.StudentRepository;
@@ -17,7 +18,6 @@ import com.shiyu.ai.model.contract.model.ChatResponse;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -25,7 +25,6 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class StudentTutorService {
-    private static final Set<String> STYLES = Set.of("textual", "visual", "interactive");
     private final StudentRepository students;
     private final StudyRecordRepository records;
     private final KnowledgePointPort points;
@@ -41,11 +40,15 @@ public class StudentTutorService {
     public StudentTutorResponse teach(ActorContext actor, StudentTutorRequest request) {
         requireStudent(actor);
         KnowledgeResponse point = point(actor, request);
-        String style = request.style() == null ? "textual" : request.style();
-        if (!STYLES.contains(style)) throw new ServiceException("讲解风格无效");
+        TeachStyle style;
+        try {
+            style = request.style() == null ? TeachStyle.TEXTUAL : TeachStyle.fromCode(request.style());
+        } catch (IllegalArgumentException unknownStyle) {
+            throw new ServiceException("讲解风格无效");
+        }
         String prompt = "你是学生辅学讲解老师。仅依据以下知识点讲解，不编造来源。\n知识点："
                 + point.name() + "\n内容：" + description(point)
-                + "\n风格：" + style + "\n请用中文解释并给出一个简短例子。";
+                + "\n风格：" + style.getCode() + "\n请用中文解释并给出一个简短例子。";
         return result(point, generate(actor, prompt));
     }
 

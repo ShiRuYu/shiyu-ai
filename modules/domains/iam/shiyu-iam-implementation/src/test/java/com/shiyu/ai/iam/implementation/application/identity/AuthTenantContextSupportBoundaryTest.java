@@ -178,26 +178,26 @@ class AuthTenantContextSupportBoundaryTest {
         RoleBO childSuper = role(40L, 20L, "tenant_super");
         when(roles.selectTenantSuperRole(new TenantId(20L))).thenReturn(childSuper);
 
-        assertTrue(support.isDelegatedTenantContext(saved, List.of(grant), 20L));
-        assertFalse(support.isDelegatedTenantContext(saved, List.of(grant), 99L));
+        assertTrue(support.isDelegatedTenantContext(LoginContextCodec.decode(saved), List.of(grant), 20L));
+        assertFalse(support.isDelegatedTenantContext(LoginContextCodec.decode(saved), List.of(grant), 99L));
         assertFalse(support.isDelegatedTenantContext(
-                Map.of("switchMode", "NORMAL", "homeTenantId", 10L),
+                LoginContextCodec.decode(Map.of("switchMode", "NORMAL", "homeTenantId", 10L)),
                 List.of(grant), 20L));
 
         grant.setStatus(0);
-        assertFalse(support.isDelegatedTenantContext(saved, List.of(grant), 20L));
+        assertFalse(support.isDelegatedTenantContext(LoginContextCodec.decode(saved), List.of(grant), 20L));
         grant.setStatus(1);
         homeSuper.setTenantId(99L);
-        assertFalse(support.isDelegatedTenantContext(saved, List.of(grant), 20L));
+        assertFalse(support.isDelegatedTenantContext(LoginContextCodec.decode(saved), List.of(grant), 20L));
         homeSuper.setTenantId(10L);
         homeSuper.setStatus(0);
-        assertFalse(support.isDelegatedTenantContext(saved, List.of(grant), 20L));
+        assertFalse(support.isDelegatedTenantContext(LoginContextCodec.decode(saved), List.of(grant), 20L));
         homeSuper.setStatus(1);
         childSuper.setTenantId(99L);
-        assertFalse(support.isDelegatedTenantContext(saved, List.of(grant), 20L));
+        assertFalse(support.isDelegatedTenantContext(LoginContextCodec.decode(saved), List.of(grant), 20L));
         childSuper.setTenantId(20L);
         childSuper.setStatus(0);
-        assertFalse(support.isDelegatedTenantContext(saved, List.of(grant), 20L));
+        assertFalse(support.isDelegatedTenantContext(LoginContextCodec.decode(saved), List.of(grant), 20L));
     }
 
     @Test

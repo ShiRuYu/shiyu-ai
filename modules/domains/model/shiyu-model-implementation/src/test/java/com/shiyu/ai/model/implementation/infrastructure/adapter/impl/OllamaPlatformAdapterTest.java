@@ -1,5 +1,6 @@
 package com.shiyu.ai.model.implementation.infrastructure.adapter.impl;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -22,6 +23,7 @@ class OllamaPlatformAdapterTest {
                 new OllamaPlatformAdapter("http://127.0.0.1:11434", "llama3", 0.2, 2);
 
         assertTrue(adapter.isAvailable());
+        assertFalse(adapter.supportsNativeChat());
         assertNotNull(adapter.getChatModel(null));
         assertNotNull(adapter.getStreamingChatModel("default"));
         assertNotNull(adapter.createChatModel(null, "llama3"));

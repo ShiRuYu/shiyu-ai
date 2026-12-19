@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.education.implementation.domain.BloomTaxonomy;
+import com.shiyu.ai.education.implementation.domain.QuestionPurpose;
 import com.shiyu.ai.education.implementation.domain.model.QuestionBO;
 import com.shiyu.ai.education.implementation.domain.model.StudentBO;
 import com.shiyu.ai.education.implementation.domain.model.StudyRecordBO;
@@ -76,7 +77,7 @@ class TrustedScoreAnalysisServiceTest {
     void untrustedSourceQuestionCannotInfluenceTheAbilityProfile() {
         arrange(41L, 100D, "B", "B");
         QuestionBO noLongerPractice = new QuestionBO();
-        noLongerPractice.setPurpose("EXAM_PRIVATE");
+        noLongerPractice.setPurpose(QuestionPurpose.EXAM_PRIVATE);
         when(questions.selectById(actor.tenantId(), 30L)).thenReturn(noLongerPractice);
         assertThrows(ServiceException.class, () -> service.analyze(actor, 71L));
         when(questions.selectById(actor.tenantId(), 30L)).thenReturn(null);
@@ -126,7 +127,7 @@ class TrustedScoreAnalysisServiceTest {
         record.setAbilityDimension("apply");
         when(records.selectById(actor.tenantId(), 71L)).thenReturn(record);
         QuestionBO question = new QuestionBO();
-        question.setPurpose("PRACTICE");
+        question.setPurpose(QuestionPurpose.PRACTICE);
         when(questions.selectById(actor.tenantId(), 30L)).thenReturn(question);
     }
 }

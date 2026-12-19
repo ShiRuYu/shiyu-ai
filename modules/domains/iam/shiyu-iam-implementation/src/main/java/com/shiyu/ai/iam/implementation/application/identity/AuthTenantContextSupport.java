@@ -65,16 +65,6 @@ public final class AuthTenantContextSupport {
     }
 
     /**
-     * 执行 认证 租户 Context Support 相关业务数据，并返回处理结果。
-     *
-     * @param value 用于完成本次业务处理的 value 参数。
-     * @return 返回 认证 租户 Context Support 相关操作生成的结果数据。
-     */
-    public Long numberValue(Object value) {
-        return value instanceof Number number ? number.longValue() : null;
-    }
-
-    /**
      * 校验或判断 认证 租户 Context Support 相关业务数据，并返回处理结果。
      *
      * @param item 用于完成本次业务处理的 item 参数。
@@ -135,19 +125,19 @@ public final class AuthTenantContextSupport {
     }
 
     /**
-     * 校验或判断 认证 租户 Context Support 相关业务数据，并返回处理结果。
+     * 判断登录上下文是否构成有效的父级超管委派进入目标租户。
      *
-     * @param extInfo 用于完成本次业务处理的 extInfo 参数。
-     * @param assignments 用于完成本次业务处理的 assignments 参数。
-     * @param targetTenantId 当前操作涉及的租户标识。
-     * @return 返回本次条件判断是否成立。
+     * @param context 登录上下文，切换模式须为父级超管委派；为 {@code null} 时不成立
+     * @param assignments 用户的角色分配，用于确认其在主租户仍持有有效的租户超管角色
+     * @param targetTenantId 拟进入的目标租户标识，须不同于主租户且位于主租户后代范围内
+     * @return 主、子租户均具备超管角色且范围校验通过时返回 {@code true}，否则返回 {@code false}
      */
     public boolean isDelegatedTenantContext(
-            Map<String, Object> extInfo, List<UserScopeRoleBO> assignments, Long targetTenantId) {
-        if (extInfo == null || !"PARENT_SUPER_ADMIN".equals(extInfo.get("switchMode"))) {
+            LoginContext context, List<UserScopeRoleBO> assignments, Long targetTenantId) {
+        if (context == null || !context.isParentSuperAdmin()) {
             return false;
         }
-        Long homeTenantId = numberValue(extInfo.get("homeTenantId"));
+        Long homeTenantId = context.homeTenantId();
         if (homeTenantId == null
                 || targetTenantId == null
                 || homeTenantId.equals(targetTenantId)
@@ -198,13 +188,13 @@ public final class AuthTenantContextSupport {
     public Long resolveCurrentTenantId(String extInfo, List<UserScopeRoleBO> assignments) {
         if (extInfo != null && !extInfo.isEmpty()) {
             try {
-                Map<String, Object> map = JSONUtils.parseMap(extInfo);
-                if (map != null && map.get("currentTenantId") instanceof Number) {
-                    Long currentTenantId = ((Number) map.get("currentTenantId")).longValue();
-                    if (hasTenantAssignment(assignments, currentTenantId)
-                            || isDelegatedTenantContext(map, assignments, currentTenantId)) {
-                        return currentTenantId;
-                    }
+                LoginContext context = LoginContextCodec.decode(extInfo);
+                Long currentTenantId = context.currentTenantId();
+                if (currentTenantId != null
+                        && (hasTenantAssignment(assignments, currentTenantId)
+                                || isDelegatedTenantContext(
+                                        context, assignments, currentTenantId))) {
+                    return currentTenantId;
                 }
             } catch (Exception ignored) {
             }
@@ -252,16 +242,19 @@ public final class AuthTenantContextSupport {
         Map<String, Object> extInfoMap = parseExtInfo(oldExtInfo);
         extInfoMap.put("lastLoginTime", now.toString());
         extInfoMap.put("lastLoginIp", loginIp);
+        LoginContext context = LoginContextCodec.decode(extInfoMap);
         if (currentRole != null) {
-            Map<String, Object> roleMap = new LinkedHashMap<>();
-            roleMap.put("roleId", currentRole.getId());
-            roleMap.put("roleName", currentRole.getName());
-            roleMap.put("roleKey", currentRole.getCode());
-            extInfoMap.put("currentRole", roleMap);
+            context =
+                    context.withCurrentRole(
+                            new LoginContext.CurrentRole(
+                                    currentRole.getId(),
+                                    currentRole.getName(),
+                                    currentRole.getCode()));
         }
         if (currentTenantId != null) {
-            extInfoMap.put("currentTenantId", currentTenantId);
+            context = context.withCurrentTenantId(currentTenantId);
         }
+        LoginContextCodec.applyTo(context, extInfoMap);
         return extInfoMap;
     }
 

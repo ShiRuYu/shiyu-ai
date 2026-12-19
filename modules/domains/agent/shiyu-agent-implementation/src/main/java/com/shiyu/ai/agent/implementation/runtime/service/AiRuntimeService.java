@@ -1,23 +1,10 @@
 package com.shiyu.ai.agent.implementation.runtime.service;
-import com.shiyu.ai.agent.implementation.runtime.adapter.inmemory.InMemoryAiAppRepository;
-import com.shiyu.ai.agent.implementation.runtime.adapter.inmemory.InMemoryAiRunRepository;
-import com.shiyu.ai.agent.implementation.runtime.model.AiApp;
-import com.shiyu.ai.agent.implementation.runtime.model.AiAppPreview;
-import com.shiyu.ai.agent.implementation.runtime.model.AiAppVersion;
-import com.shiyu.ai.agent.implementation.runtime.port.AiAppRepository;
-import com.shiyu.ai.agent.implementation.domain.model.AgentDefBO;
-import com.shiyu.ai.agent.implementation.domain.model.AgentVersionBO;
-import com.shiyu.ai.agent.implementation.graph.AgentGraphConfigValidator;
-import com.shiyu.ai.agent.implementation.port.repository.AgentAdminRepository;
 
 import com.shiyu.ai.agent.contract.runtime.*;
+import com.shiyu.ai.agent.implementation.runtime.adapter.inmemory.InMemoryAiRunRepository;
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.UserId;
-
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Service;
-
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
@@ -26,241 +13,32 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
 
 /**
- * 提供 AI Runtime 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 管理 AI Run 的创建、终态、事件、查询和用量记录；应用版本准入由 AiAppService 校验。
  */
 @Service
 public class AiRuntimeService implements AiRuntimePort {
-    /**
-     * runs 属性，保存当前对象中的业务数据或协作依赖。
-     */
     private final AiRunRepository runs;
-    /**
-     * apps 属性，保存当前对象中的业务数据或协作依赖。
-     */
-    private final AiAppRepository apps;
-    private final AgentAdminRepository agentAdminRepository;
+    private final AiAppService apps;
 
-    /**
-     * {@code AiRuntimeService} 创建并初始化当前类型实例。
-     */
+    /** 使用内存 Run 与应用仓储创建服务。 */
     public AiRuntimeService() {
-        this(new InMemoryAiRunRepository(), new InMemoryAiAppRepository());
+        this(new InMemoryAiRunRepository(), new AiAppService());
     }
 
     /**
-     * 执行 AI Runtime 相关业务操作，并维护必要的状态和协作关系。
+     * 使用 Run 仓储和应用服务创建运行时服务。
      *
-     * @param runs 用于完成本次业务处理的 runs 参数。
-     * @param apps 用于完成本次业务处理的 apps 参数。
+     * @param runs Run 及事件仓储。
+     * @param apps 应用版本准入校验服务。
      */
-    public AiRuntimeService(AiRunRepository runs, AiAppRepository apps) {
-        this(runs, apps, null);
-    }
-
     @Autowired
-    public AiRuntimeService(
-            AiRunRepository runs, AiAppRepository apps, AgentAdminRepository agentAdminRepository) {
+    public AiRuntimeService(AiRunRepository runs, AiAppService apps) {
         this.runs = runs;
         this.apps = apps;
-        this.agentAdminRepository = agentAdminRepository;
-    }
-
-    /**
-     * 创建或保存 AI Runtime 相关业务数据，并返回处理结果。
-     *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param name 用于定位或筛选目标业务对象的业务值。
-     * @param description 用于完成本次业务处理的 description 参数。
-     * @return 返回 AI Runtime 相关操作生成的结果数据。
-     */
-    public AiApp createApp(TenantId tenantId, long ownerUserId, String name, String description) {
-        AiApp app =
-                new AiApp(
-                        UUID.randomUUID().toString(),
-                        tenant(tenantId),
-                        new UserId(ownerUserId),
-                        name,
-                        description,
-                        "ACTIVE",
-                        null,
-                        Instant.now(),
-                        Instant.now());
-        apps.insert(app);
-        return app;
-    }
-
-    /**
-     * 获取并校验 AI Runtime 相关业务数据，并返回处理结果。
-     *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回 AI Runtime 相关操作生成的结果数据。
-     */
-    public AiApp requireApp(String id, TenantId tenantId, long ownerUserId) {
-        return apps.find(id, tenant(tenantId), ownerUserId)
-                .orElseThrow(() -> new IllegalArgumentException("app not found"));
-    }
-
-    /**
-     * 查询 AI Runtime 相关业务数据，并返回处理结果。
-     *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param limit 每页返回的数据数量。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
-     */
-    public List<AiApp> listApps(TenantId tenantId, long ownerUserId, int limit) {
-        return apps.list(tenant(tenantId), ownerUserId, limit);
-    }
-
-    /**
-     * 创建或保存 AI Runtime 相关业务数据，并返回处理结果。
-     *
-     * @param appId 用于定位app的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param version 用于完成本次业务处理的 version 参数。
-     * @param configJson 用于完成本次业务处理的 configJson 参数。
-     * @return 返回 AI Runtime 相关操作生成的结果数据。
-     */
-    public AiAppVersion createVersion(
-            String appId, TenantId tenantId, long ownerUserId, String version, String configJson) {
-        requireApp(appId, tenantId, ownerUserId);
-        AiAppVersion value =
-                new AiAppVersion(
-                        UUID.randomUUID().toString(),
-                        appId,
-                        tenant(tenantId),
-                        version,
-                        configJson,
-                        "DRAFT",
-                        Instant.now(),
-                        null);
-        apps.insertVersion(value);
-        return value;
-    }
-
-    /**
-     * 执行 AI Runtime 相关业务数据，并返回处理结果。
-     *
-     * @param appId 用于定位app的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
-     */
-    public List<AiAppVersion> versions(String appId, TenantId tenantId, long ownerUserId) {
-        requireApp(appId, tenantId, ownerUserId);
-        return apps.versions(appId, tenant(tenantId));
-    }
-
-    /**
-     * 发布或发送 AI Runtime 相关业务数据，并返回处理结果。
-     *
-     * @param appId 用于定位app的标识。
-     * @param versionId 用于定位version的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回 AI Runtime 相关操作生成的结果数据。
-     */
-    public AiAppVersion publish(
-            String appId, String versionId, TenantId tenantId, long ownerUserId) {
-        requireApp(appId, tenantId, ownerUserId);
-        AiAppVersion version =
-                apps.findVersion(appId, versionId, tenant(tenantId))
-                        .orElseThrow(() -> new IllegalArgumentException("app version not found"));
-        if (version.published())
-            throw new IllegalStateException(
-                    "published app version is immutable; create a new draft version");
-        if ("ARCHIVED".equals(version.status()))
-            throw new IllegalStateException("archived app version cannot publish");
-        validateConfig(version.configJson(), tenantId);
-        if (apps.publishVersion(appId, versionId, tenant(tenantId)) != 1)
-            throw new IllegalStateException("app version publish conflict");
-        return apps.findVersion(appId, versionId, tenant(tenantId)).orElseThrow();
-    }
-
-    /**
-     * 执行 AI Runtime 相关业务数据，并返回处理结果。
-     *
-     * @param appId 用于定位app的标识。
-     * @param versionId 用于定位version的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回 AI Runtime 相关操作生成的结果数据。
-     */
-    public AiAppVersion archive(
-            String appId, String versionId, TenantId tenantId, long ownerUserId) {
-        AiApp app = requireApp(appId, tenantId, ownerUserId);
-        if (versionId.equals(app.publishedVersionId()))
-            throw new IllegalStateException(
-                    "published app version must be replaced before archive");
-        apps.archiveVersion(appId, versionId, tenant(tenantId));
-        return apps.findVersion(appId, versionId, tenant(tenantId)).orElseThrow();
-    }
-
-    /**
-     * 执行 AI Runtime 相关业务数据，并返回处理结果。
-     *
-     * @param appId 用于定位app的标识。
-     * @param versionId 用于定位version的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param prompt 用于完成本次业务处理的 prompt 参数。
-     * @return 返回 AI Runtime 相关操作生成的结果数据。
-     */
-    public AiAppPreview preview(
-            String appId, String versionId, TenantId tenantId, long ownerUserId, String prompt) {
-        AiApp app = requireApp(appId, tenantId, ownerUserId);
-        AiAppVersion version =
-                apps.findVersion(appId, versionId, tenant(tenantId))
-                        .orElseThrow(() -> new IllegalArgumentException("app version not found"));
-        Map<String, Object> config;
-        try {
-            config =
-                    version.configJson() == null || version.configJson().isBlank()
-                            ? Map.of()
-                            : JSONUtils.parseMap(version.configJson());
-        } catch (RuntimeException ex) {
-            throw new IllegalArgumentException("app version configuration is not valid JSON", ex);
-        }
-        Object model = config.get("model");
-        boolean executable =
-                "PUBLISHED".equals(version.status())
-                        && version.id().equals(app.publishedVersionId());
-        return new AiAppPreview(
-                app.id(),
-                version.id(),
-                version.status(),
-                hash(prompt),
-                model == null ? null : String.valueOf(model),
-                config,
-                executable);
-    }
-
-    /**
-     * 获取并校验 AI Runtime 相关业务数据，并返回处理结果。
-     *
-     * @param appId 用于定位app的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回 AI Runtime 相关操作生成的结果数据。
-     */
-    public AiAppVersion requirePublishedVersion(String appId, TenantId tenantId, long ownerUserId) {
-        AiApp app = requireApp(appId, tenantId, ownerUserId);
-        String versionId = app.publishedVersionId();
-        if (versionId == null || versionId.isBlank())
-            throw new IllegalStateException("app has no published version");
-        AiAppVersion version =
-                apps.findVersion(appId, versionId, tenant(tenantId))
-                        .orElseThrow(
-                                () -> new IllegalStateException("published app version not found"));
-        if (!"PUBLISHED".equals(version.status()))
-            throw new IllegalStateException("app version is not published");
-        return version;
     }
 
     /**
@@ -283,16 +61,11 @@ public class AiRuntimeService implements AiRuntimePort {
             if (context.appId() == null || context.appVersionId() == null) {
                 throw new IllegalArgumentException("app and app version must be provided together");
             }
-            AiApp app = requireApp(context.appId(), context.tenantId(), context.ownerUserId());
-            AiAppVersion version =
-                    apps.findVersion(context.appId(), context.appVersionId(), context.tenantId())
-                            .orElseThrow(
-                                    () -> new IllegalArgumentException("app version not found"));
-            if (!"PUBLISHED".equals(version.status())
-                    || app.publishedVersionId() == null
-                    || !context.appVersionId().equals(app.publishedVersionId())) {
-                throw new IllegalStateException("only the published app version can run");
-            }
+            apps.requireRunnableVersion(
+                    context.appId(),
+                    context.appVersionId(),
+                    context.tenantId(),
+                    context.ownerUserId());
         }
         AiRun run =
                 new AiRun(
@@ -576,176 +349,6 @@ public class AiRuntimeService implements AiRuntimePort {
                 turnId,
                 stepId,
                 providerRequestId);
-    }
-
-    private void validateConfig(String configJson) {
-        validateConfig(configJson, null);
-    }
-
-    private void validateConfig(String configJson, TenantId tenantId) {
-        if (configJson == null || configJson.isBlank()) return;
-        try {
-            Object parsed = JSONUtils.parseObject(configJson, Object.class);
-            if (!(parsed instanceof Map<?, ?> raw))
-                throw new IllegalArgumentException(
-                        "app version configuration must be a JSON object");
-            Map<?, ?> config = raw;
-            validateCollection(config, "modelRoute", "model route must contain at least one model");
-            validateCollection(
-                    config, "knowledgeSpaces", "knowledge space binding cannot be empty");
-            validateCollection(config, "tools", "tool binding cannot be empty");
-            validateExecutableBindings(config);
-            validateBudget(config.get("budget"));
-            validatePublishChecks(config, tenantId);
-            validateEvaluationGate(config.get("evaluation"));
-        } catch (RuntimeException ex) {
-            if (ex instanceof IllegalArgumentException
-                    && ex.getMessage() != null
-                    && !ex.getMessage().contains("configuration is not valid JSON")) throw ex;
-            throw new IllegalArgumentException("app version configuration is not valid JSON", ex);
-        }
-    }
-
-    /**
-     * 校验executablebindings。
-     *
-     * @param config config 参数。
-     */
-    private void validateExecutableBindings(Map<?, ?> config) {
-        Object executionType = config.get("executionType");
-        boolean agentExecution =
-                executionType != null && "AGENT".equalsIgnoreCase(String.valueOf(executionType));
-        Object agentId = config.get("agentId");
-        if (agentExecution && (agentId == null || String.valueOf(agentId).isBlank())) {
-            throw new IllegalArgumentException("agent execution requires agentId");
-        }
-        if (agentId != null && String.valueOf(agentId).isBlank()) {
-            throw new IllegalArgumentException("agentId cannot be blank");
-        }
-        Map<?, ?> checks = config.get("validation") instanceof Map<?, ?> value ? value : Map.of();
-        if (config.containsKey("model") || config.containsKey("modelRoute")) {
-            if (config.get("model") instanceof String model && model.isBlank())
-                throw new IllegalArgumentException("model cannot be blank");
-            if (config.containsKey("validation") && !isPass(checks.get("model")))
-                throw new IllegalArgumentException("publish validation failed: model");
-        }
-        if (config.containsKey("knowledgeSpaces") && !isPass(checks.get("knowledge")))
-            throw new IllegalArgumentException("publish validation failed: knowledge");
-        if (config.containsKey("tools") && !isPass(checks.get("tools")))
-            throw new IllegalArgumentException("publish validation failed: tools");
-    }
-
-    private boolean isPass(Object value) {
-        return value != null && "PASS".equalsIgnoreCase(String.valueOf(value));
-    }
-
-    private void validateCollection(Map<?, ?> config, String key, String message) {
-        if (!config.containsKey(key)) return;
-        Object value = config.get(key);
-        if (!(value instanceof java.util.Collection<?> collection)
-                || collection.isEmpty()
-                || collection.stream()
-                        .anyMatch(item -> item == null || String.valueOf(item).isBlank())) {
-            throw new IllegalArgumentException(message);
-        }
-    }
-
-    private void validateBudget(Object raw) {
-        if (raw == null) return;
-        if (!(raw instanceof Map<?, ?> budget))
-            throw new IllegalArgumentException("budget must be an object");
-        for (String key : List.of("maxTokens", "maxCost")) {
-            Object value = budget.get(key);
-            if (value != null && !(value instanceof Number))
-                throw new IllegalArgumentException("budget values must be numeric");
-            if (value instanceof Number number && !Double.isFinite(number.doubleValue()))
-                throw new IllegalArgumentException("budget values must be finite");
-            if (value instanceof Number number && number.doubleValue() < 0)
-                throw new IllegalArgumentException("budget values cannot be negative");
-        }
-    }
-
-    /**
-     * 校验发布检查：客户端传来的 validation 字段只能否决（显式非 PASS 即拒发），永远不能作为
-     * 通过依据；图是否通过改由服务端实际校验绑定的 Agent 图。
-     *
-     * @param config config 参数。
-     * @param tenantId tenantId 参数。
-     */
-    private void validatePublishChecks(Map<?, ?> config, TenantId tenantId) {
-        Object raw = config.get("validation");
-        if (raw != null) {
-            if (!(raw instanceof Map<?, ?> checks))
-                throw new IllegalArgumentException("validation must be an object");
-            for (String key : List.of("graph", "model", "knowledge", "tools", "budget")) {
-                Object value = checks.get(key);
-                if (value != null && !"PASS".equalsIgnoreCase(String.valueOf(value))) {
-                    throw new IllegalArgumentException("publish validation failed: " + key);
-                }
-            }
-        }
-        validateBoundAgentGraph(config, tenantId);
-    }
-
-    /**
-     * 服务端实际校验绑定 Agent 的图：查租户下绑定的 Agent 及其版本，对版本上持久化的图配置
-     * 跑 AgentGraphConfigValidator（与 AgentVersionServiceImpl.validateGraphConfig 同一套逻辑），
-     * 而不是信任客户端传来的 validation.graph。
-     *
-     * @param config config 参数。
-     * @param tenantId tenantId 参数。
-     */
-    private void validateBoundAgentGraph(Map<?, ?> config, TenantId tenantId) {
-        Object boundId = config.get("agentId");
-        if (boundId == null) return;
-        String agentId = String.valueOf(boundId);
-        if (agentAdminRepository == null || tenantId == null) {
-            // 未接线仓库时（仅内存模式 / 单元测试构造）没有服务端图可校验，退回客户端自报的
-            // graph 结果；生产环境仓库恒为注入，不走此分支。
-            Map<?, ?> checks =
-                    config.get("validation") instanceof Map<?, ?> value ? value : Map.of();
-            if (!isPass(checks.get("graph")))
-                throw new IllegalArgumentException(
-                        "publish validation failed: graph is required for agent binding");
-            return;
-        }
-        AgentDefBO agent = agentAdminRepository.selectByAgentId(tenantId, agentId);
-        if (agent == null || !Integer.valueOf(1).equals(agent.getStatus()))
-            throw new IllegalArgumentException("bound agent is not active in this tenant");
-        Object requestedVersion = config.get("agentVersion");
-        String versionNumber =
-                requestedVersion == null
-                        ? agent.getCurrentVersion()
-                        : String.valueOf(requestedVersion);
-        if (versionNumber == null || versionNumber.isBlank())
-            throw new IllegalArgumentException("bound agent has no active version");
-        AgentVersionBO version =
-                agentAdminRepository.selectVersionByAgentIdAndNumber(
-                        tenantId, agentId, versionNumber);
-        if (version == null
-                || !Integer.valueOf(1).equals(version.getStatus())
-                || !AgentGraphConfigValidator.isValidJson(version.getGraphConfig()))
-            throw new IllegalArgumentException(
-                    "bound agent version is not published or has no valid graph");
-    }
-
-    private void validateEvaluationGate(Object raw) {
-        if (raw == null) return;
-        if (!(raw instanceof Map<?, ?> evaluation))
-            throw new IllegalArgumentException("evaluation must be an object");
-        Object thresholdValue = evaluation.get("requiredPassRate");
-        Object actualValue = evaluation.get("passRate");
-        if (thresholdValue == null) return;
-        if (!(thresholdValue instanceof Number threshold)
-                || threshold.doubleValue() < 0
-                || threshold.doubleValue() > 1) {
-            throw new IllegalArgumentException(
-                    "evaluation requiredPassRate must be between 0 and 1");
-        }
-        if (!(actualValue instanceof Number actual)
-                || actual.doubleValue() < threshold.doubleValue()) {
-            throw new IllegalArgumentException("evaluation pass rate is below publish threshold");
-        }
     }
 
     private String hash(String value) {

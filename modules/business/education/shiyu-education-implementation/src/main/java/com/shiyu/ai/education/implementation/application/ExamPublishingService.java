@@ -1,6 +1,8 @@
 package com.shiyu.ai.education.implementation.application;
 
 import com.shiyu.ai.common.foundation.exception.ServiceException;
+import com.shiyu.ai.education.implementation.domain.QuestionPurpose;
+import com.shiyu.ai.education.implementation.domain.QuestionType;
 import com.shiyu.ai.education.implementation.domain.model.ExamBO;
 import com.shiyu.ai.education.implementation.domain.model.QuestionBO;
 import com.shiyu.ai.education.implementation.domain.port.repository.ExamRepository;
@@ -47,12 +49,12 @@ public class ExamPublishingService {
                 if (source == null || !Integer.valueOf(1).equals(source.getStatus())
                         || !exam.getSubjectCode().equals(source.getSubjectCode())
                         || !exam.getGrade().equals(source.getGrade())
-                        || !"CHOICE".equals(source.getType())
-                        || !"EXAM_PRIVATE".equals(source.getPurpose())
+                        || source.getType() != QuestionType.CHOICE
+                        || source.getPurpose() != QuestionPurpose.EXAM_PRIVATE
                         || source.getAnswer() == null || source.getAnswer().isBlank()
                         || !source.getAnswer().matches("[A-Z]")
                         || source.getOptions() == null || source.getOptions().isBlank()
-                        || ExamTakingService.options(source.getOptions()).stream()
+                        || ExamTakingSupport.options(source.getOptions()).stream()
                                 .noneMatch(option -> option.value().equals(source.getAnswer()))) {
                     throw new ServiceException("试卷仅支持同学科、同年级的有效选择题");
                 }
@@ -98,12 +100,12 @@ public class ExamPublishingService {
             }
             QuestionBO source = questions.selectById(actor.tenantId(), link.getQuestionId());
             if (source == null || !Integer.valueOf(1).equals(source.getStatus())
-                    || !"CHOICE".equals(source.getType())
-                    || !"EXAM_PRIVATE".equals(source.getPurpose())
+                    || source.getType() != QuestionType.CHOICE
+                    || source.getPurpose() != QuestionPurpose.EXAM_PRIVATE
                     || source.getAnswer() == null || !source.getAnswer().matches("[A-Z]")
                     || !exam.getSubjectCode().equals(source.getSubjectCode())
                     || !exam.getGrade().equals(source.getGrade())
-                    || ExamTakingService.options(source.getOptions()).stream()
+                    || ExamTakingSupport.options(source.getOptions()).stream()
                             .noneMatch(option -> option.value().equals(source.getAnswer()))) {
                 throw new ServiceException("试卷包含不可用题目");
             }

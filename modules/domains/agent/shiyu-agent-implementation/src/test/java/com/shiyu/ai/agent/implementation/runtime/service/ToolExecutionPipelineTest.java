@@ -1,5 +1,4 @@
 package com.shiyu.ai.agent.implementation.runtime.service;
-import com.shiyu.ai.agent.implementation.runtime.adapter.inmemory.InMemoryAiAppRepository;
 import com.shiyu.ai.agent.implementation.runtime.adapter.inmemory.InMemoryAiRunRepository;
 import com.shiyu.ai.agent.implementation.runtime.adapter.inmemory.InMemoryToolApprovalRepository;
 import com.shiyu.ai.agent.implementation.runtime.model.ToolApprovalStatus;
@@ -26,7 +25,7 @@ class ToolExecutionPipelineTest {
     @Test
     void approvalFinalizationFailureDoesNotRecordToolSuccessAsFailure() {
         AiRuntimeService runtime =
-                new AiRuntimeService(new InMemoryAiRunRepository(), new InMemoryAiAppRepository());
+                new AiRuntimeService(new InMemoryAiRunRepository(), new AiAppService());
         AiRun run = runtime.startRun(
                 new AiRunContext(new TenantId(1), 2, null, null, null, null, null, null, Map.of()),
                 AiRunSource.AGENT, "agent-1", "model", "write");
@@ -59,7 +58,7 @@ class ToolExecutionPipelineTest {
     @Test
     void passesApprovalIdAsStableOperationIdToTheExecutor() {
         AiRuntimeService runtime =
-                new AiRuntimeService(new InMemoryAiRunRepository(), new InMemoryAiAppRepository());
+                new AiRuntimeService(new InMemoryAiRunRepository(), new AiAppService());
         AiRun run = runtime.startRun(
                 new AiRunContext(new TenantId(1), 2, null, null, null, null, null, null, Map.of()),
                 AiRunSource.AGENT, "agent-1", "model", "write");
@@ -91,7 +90,7 @@ class ToolExecutionPipelineTest {
     @Test
     void failedHighRiskToolCannotBeRetriedWithTheSameApproval() {
         AiRuntimeService runtime =
-                new AiRuntimeService(new InMemoryAiRunRepository(), new InMemoryAiAppRepository());
+                new AiRuntimeService(new InMemoryAiRunRepository(), new AiAppService());
         AiRun run = runtime.startRun(
                 new AiRunContext(new TenantId(1), 2, null, null, null, null, null, null, Map.of()),
                 AiRunSource.AGENT, "agent-1", "model", "write");
@@ -125,7 +124,7 @@ class ToolExecutionPipelineTest {
     @Test
     void approvedHighRiskActionCannotBeReplayedOrMovedToAnotherRun() {
         AiRuntimeService runtime =
-                new AiRuntimeService(new InMemoryAiRunRepository(), new InMemoryAiAppRepository());
+                new AiRuntimeService(new InMemoryAiRunRepository(), new AiAppService());
         AiRunContext context = new AiRunContext(new TenantId(1), 2,
                 null, null, null, null, null, null, Map.of());
         AiRun first = runtime.startRun(context, AiRunSource.AGENT, "agent-1", "model", "first");
@@ -166,7 +165,7 @@ class ToolExecutionPipelineTest {
     @Test
     void highRiskToolMustBeApprovedBeforeExecutionAndEmitsAuditEvents() {
         AiRuntimeService runtime =
-                new AiRuntimeService(new InMemoryAiRunRepository(), new InMemoryAiAppRepository());
+                new AiRuntimeService(new InMemoryAiRunRepository(), new AiAppService());
         AiRun run =
                 runtime.startRun(
                         new AiRunContext(
@@ -217,7 +216,7 @@ class ToolExecutionPipelineTest {
     @Test
     void idBasedExecutionRequiresTypedTenantIdentity() {
         AiRuntimeService runtime =
-                new AiRuntimeService(new InMemoryAiRunRepository(), new InMemoryAiAppRepository());
+                new AiRuntimeService(new InMemoryAiRunRepository(), new AiAppService());
         AiRun run =
                 runtime.startRun(
                         new AiRunContext(

@@ -2,6 +2,7 @@ package com.shiyu.ai.education.implementation.application;
 
 import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.education.implementation.domain.BloomTaxonomy;
+import com.shiyu.ai.education.implementation.domain.QuestionPurpose;
 import com.shiyu.ai.education.implementation.domain.model.QuestionBO;
 import com.shiyu.ai.education.implementation.domain.model.StudentBO;
 import com.shiyu.ai.education.implementation.domain.model.StudyRecordBO;
@@ -44,7 +45,7 @@ public class TrustedScoreAnalysisService {
             throw new ServiceException("可信练习记录不存在");
         }
         QuestionBO question = questions.selectById(actor.tenantId(), record.getQuestionId());
-        if (question == null || !"PRACTICE".equals(question.getPurpose())) {
+        if (question == null || question.getPurpose() != QuestionPurpose.PRACTICE) {
             throw new ServiceException("练习题归属无效");
         }
         boolean correct = record.getSelectedAnswer().equalsIgnoreCase(record.getCorrectAnswer());

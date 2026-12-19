@@ -12,6 +12,8 @@ import com.shiyu.ai.education.implementation.application.ReviewService;
 import com.shiyu.ai.education.implementation.application.TrustedScoreAnalysisService;
 import com.shiyu.ai.education.implementation.domain.AbilityValue;
 import com.shiyu.ai.education.implementation.domain.ReviewScheduler;
+import com.shiyu.ai.education.implementation.domain.QuestionPurpose;
+import com.shiyu.ai.education.implementation.domain.QuestionType;
 import com.shiyu.ai.education.implementation.domain.model.QuestionBO;
 import com.shiyu.ai.education.implementation.domain.port.repository.QuestionRepository;
 import com.shiyu.ai.education.implementation.domain.port.repository.ReviewTaskRepository;
@@ -101,8 +103,8 @@ class EducationAgentNodeTest {
                         eq(new TenantId(1L)),
                         argThat(
                                 q ->
-                                        "PRACTICE".equals(q.getPurpose())
-                                                && "CHOICE".equals(q.getType())
+                                        q.getPurpose() == QuestionPurpose.PRACTICE
+                                                && q.getType() == QuestionType.CHOICE
                                                 && Integer.valueOf(PracticeNode.DEFAULT_GRADE)
                                                         .equals(q.getGrade())
                                                 && Integer.valueOf(1).equals(q.getStatus())

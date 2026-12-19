@@ -3,6 +3,7 @@ package com.shiyu.ai.knowledge.implementation.application.port.graph;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.knowledge.implementation.domain.GraphEdge;
 import com.shiyu.ai.knowledge.implementation.domain.GraphNode;
+import com.shiyu.ai.knowledge.implementation.domain.RelationType;
 
 import java.util.List;
 import java.util.Set;
@@ -65,25 +66,25 @@ public interface GraphStore {
     void addNode(TenantId tenantId, GraphNode node);
 
     /**
-     * 创建或保存 Graph 相关业务操作，并维护必要的状态和协作关系。
+     * 通知图存储源知识点新增了一条指向目标知识点的有向关系边，实现可据此更新或失效图缓存。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param sourceId 用于定位source的标识。
-     * @param targetId 用于定位target的标识。
-     * @param type 用于完成本次业务处理的 type 参数。
-     * @param weight 用于完成本次业务处理的 weight 参数。
+     * @param tenantId 关系所属租户标识
+     * @param sourceId 源知识点标识
+     * @param targetId 目标知识点标识
+     * @param type 关系类型枚举，如前置、后续、包含、相关、相似或属于
+     * @param weight 关系边权重，数值越大表示关联越强
      */
-    void addEdge(TenantId tenantId, Long sourceId, Long targetId, String type, double weight);
+    void addEdge(TenantId tenantId, Long sourceId, Long targetId, RelationType type, double weight);
 
     /**
-     * 删除或移除 Graph 相关业务操作，并维护必要的状态和协作关系。
+     * 通知图存储源知识点到目标知识点的指定关系边已移除，实现可据此更新或失效图缓存。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param sourceId 用于定位source的标识。
-     * @param targetId 用于定位target的标识。
-     * @param type 用于完成本次业务处理的 type 参数。
+     * @param tenantId 关系所属租户标识
+     * @param sourceId 源知识点标识
+     * @param targetId 目标知识点标识
+     * @param type 被移除边的关系类型枚举
      */
-    void removeEdge(TenantId tenantId, Long sourceId, Long targetId, String type);
+    void removeEdge(TenantId tenantId, Long sourceId, Long targetId, RelationType type);
 
     /**
      * 删除指定业务对象或关联数据。

@@ -7,9 +7,8 @@ import com.shiyu.ai.common.storage.lease.*;
 import com.shiyu.ai.common.storage.metadata.*;
 import com.shiyu.ai.common.storage.rate.*;
 import com.shiyu.ai.common.storage.security.*;
-import com.shiyu.ai.common.storage.vector.*;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeSpaceBO;
-import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeEnterpriseRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeSpaceRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -25,7 +24,7 @@ public class KnowledgeBackupManifestContributor implements BackupManifestContrib
     /**
      * 仓储，表示当前对象中的对应属性。
      */
-    private final KnowledgeEnterpriseRepository repository;
+    private final KnowledgeSpaceRepository repository;
 
     /**
      * 执行 知识 Backup Manifest 相关业务数据，并返回处理结果。

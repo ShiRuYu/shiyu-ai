@@ -7,9 +7,12 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.knowledge.implementation.domain.GraphEdge;
 import com.shiyu.ai.knowledge.implementation.domain.GraphNode;
+import com.shiyu.ai.knowledge.implementation.domain.RelationType;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeBO;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeRelationRepository;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeRepository;
+
+import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.stereotype.Component;
 
@@ -19,6 +22,7 @@ import java.util.*;
 /**
  * 管理 记忆 Graph 相关的运行时状态、注册信息或临时数据。
  */
+@Slf4j
 @Component
 public class MemoryGraphStore implements GraphStore {
     /**
@@ -121,30 +125,30 @@ public class MemoryGraphStore implements GraphStore {
     }
 
     /**
-     * 创建或保存 记忆 Graph 相关业务操作，并维护必要的状态和协作关系。
+     * 关系边新增后使源知识点的缓存图失效，下次读取时从仓储重新加载。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param sourceId 用于定位source的标识。
-     * @param targetId 用于定位target的标识。
-     * @param type 用于完成本次业务处理的 type 参数。
-     * @param weight 用于完成本次业务处理的 weight 参数。
+     * @param tenantId 关系所属租户标识
+     * @param sourceId 源知识点标识，也是缓存失效的定位节点
+     * @param targetId 新增边的目标知识点标识
+     * @param type 新增边的关系类型枚举
+     * @param weight 新增边的权重
      */
     @Override
     public void addEdge(
-            TenantId tenantId, Long sourceId, Long targetId, String type, double weight) {
+            TenantId tenantId, Long sourceId, Long targetId, RelationType type, double weight) {
         invalidate(tenantId, sourceId);
     }
 
     /**
-     * 删除或移除 记忆 Graph 相关业务操作，并维护必要的状态和协作关系。
+     * 关系边移除后使源知识点的缓存图失效，下次读取时从仓储重新加载。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param sourceId 用于定位source的标识。
-     * @param targetId 用于定位target的标识。
-     * @param type 用于完成本次业务处理的 type 参数。
+     * @param tenantId 关系所属租户标识
+     * @param sourceId 源知识点标识，也是缓存失效的定位节点
+     * @param targetId 被移除边的目标知识点标识
+     * @param type 被移除边的关系类型枚举
      */
     @Override
-    public void removeEdge(TenantId tenantId, Long sourceId, Long targetId, String type) {
+    public void removeEdge(TenantId tenantId, Long sourceId, Long targetId, RelationType type) {
         invalidate(tenantId, sourceId);
     }
 
@@ -352,18 +356,28 @@ public class MemoryGraphStore implements GraphStore {
                                                     relation.getTargetId(),
                                                     relation.getRelationType(),
                                                     relation.getWeight()));
-                            switch (relation.getRelationType()) {
-                                case "PRE" -> {
-                                    source.getParentIds().add(relation.getTargetId());
-                                    GraphNode target = nodes.get(relation.getTargetId());
-                                    if (target != null)
-                                        target.getChildIds().add(relation.getSourceId());
+                            RelationType type = relation.getRelationType();
+                            if (type == null) {
+                                log.warn(
+                                        "知识图边关系类型未知，保留边但跳过父子/相关分类: tenantId={}, spaceId={}, sourceId={}, targetId={}",
+                                        tenantId.value(),
+                                        spaceId,
+                                        relation.getSourceId(),
+                                        relation.getTargetId());
+                            } else {
+                                switch (type) {
+                                    case PRE -> {
+                                        source.getParentIds().add(relation.getTargetId());
+                                        GraphNode target = nodes.get(relation.getTargetId());
+                                        if (target != null)
+                                            target.getChildIds().add(relation.getSourceId());
+                                    }
+                                    case NEXT -> source.getChildIds().add(relation.getTargetId());
+                                    case RELATED, SIMILAR, BELONG ->
+                                            source.getRelatedIds().add(relation.getTargetId());
+                                    case INCLUDE ->
+                                            source.getParentIds().add(relation.getTargetId());
                                 }
-                                case "NEXT" -> source.getChildIds().add(relation.getTargetId());
-                                case "RELATED", "SIMILAR", "BELONG" ->
-                                        source.getRelatedIds().add(relation.getTargetId());
-                                case "INCLUDE" -> source.getParentIds().add(relation.getTargetId());
-                                default -> {}
                             }
                         });
         return nodes;

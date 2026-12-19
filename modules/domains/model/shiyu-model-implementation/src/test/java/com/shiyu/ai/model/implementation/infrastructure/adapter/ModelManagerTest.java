@@ -15,6 +15,7 @@ import com.shiyu.ai.model.implementation.domain.model.AiPlatformBO;
 import com.shiyu.ai.model.implementation.domain.port.repository.AiModelRepository;
 import com.shiyu.ai.model.implementation.domain.port.repository.AiPlatformRepository;
 import com.shiyu.ai.model.implementation.infrastructure.adapter.config.PlatformConfig;
+import com.shiyu.ai.model.implementation.infrastructure.adapter.impl.DeepSeekPlatformAdapter;
 import com.shiyu.ai.model.implementation.infrastructure.adapter.impl.OllamaPlatformAdapter;
 import com.shiyu.ai.model.implementation.infrastructure.config.PlatformProperties;
 
@@ -106,7 +107,7 @@ class ModelManagerTest {
     }
 
     @Test
-    void refreshesDedicatedDeepSeekProviderFromDatabase() {
+    void refreshesDeepSeekAdapterFromDatabase() {
         AiPlatformRepository platforms = mock(AiPlatformRepository.class);
         AiModelRepository models = mock(AiModelRepository.class);
         PlatformProperties props = new PlatformProperties();
@@ -120,10 +121,51 @@ class ModelManagerTest {
         when(platforms.selectAllEnabled(new TenantId(9))).thenReturn(List.of(platform));
         ModelManager manager = new ModelManager(platforms, models, props);
         manager.reloadFromDb();
-        assertTrue(manager.getDeepSeekProvider().isAvailable());
+        ModelAdapter adapter = manager.getAdapter("DEEPSEEK");
+        assertInstanceOf(DeepSeekPlatformAdapter.class, adapter);
+        assertTrue(adapter.supportsNativeChat());
+        assertTrue(adapter.isAvailable());
+        // 数据库无默认模型行时，配置侧默认模型名保持为空，目录条目回退平台代码，
+        // 与入体系前 Generic 注册条目的可观测行为一致。
+        assertNull(adapter.getDefaultModelName());
+        assertTrue(
+                manager.availableModels().stream()
+                        .anyMatch(
+                                value ->
+                                        "DEEPSEEK".equals(value.id())
+                                                && "DEEPSEEK".equals(value.platform())));
         platform.setApiKey("");
         manager.markDirty();
-        assertFalse(manager.getDeepSeekProvider().isAvailable());
+        assertFalse(manager.getAdapter("DEEPSEEK").isAvailable());
+    }
+
+    @Test
+    void hardcodedDeepSeekAdapterKeepsCatalogResolutionAndDefaultPlatform() {
+        AiPlatformRepository platforms = mock(AiPlatformRepository.class);
+        AiModelRepository models = mock(AiModelRepository.class);
+        PlatformProperties props = new PlatformProperties();
+        props.setTenantId(null);
+        props.getDeepseek().setApiKey("test-only-key");
+        props.init();
+        ModelManager manager = new ModelManager(platforms, models, props);
+        manager.reloadFromDb();
+
+        ModelAdapter adapter = manager.getAdapter("DEEPSEEK");
+        assertInstanceOf(DeepSeekPlatformAdapter.class, adapter);
+        assertTrue(adapter.supportsNativeChat());
+        assertTrue(adapter.isAvailable());
+        assertEquals("deepseek-flash", adapter.getDefaultModelName());
+        // 三条活路径：模型目录含 DeepSeek 模型、按模型名解析平台、默认平台兜底。
+        assertTrue(
+                manager.availableModels().stream()
+                        .anyMatch(
+                                value ->
+                                        "deepseek-flash".equals(value.id())
+                                                && "DEEPSEEK".equals(value.platform())));
+        assertEquals("DEEPSEEK", manager.resolvePlatform("deepseek-flash"));
+        assertEquals("DEEPSEEK", manager.getDefaultPlatform());
+        // 平台代码大小写不敏感查找与入体系前的 DeepSeek 特判拦截一致。
+        assertSame(adapter, manager.getAdapter("deepseek"));
     }
 
     @Test

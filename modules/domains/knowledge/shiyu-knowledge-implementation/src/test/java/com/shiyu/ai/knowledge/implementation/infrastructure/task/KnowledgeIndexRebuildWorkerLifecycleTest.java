@@ -8,7 +8,7 @@ import com.shiyu.ai.common.thread.api.ThreadPoolManager;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.TenantScope;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeIngestionJobBO;
-import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeEnterpriseRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeIndexRebuildRepository;
 import com.shiyu.ai.knowledge.implementation.infrastructure.index.service.KnowledgeIndexService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -33,7 +33,7 @@ class KnowledgeIndexRebuildWorkerLifecycleTest {
 
     @Test
     void pollingDoesNotDuplicateInflightJobsAndRecoversCapacityAfterRejectedSubmission() {
-        KnowledgeEnterpriseRepository repository = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeIndexRebuildRepository repository = mock(KnowledgeIndexRebuildRepository.class);
         KnowledgeIndexService index = mock(KnowledgeIndexService.class);
         ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
         ExecutorService executor = mock(ExecutorService.class);
@@ -70,7 +70,7 @@ class KnowledgeIndexRebuildWorkerLifecycleTest {
 
     @Test
     void unavailableSpaceLeaseReturnsJobToWaitingWithoutConsumingAnAttempt() {
-        KnowledgeEnterpriseRepository repository = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeIndexRebuildRepository repository = mock(KnowledgeIndexRebuildRepository.class);
         KnowledgeIndexService index = mock(KnowledgeIndexService.class);
         KnowledgeIngestionJobBO job = job();
         when(repository.claimIndexRebuildJob(TENANT,7L)).thenReturn(job);
@@ -89,7 +89,7 @@ class KnowledgeIndexRebuildWorkerLifecycleTest {
     @Test
     void losingEitherHeartbeatPreventsPublishingSuccessAndStillReleasesLease() {
         for (boolean throwHeartbeat : List.of(false,true)) {
-            KnowledgeEnterpriseRepository repository = mock(KnowledgeEnterpriseRepository.class);
+            KnowledgeIndexRebuildRepository repository = mock(KnowledgeIndexRebuildRepository.class);
             KnowledgeIndexService index = mock(KnowledgeIndexService.class);
             ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
             KnowledgeIngestionJobBO job = job();
@@ -113,7 +113,7 @@ class KnowledgeIndexRebuildWorkerLifecycleTest {
 
     @Test
     void exhaustedRetriesBecomeFailedEvenWhenLeaseReleaseAndFinalUpdateFail() {
-        KnowledgeEnterpriseRepository repository = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeIndexRebuildRepository repository = mock(KnowledgeIndexRebuildRepository.class);
         KnowledgeIndexService index = mock(KnowledgeIndexService.class);
         KnowledgeIngestionJobBO job = job(); job.setAttempts(2);
         claimed(repository,job);
@@ -131,7 +131,7 @@ class KnowledgeIndexRebuildWorkerLifecycleTest {
 
     @Test
     void attemptRejectedAfterLeaseClaimDoesNotStartIndexBuild() {
-        KnowledgeEnterpriseRepository repository = mock(KnowledgeEnterpriseRepository.class);
+        KnowledgeIndexRebuildRepository repository = mock(KnowledgeIndexRebuildRepository.class);
         KnowledgeIndexService index = mock(KnowledgeIndexService.class);
         KnowledgeIngestionJobBO job = job(); claimed(repository,job);
         when(repository.beginIndexRebuildAttempt(TENANT,7L,1L)).thenReturn(false);
@@ -140,12 +140,12 @@ class KnowledgeIndexRebuildWorkerLifecycleTest {
         verify(repository).releaseIndexRebuildLease(TENANT,5L,8L,false);
     }
 
-    private static KnowledgeIndexRebuildWorker worker(KnowledgeEnterpriseRepository repository,
+    private static KnowledgeIndexRebuildWorker worker(KnowledgeIndexRebuildRepository repository,
             KnowledgeIndexService index,ScheduledExecutorService scheduler) {
         return new KnowledgeIndexRebuildWorker(repository,index,scheduler,mock(ThreadPoolManager.class));
     }
 
-    private static void claimed(KnowledgeEnterpriseRepository repository,KnowledgeIngestionJobBO job) {
+    private static void claimed(KnowledgeIndexRebuildRepository repository,KnowledgeIngestionJobBO job) {
         when(repository.claimIndexRebuildJob(TENANT,7L)).thenReturn(job);
         when(repository.claimIndexRebuildLease(TENANT,5L,7L)).thenReturn(8L);
         when(repository.beginIndexRebuildAttempt(TENANT,7L,1L)).thenReturn(true);

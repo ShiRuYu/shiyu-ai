@@ -72,7 +72,7 @@ class EmbeddedKnowledgeRetrievalServiceTest {
                         eq(ACTOR),
                         eq(10L),
                         eq("math"),
-                        anyString(),
+                        any(RetrievalMode.class),
                         anyInt(),
                         anyDouble(),
                         anyBoolean()))
@@ -124,7 +124,7 @@ class EmbeddedKnowledgeRetrievalServiceTest {
         assertTrue(result.context().contains("[c1]"));
         verify(index)
                 .hybridSearch(
-                        eq(ACTOR), eq(10L), eq("math"), eq("HYBRID"), eq(10), eq(0D), eq(false));
+                        eq(ACTOR), eq(10L), eq("math"), eq(RetrievalMode.HYBRID), eq(10), eq(0D), eq(false));
     }
 
     @Test
@@ -150,7 +150,7 @@ class EmbeddedKnowledgeRetrievalServiceTest {
                         any(ActorContext.class),
                         anyLong(),
                         anyString(),
-                        anyString(),
+                        any(RetrievalMode.class),
                         anyInt(),
                         anyDouble(),
                         anyBoolean()))
@@ -249,7 +249,7 @@ class EmbeddedKnowledgeRetrievalServiceTest {
                         eq(ACTOR),
                         eq(10L),
                         eq("math"),
-                        anyString(),
+                        any(RetrievalMode.class),
                         anyInt(),
                         anyDouble(),
                         anyBoolean()))
@@ -389,7 +389,7 @@ class EmbeddedKnowledgeRetrievalServiceTest {
                         any(ActorContext.class),
                         eq(10L),
                         eq("physics"),
-                        anyString(),
+                        any(RetrievalMode.class),
                         anyInt(),
                         anyDouble(),
                         anyBoolean()))
@@ -463,7 +463,7 @@ class EmbeddedKnowledgeRetrievalServiceTest {
                         any(ActorContext.class),
                         eq(10L),
                         eq("linear algebra"),
-                        anyString(),
+                        any(RetrievalMode.class),
                         anyInt(),
                         anyDouble(),
                         anyBoolean()))

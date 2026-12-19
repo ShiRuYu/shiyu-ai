@@ -7,9 +7,9 @@ import com.shiyu.ai.model.contract.api.ChatEngine;
 import com.shiyu.ai.model.contract.model.ChatMessage;
 import com.shiyu.ai.model.contract.model.ChatRequest;
 import com.shiyu.ai.model.contract.model.ChatResponse;
-import com.shiyu.ai.model.contract.model.PlatformCode;
 import com.shiyu.ai.model.implementation.domain.event.ModelCallEvent;
 import com.shiyu.ai.model.implementation.infrastructure.chat.cancellation.ProviderRequestCancellation;
+import com.shiyu.ai.model.implementation.infrastructure.port.ModelAdapter;
 import com.shiyu.ai.model.implementation.infrastructure.service.ModelManager;
 import com.shiyu.ai.model.implementation.infrastructure.gateway.model.ModelProviderCapabilities;
 import com.shiyu.ai.model.implementation.infrastructure.gateway.model.ModelRoutePolicy;
@@ -136,50 +136,7 @@ public class ChatEngineImpl implements ChatEngine {
         }
         try {
             ChatRequest resolved = resolveRequest(request, false);
-            if (isDeepSeekPlatform(resolved)) {
-                requireDeepSeekProvider();
-                ChatResponse response = modelManager.getDeepSeekProvider().chat(resolved);
-                publishUsageValues(resolved, response, started);
-                return response;
-            }
-            ChatModel model =
-                    modelManager.getChatModel(resolved.getPlatform(), resolved.getModel());
-            if (model == null) throw new IllegalStateException("model is unavailable");
-            dev.langchain4j.model.chat.response.ChatResponse response =
-                    model.chat(nativeRequest(resolved));
-            TokenUsage usage = response.tokenUsage();
-            String actual =
-                    response.modelName() == null ? resolved.getModel() : response.modelName();
-            publishUsage(resolved, actual, usage, started);
-            String content =
-                    response.aiMessage() == null
-                            ? ""
-                            : Objects.toString(response.aiMessage().text(), "");
-            List<ChatResponse.ToolCall> toolCalls =
-                    response.aiMessage() == null
-                            ? List.of()
-                            : response.aiMessage().toolExecutionRequests().stream()
-                                    .map(
-                                            call ->
-                                                    new ChatResponse.ToolCall(
-                                                            call.id(),
-                                                            call.name(),
-                                                            call.arguments()))
-                                    .toList();
-            int promptTokens = usage == null ? estimateInput(resolved) : input(usage);
-            int completionTokens = usage == null ? estimate(content) : output(usage);
-            return ChatResponse.builder()
-                    .success(true)
-                    .eventType("COMPLETED")
-                    .content(content)
-                    .platform(resolved.getPlatform())
-                    .model(actual)
-                    .promptTokens(promptTokens)
-                    .completionTokens(completionTokens)
-                    .totalTokens(usage == null ? promptTokens + completionTokens : total(usage))
-                    .estimatedUsage(usage == null)
-                    .toolCalls(toolCalls)
-                    .build();
+            return executeSync(resolved, started);
         } catch (Exception ex) {
             log.error(
                     "model chat failed platform={} model={} errorCode={}",
@@ -188,6 +145,63 @@ public class ChatEngineImpl implements ChatEngine {
                     ex.getClass().getSimpleName());
             return error("model call failed", request);
         }
+    }
+
+    /**
+     * 同步执行一次已解析平台的聊天请求并发布用量事件。
+     *
+     * <p>原生执行适配器（例如 DeepSeek）直接返回平台响应；其余平台经 LangChain4j
+     * 模型对象执行并在此组装响应。直连与路由两条入口共用本方法，用量发布与
+     * 响应组装只保留一份。
+     *
+     * @param resolved 已解析平台与模型的聊天请求
+     * @param started 调用开始时间戳（毫秒），用于用量事件耗时
+     * @return 模型响应
+     */
+    private ChatResponse executeSync(ChatRequest resolved, long started) {
+        ModelAdapter adapter = modelManager.getAdapter(resolved.getPlatform());
+        if (adapter.supportsNativeChat()) {
+            ChatResponse response = adapter.chat(resolved);
+            publishUsageValues(resolved, response, started);
+            return response;
+        }
+        ChatModel model = adapter.getChatModel(resolved.getModel());
+        if (model == null) throw new IllegalStateException("model is unavailable");
+        dev.langchain4j.model.chat.response.ChatResponse response =
+                model.chat(nativeRequest(resolved));
+        TokenUsage usage = response.tokenUsage();
+        String actual =
+                response.modelName() == null ? resolved.getModel() : response.modelName();
+        publishUsage(resolved, actual, usage, started);
+        String content =
+                response.aiMessage() == null
+                        ? ""
+                        : Objects.toString(response.aiMessage().text(), "");
+        List<ChatResponse.ToolCall> toolCalls =
+                response.aiMessage() == null
+                        ? List.of()
+                        : response.aiMessage().toolExecutionRequests().stream()
+                                .map(
+                                        call ->
+                                                new ChatResponse.ToolCall(
+                                                        call.id(),
+                                                        call.name(),
+                                                        call.arguments()))
+                                .toList();
+        int promptTokens = usage == null ? estimateInput(resolved) : input(usage);
+        int completionTokens = usage == null ? estimate(content) : output(usage);
+        return ChatResponse.builder()
+                .success(true)
+                .eventType("COMPLETED")
+                .content(content)
+                .platform(resolved.getPlatform())
+                .model(actual)
+                .promptTokens(promptTokens)
+                .completionTokens(completionTokens)
+                .totalTokens(usage == null ? promptTokens + completionTokens : total(usage))
+                .estimatedUsage(usage == null)
+                .toolCalls(toolCalls)
+                .build();
     }
 
     private ChatResponse routedChat(ChatRequest request, long started) {
@@ -203,73 +217,11 @@ public class ChatEngineImpl implements ChatEngine {
                         candidate ->
                                 TenantScope.withTenant(
                                     tenantId,
-                                    () -> {
-                                        ChatRequest resolved =
-                                                routeRequest(request, candidate, policy, false);
-                                        if (isDeepSeekPlatform(resolved)) {
-                                            requireDeepSeekProvider();
-                                            ChatResponse response =
-                                                    modelManager
-                                                            .getDeepSeekProvider()
-                                                            .chat(resolved);
-                                            publishUsageValues(resolved, response, started);
-                                            return response;
-                                        }
-                                        ChatModel model =
-                                                modelManager.getChatModel(
-                                                        resolved.getPlatform(),
-                                                        resolved.getModel());
-                                        if (model == null)
-                                            throw new IllegalStateException(
-                                                    "model is unavailable");
-                                        var response = model.chat(nativeRequest(resolved));
-                                        TokenUsage usage = response.tokenUsage();
-                                        String actual =
-                                                response.modelName() == null
-                                                        ? resolved.getModel()
-                                                        : response.modelName();
-                                        publishUsage(resolved, actual, usage, started);
-                                        String content =
-                                                response.aiMessage() == null
-                                                        ? ""
-                                                        : Objects.toString(
-                                                                response.aiMessage().text(), "");
-                                        int promptTokens =
-                                                usage == null
-                                                        ? estimateInput(resolved)
-                                                        : input(usage);
-                                        int completionTokens =
-                                                usage == null ? estimate(content) : output(usage);
-                                        List<ChatResponse.ToolCall> toolCalls =
-                                                response.aiMessage() == null
-                                                        ? List.of()
-                                                        : response.aiMessage()
-                                                                .toolExecutionRequests()
-                                                                .stream()
-                                                                .map(
-                                                                        call ->
-                                                                                new ChatResponse
-                                                                                        .ToolCall(
-                                                                                        call.id(),
-                                                                                        call.name(),
-                                                                                        call.arguments()))
-                                                                .toList();
-                                        return ChatResponse.builder()
-                                                .success(true)
-                                                .eventType("COMPLETED")
-                                                .content(content)
-                                                .platform(resolved.getPlatform())
-                                                .model(actual)
-                                                .promptTokens(promptTokens)
-                                                .completionTokens(completionTokens)
-                                                .totalTokens(
-                                                        usage == null
-                                                                ? promptTokens + completionTokens
-                                                                : total(usage))
-                                                .estimatedUsage(usage == null)
-                                                .toolCalls(toolCalls)
-                                                .build();
-                                    }));
+                                    () ->
+                                            executeSync(
+                                                    routeRequest(
+                                                            request, candidate, policy, false),
+                                                    started)));
         return result;
     }
 
@@ -297,9 +249,9 @@ public class ChatEngineImpl implements ChatEngine {
                             new ProviderRequestCancellation();
                     try {
                         ChatRequest resolved = resolveRequest(request, true);
-                        if (isDeepSeekPlatform(resolved)) {
-                            requireDeepSeekProvider();
-                            return modelManager.getDeepSeekProvider().stream(resolved)
+                        ModelAdapter adapter = modelManager.getAdapter(resolved.getPlatform());
+                        if (adapter.supportsNativeChat()) {
+                            return adapter.stream(resolved)
                                     .doOnNext(
                                             event -> {
                                                 if ("USAGE".equals(event.getEventType()))
@@ -307,8 +259,7 @@ public class ChatEngineImpl implements ChatEngine {
                                             });
                         }
                         StreamingChatModel model =
-                                modelManager.getStreamingChatModel(
-                                        resolved.getPlatform(), resolved.getModel());
+                                adapter.getStreamingChatModel(resolved.getModel());
                         if (model == null)
                             return Flux.error(
                                     new IllegalStateException("streaming model is unavailable"));
@@ -811,10 +762,6 @@ public class ChatEngineImpl implements ChatEngine {
                         eventUser(request)));
     }
 
-    private boolean isDeepSeekPlatform(ChatRequest request) {
-        return request != null && PlatformCode.DEEPSEEK.matches(request.getPlatform());
-    }
-
     private TenantId routeTenant(ChatRequest request) {
         if (request == null || request.getTenantId() <= 0) return null;
         return new TenantId(request.getTenantId());
@@ -828,13 +775,6 @@ public class ChatEngineImpl implements ChatEngine {
 
     private UserId eventUser(ChatRequest request) {
         return request == null || request.getUserId() <= 0 ? null : new UserId(request.getUserId());
-    }
-
-    private void requireDeepSeekProvider() {
-        if (modelManager.getDeepSeekProvider() == null
-                || !modelManager.getDeepSeekProvider().isAvailable()) {
-            throw new IllegalStateException("DeepSeek structured provider is not configured");
-        }
     }
 
     private int input(TokenUsage usage) {

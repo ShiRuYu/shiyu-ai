@@ -18,7 +18,6 @@ import com.shiyu.ai.kernel.context.TenantId;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -134,12 +133,13 @@ public final class AuthIdentityUseCase {
                 log.warn("角色不存在, userIdPresent={}", userId != null);
                 return false;
             }
-            Map<String, Object> roleMap = new LinkedHashMap<>();
-            roleMap.put("roleId", target.getId());
-            roleMap.put("roleName", target.getName());
-            roleMap.put("roleKey", target.getCode());
             Map<String, Object> extInfoMap = contextSupport.parseExtInfo(user.getExtInfo());
-            extInfoMap.put("currentRole", roleMap);
+            LoginContextCodec.applyTo(
+                    LoginContextCodec.decode(extInfoMap)
+                            .withCurrentRole(
+                                    new LoginContext.CurrentRole(
+                                            target.getId(), target.getName(), target.getCode())),
+                    extInfoMap);
             user.setExtInfo(JSONUtils.toJsonString(extInfoMap));
             if (!userRepository.update(user)) {
                 log.warn(
@@ -187,7 +187,8 @@ public final class AuthIdentityUseCase {
             }
             List<UserScopeRoleBO> assignments = userScopeRoleRepository.selectByUserId(userId);
             Map<String, Object> extInfoMap = contextSupport.parseExtInfo(user.getExtInfo());
-            Long homeTenantId = contextSupport.numberValue(extInfoMap.get("homeTenantId"));
+            LoginContext savedContext = LoginContextCodec.decode(extInfoMap);
+            Long homeTenantId = savedContext.homeTenantId();
             if (homeTenantId == null && assignments != null) {
                 homeTenantId =
                         assignments.stream()
@@ -200,7 +201,7 @@ public final class AuthIdentityUseCase {
             if (homeTenantId == null) {
                 return false;
             }
-            Long currentTenantId = contextSupport.numberValue(extInfoMap.get("currentTenantId"));
+            Long currentTenantId = savedContext.currentTenantId();
             if (currentTenantId == null) {
                 currentTenantId = homeTenantId;
             }
@@ -235,9 +236,9 @@ public final class AuthIdentityUseCase {
                                     .sorted(Comparator.comparing(RoleBO::getId))
                                     .toList();
             Long preferredRoleId =
-                    extInfoMap.get("currentRole") instanceof Map<?, ?> roleMap
-                            ? contextSupport.numberValue(roleMap.get("roleId"))
-                            : null;
+                    savedContext.currentRole() == null
+                            ? null
+                            : savedContext.currentRole().roleId();
             RoleBO assignedRole =
                     preferredRoleId == null
                             ? null
@@ -313,21 +314,23 @@ public final class AuthIdentityUseCase {
                 log.warn("切换租户失败，目标租户缺少可用的超级管理员角色");
                 return false;
             }
-            extInfoMap.put("currentTenantId", targetTenantValue);
-            extInfoMap.put("homeTenantId", homeTenantId);
+            LoginContext loginContext =
+                    savedContext
+                            .withCurrentTenantId(targetTenantValue)
+                            .withHomeTenantId(homeTenantId)
+                            .withSwitchMode(
+                                    parentSuperAdminSwitch
+                                            ? LoginContext.SwitchMode.PARENT_SUPER_ADMIN
+                                            : LoginContext.SwitchMode.NORMAL)
+                            .withSwitchFromTenantId(
+                                    parentSuperAdminSwitch ? homeTenantId : null);
             if (role != null) {
-                Map<String, Object> roleMap = new LinkedHashMap<>();
-                roleMap.put("roleId", role.getId());
-                roleMap.put("roleName", role.getName());
-                roleMap.put("roleKey", role.getCode());
-                extInfoMap.put("currentRole", roleMap);
+                loginContext =
+                        loginContext.withCurrentRole(
+                                new LoginContext.CurrentRole(
+                                        role.getId(), role.getName(), role.getCode()));
             }
-            extInfoMap.put("switchMode", parentSuperAdminSwitch ? "PARENT_SUPER_ADMIN" : "NORMAL");
-            if (parentSuperAdminSwitch) {
-                extInfoMap.put("switchFromTenantId", homeTenantId);
-            } else {
-                extInfoMap.remove("switchFromTenantId");
-            }
+            LoginContextCodec.applyTo(loginContext, extInfoMap);
             user.setExtInfo(JSONUtils.toJsonString(extInfoMap));
             if (!userRepository.update(user)) {
                 log.warn(
@@ -371,9 +374,10 @@ public final class AuthIdentityUseCase {
         if (user == null) {
             return tenants;
         }
-        Map<String, Object> extInfo = contextSupport.parseExtInfo(user.getExtInfo());
-        Long homeTenantId = contextSupport.numberValue(extInfo.get("homeTenantId"));
-        Long currentTenantId = contextSupport.numberValue(extInfo.get("currentTenantId"));
+        LoginContext savedContext =
+                LoginContextCodec.decode(contextSupport.parseExtInfo(user.getExtInfo()));
+        Long homeTenantId = savedContext.homeTenantId();
+        Long currentTenantId = savedContext.currentTenantId();
         if (currentTenantId == null && actor.tenantId() != null) {
             currentTenantId = actor.tenantId().value();
         }

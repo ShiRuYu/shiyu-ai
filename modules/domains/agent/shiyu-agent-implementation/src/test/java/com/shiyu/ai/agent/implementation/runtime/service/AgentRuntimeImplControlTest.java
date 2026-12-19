@@ -47,7 +47,7 @@ import com.shiyu.ai.agent.contract.runtime.AiRunSource;
 import com.shiyu.ai.agent.contract.runtime.AiRunStatus;
 import com.shiyu.ai.agent.implementation.cache.AgentCacheManager;
 import com.shiyu.ai.agent.implementation.cache.AgentLoader;
-import com.shiyu.ai.agent.implementation.checkpoint.CheckpointManager;
+import com.shiyu.ai.agent.implementation.checkpoint.CheckpointStore;
 import com.shiyu.ai.agent.implementation.checkpoint.DbCheckpointStore;
 import com.shiyu.ai.agent.implementation.domain.model.AgentExecutionBO;
 import com.shiyu.ai.agent.implementation.domain.model.AgentCheckpointBO;
@@ -59,7 +59,6 @@ import com.shiyu.ai.agent.implementation.node.llm.LlmCallConfig;
 import com.shiyu.ai.agent.implementation.node.llm.LlmCallNode;
 import com.shiyu.ai.agent.implementation.node.tool.ToolCallConfig;
 import com.shiyu.ai.agent.implementation.node.tool.ToolCallNode;
-import com.shiyu.ai.agent.implementation.runtime.adapter.inmemory.InMemoryAiAppRepository;
 import com.shiyu.ai.agent.implementation.runtime.adapter.inmemory.InMemoryAiRunRepository;
 import com.shiyu.ai.agent.implementation.runtime.adapter.inmemory.InMemoryToolApprovalRepository;
 import com.shiyu.ai.agent.implementation.runtime.model.ToolApprovalStatus;
@@ -102,7 +101,7 @@ class AgentRuntimeImplControlTest {
     @Test
     void highRiskToolWaitsForApprovalWithoutFailingItsExecution() {
         AiRuntimeService runs = new AiRuntimeService(
-                new InMemoryAiRunRepository(), new InMemoryAiAppRepository());
+                new InMemoryAiRunRepository(), new AiAppService());
         ToolApprovalService approvals =
                 new ToolApprovalService(new InMemoryToolApprovalRepository());
         ToolService tools = mock(ToolService.class);
@@ -141,7 +140,7 @@ class AgentRuntimeImplControlTest {
     @Test
     void streamingHighRiskToolReportsPauseInsteadOfFailure() {
         AiRuntimeService runs = new AiRuntimeService(
-                new InMemoryAiRunRepository(), new InMemoryAiAppRepository());
+                new InMemoryAiRunRepository(), new AiAppService());
         ToolApprovalService approvals =
                 new ToolApprovalService(new InMemoryToolApprovalRepository());
         ToolService tools = mock(ToolService.class);
@@ -171,7 +170,7 @@ class AgentRuntimeImplControlTest {
     @Test
     void approvedHighRiskToolResumesTheSameExecutionOnce() {
         AiRuntimeService runs = new AiRuntimeService(
-                new InMemoryAiRunRepository(), new InMemoryAiAppRepository());
+                new InMemoryAiRunRepository(), new AiAppService());
         ToolApprovalService approvals =
                 new ToolApprovalService(new InMemoryToolApprovalRepository());
         ToolService tools = mock(ToolService.class);
@@ -459,7 +458,7 @@ class AgentRuntimeImplControlTest {
         when(repository.selectByExecutionId(ACTOR.tenantId(), executionId)).thenReturn(persisted);
         InMemoryAiRunRepository runRepository = new InMemoryAiRunRepository();
         AiRuntimeService runs = new AiRuntimeService(
-                runRepository, new InMemoryAiAppRepository());
+                runRepository, new AiAppService());
         AiRun run = runs.startRun(
                 new AiRunContext(ACTOR.tenantId(), ACTOR.userId().value(), null, null,
                         null, null, executionId, null, Map.of()),
@@ -598,7 +597,7 @@ class AgentRuntimeImplControlTest {
         definition.addVersion(version);
         cacheManager.putSystem(definition);
         AiRuntimeService runs = new AiRuntimeService(
-                new InMemoryAiRunRepository(), new InMemoryAiAppRepository());
+                new InMemoryAiRunRepository(), new AiAppService());
         AgentRuntimeImpl runtime = new AgentRuntimeImpl(
                 cacheManager, loader, repository, mock(AgentCheckpointRepository.class),
                 mock(EventPublisher.class), runs);
@@ -716,7 +715,7 @@ class AgentRuntimeImplControlTest {
         AgentExecutionRepository repository = newRecordingExecutionRepository();
         ExecutionRecorder recorder = new ExecutionRecorder(repository);
         AiRuntimeService runs = new AiRuntimeService(
-                new InMemoryAiRunRepository(), new InMemoryAiAppRepository());
+                new InMemoryAiRunRepository(), new AiAppService());
         AgentRuntimeImpl workerRuntime = newRuntime(repository, node,
                 mock(EventPublisher.class), runs);
         AgentRuntimeImpl cancellationRuntime = newRuntime(repository, new ReleasingNode(),
@@ -772,7 +771,7 @@ class AgentRuntimeImplControlTest {
         AgentExecutionRepository repository = newRecordingExecutionRepository();
         ExecutionRecorder recorder = new ExecutionRecorder(repository);
         AiRuntimeService runs = new AiRuntimeService(
-                new InMemoryAiRunRepository(), new InMemoryAiAppRepository());
+                new InMemoryAiRunRepository(), new AiAppService());
         AgentRuntimeImpl runtime = newRuntime(repository, node, mock(EventPublisher.class), runs);
         disposable = runtime.executeStream(ACTOR, "agent-1", Map.of()).subscribe();
         assertTrue(entered.await(5, TimeUnit.SECONDS));
@@ -831,7 +830,7 @@ class AgentRuntimeImplControlTest {
         AgentExecutionRepository repository = newRecordingExecutionRepository();
         ExecutionRecorder recorder = new ExecutionRecorder(repository);
         AiRuntimeService runs = new AiRuntimeService(
-                new InMemoryAiRunRepository(), new InMemoryAiAppRepository());
+                new InMemoryAiRunRepository(), new AiAppService());
         EventPublisher workerPublisher = mock(EventPublisher.class);
         AgentRuntimeImpl workerRuntime = newRuntime(repository, node, workerPublisher, runs);
         AgentRuntimeImpl cancellationRuntime = newRuntime(
@@ -2218,8 +2217,7 @@ class AgentRuntimeImplControlTest {
         AgentLoader loader = mock(AgentLoader.class);
         AgentCacheManager cacheManager = new AgentCacheManager(adminRepository, loader);
         AgentCheckpointRepository checkpointRepository = mock(AgentCheckpointRepository.class);
-        CheckpointManager checkpointManager =
-                new CheckpointManager(new DbCheckpointStore(checkpointRepository));
+        CheckpointStore checkpointStore = new DbCheckpointStore(checkpointRepository);
         AgentVersion version =
                 AgentVersion.builder().versionNumber("v1").graph(graph).build();
         AgentDefinition definition = AgentDefinition.builder().agentId("agent-1")
@@ -2231,9 +2229,9 @@ class AgentRuntimeImplControlTest {
                 loader,
                 repository,
                 executor,
-                checkpointManager,
+                checkpointStore,
                 mock(EventPublisher.class),
-                new AgentRuntimeStateStore(repository, checkpointManager),
+                new AgentRuntimeStateStore(repository, checkpointStore),
                 new AgentRuntimeEventBridge(null),
                 null);
     }

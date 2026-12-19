@@ -17,7 +17,6 @@ import com.shiyu.ai.common.storage.lease.*;
 import com.shiyu.ai.common.storage.metadata.*;
 import com.shiyu.ai.common.storage.rate.*;
 import com.shiyu.ai.common.storage.security.*;
-import com.shiyu.ai.common.storage.vector.*;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.knowledge.implementation.application.EnterpriseDocumentService;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeAuditService;
@@ -30,7 +29,10 @@ import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeIngestionJobB
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeReviewRecordBO;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeSpaceBO;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeDocumentRepository;
-import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeEnterpriseRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeDocumentVersionRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeIngestionJobRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeRecordRepository;
+import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeSpaceRepository;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -57,9 +59,12 @@ public class EnterpriseDocumentServiceImpl implements EnterpriseDocumentService 
      */
     private final KnowledgeDocumentRepository documentRepository;
     /**
-     * enterpriseRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * spaceRepository 属性，保存当前对象中的业务数据或协作依赖。
      */
-    private final KnowledgeEnterpriseRepository enterpriseRepository;
+    private final KnowledgeSpaceRepository spaceRepository;
+    private final KnowledgeDocumentVersionRepository versionRepository;
+    private final KnowledgeIngestionJobRepository jobRepository;
+    private final KnowledgeRecordRepository recordRepository;
     /**
      * spaceService 属性，保存当前对象中的业务数据或协作依赖。
      */
@@ -183,7 +188,7 @@ public class EnterpriseDocumentServiceImpl implements EnterpriseDocumentService 
         requireWrite(documentRepository.insert(actor.tenantId(), document), "注册知识文档");
 
         KnowledgeSpaceBO space =
-                enterpriseRepository.findSpace(actor.tenantId(), request.spaceId());
+                spaceRepository.findSpace(actor.tenantId(), request.spaceId());
         KnowledgeDocumentVersionBO version = new KnowledgeDocumentVersionBO();
         version.setDocumentId(document.getId());
         version.setSpaceId(request.spaceId());
@@ -199,13 +204,13 @@ public class EnterpriseDocumentServiceImpl implements EnterpriseDocumentService 
         version.setModelProfile(space == null ? "default" : space.getEmbeddingProfile());
         version.setStorageObjectId(storageObjectId);
         version.setDelFlag(0);
-        enterpriseRepository.insertVersion(actor.tenantId(), version);
+        versionRepository.insertVersion(actor.tenantId(), version);
 
         document.setCurrentVersionId(version.getId());
         documentRepository.update(actor.tenantId(), document);
 
         String jobKey = "INGEST:" + request.spaceId() + ":" + request.checksum();
-        KnowledgeIngestionJobBO job = enterpriseRepository.findJobByKey(actor.tenantId(), jobKey);
+        KnowledgeIngestionJobBO job = jobRepository.findJobByKey(actor.tenantId(), jobKey);
         if (job == null) {
             job = new KnowledgeIngestionJobBO();
             job.setJobKey(jobKey);
@@ -221,7 +226,7 @@ public class EnterpriseDocumentServiceImpl implements EnterpriseDocumentService 
             job.setMaxAttempts(3);
             job.setLockVersion(0L);
             job.setDelFlag(0);
-            enterpriseRepository.insertJob(actor.tenantId(), job);
+            jobRepository.insertJob(actor.tenantId(), job);
         } else {
             KnowledgeDocumentBO previous =
                     job.getDocumentId() == null
@@ -240,7 +245,7 @@ public class EnterpriseDocumentServiceImpl implements EnterpriseDocumentService 
                 job.setStartedTime(null);
                 job.setFinishedTime(null);
                 job.setDelFlag(0);
-                enterpriseRepository.updateJob(actor.tenantId(), job);
+                jobRepository.updateJob(actor.tenantId(), job);
             }
         }
         auditService.record(
@@ -260,7 +265,7 @@ public class EnterpriseDocumentServiceImpl implements EnterpriseDocumentService 
         KnowledgeDocumentBO document = requireDocument(actor, documentId);
         spaceService.requireAccess(
                 document.getSpaceId(), KnowledgeSpaceService.SpaceRole.VIEWER, actor);
-        return enterpriseRepository.findVersions(actor.tenantId(), documentId).stream()
+        return versionRepository.findVersions(actor.tenantId(), documentId).stream()
                 .map(this::toVersionView)
                 .toList();
     }
@@ -331,7 +336,7 @@ public class EnterpriseDocumentServiceImpl implements EnterpriseDocumentService 
     public DocumentView publish(ActorContext actor, Long documentId, String comment) {
         KnowledgeDocumentBO document = requireDocument(actor, documentId);
         KnowledgeSpaceBO space =
-                enterpriseRepository.findSpace(actor.tenantId(), document.getSpaceId());
+                spaceRepository.findSpace(actor.tenantId(), document.getSpaceId());
         requireRequiredBindings(actor, document);
         boolean reviewRequired = space != null && "REQUIRED".equals(space.getReviewMode());
         if (reviewRequired) {
@@ -378,11 +383,11 @@ public class EnterpriseDocumentServiceImpl implements EnterpriseDocumentService 
                 document.getSpaceId(), KnowledgeSpaceService.SpaceRole.EDITOR, actor);
         boolean wasPublished = "PUBLISHED".equals(document.getLifecycleStatus());
         KnowledgeSpaceBO space =
-                enterpriseRepository.findSpace(actor.tenantId(), document.getSpaceId());
+                spaceRepository.findSpace(actor.tenantId(), document.getSpaceId());
         boolean reviewRequired = space != null && "REQUIRED".equals(space.getReviewMode());
         boolean publishImmediately = wasPublished && !reviewRequired;
         KnowledgeDocumentVersionBO source =
-                enterpriseRepository.findVersion(actor.tenantId(), versionId);
+                versionRepository.findVersion(actor.tenantId(), versionId);
         if (source == null || !documentId.equals(source.getDocumentId())) {
             throw new ServiceException("文档版本不存在");
         }
@@ -391,10 +396,10 @@ public class EnterpriseDocumentServiceImpl implements EnterpriseDocumentService 
             throw new ServiceException("所选版本没有可用的解析结果和切片，无法回滚");
         }
         KnowledgeDocumentVersionBO version = copyVersion(source);
-        version.setVersionNo(enterpriseRepository.nextVersionNo(actor.tenantId(), documentId));
+        version.setVersionNo(versionRepository.nextVersionNo(actor.tenantId(), documentId));
         version.setLifecycleStatus(publishImmediately ? "PUBLISHED" : "DRAFT");
         version.setPublishedAt(publishImmediately ? LocalDateTime.now() : null);
-        enterpriseRepository.insertVersion(actor.tenantId(), version);
+        versionRepository.insertVersion(actor.tenantId(), version);
         if (version.getId() == null
                 || !ingestionService.copyVersionChunks(
                         actor.tenantId(), documentId, versionId, version.getId())) {
@@ -506,13 +511,13 @@ public class EnterpriseDocumentServiceImpl implements EnterpriseDocumentService 
         document.setLifecycleStatus(target);
         documentRepository.update(actor.tenantId(), document);
         KnowledgeDocumentVersionBO version =
-                enterpriseRepository.findVersion(actor.tenantId(), document.getCurrentVersionId());
+                versionRepository.findVersion(actor.tenantId(), document.getCurrentVersionId());
         if (version != null) {
             version.setLifecycleStatus(target);
             if ("PUBLISHED".equals(target)) {
                 version.setPublishedAt(LocalDateTime.now());
             }
-            enterpriseRepository.updateVersion(actor.tenantId(), version);
+            versionRepository.updateVersion(actor.tenantId(), version);
         }
         KnowledgeReviewRecordBO review = new KnowledgeReviewRecordBO();
         review.setDocumentId(documentId);
@@ -521,7 +526,7 @@ public class EnterpriseDocumentServiceImpl implements EnterpriseDocumentService 
         review.setCommentText(comment);
         review.setStatus(1);
         review.setDelFlag(0);
-        enterpriseRepository.insertReview(actor.tenantId(), review);
+        recordRepository.insertReview(actor.tenantId(), review);
         auditService.record(actor, document.getSpaceId(), "DOCUMENT", documentId, action, comment);
         if ("PUBLISHED".equals(target) || "ARCHIVED".equals(target)) {
             enqueueIndexRebuild(actor.tenantId(), document.getSpaceId());
@@ -541,12 +546,12 @@ public class EnterpriseDocumentServiceImpl implements EnterpriseDocumentService 
         job.setMaxAttempts(3);
         job.setLockVersion(0L);
         job.setDelFlag(0);
-        enterpriseRepository.insertJob(tenantId, job);
+        jobRepository.insertJob(tenantId, job);
     }
 
     private void requireRequiredBindings(ActorContext actor, KnowledgeDocumentBO document) {
         KnowledgeSpaceBO space =
-                enterpriseRepository.findSpace(actor.tenantId(), document.getSpaceId());
+                spaceRepository.findSpace(actor.tenantId(), document.getSpaceId());
         if (space != null
                 && "REQUIRED".equals(space.getBindingMode())
                 && documentRelationService.listPointIds(actor, document.getId()).isEmpty()) {

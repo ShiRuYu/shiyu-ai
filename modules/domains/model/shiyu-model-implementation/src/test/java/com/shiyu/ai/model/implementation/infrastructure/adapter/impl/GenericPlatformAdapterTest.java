@@ -1,5 +1,6 @@
 package com.shiyu.ai.model.implementation.infrastructure.adapter.impl;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -14,7 +15,7 @@ import org.junit.jupiter.api.Test;
  */
 class GenericPlatformAdapterTest {
     @Test
-    void buildsOpenAiAndDeepSeekClientsAndAppliesDynamicRetryBounds() {
+    void buildsOpenAiClientsAndAppliesDynamicRetryBounds() {
         GenericPlatformAdapter openai =
                 new GenericPlatformAdapter("OPENAI", "http://localhost", "key", "gpt", -3);
         assertTrue(openai.isAvailable());
@@ -27,10 +28,10 @@ class GenericPlatformAdapterTest {
         assertNotNull(openai.createStreamingChatModel(config, "gpt-config-stream"));
         assertNotNull(openai.createChatModel(null, "gpt-null-config"));
 
-        GenericPlatformAdapter deepseek =
-                new GenericPlatformAdapter("DEEPSEEK", "http://localhost", "key", "deepseek", 20);
-        assertNotNull(deepseek.getChatModel("deepseek"));
-        assertNotNull(deepseek.getStreamingChatModel("deepseek"));
+        // Generic 适配器不提供原生执行，DeepSeek 由 DeepSeekPlatformAdapter 承担。
+        assertFalse(openai.supportsNativeChat());
+        assertThrows(UnsupportedOperationException.class, () -> openai.chat(null));
+        assertThrows(UnsupportedOperationException.class, () -> openai.stream(null));
     }
 
     @Test

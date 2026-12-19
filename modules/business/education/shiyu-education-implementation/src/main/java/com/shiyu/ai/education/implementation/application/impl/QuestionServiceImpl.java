@@ -4,6 +4,8 @@ import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.education.implementation.application.QuestionService;
+import com.shiyu.ai.education.implementation.domain.QuestionPurpose;
+import com.shiyu.ai.education.implementation.domain.QuestionType;
 import com.shiyu.ai.education.implementation.domain.model.QuestionBO;
 import com.shiyu.ai.education.implementation.domain.port.repository.QuestionRepository;
 import com.shiyu.ai.education.implementation.web.dto.QuestionResponse;
@@ -110,7 +112,13 @@ public class QuestionServiceImpl implements QuestionService {
      */
     @Override
     public List<QuestionResponse> listByType(ActorContext actor, String type) {
-        List<QuestionBO> boList = questionRepository.selectByType(actor.tenantId(), type);
+        QuestionType questionType;
+        try {
+            questionType = QuestionType.fromCode(type);
+        } catch (IllegalArgumentException unknownType) {
+            return List.of();
+        }
+        List<QuestionBO> boList = questionRepository.selectByType(actor.tenantId(), questionType);
         return MapstructUtils.convert(boList, QuestionResponse.class);
     }
 
@@ -141,7 +149,7 @@ public class QuestionServiceImpl implements QuestionService {
     public QuestionResponse create(ActorContext actor, QuestionRequest request) {
         QuestionBO bo = new QuestionBO();
         bo.setCode(request.getCode());
-        bo.setType(request.getType());
+        bo.setType(type(request.getType()));
         bo.setPurpose(purpose(request.getPurpose()));
         bo.setSubjectCode(request.getSubjectCode());
         bo.setGrade(request.getGrade());
@@ -168,11 +176,11 @@ public class QuestionServiceImpl implements QuestionService {
         QuestionBO bo = questionRepository.selectById(actor.tenantId(), request.getId());
         if (bo != null) {
             if (request.getPurpose() != null
-                    && !bo.getPurpose().equals(purpose(request.getPurpose()))) {
+                    && bo.getPurpose() != purpose(request.getPurpose())) {
                 throw new ServiceException("题目用途创建后不可修改，请新建题目");
             }
             bo.setCode(request.getCode());
-            bo.setType(request.getType());
+            bo.setType(type(request.getType()));
             bo.setSubjectCode(request.getSubjectCode());
             bo.setGrade(request.getGrade());
             bo.setDifficulty(request.getDifficulty());
@@ -209,11 +217,20 @@ public class QuestionServiceImpl implements QuestionService {
         questionRepository.deleteById(actor.tenantId(), id);
     }
 
-    private static String purpose(String value) {
-        String selected = value == null ? "PRACTICE" : value;
-        if (!"PRACTICE".equals(selected) && !"EXAM_PRIVATE".equals(selected)) {
+    private static QuestionType type(String value) {
+        try {
+            return QuestionType.fromCode(value);
+        } catch (IllegalArgumentException unknownType) {
+            throw new ServiceException("题目类型无效");
+        }
+    }
+
+    private static QuestionPurpose purpose(String value) {
+        if (value == null) return QuestionPurpose.PRACTICE;
+        try {
+            return QuestionPurpose.fromCode(value);
+        } catch (IllegalArgumentException unknownPurpose) {
             throw new ServiceException("题目用途无效");
         }
-        return selected;
     }
 }

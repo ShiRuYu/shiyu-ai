@@ -5,6 +5,8 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.shiyu.ai.education.implementation.domain.model.ExamBO;
+import com.shiyu.ai.education.implementation.domain.QuestionPurpose;
+import com.shiyu.ai.education.implementation.domain.QuestionType;
 import com.shiyu.ai.education.implementation.domain.model.QuestionBO;
 import com.shiyu.ai.education.implementation.domain.model.StudyPlanBO;
 import com.shiyu.ai.education.implementation.domain.port.repository.ExamRepository;
@@ -96,8 +98,8 @@ class EducationAgentTest {
                         eq(new TenantId(1L)),
                         argThat(
                                 q ->
-                                        "CHOICE".equals(q.getType())
-                                                && "EXAM_PRIVATE".equals(q.getPurpose())
+                                        q.getType() == QuestionType.CHOICE
+                                                && q.getPurpose() == QuestionPurpose.EXAM_PRIVATE
                                                 && "MATH".equals(q.getSubjectCode())
                                                 && Integer.valueOf(8).equals(q.getGrade())
                                                 && Integer.valueOf(1).equals(q.getStatus())));

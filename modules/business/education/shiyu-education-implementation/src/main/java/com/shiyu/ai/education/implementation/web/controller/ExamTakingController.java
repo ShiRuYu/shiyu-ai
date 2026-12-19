@@ -4,6 +4,7 @@ import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.api.Result;
 import com.shiyu.ai.common.web.auth.ActorContextHttpAdapter;
+import com.shiyu.ai.education.implementation.application.ExamPaperQueryService;
 import com.shiyu.ai.education.implementation.application.ExamTakingService;
 import com.shiyu.ai.education.implementation.web.dto.ExamPaperResponse;
 import com.shiyu.ai.education.implementation.web.dto.ExamResponse;
@@ -27,6 +28,7 @@ import java.util.Map;
 @RequestMapping("/exam")
 @RequiredArgsConstructor
 public class ExamTakingController {
+    private final ExamPaperQueryService papers;
     private final ExamTakingService taking;
 
     @GetMapping("/available")
@@ -35,7 +37,7 @@ public class ExamTakingController {
             @RequestParam(required = false) String subjectCode,
             @RequestParam(defaultValue = "1") int pageNum,
             @RequestParam(defaultValue = "10") int pageSize) {
-        return Result.success(taking.available(ActorContextHttpAdapter.currentActor(),
+        return Result.success(papers.available(ActorContextHttpAdapter.currentActor(),
                 subjectCode, pageNum, pageSize));
     }
 
@@ -45,7 +47,7 @@ public class ExamTakingController {
             @RequestParam(required = false) String subjectCode,
             @RequestParam(defaultValue = "1") int pageNum,
             @RequestParam(defaultValue = "10") int pageSize) {
-        return Result.success(taking.availableSummaries(ActorContextHttpAdapter.currentActor(),
+        return Result.success(papers.availableSummaries(ActorContextHttpAdapter.currentActor(),
                 subjectCode, pageNum, pageSize));
     }
 
@@ -54,14 +56,14 @@ public class ExamTakingController {
     public Result<PageData<ExamSummaryResponse>> history(
             @RequestParam(defaultValue = "1") int pageNum,
             @RequestParam(defaultValue = "10") int pageSize) {
-        return Result.success(taking.history(ActorContextHttpAdapter.currentActor(),
+        return Result.success(papers.history(ActorContextHttpAdapter.currentActor(),
                 pageNum, pageSize));
     }
 
     @GetMapping("/{examId}/paper")
     @SaCheckPermission("edu:exam:take")
     public Result<ExamPaperResponse> paper(@PathVariable Long examId) {
-        return Result.success(taking.paper(ActorContextHttpAdapter.currentActor(), examId));
+        return Result.success(papers.paper(ActorContextHttpAdapter.currentActor(), examId));
     }
 
     @PostMapping("/{examId}/attempts")

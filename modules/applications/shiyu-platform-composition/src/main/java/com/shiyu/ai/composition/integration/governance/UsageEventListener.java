@@ -1,8 +1,6 @@
 package com.shiyu.ai.composition.integration.governance;
 
 import com.shiyu.ai.common.event.api.DomainEventPublisher;
-import com.shiyu.ai.common.event.config.EventInfrastructureProperties;
-import com.shiyu.ai.governance.contract.UsageGovernance;
 import com.shiyu.ai.governance.contract.UsageMeasurement;
 import com.shiyu.ai.governance.contract.UsageSourceType;
 import com.shiyu.ai.kernel.context.ActorContext;
@@ -30,21 +28,14 @@ import java.util.Map;
  * <p>用量事件不再直调 {@code usageGovernance.record()}，而是经 {@link DomainEventPublisher}
  * 投递：in-process 下由 governance 的 {@code UsageMeasurementEventListener} 在进程内接收并
  * 落库；kafka 下先写 outbox 行、relay 投递到 Kafka，再由 governance 的
- * {@code UsageMeasurementKafkaConsumer} 消费落库。两条消费路径都调同一个
- * {@code record()}，幂等键（租户、sourceType、sourceId 唯一约束）与租户隔离语义不变。
- *
- * <p>例外：provider 为 postgres-outbox 时仍直调 {@code record()}。该 provider 在
- * common-event 里只有写行、没有 relay，投递后无人消费，用量会悄悄丢失；等 relay 补上后可
- * 去掉该分支。
+ * {@code UsageMeasurementKafkaConsumer} 消费落库；postgres-outbox 下写 outbox 行、relay
+ * 投递到进程内事件总线，再由 governance 的 {@code UsageMeasurementOutboxRelayListener}
+ * 消费落库。三条消费路径都调同一个 {@code record()}，幂等键（租户、sourceType、
+ * sourceId 唯一约束）与租户隔离语义不变。
  */
 @Slf4j
 @Component
 public class UsageEventListener {
-
-    /**
-     * usageGovernance 属性，保存当前对象中的业务数据或协作依赖。
-     */
-    private final UsageGovernance usageGovernance;
 
     /**
      * eventPublisher 属性，保存当前对象中的业务数据或协作依赖。
@@ -52,24 +43,13 @@ public class UsageEventListener {
     private final DomainEventPublisher eventPublisher;
 
     /**
-     * eventProperties 属性，保存当前对象中的业务数据或协作依赖。
-     */
-    private final EventInfrastructureProperties eventProperties;
-
-    /**
-     * 执行 用量 事件 相关业务操作，并维护必要的状态和协作关系。
+     * 注入领域事件发布器；模型与向量化用量事件统一经它投递，
+     * 由 provider 决定进程内直达、postgres-outbox relay 或 Kafka 消费落库。
      *
-     * @param usageGovernance 用于完成本次业务处理的 usageGovernance 参数。
-     * @param eventPublisher 用于完成本次业务处理的 eventPublisher 参数。
-     * @param eventProperties 用于完成本次业务处理的 eventProperties 参数。
+     * @param eventPublisher 领域事件发布器，用量信封的投递通道
      */
-    public UsageEventListener(
-            UsageGovernance usageGovernance,
-            DomainEventPublisher eventPublisher,
-            EventInfrastructureProperties eventProperties) {
-        this.usageGovernance = usageGovernance;
+    public UsageEventListener(DomainEventPublisher eventPublisher) {
         this.eventPublisher = eventPublisher;
-        this.eventProperties = eventProperties;
     }
 
     /** 监听 LLM 模型调用事件 */
@@ -143,18 +123,14 @@ public class UsageEventListener {
     }
 
     /**
-     * 投递用量事件：默认走 {@link DomainEventPublisher}；只有 postgres-outbox
-     * provider 没有 relay 时才直调 {@code record()} 兜底（见类注释）。
+     * 投递用量事件：统一走 {@link DomainEventPublisher}，由 provider 决定
+     * 进程内直达、outbox relay 或 Kafka 投递（见类注释）。
      */
     private void deliver(ActorContext actor, DomainEventEnvelope<UsageMeasurement> envelope) {
         TenantScope.withTenant(
                 actor.tenantId(),
                 () -> {
-                    if ("postgres-outbox".equals(eventProperties.normalizedProvider())) {
-                        usageGovernance.record(actor, envelope);
-                    } else {
-                        eventPublisher.publish(envelope);
-                    }
+                    eventPublisher.publish(envelope);
                     return null;
                 });
     }
