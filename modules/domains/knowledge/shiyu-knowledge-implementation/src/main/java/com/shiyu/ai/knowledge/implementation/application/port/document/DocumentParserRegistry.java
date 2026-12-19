@@ -11,26 +11,15 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * 文档解析器注册表：构造时按支持格式建索引，统一两条摄入路径的解析器选择。
+ * 文档解析器注册表：构造时按支持格式建索引，同步与后台两条摄入路径共用同一选择语义。
  *
- * <p>两条路径的历史语义不同，本注册表以兜底策略参数保留各自行为，不擅自统一：
- * 同步摄入路径（{@link FallbackPolicy#NONE}）按格式精确匹配、无兜底；
- * 后台摄取路径（{@link FallbackPolicy#NORMALIZE_AND_TEXT}）先规范化别名
- * （markdown→md、htm→html），未命中时告警并回退纯文本解析器。
+ * <p>选择时先规范化别名（markdown→md、htm→html）再按格式匹配（忽略大小写）；
+ * 未命中（语义文档类型或未知格式）时告警并回退纯文本解析器，
+ * 避免摄入因格式不认识直接失败；无纯文本解析器注册时返回空。
  */
 @Slf4j
 @Component
 public class DocumentParserRegistry {
-
-    /**
-     * 解析器选择的兜底策略，区分两条摄入路径的历史语义。
-     */
-    public enum FallbackPolicy {
-        /** 精确匹配（忽略大小写），未命中返回空。 */
-        NONE,
-        /** 别名规范化后匹配，未命中告警并回退纯文本解析器。 */
-        NORMALIZE_AND_TEXT
-    }
 
     private final Map<String, DocumentParser> parsersByFormat;
 
@@ -53,16 +42,12 @@ public class DocumentParserRegistry {
     }
 
     /**
-     * 按文件格式或文档类型选择解析器。
+     * 按文件格式或文档类型选择解析器：别名规范化后匹配，未命中回退纯文本解析器。
      *
-     * @param format 文件格式或文档类型，可为空
-     * @param policy 兜底策略，决定是否规范化别名并回退纯文本解析器
-     * @return 命中的解析器；精确策略未命中、或兜底策略下无纯文本解析器时返回空
+     * @param format 文件格式或文档类型，可为空（为空时回退纯文本解析器）
+     * @return 命中的解析器；未命中且无纯文本解析器注册时返回空
      */
-    public Optional<DocumentParser> select(String format, FallbackPolicy policy) {
-        if (policy == FallbackPolicy.NONE) {
-            return find(format);
-        }
+    public Optional<DocumentParser> select(String format) {
         String normalized =
                 "markdown".equalsIgnoreCase(format)
                         ? "md"

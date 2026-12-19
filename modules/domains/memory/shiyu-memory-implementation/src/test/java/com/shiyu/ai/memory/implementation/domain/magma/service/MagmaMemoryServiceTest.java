@@ -85,6 +85,31 @@ class MagmaMemoryServiceTest {
     }
 
     @Test
+    void confirmationPoliciesProduceDistinctInitialStatuses() {
+        // REQUIRED：置信度再高也先落候选。
+        assertEquals(
+                MemoryEventStatus.CANDIDATE,
+                service.ingest(command(ConfirmationPolicy.REQUIRED, 1.0)).status());
+        // DISABLED：关闭确认，置信度再低也直接生效。
+        assertEquals(
+                MemoryEventStatus.ACTIVE,
+                service.ingest(command(ConfirmationPolicy.DISABLED, 0.0)).status());
+        // AUTO：达到阈值直接生效，未达到落候选，NaN 按未达标处理。
+        assertEquals(
+                MemoryEventStatus.ACTIVE,
+                service.ingest(command(
+                                ConfirmationPolicy.AUTO,
+                                ConfirmationPolicy.AUTO_CONFIRM_CONFIDENCE_THRESHOLD))
+                        .status());
+        assertEquals(
+                MemoryEventStatus.CANDIDATE,
+                service.ingest(command(ConfirmationPolicy.AUTO, 0.5)).status());
+        assertEquals(
+                MemoryEventStatus.CANDIDATE,
+                service.ingest(command(ConfirmationPolicy.AUTO, Double.NaN)).status());
+    }
+
+    @Test
     void confirmsRevokesAndChecksAccessBeforeMutatingEvents() {
         MemoryEvent event = event("event-1", MemoryEventStatus.CANDIDATE);
         when(repository.findEvent(TENANT, "event-1")).thenReturn(Optional.of(event));
@@ -713,6 +738,10 @@ class MagmaMemoryServiceTest {
     }
 
     private static IngestMemoryCommand command(ConfirmationPolicy policy) {
+        return command(policy, 1.2);
+    }
+
+    private static IngestMemoryCommand command(ConfirmationPolicy policy, double confidence) {
         return new IngestMemoryCommand(
                 new TenantId(7L),
                 "magma",
@@ -724,7 +753,7 @@ class MagmaMemoryServiceTest {
                 "conversation",
                 "source-1",
                 Map.of(),
-                1.2,
+                confidence,
                 -0.1,
                 policy);
     }

@@ -204,7 +204,7 @@ Governance：用量与配额
 | 领域 | 技术 |
 |------|------|
 | 语言 | Java 21（虚拟线程） |
-| 框架 | Spring Boot 4.2.0-M1（以根 POM 为准） |
+| 框架 | Spring Boot 4.2.1（以根 POM 为准） |
 | AI 框架 | Spring AI 2.0 + LangChain4j |
 | Agent 引擎 | LangGraph4j |
 | Agent 流程图 | LangGraph4j + BaseNode |

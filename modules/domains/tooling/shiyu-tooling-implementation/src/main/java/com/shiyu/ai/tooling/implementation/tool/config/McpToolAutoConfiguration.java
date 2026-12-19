@@ -14,7 +14,7 @@ import org.springframework.context.annotation.Configuration;
  * 定义 Mcp 工具 Auto 基础设施或应用能力的配置项及装配规则。
  *
  * <p>MCP 工具市场没有自己的描述符副本：{@link #mcpToolRegistry(ToolService)} 直接返回
- * {@link ToolServiceImpl} 持有的唯一注册表，注册/注销只经过 {@code ToolServiceImpl}，
+ * {@link ToolServiceImpl} 持有的唯一注册表，注册只经过 {@code ToolServiceImpl}，
  * 读侧（列表、详情、执行入口）看到的永远是同一份数据，不会静默漂移。
  */
 @Slf4j

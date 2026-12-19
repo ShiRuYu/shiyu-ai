@@ -283,9 +283,7 @@ public class EmbeddedIngestionWorker {
         update(job, IngestionJobStage.PARSING, 30);
         DocumentParser parser =
                 parserRegistry
-                        .select(
-                                document.getDocType(),
-                                DocumentParserRegistry.FallbackPolicy.NORMALIZE_AND_TEXT)
+                        .select(document.getDocType())
                         .orElseThrow(
                                 () ->
                                         new IllegalStateException(

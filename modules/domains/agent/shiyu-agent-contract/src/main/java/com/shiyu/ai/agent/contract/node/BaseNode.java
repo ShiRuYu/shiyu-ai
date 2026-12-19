@@ -8,25 +8,27 @@ import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
 /**
- * 执行 Base 相关流程节点的输入处理和状态转移。
+ * 所有流程节点的模板方法骨架：子类只实现 {@link #doExecute}，本类统一编排
+ * 参数处理、单次超时、失败重试、审批上抛、errorStrategy 兜底与执行历史记录。
+ *
+ * <p>留在契约层的原因：教育等业务域节点只依赖 agent-contract 并直接继承本类，
+ * 骨架本身（配置类型、重试/超时策略端口、历史记录端口）即契约本质；
+ * 具体机制已下沉到 {@link NodeExecutionPolicy} 实现，本类只做编排。
  */
 @Setter
 @Getter
 @Slf4j
 public abstract class BaseNode {
 
-    /**
-     * 配置，表示当前对象中的对应属性。
-     */
+    /** 节点配置，含重试次数、超时与异常策略，创建时由工厂绑定。 */
     protected NodeConfig config;
 
-    /**
-     * executionHistoryService 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 执行历史记录端口，为空时不记录；创建时由工厂注入。 */
     protected ExecutionHistoryService executionHistoryService;
 
     /**
@@ -35,27 +37,28 @@ public abstract class BaseNode {
      */
     protected NodeExecutionPolicy executionPolicy = DefaultNodeExecutionPolicy.shared();
 
-    /**
-     * {@code BaseNode} 创建并初始化当前类型实例。
-     */
+    /** 以空配置创建节点，配置随后由工厂或子类构造器绑定。 */
     public BaseNode() {
         this.config = NodeConfig.builder().build();
     }
 
     /**
-     * 执行 Base 相关业务操作，并维护必要的状态和协作关系。
+     * 以指定配置创建节点。
      *
-     * @param config 用于完成本次业务处理的 config 参数。
+     * @param config 节点配置
      */
     public BaseNode(NodeConfig config) {
         this.config = config;
     }
 
     /**
-     * 执行 Base 相关业务数据，并返回处理结果。
+     * 执行节点：参数处理后按配置做超时+重试地调用 {@link #doExecute}，
+     * 成功返回输出 Map；审批异常与重试中断直接上抛（暂停语义），其余失败
+     * 按 errorStrategy 兜底（IGNORE/DEFAULT）或抛出（THROW）。
      *
-     * @param stateData 用于完成本次业务处理的 stateData 参数。
-     * @return 返回 Base 相关操作生成的结果数据。
+     * @param stateData 图共享状态，为空按空 Map 处理
+     * @return 节点输出，写回图状态
+     * @throws Exception 审批待处理、重试被中断或 errorStrategy 为 THROW 时抛出
      */
     public Map<String, Object> apply(Map<String, Object> stateData) throws Exception {
         stateData = stateData == null ? Map.of() : stateData;
@@ -120,28 +123,7 @@ public abstract class BaseNode {
                         },
                         NodeExecutionPolicy.RetrySettings.fixedInterval(retries, retryIntervalMs),
                         error -> !(error instanceof NodeApprovalRequiredException),
-                        new NodeExecutionPolicy.AttemptListener() {
-                            @Override
-                            public void onFailure(int attempt, int maxRetries, Exception error) {
-                                log.warn(
-                                        "节点执行失败: nodeNameLength={}, attempt={}/{}, errorType={},"
-                                                + " errorMessageLength={}",
-                                        valueLength(config.getNodeName()),
-                                        attempt,
-                                        maxRetries,
-                                        error.getClass().getSimpleName(),
-                                        valueLength(error.getMessage()));
-                            }
-
-                            @Override
-                            public void onRetry(int attempt, int maxRetries, long delayMs) {
-                                log.warn(
-                                        "节点重试：nodeNamePresent={}, attempt={}/{}",
-                                        config.getNodeName() != null,
-                                        attempt,
-                                        maxRetries);
-                            }
-                        });
+                        retryListener());
             } catch (NodeApprovalRequiredException | NodeExecutionPolicy.RetryInterruptedException e) {
                 throw e;
             } catch (Exception lastError) {
@@ -180,10 +162,36 @@ public abstract class BaseNode {
         }
     }
 
+    /** 重试过程的日志监听：记录每次失败与重试，不影响重试判定。 */
+    private NodeExecutionPolicy.AttemptListener retryListener() {
+        return new NodeExecutionPolicy.AttemptListener() {
+            @Override
+            public void onFailure(int attempt, int maxRetries, Exception error) {
+                log.warn(
+                        "节点执行失败: nodeNameLength={}, attempt={}/{}, errorType={},"
+                                + " errorMessageLength={}",
+                        valueLength(config.getNodeName()),
+                        attempt,
+                        maxRetries,
+                        error.getClass().getSimpleName(),
+                        valueLength(error.getMessage()));
+            }
+
+            @Override
+            public void onRetry(int attempt, int maxRetries, long delayMs) {
+                log.warn(
+                        "节点重试：nodeNamePresent={}, attempt={}/{}",
+                        config.getNodeName() != null,
+                        attempt,
+                        maxRetries);
+            }
+        };
+    }
+
     /**
-     * 执行 Base 相关业务操作，并维护必要的状态和协作关系。
+     * 执行前钩子：默认只记录日志，子类可覆盖做前置校验。
      *
-     * @param stateData 用于完成本次业务处理的 stateData 参数。
+     * @param stateData 图共享状态
      */
     protected void beforeExecute(Map<String, Object> stateData) {
         log.info("开始执行节点: nodeNamePresent={}", config.getNodeName() != null);
@@ -200,10 +208,10 @@ public abstract class BaseNode {
     }
 
     /**
-     * 处理 Base 相关业务数据，并返回处理结果。
+     * 把图共享状态转换为节点输入，子类可覆盖做参数裁剪或校验。
      *
-     * @param stateData 用于完成本次业务处理的 stateData 参数。
-     * @return 返回 Base 相关操作生成的结果数据。
+     * @param stateData 图共享状态
+     * @return 节点输入
      */
     protected NodeInput processParameters(Map<String, Object> stateData) {
         log.debug("处理节点参数: nodeNamePresent={}", config.getNodeName() != null);
@@ -211,29 +219,32 @@ public abstract class BaseNode {
     }
 
     /**
-     * 执行 Base 相关业务数据，并返回处理结果。
+     * 节点核心逻辑，由子类实现；失败抛异常交给骨架重试/兜底，
+     * 需要人工审批时抛 {@link NodeApprovalRequiredException} 触发暂停。
      *
-     * @param input 用于完成本次业务处理的 input 参数。
-     * @return 返回 Base 相关操作生成的结果数据。
+     * @param input 节点输入
+     * @return 节点输出，success 为 false 时按失败处理
+     * @throws Exception 执行失败或需要审批时抛出
      */
     protected abstract NodeOutput doExecute(NodeInput input) throws Exception;
 
     /**
-     * 执行 Base 相关业务操作，并维护必要的状态和协作关系。
+     * 执行成功后钩子：默认只记录日志，子类可覆盖做后置处理。
      *
-     * @param stateData 用于完成本次业务处理的 stateData 参数。
-     * @param output 用于完成本次业务处理的 output 参数。
+     * @param stateData 图共享状态
+     * @param output 节点输出
      */
     protected void afterExecute(Map<String, Object> stateData, NodeOutput output) {
         log.info("节点执行完成: nodeNamePresent={}", config.getNodeName() != null);
     }
 
     /**
-     * 处理 Base 相关业务数据，并返回处理结果。
+     * 重试耗尽后的兜底：按配置 errorStrategy 返回空结果（IGNORE）、
+     * 默认结果（DEFAULT）或抛出（THROW 及未知策略）。
      *
-     * @param stateData 用于完成本次业务处理的 stateData 参数。
-     * @param e 用于完成本次业务处理的 e 参数。
-     * @return 返回 Base 相关操作生成的结果数据。
+     * @param stateData 图共享状态
+     * @param e 最后一次失败异常
+     * @return 兜底输出
      */
     protected Map<String, Object> handleException(Map<String, Object> stateData, Exception e) {
         String errorStrategy = config.getErrorStrategy();
@@ -264,9 +275,9 @@ public abstract class BaseNode {
     }
 
     /**
-     * 创建或保存 Base 相关业务数据，并返回处理结果。
+     * errorStrategy 为 DEFAULT 时的兜底输出，子类可覆盖提供类型相关的默认值。
      *
-     * @return 返回 Base 相关操作生成的结果数据。
+     * @return 带 error 与 status 标记的默认结果
      */
     protected Map<String, Object> createDefaultResult() {
         return Map.of(NodeFields.FieldKey.ERROR.key(), "使用默认值处理",
@@ -278,15 +289,13 @@ public abstract class BaseNode {
     }
 
     /**
-     * 获取该节点所需的输入参数定义列表
-     *
-     * <p>子类应覆盖此方法，返回该节点从 AgentState 读取的所有入参的元信息。 这些信息将被 AgentLoader 聚合后存入 agent_version / agent_def
-     * 的 ext_fields， 用于接口文档推导和运行时参数校验。
+     * 该节点所需的输入参数定义列表，子类覆盖返回其从图状态读取的入参元信息；
+     * AgentLoader 聚合后存入版本 ext_fields，用于接口文档推导和运行时参数校验。
      *
      * @return 输入参数定义列表，子类覆盖时不能返回 null（返回空列表即可）
      */
-    public java.util.List<NodeInputParam> getRequiredInputs() {
-        return java.util.Collections.emptyList();
+    public List<NodeInputParam> getRequiredInputs() {
+        return Collections.emptyList();
     }
 
     private static String getStr(Map<String, Object> data, NodeFields.FieldKey key) {

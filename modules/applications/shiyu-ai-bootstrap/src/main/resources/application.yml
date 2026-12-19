@@ -21,6 +21,12 @@ shiyu:
       base-url: ${AI_DEEPSEEK_BASE_URL:https://api.deepseek.com}
       api-key: ${AI_DEEPSEEK_API_KEY:}
       model: ${AI_DEEPSEEK_MODEL:deepseek-flash}
+  agent:
+    execution:
+      # 暂停执行的内存保留时长：期内恢复复用内存实例，过期只丢副本、恢复走查库重建
+      paused-retention: ${SHIYU_AGENT_PAUSED_RETENTION:30m}
+      # 保留区容量上限，超限淘汰副本（库里状态与检查点不受影响）
+      paused-retention-max: ${SHIYU_AGENT_PAUSED_RETENTION_MAX:1000}
   tx:
     enabled: true
   modules:

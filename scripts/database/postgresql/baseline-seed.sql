@@ -26,7 +26,7 @@ INSERT INTO "common_dict" VALUES(18, 'INTENT_CATEGORY', '技术支持', 'TECHNIC
 -- 来源：modules/domains/iam/shiyu-iam-implementation/src/main/resources/db/baseline/h2/seed/iam/02_auth.sql
 
 INSERT INTO "auth_tenant" VALUES(1, NULL, 'default', '默认租户', 'Admin', '13800000000', NULL, NULL, NULL, 0, NULL, NULL, NULL, NULL, 1, 0, 'system', CURRENT_TIMESTAMP, 'system', CURRENT_TIMESTAMP);
-INSERT INTO "auth_user" VALUES(2, 'admin', '$2a$10$upTL84vHb86f9vMVMn4m8uOGqGr9Pedo.CCsg.XmZ62xhU2IIHJvy', 1, 0, 'system', CURRENT_TIMESTAMP, 'system', CURRENT_TIMESTAMP, 'Admin', NULL, NULL, NULL, 'admin@example.com', NULL, NULL, NULL);
+INSERT INTO "auth_user" VALUES(2, 'admin', '$2a$10$upTL84vHb86f9vMVMn4m8uOGqGr9Pedo.CCsg.XmZ62xhU2IIHJvy', 1, 0, 'system', CURRENT_TIMESTAMP, 'system', CURRENT_TIMESTAMP, 'Admin', NULL, NULL, NULL, 'admin@example.com', NULL, NULL, NULL, NULL);
 INSERT INTO "auth_role" VALUES(1, 'super', '超级管理员', 1, 1, '拥有系统所有权限', 0, 'system', CURRENT_TIMESTAMP, 'system', CURRENT_TIMESTAMP);
 INSERT INTO "auth_role" VALUES(2, 'admin', '管理员', 1, 1, '系统管理员', 0, 'system', CURRENT_TIMESTAMP, 'system', CURRENT_TIMESTAMP);
 INSERT INTO "auth_role" VALUES(3, 'user', '普通用户', 1, 1, '普通用户', 0, 'system', CURRENT_TIMESTAMP, 'system', CURRENT_TIMESTAMP);
@@ -134,6 +134,7 @@ INSERT INTO "auth_auth_code" VALUES(119, 'platform:usage:read', '查看平台全
 INSERT INTO "auth_auth_code" VALUES(120, 'model:admin', '管理模型网关', 1, 0, 'system', CURRENT_TIMESTAMP, 'system', CURRENT_TIMESTAMP);
 INSERT INTO "auth_auth_code" VALUES(121, 'agent:intent:edit', '编辑意图', 1, 0, 'system', CURRENT_TIMESTAMP, 'system', CURRENT_TIMESTAMP);
 INSERT INTO "auth_auth_code" VALUES(122, 'plugin:market', '访问插件市场', 1, 0, 'system', CURRENT_TIMESTAMP, 'system', CURRENT_TIMESTAMP);
+INSERT INTO "auth_auth_code" VALUES(123, 'file:download', '下载文件', 1, 0, 'system', CURRENT_TIMESTAMP, 'system', CURRENT_TIMESTAMP);
 INSERT INTO "auth_role_scope_auth_code" VALUES(1, 1, 1, 1, 0, 'system', CURRENT_TIMESTAMP, 'system', CURRENT_TIMESTAMP);
 INSERT INTO "auth_role_scope_auth_code" VALUES(2, 1, 1, 1, 0, 'system', CURRENT_TIMESTAMP, 'system', CURRENT_TIMESTAMP);
 INSERT INTO "auth_role_scope_auth_code" VALUES(1, 2, 1, 1, 0, 'system', CURRENT_TIMESTAMP, 'system', CURRENT_TIMESTAMP);
@@ -352,6 +353,8 @@ INSERT INTO "auth_role_scope_auth_code" VALUES(1, 117, 1, 1, 0, 'system', CURREN
 INSERT INTO "auth_role_scope_auth_code" VALUES(2, 117, 1, 1, 0, 'system', CURRENT_TIMESTAMP, 'system', CURRENT_TIMESTAMP);
 INSERT INTO "auth_role_scope_auth_code" VALUES(1, 118, 1, 1, 0, 'system', CURRENT_TIMESTAMP, 'system', CURRENT_TIMESTAMP);
 INSERT INTO "auth_role_scope_auth_code" VALUES(2, 118, 1, 1, 0, 'system', CURRENT_TIMESTAMP, 'system', CURRENT_TIMESTAMP);
+INSERT INTO "auth_role_scope_auth_code" VALUES(1, 123, 1, 1, 0, 'system', CURRENT_TIMESTAMP, 'system', CURRENT_TIMESTAMP);
+INSERT INTO "auth_role_scope_auth_code" VALUES(2, 123, 1, 1, 0, 'system', CURRENT_TIMESTAMP, 'system', CURRENT_TIMESTAMP);
 INSERT INTO "auth_role_scope_auth_code" VALUES(1, 119, 1, 1, 0, 'system', CURRENT_TIMESTAMP, 'system', CURRENT_TIMESTAMP);
 INSERT INTO "auth_role_scope_auth_code" VALUES(1, 120, 1, 1, 0, 'system', CURRENT_TIMESTAMP, 'system', CURRENT_TIMESTAMP);
 INSERT INTO "auth_role_scope_auth_code" VALUES(2, 120, 1, 1, 0, 'system', CURRENT_TIMESTAMP, 'system', CURRENT_TIMESTAMP);
@@ -442,6 +445,7 @@ INSERT INTO "auth_tenant_auth_code" VALUES(1, 115, 1, CURRENT_TIMESTAMP, CURRENT
 INSERT INTO "auth_tenant_auth_code" VALUES(1, 116, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT INTO "auth_tenant_auth_code" VALUES(1, 117, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT INTO "auth_tenant_auth_code" VALUES(1, 118, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+INSERT INTO "auth_tenant_auth_code" VALUES(1, 123, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT INTO "auth_tenant_auth_code" VALUES(1, 119, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT INTO "auth_tenant_auth_code" VALUES(1, 120, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT INTO "auth_tenant_auth_code" VALUES(1, 121, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
@@ -541,7 +545,7 @@ VALUES (1001, 1001, 1, 1, '一元一次方程学习讲义', '一元一次方程�
 
 INSERT INTO "knowledge_doc_relation"
     ("id", "space_id", "doc_id", "knowledge_id", "relation_type", "tenant_id", "create_by", "status", "del_flag")
-VALUES (1001, 1, 1001, 1001, 'PRIMARY', 1, 'system', 1, 0);
+VALUES (1001, 1, 1001, 1001, 'PRIMARY_SOURCE', 1, 'system', 1, 0);
 
 INSERT INTO "vector_knowledge_chunk"
     ("id", "document_id", "content", "embedding", "metadata", "chunk_index", "tenant_id", "create_by", "status", "del_flag", "space_id", "version_id", "embedding_model", "embedding_dimension", "page_number", "section_path", "token_count")
@@ -839,10 +843,6 @@ INSERT INTO "edu_wrong_question"
     ("id", "student_id", "question_id", "knowledge_id", "student_answer", "correct_times", "created_at", "tenant_id", "status", "del_flag", "create_by", "update_by")
 VALUES (1, 1, 1, 1001, 'C', 0, TIMESTAMP '2026-09-08 18:20:00', 1, 1, 0, 'system', 'system');
 
-INSERT INTO "edu_learning_state"
-    ("id", "student_id", "knowledge_id", "state", "tenant_id", "status", "del_flag", "create_by", "update_by")
-VALUES (1, 1, 1001, 'PROFICIENT', 1, 1, 0, 'system', 'system');
-
 INSERT INTO "edu_achievement"
     ("id", "student_id", "code", "name", "description", "icon", "earned_at", "tenant_id", "status", "del_flag", "create_by", "update_by")
 VALUES (1, 1, 'ALGEBRA_FOUNDATION', '代数基础达标', '完成一元一次方程阶段测验并达到 90 分以上。', 'achievement-algebra', TIMESTAMP '2026-09-08 20:00:00', 1, 1, 0, 'system', 'system');
@@ -908,7 +908,7 @@ DECLARE identity_column record; identity_value bigint;
 BEGIN
   FOR identity_column IN
     SELECT table_name, column_name FROM information_schema.columns
-    WHERE table_schema = 'public' AND is_identity = 'YES' AND table_name IN ('agent_checkpoint', 'agent_def', 'agent_eval_case', 'agent_eval_dataset', 'agent_eval_run', 'agent_execution', 'agent_intent_def', 'agent_node_execution', 'agent_version', 'ai_app', 'ai_app_version', 'ai_run', 'ai_run_event', 'ai_tool_approval', 'auth_auth_code', 'auth_menu', 'auth_role', 'auth_role_scope_auth_code', 'auth_role_scope_menu', 'auth_tenant', 'auth_tenant_auth_code', 'auth_tenant_menu', 'auth_user', 'auth_user_scope_role', 'chat_character_asset', 'chat_conversation', 'chat_generation_active', 'chat_generation_postprocessing', 'chat_generation_run', 'chat_group_chat', 'chat_idempotency_key', 'chat_lorebook_asset', 'chat_message', 'chat_persona_asset', 'chat_prompt_template', 'common_dict', 'common_schema_baseline', 'edu_ability', 'edu_achievement', 'edu_chapter', 'edu_course', 'edu_course_chapter', 'edu_course_knowledge', 'edu_course_section', 'edu_exam', 'edu_exam_attempt', 'edu_exam_attempt_question', 'edu_exam_question', 'edu_exam_section', 'edu_knowledge_textbook', 'edu_learning_state', 'edu_question', 'edu_question_knowledge', 'edu_resource', 'edu_resource_knowledge', 'edu_review_task', 'edu_student', 'edu_study_plan', 'edu_study_plan_item', 'edu_study_record', 'edu_subject', 'edu_teacher', 'edu_textbook', 'edu_wrong_question', 'governance_quota_reservation', 'governance_quota_tenant', 'governance_usage_record', 'knowledge_audit_log', 'knowledge_base', 'knowledge_difficulty_scale', 'knowledge_difficulty_scale_level', 'knowledge_doc_relation', 'knowledge_document', 'knowledge_document_relation', 'knowledge_document_version', 'knowledge_evaluation_case', 'knowledge_ingestion_job', 'knowledge_relation', 'knowledge_review_record', 'knowledge_space', 'knowledge_space_member', 'memory_consolidation_job', 'memory_edge', 'memory_entity', 'memory_event', 'memory_retrieval_trace', 'model_ai_model', 'model_ai_platform', 'observation_audit_log', 'observation_execution_timeline', 'plugin_market_entry', 'storage_object', 'storage_upload_chunk', 'storage_upload_session', 'vector_knowledge_chunk')
+    WHERE table_schema = 'public' AND is_identity = 'YES' AND table_name IN ('agent_checkpoint', 'agent_def', 'agent_eval_case', 'agent_eval_dataset', 'agent_eval_run', 'agent_execution', 'agent_intent_def', 'agent_node_execution', 'agent_version', 'ai_app', 'ai_app_version', 'ai_run', 'ai_run_event', 'ai_tool_approval', 'auth_auth_code', 'auth_menu', 'auth_role', 'auth_role_scope_auth_code', 'auth_role_scope_menu', 'auth_tenant', 'auth_tenant_auth_code', 'auth_tenant_menu', 'auth_user', 'auth_user_scope_role', 'chat_character_asset', 'chat_conversation', 'chat_generation_active', 'chat_generation_postprocessing', 'chat_generation_run', 'chat_group_chat', 'chat_idempotency_key', 'chat_lorebook_asset', 'chat_message', 'chat_persona_asset', 'chat_prompt_template', 'common_dict', 'common_schema_baseline', 'edu_ability', 'edu_achievement', 'edu_chapter', 'edu_course', 'edu_course_chapter', 'edu_course_knowledge', 'edu_course_section', 'edu_exam', 'edu_exam_attempt', 'edu_exam_attempt_question', 'edu_exam_question', 'edu_exam_section', 'edu_knowledge_textbook', 'edu_question', 'edu_question_knowledge', 'edu_resource', 'edu_resource_knowledge', 'edu_review_task', 'edu_student', 'edu_study_plan', 'edu_study_plan_item', 'edu_study_record', 'edu_subject', 'edu_teacher', 'edu_textbook', 'edu_wrong_question', 'governance_quota_reservation', 'governance_quota_tenant', 'governance_usage_record', 'knowledge_audit_log', 'knowledge_base', 'knowledge_difficulty_scale', 'knowledge_difficulty_scale_level', 'knowledge_doc_relation', 'knowledge_document', 'knowledge_document_relation', 'knowledge_document_version', 'knowledge_evaluation_case', 'knowledge_ingestion_job', 'knowledge_relation', 'knowledge_review_record', 'knowledge_space', 'knowledge_space_member', 'memory_consolidation_job', 'memory_edge', 'memory_entity', 'memory_event', 'memory_retrieval_trace', 'model_ai_model', 'model_ai_platform', 'observation_audit_log', 'observation_execution_timeline', 'plugin_market_entry', 'storage_object', 'storage_upload_chunk', 'storage_upload_session', 'vector_knowledge_chunk')
   LOOP
     EXECUTE format('LOCK TABLE %I.%I IN ACCESS EXCLUSIVE MODE',
       'public', identity_column.table_name);

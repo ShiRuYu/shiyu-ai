@@ -2,17 +2,14 @@ package com.shiyu.ai.agent.implementation.node;
 
 import com.shiyu.ai.agent.contract.node.BaseNode;
 
-import lombok.extern.slf4j.Slf4j;
-
-import java.lang.reflect.Field;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 管理 Registered Node 相关的运行时状态、注册信息或临时数据。
+ * 已创建节点的注册表：按节点 ID 保存实例供查询与移除，线程安全。
+ * 节点依赖在创建时由创建器构造注入，本表不再承担反射注入职责。
  */
-@Slf4j
 final class RegisteredNodeStore {
     private final Map<String, BaseNode> nodes = new ConcurrentHashMap<>();
 
@@ -36,68 +33,5 @@ final class RegisteredNodeStore {
 
     Map<String, BaseNode> snapshot() {
         return new HashMap<>(nodes);
-    }
-
-    void inject(String nodeId, String serviceName, Object service) {
-        BaseNode node = get(nodeId);
-        if (node == null) {
-            throw new IllegalArgumentException("节点不存在：" + nodeId);
-        }
-        boolean injected = injectByName(node, serviceName, service);
-        if (!injected) {
-            injected = injectByType(node, service);
-        }
-        if (!injected) {
-            log.warn(
-                    "服务注册到节点失败，未找到匹配的字段：nodeIdPresent={}, serviceNamePresent={},"
-                            + " serviceTypePresent={}",
-                    nodeId != null,
-                    serviceName != null,
-                    service != null && service.getClass().getSimpleName() != null);
-        }
-    }
-
-    private boolean injectByName(BaseNode node, String serviceName, Object service) {
-        if (serviceName == null) return false;
-        try {
-            Field field = node.getClass().getDeclaredField(serviceName);
-            field.setAccessible(true);
-            if (field.getType().isInstance(service)) {
-                field.set(node, service);
-                return true;
-            }
-        } catch (NoSuchFieldException ignored) {
-        } catch (Exception exception) {
-            log.warn(
-                    "服务字段注入失败：errorType={}, errorMessageLength={}",
-                    exception.getClass().getSimpleName(),
-                    messageLength(exception));
-        }
-        return false;
-    }
-
-    private boolean injectByType(BaseNode node, Object service) {
-        for (Class<?> type = node.getClass();
-                type != null && type != Object.class;
-                type = type.getSuperclass()) {
-            for (Field field : type.getDeclaredFields()) {
-                if (!field.getType().isInstance(service)) continue;
-                try {
-                    field.setAccessible(true);
-                    field.set(node, service);
-                    return true;
-                } catch (Exception exception) {
-                    log.warn(
-                            "按类型匹配注入失败：errorType={}, errorMessageLength={}",
-                            exception.getClass().getSimpleName(),
-                            messageLength(exception));
-                }
-            }
-        }
-        return false;
-    }
-
-    private static int messageLength(Exception exception) {
-        return exception.getMessage() == null ? 0 : exception.getMessage().length();
     }
 }

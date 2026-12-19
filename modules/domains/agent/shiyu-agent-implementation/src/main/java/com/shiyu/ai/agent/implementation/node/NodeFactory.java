@@ -17,16 +17,14 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 创建或提供 Node 相关的业务组件和运行时能力。
+ * 节点工厂：经契约 {@code NodeCreator} Bean 创建节点实例（唯一创建机制），
+ * 并维护已创建节点的注册表供按 ID 查询与移除。节点依赖由创建器构造注入，
+ * 不再提供创建后反射注入服务的入口。
  */
 @Slf4j
 @Component
 @SuppressWarnings("this-escape")
 public class NodeFactory {
-    /**
-     * registry 属性，保存当前对象中的业务数据或协作依赖。
-     */
-    private final NodeTypeRegistry registry;
     /**
      * instanceFactory 属性，保存当前对象中的业务数据或协作依赖。
      */
@@ -60,24 +58,9 @@ public class NodeFactory {
             List<com.shiyu.ai.agent.contract.node.creator.NodeCreator> beanNodeCreators,
             ExecutionHistoryService executionHistoryService,
             NodeExecutionPolicy executionPolicy) {
-        this.registry = new NodeTypeRegistry();
         this.instanceFactory =
-                new NodeInstanceFactory(
-                        registry, beanNodeCreators, executionHistoryService, executionPolicy);
+                new NodeInstanceFactory(beanNodeCreators, executionHistoryService, executionPolicy);
         this.nodeStore = new RegisteredNodeStore();
-    }
-
-    /**
-     * 创建或保存 Node 相关业务操作，并维护必要的状态和协作关系。
-     *
-     * @param nodeType 用于完成本次业务处理的 nodeType 参数。
-     * @param configClass 用于完成本次业务处理的 configClass 参数。
-     * @param nodeCreator 用于完成本次业务处理的 nodeCreator 参数。
-     * @return 返回 Node 相关操作生成的结果数据。
-     */
-    public <T extends NodeConfig> void registerNodeType(
-            NodeType nodeType, Class<T> configClass, NodeCreator<T> nodeCreator) {
-        registry.register(nodeType, configClass, nodeCreator);
     }
 
     /**
@@ -127,17 +110,6 @@ public class NodeFactory {
     }
 
     /**
-     * 创建或保存 Node 相关业务操作，并维护必要的状态和协作关系。
-     *
-     * @param nodeId 用于定位node的标识。
-     * @param serviceName 用于完成本次业务处理的 serviceName 参数。
-     * @param service 用于完成本次业务处理的 service 参数。
-     */
-    public void registerServiceToNode(String nodeId, String serviceName, Object service) {
-        nodeStore.inject(nodeId, serviceName, service);
-    }
-
-    /**
      * 创建或保存 Node 相关业务数据，并返回处理结果。
      *
      * @param configs 用于完成本次业务处理的 configs 参数。
@@ -172,24 +144,6 @@ public class NodeFactory {
     }
 
     /**
-     * 创建或保存 Node 相关业务数据，并返回处理结果。
-     *
-     * @param configs 用于完成本次业务处理的 configs 参数。
-     * @param serviceProviders 用于完成本次业务处理的 serviceProviders 参数。
-     * @return 返回 Node 相关操作生成的结果数据。
-     */
-    public Map<String, BaseNode> createNodesWithServices(
-            Map<String, NodeConfig> configs, Map<String, Map<String, Object>> serviceProviders) {
-        Map<String, BaseNode> nodes = createNodes(configs);
-        for (Map.Entry<String, Map<String, Object>> entry : serviceProviders.entrySet()) {
-            for (Map.Entry<String, Object> service : entry.getValue().entrySet()) {
-                registerServiceToNode(entry.getKey(), service.getKey(), service.getValue());
-            }
-        }
-        return nodes;
-    }
-
-    /**
      * 查询 Node 相关业务数据，并返回处理结果。
      *
      * @return 返回 Node 相关操作生成的结果数据。
@@ -212,12 +166,12 @@ public class NodeFactory {
             String nodeId,
             String nodeName,
             java.util.function.Consumer<NodeConfig> initializer) {
-        NodeTypeRegistry.CreatorInfo<?> creatorInfo = registry.get(nodeType);
-        if (creatorInfo == null) {
+        if (!instanceFactory.supports(nodeType)) {
             throw new IllegalArgumentException("不支持的节点类型：" + nodeType.getName());
         }
         try {
-            NodeConfig config = creatorInfo.configClass().getDeclaredConstructor().newInstance();
+            NodeConfig config =
+                    NodeTypeRegistry.configClass(nodeType).getDeclaredConstructor().newInstance();
             config.setNodeId(nodeId);
             config.setNodeName(nodeName);
             config.setNodeType(nodeType);
@@ -251,19 +205,5 @@ public class NodeFactory {
 
     private static int messageLength(Exception exception) {
         return exception.getMessage() == null ? 0 : exception.getMessage().length();
-    }
-
-    /**
-     * 根据输入配置创建 Node 相关的流程节点或业务组件。
-     */
-    @FunctionalInterface
-    public interface NodeCreator<T extends NodeConfig> {
-        /**
-         * 创建或保存 Node 相关业务数据，并返回处理结果。
-         *
-         * @param config 用于完成本次业务处理的 config 参数。
-         * @return 返回 Node 相关操作生成的结果数据。
-         */
-        BaseNode create(T config);
     }
 }

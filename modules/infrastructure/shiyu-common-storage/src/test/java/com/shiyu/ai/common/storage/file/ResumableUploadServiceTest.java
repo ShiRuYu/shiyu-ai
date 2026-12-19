@@ -153,6 +153,102 @@ class ResumableUploadServiceTest {
     }
 
     @Test
+    void persistentModeKeepsSessionStateOnlyInDatabaseAndTitleInSidecar() throws Exception {
+        StorageProperties properties = new StorageProperties();
+        properties.setType("local");
+        properties.getLocal().setPath(tempDirectory.resolve("uploads").toString());
+
+        StorageMetadataStore metadataStore = mock(StorageMetadataStore.class);
+        when(metadataStore.persistent()).thenReturn(true);
+        java.util.concurrent.atomic.AtomicReference<StorageMetadataStore.CreateUploadSession>
+                created = new java.util.concurrent.atomic.AtomicReference<>();
+        when(metadataStore.createUploadSession(any()))
+                .thenAnswer(
+                        invocation -> {
+                            created.set(invocation.getArgument(0));
+                            return 1L;
+                        });
+        when(metadataStore.findUploadSession(eq(1L), any()))
+                .thenAnswer(
+                        invocation -> {
+                            StorageMetadataStore.CreateUploadSession command = created.get();
+                            return java.util.Optional.of(
+                                    new StorageMetadataStore.UploadSessionRecord(
+                                            command.sessionId(),
+                                            command.tenantId(),
+                                            command.spaceId(),
+                                            command.namespace(),
+                                            command.fileName(),
+                                            command.contentType(),
+                                            command.expectedSize(),
+                                            command.expectedChecksum(),
+                                            command.totalChunks(),
+                                            "UPLOADING",
+                                            command.tempPath(),
+                                            command.expiresAt()));
+                        });
+        when(metadataStore.uploadedChunks(any())).thenReturn(List.of(0));
+
+        ObjectStorage storage = mock(ObjectStorage.class);
+        when(storage.put(any(), any(), any(), any(Long.class), any()))
+                .thenReturn(
+                        new ObjectStorage.StoredObject(
+                                "object-key", "example.txt", "text/plain", 4, "local"));
+        ResumableUploadHandler uploadHandler = mock(ResumableUploadHandler.class);
+        when(uploadHandler.namespace(any(), eq(7L))).thenReturn("tenant/1/knowledge/7");
+        java.util.concurrent.atomic.AtomicReference<ResumableUploadHandler.UploadRegistration>
+                registration = new java.util.concurrent.atomic.AtomicReference<>();
+        when(uploadHandler.register(any(), any()))
+                .thenAnswer(
+                        invocation -> {
+                            registration.set(invocation.getArgument(1));
+                            return new ResumableUploadHandler.RegistrationResult(
+                                    "example.txt", false);
+                        });
+
+        ResumableUploadService service =
+                new ResumableUploadService(
+                        properties,
+                        storage,
+                        mock(ContentSecurityScanner.class),
+                        uploadHandler,
+                        metadataStore);
+        ResumableUploadHandler.UploadActor actor =
+                new ResumableUploadHandler.UploadActor(
+                        new TenantId(1L), new UserId(2L), null, false);
+
+        ResumableUploadService.UploadSession session =
+                service.begin(
+                        actor,
+                        7L,
+                        new ResumableUploadService.BeginRequest(
+                                "example.txt", "text/plain", 4L, null, "我的标题"));
+
+        // 本地附属文件只存 DB 无此列的 title，不再与 DB 重叠保存会话字段
+        Path sidecar =
+                tempDirectory
+                        .resolve("uploads/.chunks")
+                        .resolve(session.sessionId())
+                        .resolve("metadata.properties");
+        Properties sidecarProperties = new Properties();
+        try (var input = Files.newInputStream(sidecar)) {
+            sidecarProperties.load(input);
+        }
+        assertEquals(java.util.Set.of("title"), sidecarProperties.stringPropertyNames());
+        assertEquals("我的标题", sidecarProperties.getProperty("title"));
+
+        service.writeChunk(actor, session.sessionId(), 0, 1, "data".getBytes());
+        // 分片进度以 DB 记录为准
+        assertEquals(List.of(0), service.status(actor, session.sessionId()).uploadedChunks());
+
+        service.complete(actor, session.sessionId());
+        assertEquals("我的标题", registration.get().title());
+        verify(metadataStore).markChunkUploaded(eq(session.sessionId()), eq(0), eq(4L), any());
+        verify(metadataStore)
+                .updateUploadSessionStatus(eq(session.sessionId()), eq("COMPLETED"), eq(null));
+    }
+
+    @Test
     void storesGenericFailureWhenRegistrationFailsAfterObjectUpload() throws Exception {
         StorageProperties properties = new StorageProperties();
         properties.setType("local");
@@ -161,14 +257,6 @@ class ResumableUploadServiceTest {
         Path directory = tempDirectory.resolve("uploads/.chunks").resolve(id);
         Files.createDirectories(directory);
         Properties metadata = new Properties();
-        metadata.setProperty("tenantId", "1");
-        metadata.setProperty("spaceId", "7");
-        metadata.setProperty("namespace", "tenant/1/knowledge/7");
-        metadata.setProperty("fileName", "example.txt");
-        metadata.setProperty("contentType", "text/plain");
-        metadata.setProperty("size", "4");
-        metadata.setProperty("totalChunks", "1");
-        metadata.setProperty("checksum", "");
         metadata.setProperty("title", "");
         try (var output = Files.newOutputStream(directory.resolve("metadata.properties"))) {
             metadata.store(output, "test");
@@ -180,6 +268,22 @@ class ResumableUploadServiceTest {
         ResumableUploadHandler uploadHandler = mock(ResumableUploadHandler.class);
         StorageMetadataStore metadataStore = mock(StorageMetadataStore.class);
         when(metadataStore.persistent()).thenReturn(true);
+        when(metadataStore.findUploadSession(1L, id))
+                .thenReturn(
+                        java.util.Optional.of(
+                                new StorageMetadataStore.UploadSessionRecord(
+                                        id,
+                                        1L,
+                                        7L,
+                                        "tenant/1/knowledge/7",
+                                        "example.txt",
+                                        "text/plain",
+                                        4L,
+                                        "",
+                                        1,
+                                        "UPLOADING",
+                                        directory.toString(),
+                                        Instant.now().plusSeconds(3600))));
         when(storage.put(any(), any(), any(), any(Long.class), any()))
                 .thenReturn(
                         new ObjectStorage.StoredObject(

@@ -3,77 +3,40 @@ package com.shiyu.ai.agent.implementation.node;
 import com.shiyu.ai.agent.contract.node.NodeConfig;
 import com.shiyu.ai.agent.contract.node.NodeType;
 import com.shiyu.ai.agent.implementation.node.agent.AgentCallConfig;
-import com.shiyu.ai.agent.implementation.node.agent.AgentCallNode;
 import com.shiyu.ai.agent.implementation.node.condition.ConditionConfig;
-import com.shiyu.ai.agent.implementation.node.condition.ConditionNode;
 import com.shiyu.ai.agent.implementation.node.intent.IntentConfig;
-import com.shiyu.ai.agent.implementation.node.intent.IntentNode;
 import com.shiyu.ai.agent.implementation.node.llm.LlmCallConfig;
-import com.shiyu.ai.agent.implementation.node.llm.LlmCallNode;
 import com.shiyu.ai.agent.implementation.node.memory.LongTermMemoryConfig;
-import com.shiyu.ai.agent.implementation.node.memory.LongTermMemoryNode;
 import com.shiyu.ai.agent.implementation.node.memory.MemoryRetrievalConfig;
-import com.shiyu.ai.agent.implementation.node.memory.MemoryRetrievalNode;
 import com.shiyu.ai.agent.implementation.node.memory.ShortTermMemoryConfig;
-import com.shiyu.ai.agent.implementation.node.memory.ShortTermMemoryNode;
 import com.shiyu.ai.agent.implementation.node.output.OutputFormatConfig;
-import com.shiyu.ai.agent.implementation.node.output.OutputFormatNode;
 import com.shiyu.ai.agent.implementation.node.rag.RagEnhancementConfig;
-import com.shiyu.ai.agent.implementation.node.rag.RagEnhancementNode;
 import com.shiyu.ai.agent.implementation.node.rag.RagRetrievalConfig;
-import com.shiyu.ai.agent.implementation.node.rag.RagRetrievalNode;
 import com.shiyu.ai.agent.implementation.node.tool.ToolCallConfig;
-import com.shiyu.ai.agent.implementation.node.tool.ToolCallNode;
 import com.shiyu.ai.agent.implementation.node.transform.TransformConfig;
-import com.shiyu.ai.agent.implementation.node.transform.TransformNode;
 import com.shiyu.ai.agent.implementation.vo.NodeTypeMetaVO;
 import com.shiyu.ai.agent.implementation.web.api.DataSourceApiConstants;
-
-import lombok.extern.slf4j.Slf4j;
 
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 节点类型元数据的唯一数据源：内置类型的 Config 类、兜底创建器、展示颜色与字段元数据
- * 在 {@link #buildBuiltIns()} 的注册表中一次收齐，AgentLoader（图配置解析）与
- * AgentAdminServiceImpl（节点类型元数据接口）均查此表，不再各自维护映射副本。
+ * 内置节点类型的元数据注册表：Config 类、展示颜色与字段元数据在
+ * {@link #buildBuiltIns()} 中一次收齐，AgentLoader（图配置解析）、
+ * AgentAdminServiceImpl（节点类型元数据接口）与 NodeInstanceFactory（配置转换）
+ * 均查此表，不再各自维护映射副本。
  *
- * <p>创建双轨说明（后续合并项）：需要注入依赖的节点由 Spring Bean NodeCreator 创建
- * （NodeInstanceFactory 优先），本表中的 lambda 创建器为无依赖兜底；两条路径的
- * Config 类以本表为准。运行时通过 {@link #register} 注册的自定义类型仅对本实例的
- * 创建路径可见，颜色与字段元数据取默认值。
+ * <p>本表只承载元数据，不参与节点创建：创建统一走契约 {@code NodeCreator} Bean
+ * （含无依赖类型的创建器），自定义类型由其创建器 Bean 注册、配置类回退基础
+ * {@link NodeConfig}，颜色与字段元数据取默认值。
  */
-@Slf4j
 public final class NodeTypeRegistry {
 
     /** 未注册类型（自定义类型）的展示颜色，与原 AgentAdminServiceImpl 默认色一致。 */
     private static final String DEFAULT_COLOR = "#757575";
 
-    private static final Map<NodeType, CreatorInfo<?>> BUILT_INS = buildBuiltIns();
-
-    private final Map<NodeType, CreatorInfo<?>> creators = new ConcurrentHashMap<>(BUILT_INS);
-
-    public NodeTypeRegistry() {}
-
-    <T extends NodeConfig> void register(
-            NodeType nodeType, Class<T> configClass, NodeFactory.NodeCreator<T> nodeCreator) {
-        if (nodeType == null || configClass == null || nodeCreator == null) {
-            throw new IllegalArgumentException("节点类型、配置类型和创建器不能为空");
-        }
-        creators.put(
-                nodeType, new CreatorInfo<>(configClass, nodeCreator, DEFAULT_COLOR, List.of()));
-        log.info(
-                "已注册节点类型：codePresent={}, namePresent={}",
-                nodeType.getCode() != null,
-                nodeType.getName() != null);
-    }
-
-    CreatorInfo<?> get(NodeType nodeType) {
-        return creators.get(nodeType);
-    }
+    private static final Map<NodeType, TypeInfo<?>> BUILT_INS = buildBuiltIns();
 
     /**
      * 查询内置节点类型的 Config 类；未注册类型回退到基础 {@link NodeConfig}，
@@ -83,7 +46,7 @@ public final class NodeTypeRegistry {
      * @return 对应 Config 类，未注册时为 {@code NodeConfig.class}
      */
     public static Class<? extends NodeConfig> configClass(NodeType nodeType) {
-        CreatorInfo<?> info = nodeType == null ? null : BUILT_INS.get(nodeType);
+        TypeInfo<?> info = nodeType == null ? null : BUILT_INS.get(nodeType);
         return info == null ? NodeConfig.class : info.configClass();
     }
 
@@ -94,7 +57,7 @@ public final class NodeTypeRegistry {
      * @return 展示颜色（十六进制色值）
      */
     public static String color(NodeType nodeType) {
-        CreatorInfo<?> info = nodeType == null ? null : BUILT_INS.get(nodeType);
+        TypeInfo<?> info = nodeType == null ? null : BUILT_INS.get(nodeType);
         return info == null ? DEFAULT_COLOR : info.color();
     }
 
@@ -106,7 +69,7 @@ public final class NodeTypeRegistry {
      * @return 字段元数据副本列表
      */
     public static List<NodeTypeMetaVO.FieldMeta> fieldMetas(NodeType nodeType) {
-        CreatorInfo<?> info = nodeType == null ? null : BUILT_INS.get(nodeType);
+        TypeInfo<?> info = nodeType == null ? null : BUILT_INS.get(nodeType);
         if (info == null) {
             return List.of();
         }
@@ -136,20 +99,18 @@ public final class NodeTypeRegistry {
                 .build();
     }
 
-    private static Map<NodeType, CreatorInfo<?>> buildBuiltIns() {
-        Map<NodeType, CreatorInfo<?>> registry = new LinkedHashMap<>();
+    private static Map<NodeType, TypeInfo<?>> buildBuiltIns() {
+        Map<NodeType, TypeInfo<?>> registry = new LinkedHashMap<>();
         registerBuiltIn(
                 registry,
                 NodeType.DEFAULT,
                 NodeConfig.class,
-                config -> DefaultNode.builder().config(config).build(),
                 "#757575",
                 List.of());
         registerBuiltIn(
                 registry,
                 NodeType.INTENT,
                 IntentConfig.class,
-                config -> IntentNode.builder().config(config).build(),
                 "#FF9800",
                 List.of(
                         fieldWithSource(
@@ -184,7 +145,6 @@ public final class NodeTypeRegistry {
                 registry,
                 NodeType.RAG_RETRIEVAL,
                 RagRetrievalConfig.class,
-                config -> RagRetrievalNode.builder().config(config).build(),
                 "#2196F3",
                 List.of(
                         fieldWithSource(
@@ -230,7 +190,6 @@ field("enableRerank", "启用重排", "boolean", true, false, "是否使用重�
                 registry,
                 NodeType.RAG_ENHANCEMENT,
                 RagEnhancementConfig.class,
-                config -> RagEnhancementNode.builder().config(config).build(),
                 "#2196F3",
                 List.of(
                         field(
@@ -247,7 +206,6 @@ field("addContext", "添加上下文", "boolean", true, false, "是否添加上�
                 registry,
                 NodeType.MEMORY_SHORT_TERM,
                 ShortTermMemoryConfig.class,
-                config -> ShortTermMemoryNode.builder().config(config).build(),
                 "#795548",
                 List.of(
 field("maxMessages", "最大消息数", "number", 10, false, "短时记忆窗口大小"),
@@ -263,21 +221,18 @@ field("maxMessages", "最大消息数", "number", 10, false, "短时记忆窗口
                 registry,
                 NodeType.MEMORY_LONG_TERM,
                 LongTermMemoryConfig.class,
-                config -> LongTermMemoryNode.builder().config(config).build(),
                 "#795548",
                 List.of());
         registerBuiltIn(
                 registry,
                 NodeType.MEMORY_RETRIEVAL,
                 MemoryRetrievalConfig.class,
-                config -> MemoryRetrievalNode.builder().config(config).build(),
                 "#795548",
                 List.of());
         registerBuiltIn(
                 registry,
                 NodeType.LLM_CALL,
                 LlmCallConfig.class,
-                config -> LlmCallNode.builder().config(config).build(),
                 "#4CAF50",
                 List.of(
                         fieldWithSource(
@@ -315,7 +270,6 @@ field("stream", "流式输出", "boolean", false, false, "是否使用流式输�
                 registry,
                 NodeType.TOOL_CALL,
                 ToolCallConfig.class,
-                config -> ToolCallNode.builder().config(config).build(),
                 "#9C27B0",
                 List.of(
 field("toolName", "工具名称", "text", "", true, "调用的工具标识"),
@@ -326,7 +280,6 @@ field("enableCache", "启用缓存", "boolean", false, false, "是否缓存工�
                 registry,
                 NodeType.CONDITION,
                 ConditionConfig.class,
-                config -> ConditionNode.builder().config(config).build(),
                 "#FF5722",
                 List.of(
 field("conditionExpression", "条件表达式", "textarea", "", false, "条件判断表达式"),
@@ -341,7 +294,6 @@ field("conditionExpression", "条件表达式", "textarea", "", false, "条件�
                 registry,
                 NodeType.TRANSFORM,
                 TransformConfig.class,
-                config -> TransformNode.builder().config(config).build(),
                 "#607D8B",
                 List.of(
                         field(
@@ -358,7 +310,6 @@ field("template", "转换模板", "textarea", "", false, "转换规则模板")))
                 registry,
                 NodeType.OUTPUT_FORMAT,
                 OutputFormatConfig.class,
-                config -> OutputFormatNode.builder().config(config).build(),
                 "#00BCD4",
                 List.of(
                         field(
@@ -374,7 +325,6 @@ field("prettyPrint", "美化输出", "boolean", true, false, "是否美化格式
                 registry,
                 NodeType.AGENT_CALL,
                 AgentCallConfig.class,
-                config -> AgentCallNode.builder().config(config).build(),
                 "#E91E63",
                 List.of(
                         fieldWithSource(
@@ -398,13 +348,12 @@ field("async", "异步调用", "boolean", false, false, "是否异步调用")));
     }
 
     private static <T extends NodeConfig> void registerBuiltIn(
-            Map<NodeType, CreatorInfo<?>> registry,
+            Map<NodeType, TypeInfo<?>> registry,
             NodeType nodeType,
             Class<T> configClass,
-            NodeFactory.NodeCreator<T> nodeCreator,
             String color,
             List<NodeTypeMetaVO.FieldMeta> fields) {
-        registry.put(nodeType, new CreatorInfo<>(configClass, nodeCreator, color, List.copyOf(fields)));
+        registry.put(nodeType, new TypeInfo<>(configClass, color, List.copyOf(fields)));
     }
 
     @SuppressWarnings("unchecked")
@@ -435,9 +384,8 @@ field("async", "异步调用", "boolean", false, false, "是否异步调用")));
     /**
      * 单个节点类型的注册数据：Config 类、兜底创建器、展示颜色与字段元数据。
      */
-    record CreatorInfo<T extends NodeConfig>(
+    record TypeInfo<T extends NodeConfig>(
             Class<T> configClass,
-            NodeFactory.NodeCreator<T> nodeCreator,
             String color,
             List<NodeTypeMetaVO.FieldMeta> fields) {}
 }

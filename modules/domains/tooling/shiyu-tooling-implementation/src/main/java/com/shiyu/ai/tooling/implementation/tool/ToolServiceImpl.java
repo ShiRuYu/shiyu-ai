@@ -85,47 +85,7 @@ public class ToolServiceImpl implements ToolService {
         return new ToolDefinition(desc.getName(), desc.getDescription(), params, desc.isBuiltin());
     }
 
-    // ======================== 公开管理 API ========================
-
-    /** 注册工具 */
-    public void registerTool(
-            String name,
-            String description,
-            Map<String, ParameterInfo> parameters,
-            Function<Map<String, Object>, Object> executor) {
-        McpToolDescriptor descriptor =
-                new McpToolDescriptor(
-                        name,
-                        description,
-                        "builtin",
-                        parameters != null ? parameters : Map.of(),
-                        List.of("custom"),
-                        "custom",
-                        false);
-        descriptorRegistry.register(descriptor);
-        executorRegistry.put(name, (toolArguments, context) -> executor.apply(toolArguments));
-        log.info("工具已注册: {} - {}", name, description);
-    }
-
-    /** 注册可读取稳定操作标识的外部工具执行器。 */
-    public void registerToolWithContext(
-            String name,
-            String description,
-            Map<String, ParameterInfo> parameters,
-            BiFunction<Map<String, Object>, ToolExecutionContext, Object> executor) {
-        McpToolDescriptor descriptor =
-                new McpToolDescriptor(
-                        name,
-                        description,
-                        "builtin",
-                        parameters != null ? parameters : Map.of(),
-                        List.of("custom"),
-                        "custom",
-                        false);
-        descriptorRegistry.register(descriptor);
-        executorRegistry.put(name, executor);
-        log.info("带执行上下文的工具已注册: {} - {}", name, description);
-    }
+    // ======================== 内置工具注册与查询 ========================
 
     /** 注册内置工具 */
     private void registerBuiltinTool(
@@ -144,13 +104,6 @@ public class ToolServiceImpl implements ToolService {
                         true);
         descriptorRegistry.register(descriptor);
         executorRegistry.put(name, (toolArguments, context) -> executor.apply(toolArguments));
-    }
-
-    /** 注销工具 */
-    public void unregisterTool(String name) {
-        descriptorRegistry.unregister(name);
-        executorRegistry.remove(name);
-        log.info("工具已注销: {}", name);
     }
 
     /** 获取所有已注册的工具定义（兼容旧接口） */

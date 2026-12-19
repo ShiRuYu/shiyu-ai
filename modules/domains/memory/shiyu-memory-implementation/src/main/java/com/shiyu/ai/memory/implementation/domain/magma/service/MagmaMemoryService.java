@@ -83,9 +83,7 @@ public class MagmaMemoryService
     public MemoryEvent ingest(IngestMemoryCommand command) {
         TenantId tenantId = command.tenantId();
         MemoryEventStatus status =
-                command.confirmationPolicy() == ConfirmationPolicy.REQUIRED
-                        ? MemoryEventStatus.CANDIDATE
-                        : MemoryEventStatus.ACTIVE;
+                command.confirmationPolicy().initialStatus(command.confidence());
         Instant now = Instant.now();
         MemoryEvent event =
                 new MemoryEvent(

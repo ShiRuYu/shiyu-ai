@@ -1,7 +1,5 @@
 package com.shiyu.ai.tooling.contract.plugin.spi;
 
-import java.util.Map;
-
 /**
  * 定义 插件 相关的协作契约和调用边界。
  */
@@ -27,9 +25,4 @@ public interface Plugin {
 
     /** 插件销毁 */
     default void destroy() {}
-
-    /** 处理自定义请求 */
-    default Object execute(String action, Map<String, Object> params) {
-        return Map.of("status", "not_implemented", "action", action);
-    }
 }

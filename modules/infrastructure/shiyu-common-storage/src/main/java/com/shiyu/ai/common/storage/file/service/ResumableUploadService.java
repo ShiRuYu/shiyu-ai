@@ -97,47 +97,69 @@ public class ResumableUploadService {
         requireActor(actor);
         TenantId tenantId = actor.tenantId();
         uploadHandler.authorize(actor, spaceId);
+        // 会话状态单一事实源：持久化模式以 DB 为准（本地文件只存 DB 无此列的 title），
+        // 非持久化模式以本地 metadata.properties 为准；两处不再重叠保存同一字段。
+        SessionState state =
+                new SessionState(
+                        tenantId.value(),
+                        spaceId,
+                        uploadHandler.namespace(tenantId, spaceId),
+                        safeFileName(request.fileName()),
+                        request.contentType() == null
+                                ? "application/octet-stream"
+                                : request.contentType(),
+                        request.size(),
+                        totalChunks(request.size()),
+                        request.checksum() == null
+                                ? ""
+                                : request.checksum().trim().toLowerCase(),
+                        request.title() == null ? "" : request.title().trim());
+        String id = UUID.randomUUID().toString();
         try {
-            String id = UUID.randomUUID().toString();
-            Path directory = directory(id);
-            Files.createDirectories(directory);
-            Properties properties = new Properties();
-            properties.setProperty("tenantId", Long.toString(tenantId.value()));
-            properties.setProperty("spaceId", spaceId.toString());
-            properties.setProperty("namespace", uploadHandler.namespace(tenantId, spaceId));
-            properties.setProperty("fileName", safeFileName(request.fileName()));
-            properties.setProperty(
-                    "contentType",
-                    request.contentType() == null
-                            ? "application/octet-stream"
-                            : request.contentType());
-            properties.setProperty("size", Long.toString(request.size()));
-            properties.setProperty("totalChunks", Integer.toString(totalChunks(request.size())));
-            properties.setProperty(
-                    "checksum",
-                    request.checksum() == null ? "" : request.checksum().trim().toLowerCase());
-            properties.setProperty("title", request.title() == null ? "" : request.title().trim());
-            properties.setProperty("expiresAt", Instant.now().plusSeconds(24 * 3600).toString());
-            try (OutputStream output =
-                    Files.newOutputStream(metadata(id), StandardOpenOption.CREATE_NEW)) {
-                properties.store(output, "storage resumable upload");
-            }
+            Files.createDirectories(directory(id));
             if (metadataStore.persistent()) {
                 metadataStore.createUploadSession(
                         new StorageMetadataStore.CreateUploadSession(
                                 id,
-                                tenantId.value(),
-                                spaceId,
-                                properties.getProperty("namespace"),
-                                properties.getProperty("fileName"),
-                                properties.getProperty("contentType"),
-                                request.size(),
-                                properties.getProperty("checksum"),
-                                Integer.parseInt(properties.getProperty("totalChunks")),
+                                state.tenantId(),
+                                state.spaceId(),
+                                state.namespace(),
+                                state.fileName(),
+                                state.contentType(),
+                                state.size(),
+                                state.checksum(),
+                                state.totalChunks(),
                                 directory(id).toString(),
-                                java.time.Instant.now().plusSeconds(24 * 3600)));
+                                Instant.now().plusSeconds(24 * 3600)));
+                try {
+                    writeTitleSidecar(id, state.title());
+                } catch (IOException sidecarFailure) {
+                    // title 附属文件写失败则回滚会话行，避免留下无标题的半成品会话
+                    try {
+                        metadataStore.deleteUploadSession(id);
+                    } catch (RuntimeException ignored) {
+                        // 回滚失败时会话行由过期清理兜底删除
+                    }
+                    throw sidecarFailure;
+                }
+            } else {
+                Properties properties = new Properties();
+                properties.setProperty("tenantId", Long.toString(state.tenantId()));
+                properties.setProperty("spaceId", state.spaceId().toString());
+                properties.setProperty("namespace", state.namespace());
+                properties.setProperty("fileName", state.fileName());
+                properties.setProperty("contentType", state.contentType());
+                properties.setProperty("size", Long.toString(state.size()));
+                properties.setProperty("totalChunks", Integer.toString(state.totalChunks()));
+                properties.setProperty("checksum", state.checksum());
+                properties.setProperty("title", state.title());
+                properties.setProperty("expiresAt", Instant.now().plusSeconds(24 * 3600).toString());
+                try (OutputStream output =
+                        Files.newOutputStream(metadata(id), StandardOpenOption.CREATE_NEW)) {
+                    properties.store(output, "storage resumable upload");
+                }
             }
-            return session(id, properties);
+            return session(id, state, List.of());
         } catch (IOException exception) {
             throw new ServiceException("创建上传会话失败");
         }
@@ -151,17 +173,11 @@ public class ResumableUploadService {
      * @return 返回 Resumable Upload 相关操作生成的结果数据。
      */
     public UploadSession status(ResumableUploadHandler.UploadActor actor, String id) {
-        requireActor(actor);
-        TenantId tenantId = actor.tenantId();
-        if (metadataStore.persistent()) {
-            StorageMetadataStore.UploadSessionRecord record =
-                    metadataStore
-                            .findUploadSession(tenantId.value(), id)
-                            .orElseThrow(() -> new ServiceException("上传会话不存在"));
-            return session(record);
+        SessionState state = loadSession(actor, id);
+        if (!metadataStore.persistent()) {
+            uploadHandler.authorize(actor, state.spaceId());
         }
-        Properties properties = loadForActor(actor, id);
-        return session(id, properties);
+        return session(id, state, uploadedChunks(id, state));
     }
 
     /**
@@ -180,8 +196,9 @@ public class ResumableUploadService {
             int index,
             int totalChunks,
             byte[] bytes) {
-        Properties properties = loadForActor(actor, id);
-        int expectedTotal = Integer.parseInt(properties.getProperty("totalChunks"));
+        SessionState state = loadSession(actor, id);
+        uploadHandler.authorize(actor, state.spaceId());
+        int expectedTotal = state.totalChunks();
         if (totalChunks != expectedTotal || index < 0 || index >= expectedTotal) {
             throw new ServiceException("分片序号或总数不正确");
         }
@@ -197,7 +214,7 @@ public class ResumableUploadService {
             if (metadataStore.persistent()) {
                 metadataStore.markChunkUploaded(id, index, bytes.length, sha256(bytes));
             }
-            return session(id, properties);
+            return session(id, state, uploadedChunks(id, state));
         } catch (IOException exception) {
             throw new ServiceException("保存分片失败");
         }
@@ -212,9 +229,10 @@ public class ResumableUploadService {
      */
     public ResumableUploadHandler.RegistrationResult complete(
             ResumableUploadHandler.UploadActor actor, String id) {
-        Properties properties = loadForActor(actor, id);
-        int totalChunks = Integer.parseInt(properties.getProperty("totalChunks"));
-        long expectedSize = Long.parseLong(properties.getProperty("size"));
+        SessionState state = loadSession(actor, id);
+        uploadHandler.authorize(actor, state.spaceId());
+        int totalChunks = state.totalChunks();
+        long expectedSize = state.size();
         ObjectStorage.StoredObject stored = null;
         try {
             for (int index = 0; index < totalChunks; index++) {
@@ -237,19 +255,18 @@ public class ResumableUploadService {
             }
             byte[] content = Files.readAllBytes(merged);
             String checksum = sha256(content);
-            String expectedChecksum = properties.getProperty("checksum", "");
+            String expectedChecksum = state.checksum();
             if (!expectedChecksum.isBlank() && !expectedChecksum.equalsIgnoreCase(checksum)) {
                 throw new ServiceException("文件校验值不匹配，请重新上传");
             }
-            String fileName = properties.getProperty("fileName");
-            String contentType = properties.getProperty("contentType");
+            String fileName = state.fileName();
+            String contentType = state.contentType();
             securityScanner.validate(fileName, contentType, content);
-            TenantId sessionTenantId =
-                    new TenantId(Long.parseLong(properties.getProperty("tenantId")));
-            Long spaceId = Long.valueOf(properties.getProperty("spaceId"));
+            TenantId sessionTenantId = new TenantId(state.tenantId());
+            Long spaceId = state.spaceId();
             stored =
                     objectStorage.put(
-                            properties.getProperty("namespace"),
+                            state.namespace(),
                             fileName,
                             contentType,
                             content.length,
@@ -261,9 +278,7 @@ public class ResumableUploadService {
                                 new ResumableUploadHandler.UploadRegistration(
                                         sessionTenantId,
                                         spaceId,
-                                        properties.getProperty("title").isBlank()
-                                                ? fileName
-                                                : properties.getProperty("title"),
+                                        state.title().isBlank() ? fileName : state.title(),
                                         fileName,
                                         stored.objectKey(),
                                         stored.provider(),
@@ -301,16 +316,11 @@ public class ResumableUploadService {
      * @param id 用于定位目标业务对象的标识。
      */
     public void cancel(ResumableUploadHandler.UploadActor actor, String id) {
-        requireActor(actor);
-        TenantId tenantId = actor.tenantId();
+        SessionState state = loadSession(actor, id);
         if (metadataStore.persistent()) {
-            StorageMetadataStore.UploadSessionRecord record =
-                    metadataStore
-                            .findUploadSession(tenantId.value(), id)
-                            .orElseThrow(() -> new ServiceException("上传会话不存在"));
-            metadataStore.updateUploadSessionStatus(record.sessionId(), "CANCELLED", null);
+            metadataStore.updateUploadSessionStatus(id, "CANCELLED", null);
         } else {
-            loadForActor(actor, id);
+            uploadHandler.authorize(actor, state.spaceId());
         }
         try {
             cleanup(id);
@@ -352,9 +362,16 @@ public class ResumableUploadService {
                                         Properties properties = new Properties();
                                         properties.load(input);
                                         String expiresAt = properties.getProperty("expiresAt");
-                                        if (expiresAt != null
-                                                && !expiresAt.isBlank()
-                                                && Instant.parse(expiresAt).isBefore(now)) {
+                                        if (expiresAt != null && !expiresAt.isBlank()) {
+                                            if (Instant.parse(expiresAt).isBefore(now)) {
+                                                deleteDirectory(directory, chunkRoot);
+                                            }
+                                        } else if (Files.getLastModifiedTime(metadata)
+                                                .toInstant()
+                                                .plusSeconds(7 * 24 * 3600)
+                                                .isBefore(now)) {
+                                            // 持久化模式的 title 附属文件无 expiresAt，
+                                            // 会话行已删的孤儿目录按文件时间兜底清理
                                             deleteDirectory(directory, chunkRoot);
                                         }
                                     } catch (Exception exception) {
@@ -376,72 +393,114 @@ public class ResumableUploadService {
         }
     }
 
-    private UploadSession session(String id, Properties properties) {
-        int total = Integer.parseInt(properties.getProperty("totalChunks"));
+    /**
+     * 上传会话状态的内存视图，字段只来自单一事实源：
+     * 持久化模式来自 DB 会话行（title 例外，DB 无此列，存本地附属文件），
+     * 非持久化模式来自本地 metadata.properties。
+     */
+    private record SessionState(
+            long tenantId,
+            Long spaceId,
+            String namespace,
+            String fileName,
+            String contentType,
+            long size,
+            int totalChunks,
+            String checksum,
+            String title) {}
+
+    private UploadSession session(String id, SessionState state, List<Integer> uploaded) {
+        return new UploadSession(
+                id,
+                state.spaceId(),
+                state.fileName(),
+                state.size(),
+                state.totalChunks(),
+                uploaded,
+                CHUNK_SIZE);
+    }
+
+    /** 已上传分片序号：持久化模式以 DB 分片记录为准，非持久化模式以本地分片文件为准。 */
+    private List<Integer> uploadedChunks(String id, SessionState state) {
+        if (metadataStore.persistent()) {
+            return metadataStore.uploadedChunks(id);
+        }
         List<Integer> uploaded = new ArrayList<>();
         try {
-            for (int index = 0; index < total; index++) {
+            for (int index = 0; index < state.totalChunks(); index++) {
                 if (Files.isRegularFile(part(id, index))) uploaded.add(index);
             }
         } catch (IOException exception) {
             throw new ServiceException("读取上传进度失败");
         }
-        return new UploadSession(
-                id,
-                Long.valueOf(properties.getProperty("spaceId")),
-                properties.getProperty("fileName"),
-                Long.parseLong(properties.getProperty("size")),
-                total,
-                uploaded,
-                CHUNK_SIZE);
+        return uploaded;
     }
 
-    private UploadSession session(StorageMetadataStore.UploadSessionRecord record) {
-        List<Integer> uploaded = metadataStore.uploadedChunks(record.sessionId());
-        return new UploadSession(
-                record.sessionId(),
-                record.spaceId(),
-                record.fileName(),
-                record.expectedSize(),
-                record.totalChunks(),
-                uploaded,
-                CHUNK_SIZE);
-    }
-
-    private Properties loadForActor(ResumableUploadHandler.UploadActor actor, String id) {
+    /**
+     * 从单一事实源加载会话并校验租户归属，不做空间授权（由调用方按原有语义决定）。
+     * 持久化模式只查 DB（跨租户与不存在统一报不存在），title 从本地附属文件补读，
+     * 附属文件缺失时 title 为空、完成时回退文件名；非持久化模式只读本地文件。
+     */
+    private SessionState loadSession(ResumableUploadHandler.UploadActor actor, String id) {
         requireActor(actor);
         TenantId tenantId = actor.tenantId();
         if (id == null || !id.matches(ID_PATTERN)) throw new ServiceException("上传会话不存在");
+        if (metadataStore.persistent()) {
+            StorageMetadataStore.UploadSessionRecord record =
+                    metadataStore
+                            .findUploadSession(tenantId.value(), id)
+                            .orElseThrow(() -> new ServiceException("上传会话不存在"));
+            return new SessionState(
+                    record.tenantId(),
+                    record.spaceId(),
+                    record.namespace(),
+                    record.fileName(),
+                    record.contentType(),
+                    record.expectedSize(),
+                    record.totalChunks(),
+                    record.expectedChecksum() == null ? "" : record.expectedChecksum(),
+                    readTitleSidecar(id));
+        }
         try {
             Properties properties = new Properties();
-            try {
-                try (InputStream input = Files.newInputStream(metadata(id))) {
-                    properties.load(input);
-                }
-            } catch (java.nio.file.NoSuchFileException missingMetadata) {
-                if (!metadataStore.persistent()) throw missingMetadata;
-                StorageMetadataStore.UploadSessionRecord record =
-                        metadataStore
-                                .findUploadSession(tenantId.value(), id)
-                                .orElseThrow(() -> new ServiceException("上传会话不存在"));
-                properties.setProperty("tenantId", Long.toString(record.tenantId()));
-                properties.setProperty("spaceId", Long.toString(record.spaceId()));
-                properties.setProperty("namespace", record.namespace());
-                properties.setProperty("fileName", record.fileName());
-                properties.setProperty("contentType", record.contentType());
-                properties.setProperty("size", Long.toString(record.expectedSize()));
-                properties.setProperty("totalChunks", Integer.toString(record.totalChunks()));
-                properties.setProperty(
-                        "checksum",
-                        record.expectedChecksum() == null ? "" : record.expectedChecksum());
+            try (InputStream input = Files.newInputStream(metadata(id))) {
+                properties.load(input);
             }
             if (!properties.getProperty("tenantId").equals(Long.toString(tenantId.value()))) {
                 throw new ServiceException("无权访问该上传会话");
             }
-            uploadHandler.authorize(actor, Long.valueOf(properties.getProperty("spaceId")));
-            return properties;
+            return new SessionState(
+                    Long.parseLong(properties.getProperty("tenantId")),
+                    Long.valueOf(properties.getProperty("spaceId")),
+                    properties.getProperty("namespace"),
+                    properties.getProperty("fileName"),
+                    properties.getProperty("contentType"),
+                    Long.parseLong(properties.getProperty("size")),
+                    Integer.parseInt(properties.getProperty("totalChunks")),
+                    properties.getProperty("checksum", ""),
+                    properties.getProperty("title", ""));
         } catch (IOException | NumberFormatException exception) {
             throw new ServiceException("上传会话不存在");
+        }
+    }
+
+    /** 持久化模式下 title 的本地附属文件：只存 title 一个字段，与 DB 会话行无重叠。 */
+    private void writeTitleSidecar(String id, String title) throws IOException {
+        Properties properties = new Properties();
+        properties.setProperty("title", title);
+        try (OutputStream output =
+                Files.newOutputStream(metadata(id), StandardOpenOption.CREATE_NEW)) {
+            properties.store(output, "storage resumable upload title");
+        }
+    }
+
+    private String readTitleSidecar(String id) {
+        try (InputStream input = Files.newInputStream(metadata(id))) {
+            Properties properties = new Properties();
+            properties.load(input);
+            return properties.getProperty("title", "");
+        } catch (IOException exception) {
+            return "";
         }
     }
 

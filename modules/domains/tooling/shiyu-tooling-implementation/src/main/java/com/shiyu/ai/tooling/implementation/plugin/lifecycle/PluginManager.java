@@ -15,8 +15,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * 管理 插件 相关的运行时状态、注册信息或临时数据。
  *
  * <p>插件生命周期调用（init/start/stop/destroy）经 {@link PluginSandbox} 执行：超时未返回会
- * 中断并失败，插件异常不会直接拖垮调用线程。沙箱不做代码级隔离，同进程插件仍需
- * 事先通过签名校验（见 {@code PluginLoader}），真正隔离的执行路径是 Worker 进程。
+ * 中断并失败，插件异常不会直接拖垮调用线程。沙箱不做代码级隔离：同进程插件必须
+ * 事先通过签名校验（见 {@code PluginLoader}）且显式启用 in-process 模式才会被加载。
  */
 @Slf4j
 public class PluginManager {

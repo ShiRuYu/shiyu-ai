@@ -110,9 +110,12 @@ public class DocumentIngestionService {
         this(embeddingService, chunkRepository, null, null, parserRegistry, chunkSplitter);
     }
 
-    /** 根据文件格式获取对应的文档解析器（精确匹配，无兜底） */
+    /**
+     * 根据文件格式获取对应的文档解析器，与后台摄取路径同一语义：
+     * 别名规范化（markdown→md、htm→html）后匹配，未知格式回退纯文本解析器。
+     */
     public Optional<DocumentParser> findParser(String format) {
-        return parserRegistry.select(format, DocumentParserRegistry.FallbackPolicy.NONE);
+        return parserRegistry.select(format);
     }
 
     /**

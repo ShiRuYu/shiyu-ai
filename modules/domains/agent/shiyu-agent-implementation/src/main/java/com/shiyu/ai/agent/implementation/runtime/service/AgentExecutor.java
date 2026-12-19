@@ -47,16 +47,14 @@ public class AgentExecutor {
     private final NodeExecutionPolicy executionPolicy;
     /** 全局超时毫秒数：整次图执行从开始到结束的总耗时上限。 */
     private final long globalTimeoutMs;
-    /** 图级重试的单次节点超时毫秒数。 */
-    private final long nodeTimeoutMs;
 
     /**
-     * 以默认策略与超时创建图执行器：全局超时 5 分钟、节点超时 1 分钟。
+     * 以默认策略与超时创建图执行器：全局超时 5 分钟。
      *
      * @param checkpointStore 检查点存储，执行时保存图状态快照，供暂停后恢复与审批续跑读取
      */
     public AgentExecutor(CheckpointStore checkpointStore) {
-        this(checkpointStore, DefaultNodeExecutionPolicy.shared(), 300000L, 60000L);
+        this(checkpointStore, DefaultNodeExecutionPolicy.shared(), 300000L);
     }
 
     /**
@@ -65,18 +63,15 @@ public class AgentExecutor {
      * @param checkpointStore 检查点存储，执行时保存图状态快照，供暂停后恢复与审批续跑读取
      * @param executionPolicy 与节点共用的重试/超时策略；为空时取共享单例
      * @param globalTimeoutMs 全局超时毫秒数，约束整次图执行总耗时
-     * @param nodeTimeoutMs 图级重试时单次执行的超时毫秒数
      */
     public AgentExecutor(
             CheckpointStore checkpointStore,
             NodeExecutionPolicy executionPolicy,
-            long globalTimeoutMs,
-            long nodeTimeoutMs) {
+            long globalTimeoutMs) {
         this.checkpointStore = checkpointStore;
         this.executionPolicy =
                 executionPolicy != null ? executionPolicy : DefaultNodeExecutionPolicy.shared();
         this.globalTimeoutMs = globalTimeoutMs;
-        this.nodeTimeoutMs = nodeTimeoutMs;
     }
 
     /** 全局超时（毫秒）：整次图执行从开始到结束的总耗时上限。 */
@@ -363,49 +358,5 @@ public class AgentExecutor {
             if (current instanceof PauseRequestedException paused) return paused;
         }
         return null;
-    }
-
-    /** 带重试和超时的图执行：整图最多重试 3 次，退避 1 秒起翻倍，单次受节点超时约束。 */
-    public Map<String, Object> executeWithRetryAndTimeout(
-            AgentDefinition definition, AgentVersion agentVersion, Map<String, Object> input)
-            throws Exception {
-
-        Callable<Map<String, Object>> task =
-                () -> {
-                    try {
-                        return agentVersion.getGraph().execute(input);
-                    } catch (Exception e) {
-                        throw new RuntimeException("图执行失败", e);
-                    }
-                };
-
-        return executionPolicy.executeWithRetry(
-                () -> {
-                    try {
-                        return executionPolicy.executeWithTimeout(
-                                task,
-                                nodeTimeoutMs,
-                                () ->
-                                        new TimeoutException(
-                                                "节点执行超时: " + nodeTimeoutMs + "ms"));
-                    } catch (Exception e) {
-                        throw new RuntimeException(e);
-                    }
-                },
-                new NodeExecutionPolicy.RetrySettings(3, 1000L, 2.0),
-                error -> true,
-                new NodeExecutionPolicy.AttemptListener() {
-                    @Override
-                    public void onFailure(int attempt, int maxRetries, Exception error) {
-                        if (attempt >= maxRetries) {
-                            log.error("重试耗尽 ({}次)，最终失败", maxRetries, error);
-                        }
-                    }
-
-                    @Override
-                    public void onRetry(int attempt, int maxRetries, long delayMs) {
-                        log.warn("第 {} 次重试失败，{}ms 后重试", attempt, delayMs);
-                    }
-                });
     }
 }

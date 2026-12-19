@@ -7,6 +7,11 @@ import static org.mockito.Mockito.*;
 import com.shiyu.ai.agent.contract.ExecutionHistoryService;
 import com.shiyu.ai.agent.contract.node.*;
 import com.shiyu.ai.agent.contract.node.creator.NodeCreator;
+import com.shiyu.ai.agent.implementation.node.creator.ConditionNodeCreator;
+import com.shiyu.ai.agent.implementation.node.creator.DefaultNodeCreator;
+import com.shiyu.ai.agent.implementation.node.creator.OutputFormatNodeCreator;
+import com.shiyu.ai.agent.implementation.node.creator.RagEnhancementNodeCreator;
+import com.shiyu.ai.agent.implementation.node.creator.TransformNodeCreator;
 
 import org.junit.jupiter.api.Test;
 
@@ -18,21 +23,32 @@ import java.util.Map;
  * 验证 Node Factory 相关功能、边界条件、异常路径和协作行为。
  */
 class NodeFactoryTest {
-    private final NodeFactory factory = new NodeFactory(List.of(), null);
+    private final NodeFactory factory =
+            new NodeFactory(
+                    List.of(
+                            new DefaultNodeCreator(),
+                            new RagEnhancementNodeCreator(),
+                            new ConditionNodeCreator(),
+                            new TransformNodeCreator(),
+                            new OutputFormatNodeCreator()),
+                    null);
 
     @Test
-    void invalidNodeTypeRegistrationCannotReplaceAnExistingCreator() {
-        NodeTypeRegistry registry = new NodeTypeRegistry();
-        var existing = registry.get(NodeType.DEFAULT);
-        NodeFactory.NodeCreator<NodeConfig> creator = config -> mock(BaseNode.class);
+    void customTypeIsCreatableOnlyWhenItsCreatorIsRegistered() {
+        NodeType custom = NodeType.custom("ABILITY_QUERY", "能力值查询节点", "测试扩展节点");
+        NodeCreator creator = mock(NodeCreator.class);
+        ServiceNode supplied = new ServiceNode();
+        when(creator.getType()).thenReturn(custom);
+        when(creator.create(any(NodeConfig.class))).thenReturn(supplied);
+        NodeFactory withCustomCreator = new NodeFactory(List.of(creator), null);
 
-        assertThrows(IllegalArgumentException.class,
-                () -> registry.register(null, NodeConfig.class, creator));
-        assertThrows(IllegalArgumentException.class,
-                () -> registry.register(NodeType.DEFAULT, null, creator));
-        assertThrows(IllegalArgumentException.class,
-                () -> registry.register(NodeType.DEFAULT, NodeConfig.class, null));
-        assertSame(existing, registry.get(NodeType.DEFAULT));
+        BaseNode created =
+                withCustomCreator.createNode(
+                        NodeConfig.builder().nodeId("edu-1").nodeType(custom).build());
+        assertSame(supplied, created);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> factory.createNode(custom, "edu-2", "能力值查询"));
     }
 
     @Test
@@ -81,15 +97,15 @@ class NodeFactoryTest {
     }
 
     @Test
-    void createsAllFallbackNodeTypesAndConvertsGenericConfig() {
-        NodeType[] fallbackTypes = {
+    void createsAllDependencyFreeNodeTypesAndConvertsGenericConfig() {
+        NodeType[] dependencyFreeTypes = {
             NodeType.DEFAULT,
             NodeType.RAG_ENHANCEMENT,
             NodeType.CONDITION,
             NodeType.TRANSFORM,
             NodeType.OUTPUT_FORMAT
         };
-        for (NodeType type : fallbackTypes) {
+        for (NodeType type : dependencyFreeTypes) {
             BaseNode node = factory.createNode(type, "node-" + type.getCode(), type.getName());
             assertNotNull(node);
             assertEquals(
@@ -111,7 +127,7 @@ class NodeFactoryTest {
     }
 
     @Test
-    void usesBeanCreatorsInjectsServicesAndReportsBatchFailures() {
+    void usesBeanCreatorsAndReportsBatchFailures() {
         ExecutionHistoryService history = mock(ExecutionHistoryService.class);
         NodeCreator creator = mock(NodeCreator.class);
         ServiceNode supplied = new ServiceNode();
@@ -124,9 +140,6 @@ class NodeFactoryTest {
                         NodeConfig.builder().nodeId("intent-1").nodeType(NodeType.INTENT).build());
         assertSame(supplied, created);
         assertSame(history, created.getExecutionHistoryService());
-        withBeans.registerServiceToNode("intent-1", "service", "service-value");
-        assertEquals("service-value", supplied.service);
-        withBeans.registerServiceToNode("intent-1", "unknown", Integer.valueOf(4));
 
         Map<String, NodeConfig> configs = new LinkedHashMap<>();
         configs.put("intent-1", NodeConfig.builder()
@@ -143,19 +156,10 @@ class NodeFactoryTest {
         assertTrue(failure.getMessage().contains("education"));
         assertNull(withBeans.getNode("ok"), "失败的批量创建不得留下部分注册节点");
         assertSame(supplied, withBeans.getNode("intent-1"), "既有节点应保持不变");
-        assertNotNull(
-                withBeans.createNodesWithServices(
-                        Map.of(
-                                "ok-2",
-                                NodeConfig.builder()
-                                        .nodeId("ok-2")
-                                        .nodeType(NodeType.DEFAULT)
-                                        .build()),
-                        Map.of("ok-2", Map.of("unknown", "ignored"))));
     }
 
     @Test
-    void beanCreatorFailureIsReportedWhenFallbackRequiresDependencies() {
+    void beanCreatorFailurePropagatesInsteadOfSilentFallback() {
         NodeCreator failing = mock(NodeCreator.class);
         when(failing.getType()).thenReturn(NodeType.INTENT);
         when(failing.create(any(NodeConfig.class)))
@@ -197,7 +201,6 @@ class NodeFactoryTest {
      * 验证 Service 相关功能、边界条件、异常路径和协作行为。
      */
     private static final class ServiceNode extends BaseNode {
-        private String service;
 
         @Override
         protected NodeOutput doExecute(NodeInput input) {

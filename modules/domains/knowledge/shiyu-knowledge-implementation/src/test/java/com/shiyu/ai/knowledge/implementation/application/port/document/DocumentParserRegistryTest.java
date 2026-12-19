@@ -4,14 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.shiyu.ai.knowledge.implementation.application.port.document.DocumentParserRegistry.FallbackPolicy;
-
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
 /**
- * 验证解析器注册表两种兜底策略与历史两条摄入路径的语义一致。
+ * 验证解析器注册表的统一选择语义：别名规范化匹配，未命中回退纯文本解析器。
  */
 class DocumentParserRegistryTest {
 
@@ -36,36 +34,33 @@ class DocumentParserRegistryTest {
             new DocumentParserRegistry(List.of(text, markdown, html));
 
     @Test
-    void exactPolicyMatchesCaseInsensitivelyWithoutFallback() {
-        assertSame(text, registry.select("TXT", FallbackPolicy.NONE).orElseThrow());
-        assertSame(markdown, registry.select("md", FallbackPolicy.NONE).orElseThrow());
-        assertTrue(registry.select("markdown", FallbackPolicy.NONE).isEmpty());
-        assertTrue(registry.select("htm", FallbackPolicy.NONE).isEmpty());
-        assertTrue(registry.select("REFERENCE", FallbackPolicy.NONE).isEmpty());
-        assertTrue(registry.select(null, FallbackPolicy.NONE).isEmpty());
+    void matchesCaseInsensitivelyAndNormalizesAliases() {
+        assertSame(text, registry.select("TXT").orElseThrow());
+        assertSame(markdown, registry.select("md").orElseThrow());
+        assertSame(markdown, registry.select("markdown").orElseThrow());
+        assertSame(markdown, registry.select("Markdown").orElseThrow());
+        assertSame(html, registry.select("htm").orElseThrow());
     }
 
     @Test
-    void fallbackPolicyNormalizesAliasesAndFallsBackToText() {
-        assertSame(markdown, registry.select("markdown", FallbackPolicy.NORMALIZE_AND_TEXT).orElseThrow());
-        assertSame(markdown, registry.select("Markdown", FallbackPolicy.NORMALIZE_AND_TEXT).orElseThrow());
-        assertSame(html, registry.select("htm", FallbackPolicy.NORMALIZE_AND_TEXT).orElseThrow());
-        assertSame(text, registry.select("REFERENCE", FallbackPolicy.NORMALIZE_AND_TEXT).orElseThrow());
-        assertSame(text, registry.select(null, FallbackPolicy.NORMALIZE_AND_TEXT).orElseThrow());
+    void unknownFormatAndNullFallBackToTextParser() {
+        assertSame(text, registry.select("REFERENCE").orElseThrow());
+        assertSame(text, registry.select("xyz").orElseThrow());
+        assertSame(text, registry.select(null).orElseThrow());
     }
 
     @Test
-    void fallbackPolicyReturnsEmptyWhenNoTextParserRegistered() {
+    void returnsEmptyWhenNoTextParserRegistered() {
         DocumentParserRegistry withoutText = new DocumentParserRegistry(List.of(markdown));
-        assertTrue(withoutText.select("REFERENCE", FallbackPolicy.NORMALIZE_AND_TEXT).isEmpty());
-        assertTrue(withoutText.select(null, FallbackPolicy.NORMALIZE_AND_TEXT).isEmpty());
-        assertTrue(new DocumentParserRegistry(null).select("txt", FallbackPolicy.NONE).isEmpty());
+        assertTrue(withoutText.select("REFERENCE").isEmpty());
+        assertTrue(withoutText.select(null).isEmpty());
+        assertTrue(new DocumentParserRegistry(null).select("txt").isEmpty());
     }
 
     @Test
     void firstRegisteredParserWinsForDuplicateFormat() {
         DocumentParser duplicate = parser("txt");
         DocumentParserRegistry duplicates = new DocumentParserRegistry(List.of(text, duplicate));
-        assertEquals(text, duplicates.select("txt", FallbackPolicy.NONE).orElseThrow());
+        assertEquals(text, duplicates.select("txt").orElseThrow());
     }
 }

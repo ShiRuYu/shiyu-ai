@@ -12,10 +12,6 @@ import com.shiyu.ai.tooling.implementation.plugin.registry.PluginRegistry;
 import com.shiyu.ai.tooling.implementation.plugin.sandbox.PluginSandbox;
 import com.shiyu.ai.tooling.contract.plugin.spi.Plugin;
 import com.shiyu.ai.tooling.contract.plugin.spi.PluginDescriptor;
-import com.shiyu.ai.tooling.implementation.plugin.worker.PluginWorkerLauncher;
-import com.shiyu.ai.tooling.implementation.plugin.worker.PluginWorkerPolicy;
-import com.shiyu.ai.tooling.implementation.plugin.worker.PluginWorkerRpcClient;
-import com.shiyu.ai.tooling.implementation.plugin.worker.PluginWorkerSpec;
 import com.shiyu.ai.tooling.implementation.tool.mcp.McpToolDescriptor;
 import com.shiyu.ai.tooling.implementation.tool.mcp.McpToolRegistry;
 import com.shiyu.ai.tooling.implementation.web.McpToolController;
@@ -23,14 +19,12 @@ import com.shiyu.ai.tooling.implementation.web.PluginController;
 
 import org.junit.jupiter.api.Test;
 
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 
@@ -87,6 +81,7 @@ class ToolingLifecycleAndWebTest {
 
         PluginDescriptor metadata = descriptor("meta");
         assertEquals("meta", metadata.getId());
+        metadata.setState(PluginDescriptor.PluginState.STARTING);
         metadata.setState(PluginDescriptor.PluginState.ACTIVE);
         assertEquals(PluginDescriptor.PluginState.ACTIVE, metadata.getState());
         com.shiyu.ai.tooling.contract.plugin.spi.PluginContext context =
@@ -116,8 +111,6 @@ class ToolingLifecycleAndWebTest {
         defaults.start();
         defaults.stop();
         defaults.destroy();
-        assertEquals(
-                "not_implemented", ((Map<?, ?>) defaults.execute("noop", Map.of())).get("status"));
     }
 
     @Test
@@ -196,60 +189,6 @@ class ToolingLifecycleAndWebTest {
                 });
         assertThrows(RuntimeException.class, () -> manager.start("hung"));
         assertEquals(PluginDescriptor.PluginState.FAILED, descriptor.getState());
-    }
-
-    @Test
-    void workerLaunchAndRpcAreFailClosed() throws Exception {
-        Path java =
-                Path.of(
-                        System.getProperty("java.home"),
-                        "bin",
-                        System.getProperty("os.name").toLowerCase().contains("win")
-                                ? "java.exe"
-                                : "java");
-        PluginWorkerSpec spec =
-                new PluginWorkerSpec(
-                        java.toString(),
-                        Set.of(java.getParent().toString()),
-                        Set.of("localhost"),
-                        Set.of(),
-                        Duration.ofSeconds(5));
-        assertEquals(
-                java.toAbsolutePath().normalize(), PluginWorkerPolicy.validateExecutable(spec));
-        PluginWorkerPolicy.validateNetworkTarget(spec, URI.create("http://localhost/health"));
-        assertThrows(
-                SecurityException.class,
-                () ->
-                        PluginWorkerPolicy.validateNetworkTarget(
-                                spec, URI.create("http://example.com")));
-        assertThrows(
-                SecurityException.class,
-                () ->
-                        PluginWorkerPolicy.validateExecutable(
-                                new PluginWorkerSpec(
-                                        java.toString(),
-                                        Set.of(),
-                                        Set.of(),
-                                        Set.of(),
-                                        Duration.ZERO)));
-
-        Process version = PluginWorkerLauncher.launch(spec, List.of("-version"));
-        assertEquals(0, PluginWorkerLauncher.await(version, spec));
-        Process echo =
-                new ProcessBuilder(
-                                java.toString(),
-                                "-cp",
-                                System.getProperty("java.class.path"),
-                                RpcEchoMain.class.getName())
-                        .start();
-        try {
-            assertEquals("pong", PluginWorkerRpcClient.call(echo, "ping", spec));
-            assertThrows(
-                    SecurityException.class,
-                    () -> PluginWorkerRpcClient.call(echo, "bad\nrequest", spec));
-        } finally {
-            echo.destroyForcibly();
-        }
     }
 
     @Test
@@ -430,20 +369,6 @@ class ToolingLifecycleAndWebTest {
         @Override
         public void start() {
             started = true;
-        }
-    }
-
-    /**
-     * 验证 Rpc Echo Main 相关功能、边界条件、异常路径和协作行为。
-     */
-    public static final class RpcEchoMain {
-        public static void main(String[] args) throws Exception {
-            java.io.BufferedReader reader =
-                    new java.io.BufferedReader(new java.io.InputStreamReader(System.in));
-            if (reader.readLine() != null) {
-                System.out.println("pong");
-                System.out.flush();
-            }
         }
     }
 

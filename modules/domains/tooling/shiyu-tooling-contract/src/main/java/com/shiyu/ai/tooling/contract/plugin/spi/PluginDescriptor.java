@@ -49,7 +49,9 @@ public class PluginDescriptor {
     private volatile PluginState state;
 
     /**
-     * 定义 插件 可用的枚举值及其业务语义。
+     * 插件生命周期状态。合法迁移由 {@link #canTransitionTo(PluginState)} 定义，
+     * {@link PluginDescriptor#setState(PluginState)} 对非法迁移抛错，避免展示状态与
+     * 真实生命周期脱节（例如未启动直接 ACTIVE、未停止直接 STOPPED）。
      */
     public enum PluginState {
         INSTALLED,
@@ -58,7 +60,36 @@ public class PluginDescriptor {
         ACTIVE,
         STOPPING,
         STOPPED,
-        FAILED
+        FAILED;
+
+        /**
+         * 判断从当前状态迁移到目标状态是否合法。迁移表按现有生命周期调用点反推：
+         * 加载成功 INSTALLED→RESOLVED、安装 RESOLVED→INSTALLED、启动
+         * （任意非终态）→STARTING→ACTIVE/FAILED、停止（任意状态）→STOPPING→STOPPED、
+         * 加载或启动失败 →FAILED、失败后可重新加载/安装/启动。ACTIVE 只能经 STARTING
+         * 到达，STOPPED 只能经 STOPPING 到达。
+         *
+         * @param target 目标状态
+         * @return 合法迁移返回 true，目标为 null 或非法迁移返回 false
+         */
+        public boolean canTransitionTo(PluginState target) {
+            if (target == null) {
+                return false;
+            }
+            return switch (this) {
+                case INSTALLED, RESOLVED, STOPPED, FAILED ->
+                        target == INSTALLED
+                                || target == RESOLVED
+                                || target == STARTING
+                                || target == STOPPING
+                                || target == FAILED;
+                case STARTING -> target == STARTING || target == ACTIVE
+                        || target == STOPPING || target == FAILED;
+                case ACTIVE -> target == STARTING || target == STOPPING || target == FAILED;
+                case STOPPING -> target == STOPPING || target == STOPPED
+                        || target == STARTING || target == FAILED;
+            };
+        }
     }
 
     /**
@@ -208,11 +239,17 @@ public class PluginDescriptor {
     }
 
     /**
-     * 更新或设置 插件 Descriptor 相关业务操作，并维护必要的状态和协作关系。
+     * 迁移插件状态。非法迁移抛 {@link IllegalStateException} 且不改变当前状态；
+     * 同步执行保证并发迁移的检查与写入原子。
      *
-     * @param state 用于完成本次业务处理的 state 参数。
+     * @param state 目标状态
+     * @throws IllegalStateException 目标状态为 null 或迁移不合法时
      */
-    public void setState(PluginState state) {
+    public synchronized void setState(PluginState state) {
+        if (!this.state.canTransitionTo(state)) {
+            throw new IllegalStateException(
+                    "非法插件状态转换: " + this.state + " → " + state + " (plugin=" + id + ")");
+        }
         this.state = state;
     }
 }

@@ -142,10 +142,6 @@ INSERT INTO "edu_wrong_question"
     ("id", "student_id", "question_id", "knowledge_id", "student_answer", "correct_times", "created_at", "tenant_id", "status", "del_flag", "create_by", "update_by")
 VALUES (1, 1, 1, 1001, 'C', 0, TIMESTAMP '2026-09-08 18:20:00', 1, 1, 0, 'system', 'system');
 
-INSERT INTO "edu_learning_state"
-    ("id", "student_id", "knowledge_id", "state", "tenant_id", "status", "del_flag", "create_by", "update_by")
-VALUES (1, 1, 1001, 'PROFICIENT', 1, 1, 0, 'system', 'system');
-
 INSERT INTO "edu_achievement"
     ("id", "student_id", "code", "name", "description", "icon", "earned_at", "tenant_id", "status", "del_flag", "create_by", "update_by")
 VALUES (1, 1, 'ALGEBRA_FOUNDATION', '代数基础达标', '完成一元一次方程阶段测验并达到 90 分以上。', 'achievement-algebra', TIMESTAMP '2026-09-08 20:00:00', 1, 1, 0, 'system', 'system');

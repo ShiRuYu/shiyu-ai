@@ -121,10 +121,41 @@ public class AgentRuntimeImpl implements AgentRuntime {
             AiRuntimeService runtime,
             ToolApprovalService approvals,
             NodeExecutionPolicy executionPolicy) {
+        this(cacheManager, agentLoader, executionRepository, checkpointRepository,
+                eventPublisher, runtime, approvals, executionPolicy, null,
+                AgentRuntimeStateStore.DEFAULT_PAUSED_RETENTION_MAX);
+    }
+
+    /**
+     * 创建 Agent 运行时并指定暂停执行的内存保留策略。
+     *
+     * @param cacheManager 按租户缓存 Agent 定义
+     * @param agentLoader 从数据库加载已发布 Agent 版本
+     * @param executionRepository 持久化执行状态
+     * @param checkpointRepository 持久化图检查点
+     * @param eventPublisher 发布执行生命周期事件
+     * @param runtime 记录 AI 运行事件与用量
+     * @param approvals 管理高风险工具审批
+     * @param executionPolicy 重试/超时策略；为空时图执行器取共享单例
+     * @param pausedRetention 暂停实例内存保留时长；为空取默认 30 分钟，非正关闭保留
+     * @param pausedRetentionMax 保留区容量上限；非正关闭保留
+     */
+    public AgentRuntimeImpl(
+            AgentCacheManager cacheManager,
+            AgentLoader agentLoader,
+            AgentExecutionRepository executionRepository,
+            AgentCheckpointRepository checkpointRepository,
+            EventPublisher eventPublisher,
+            AiRuntimeService runtime,
+            ToolApprovalService approvals,
+            NodeExecutionPolicy executionPolicy,
+            java.time.Duration pausedRetention,
+            long pausedRetentionMax) {
         CheckpointStore checkpointStore = new DbCheckpointStore(checkpointRepository);
         this.agentExecutor =
-                new AgentExecutor(checkpointStore, executionPolicy, 300000L, 60000L);
-        this.stateStore = new AgentRuntimeStateStore(executionRepository, checkpointStore);
+                new AgentExecutor(checkpointStore, executionPolicy, 300000L);
+        this.stateStore = new AgentRuntimeStateStore(
+                executionRepository, checkpointStore, pausedRetention, pausedRetentionMax);
         this.eventBridge = new AgentRuntimeEventBridge(runtime);
         this.lifecycle =
                 new AgentExecutionLifecycle(

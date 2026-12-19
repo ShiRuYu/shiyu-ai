@@ -11,15 +11,25 @@ import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.error.DomainAccessDeniedException;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.Ticker;
+
 import lombok.extern.slf4j.Slf4j;
 
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 管理 智能体 Runtime State 相关的运行时状态、注册信息或临时数据。
+ * 执行状态的内存注册表与持久化协调入口。
+ *
+ * <p>运行中的执行登记在无过期注册表（长节点不能被 TTL 误过期）；暂停停下后
+ * Execution 实例进带 TTL 与容量上限的保留区，短时间恢复可直接复用内存实例，
+ * 过期或淘汰只丢内存副本，库里状态与检查点不动，恢复自动走查库重建。
+ * 库始终是权威：内存实例使用前经 {@link #effective} 与库 reconcile。
  */
 @Slf4j
 public final class AgentRuntimeStateStore {
@@ -31,20 +41,110 @@ public final class AgentRuntimeStateStore {
      * checkpointStore 属性，保存当前对象中的业务数据或协作依赖。
      */
     private final CheckpointStore checkpointStore;
+    /** 运行中执行的注册表，无过期；工作线程存活期间的取消/暂停定位靠它。 */
     private final ConcurrentHashMap<String, Execution> activeExecutions = new ConcurrentHashMap<>();
+    /** 暂停执行的内存保留区：TTL 过期或容量淘汰只丢副本，不动库里状态。 */
+    private final Cache<String, Execution> pausedRetention;
+    /** 保留时长或上限非正时关闭保留，暂停后立即移除（一期行为）。 */
+    private final boolean retentionEnabled;
 
+    /** 暂停保留默认时长。 */
+    public static final Duration DEFAULT_PAUSED_RETENTION = Duration.ofMinutes(30);
+    /** 暂停保留默认容量上限。 */
+    public static final long DEFAULT_PAUSED_RETENTION_MAX = 1000L;
+
+    /**
+     * 以默认保留策略（30 分钟、最多 1000 个）创建状态存储。
+     *
+     * @param executionRepository 执行状态仓储，库是状态权威
+     * @param checkpointStore 检查点存储，终态清理时删除检查点
+     */
     public AgentRuntimeStateStore(
             AgentExecutionRepository executionRepository, CheckpointStore checkpointStore) {
+        this(executionRepository, checkpointStore,
+                DEFAULT_PAUSED_RETENTION, DEFAULT_PAUSED_RETENTION_MAX);
+    }
+
+    /**
+     * 以指定保留策略创建状态存储。
+     *
+     * @param executionRepository 执行状态仓储，库是状态权威
+     * @param checkpointStore 检查点存储，终态清理时删除检查点
+     * @param pausedRetention 暂停实例内存保留时长；为空取默认，非正关闭保留
+     * @param pausedRetentionMax 保留区容量上限；非正关闭保留
+     */
+    public AgentRuntimeStateStore(
+            AgentExecutionRepository executionRepository,
+            CheckpointStore checkpointStore,
+            Duration pausedRetention,
+            long pausedRetentionMax) {
+        this(executionRepository, checkpointStore, pausedRetention, pausedRetentionMax,
+                Ticker.systemTicker());
+    }
+
+    /** 测试可注入假时钟验证 TTL 过期，不必真等保留时长。 */
+    AgentRuntimeStateStore(
+            AgentExecutionRepository executionRepository,
+            CheckpointStore checkpointStore,
+            Duration pausedRetention,
+            long pausedRetentionMax,
+            Ticker ticker) {
         this.executionRepository = executionRepository;
         this.checkpointStore = checkpointStore;
+        Duration retention = pausedRetention == null
+                ? DEFAULT_PAUSED_RETENTION : pausedRetention;
+        this.retentionEnabled = !retention.isNegative() && !retention.isZero()
+                && pausedRetentionMax > 0;
+        this.pausedRetention = Caffeine.newBuilder()
+                .expireAfterWrite(retentionEnabled ? retention : Duration.ofMillis(1))
+                .maximumSize(Math.max(1L, pausedRetentionMax))
+                .ticker(ticker)
+                .evictionListener((String id, Execution evicted, com.github.benmanes.caffeine.cache.RemovalCause cause) ->
+                        log.debug("暂停执行内存副本已淘汰: executionId={}, cause={}", id, cause))
+                .build();
     }
 
+    /**
+     * 定位本地执行实例：先查运行注册表，再查暂停保留区。
+     * 命中保留区不代表状态可信，调用方须经 {@link #effective} 与库 reconcile。
+     *
+     * @param executionId 执行标识
+     * @return 本地实例；不在内存（从未在本实例运行、已过期或已淘汰）时为空
+     */
     public Execution active(String executionId) {
-        return activeExecutions.get(executionId);
+        Execution running = activeExecutions.get(executionId);
+        return running != null ? running : pausedRetention.getIfPresent(executionId);
     }
 
+    /**
+     * 登记为运行中执行并移出暂停保留区，运行期间不受 TTL 影响。
+     *
+     * @param execution 开始或恢复运行的执行实例
+     */
     public void put(Execution execution) {
         activeExecutions.put(execution.getExecutionId(), execution);
+        pausedRetention.invalidate(execution.getExecutionId());
+    }
+
+    /**
+     * 仅当注册表里仍是同一实例时移除，避免误删后来登记的新实例。
+     *
+     * @param execution 已确认终态或被接管、应离开内存注册表的实例
+     */
+    public void evict(Execution execution) {
+        activeExecutions.remove(execution.getExecutionId(), execution);
+        pausedRetention.asMap().remove(execution.getExecutionId(), execution);
+    }
+
+    /** 触发保留区过期与容量淘汰的同步清理，供测试断言。 */
+    void cleanUpRetention() {
+        pausedRetention.cleanUp();
+    }
+
+    /** 当前保留区中的暂停实例数，供测试断言容量淘汰。 */
+    long retainedCount() {
+        pausedRetention.cleanUp();
+        return pausedRetention.estimatedSize();
     }
 
     public Execution effective(ActorContext actor, Execution execution) {
@@ -217,16 +317,29 @@ public final class AgentRuntimeStateStore {
         }
     }
 
+    /**
+     * 执行离开工作线程后的内存归置：终态与被接管立即移除（终态同时删检查点），
+     * 暂停进保留区等 TTL 过期或容量淘汰，运行中留在无过期注册表。
+     * 保留区不持有线程——工作线程在暂停 unwind 后已释放。
+     *
+     * @param actor 当前操作者上下文，终态删检查点时确定租户
+     * @param execution 已停下或刚完成一轮运行的执行实例
+     */
     public void cleanup(ActorContext actor, Execution execution) {
         if (execution.isSuperseded()) {
-            activeExecutions.remove(execution.getExecutionId());
+            evict(execution);
         } else if (execution.getStatus().isTerminal()) {
-            activeExecutions.remove(execution.getExecutionId());
+            evict(execution);
             checkpointStore.deleteByExecutionId(actor.tenantId(), execution.getExecutionId());
         } else if (execution.getStatus() == ExecutionStatus.PAUSED) {
-            activeExecutions.remove(execution.getExecutionId());
+            activeExecutions.remove(execution.getExecutionId(), execution);
+            if (retentionEnabled) {
+                pausedRetention.put(execution.getExecutionId(), execution);
+            } else {
+                pausedRetention.invalidate(execution.getExecutionId());
+            }
         } else {
-            activeExecutions.put(execution.getExecutionId(), execution);
+            put(execution);
         }
     }
 

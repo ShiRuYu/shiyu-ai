@@ -335,7 +335,6 @@ class DatabaseInitializerTest {
                     "EDU_STUDY_PLAN",
                     "EDU_STUDY_PLAN_ITEM",
                     "EDU_WRONG_QUESTION",
-                    "EDU_LEARNING_STATE",
                     "EDU_ACHIEVEMENT",
                     "EDU_TEXTBOOK",
                     "EDU_CHAPTER",
@@ -369,7 +368,7 @@ class DatabaseInitializerTest {
         initializer.initialize();
 
         assertEquals(
-                96,
+                95,
                 scalar(
                         dataSource,
                         "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES "
@@ -482,11 +481,6 @@ class DatabaseInitializerTest {
                         dataSource,
                         "SELECT COUNT(*) FROM EDU_WRONG_QUESTION WHERE QUESTION_ID=1 AND"
                                 + " STUDENT_ANSWER='C'"));
-        assertEquals(
-                1,
-                scalar(
-                        dataSource,
-                        "SELECT COUNT(*) FROM EDU_LEARNING_STATE WHERE STATE='PROFICIENT'"));
         assertEquals(
                 1,
                 scalar(

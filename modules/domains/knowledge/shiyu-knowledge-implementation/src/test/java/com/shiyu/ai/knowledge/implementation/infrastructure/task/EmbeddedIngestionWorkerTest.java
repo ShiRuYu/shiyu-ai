@@ -548,11 +548,7 @@ class EmbeddedIngestionWorkerTest {
         assertThrows(Exception.class, () -> jobTenant.invoke(worker, invalidTenant));
 
         assertTrue(
-                new DocumentParserRegistry(List.of())
-                        .select(
-                                null,
-                                DocumentParserRegistry.FallbackPolicy.NORMALIZE_AND_TEXT)
-                        .isEmpty());
+                new DocumentParserRegistry(List.of()).select(null).isEmpty());
         when(enterprise.claimIngestionJob(new TenantId(10L), 202L)).thenReturn(null);
         invokeExecute(worker, new TenantId(10L), 202L);
         verify(enterprise).claimIngestionJob(new TenantId(10L), 202L);

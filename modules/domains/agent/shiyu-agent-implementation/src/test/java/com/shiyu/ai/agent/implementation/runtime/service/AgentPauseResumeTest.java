@@ -1,6 +1,9 @@
 package com.shiyu.ai.agent.implementation.runtime.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -36,6 +39,7 @@ import com.shiyu.ai.kernel.context.UserId;
 
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -293,6 +297,135 @@ class AgentPauseResumeTest {
         }
     }
 
+    @Test
+    void resumeWithinRetentionReusesMemoryInstance() throws Exception {
+        CountingNode first = new CountingNode("a", true);
+        CountingNode second = new CountingNode("b", false);
+        Harness harness = new Harness(twoNodeGraph(first, second));
+        AgentRuntimeImpl runtime = harness.runtime(mock(EventPublisher.class));
+
+        var executor = Executors.newSingleThreadExecutor();
+        try {
+            Future<Execution> running = executor.submit(
+                    () -> runtime.execute(ACTOR, "agent-1", Map.of("message", "hello")));
+            assertTrue(first.entered.await(5, TimeUnit.SECONDS));
+            String executionId = harness.awaitExecutionId();
+            runtime.pause(ACTOR, executionId);
+            first.release.countDown();
+
+            Execution paused = running.get(5, TimeUnit.SECONDS);
+            assertEquals(ExecutionStatus.PAUSED, paused.getStatus());
+
+            Execution resumed = runtime.resume(ACTOR, executionId);
+            assertSame(paused, resumed,
+                    "within retention TTL resume must reuse the in-memory instance");
+            assertEquals(ExecutionStatus.COMPLETED, resumed.getStatus());
+            assertEquals(1, first.calls.get(), "completed node must not replay on resume");
+            assertEquals(1, second.calls.get());
+        } finally {
+            first.release.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void resumeAfterRetentionExpiryReloadsFromDatabase() throws Exception {
+        CountingNode first = new CountingNode("a", true);
+        CountingNode second = new CountingNode("b", false);
+        Harness harness = new Harness(twoNodeGraph(first, second));
+        AgentRuntimeImpl runtime = harness.runtime(
+                mock(EventPublisher.class), Duration.ofMillis(50), 1000);
+
+        var executor = Executors.newSingleThreadExecutor();
+        try {
+            Future<Execution> running = executor.submit(
+                    () -> runtime.execute(ACTOR, "agent-1", Map.of("message", "hello")));
+            assertTrue(first.entered.await(5, TimeUnit.SECONDS));
+            String executionId = harness.awaitExecutionId();
+            runtime.pause(ACTOR, executionId);
+            first.release.countDown();
+
+            Execution paused = running.get(5, TimeUnit.SECONDS);
+            assertEquals(ExecutionStatus.PAUSED, paused.getStatus());
+            // 等保留区过期：内存副本被丢弃，库里状态与检查点不动
+            Thread.sleep(300);
+            assertEquals(3, harness.storedExecution().getStatus(),
+                    "expiry must not change the persisted paused state");
+
+            Execution resumed = runtime.resume(ACTOR, executionId);
+            assertNotSame(paused, resumed,
+                    "after expiry resume must rebuild the execution from the database");
+            assertEquals(ExecutionStatus.COMPLETED, resumed.getStatus());
+            assertEquals(1, first.calls.get(), "completed node must not replay on resume");
+            assertEquals(1, second.calls.get());
+        } finally {
+            first.release.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void resumeRefusedWhenDatabaseShowsResumedElsewhere() throws Exception {
+        CountingNode first = new CountingNode("a", true);
+        CountingNode second = new CountingNode("b", false);
+        Harness harness = new Harness(twoNodeGraph(first, second));
+        AgentRuntimeImpl runtime = harness.runtime(mock(EventPublisher.class));
+
+        var executor = Executors.newSingleThreadExecutor();
+        try {
+            Future<Execution> running = executor.submit(
+                    () -> runtime.execute(ACTOR, "agent-1", Map.of("message", "hello")));
+            assertTrue(first.entered.await(5, TimeUnit.SECONDS));
+            String executionId = harness.awaitExecutionId();
+            runtime.pause(ACTOR, executionId);
+            first.release.countDown();
+            assertEquals(ExecutionStatus.PAUSED,
+                    running.get(5, TimeUnit.SECONDS).getStatus());
+
+            // 模拟其他实例已恢复续跑：库里回到 RUNNING，本地保留副本必须让位
+            harness.storedExecution().setStatus(0);
+
+            assertThrows(IllegalStateException.class,
+                    () -> runtime.resume(ACTOR, executionId),
+                    "database is authoritative over the retained memory copy");
+            assertEquals(0, second.calls.get(), "refused resume must not run nodes");
+        } finally {
+            first.release.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void cancelRetainedPausedExecutionRemovesItImmediately() throws Exception {
+        CountingNode first = new CountingNode("a", true);
+        CountingNode second = new CountingNode("b", false);
+        Harness harness = new Harness(twoNodeGraph(first, second));
+        AgentRuntimeImpl runtime = harness.runtime(mock(EventPublisher.class));
+
+        var executor = Executors.newSingleThreadExecutor();
+        try {
+            Future<Execution> running = executor.submit(
+                    () -> runtime.execute(ACTOR, "agent-1", Map.of("message", "hello")));
+            assertTrue(first.entered.await(5, TimeUnit.SECONDS));
+            String executionId = harness.awaitExecutionId();
+            runtime.pause(ACTOR, executionId);
+            first.release.countDown();
+            assertEquals(ExecutionStatus.PAUSED,
+                    running.get(5, TimeUnit.SECONDS).getStatus());
+
+            Execution cancelled = runtime.cancel(ACTOR, executionId);
+            assertEquals(ExecutionStatus.CANCELLED, cancelled.getStatus());
+            assertEquals(ExecutionStatus.CANCELLED, runtime.getStatus(ACTOR, executionId));
+            assertThrows(IllegalStateException.class,
+                    () -> runtime.resume(ACTOR, executionId),
+                    "cancelled retained execution must not be resumable");
+            assertEquals(0, second.calls.get());
+        } finally {
+            first.release.countDown();
+            executor.shutdownNow();
+        }
+    }
+
     private static Graph twoNodeGraph(CountingNode first, CountingNode second) {
         return Graph.builder().name("pause-resume")
                 .startNode("a").endNode("b")
@@ -424,6 +557,11 @@ class AgentPauseResumeTest {
         }
 
         private AgentRuntimeImpl runtime(EventPublisher publisher) {
+            return runtime(publisher, null, 1000);
+        }
+
+        private AgentRuntimeImpl runtime(
+                EventPublisher publisher, Duration pausedRetention, long pausedRetentionMax) {
             AgentCacheManager cacheManager = new AgentCacheManager(
                     mock(AgentAdminRepository.class), mock(AgentLoader.class));
             AgentVersion version = AgentVersion.builder()
@@ -433,7 +571,8 @@ class AgentPauseResumeTest {
             definition.addVersion(version);
             cacheManager.putSystem(definition);
             return new AgentRuntimeImpl(cacheManager, mock(AgentLoader.class),
-                    executions, checkpoints, publisher, null, null);
+                    executions, checkpoints, publisher, null, null, null,
+                    pausedRetention, pausedRetentionMax);
         }
 
         private String awaitExecutionId() throws Exception {

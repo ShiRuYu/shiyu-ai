@@ -1,6 +1,8 @@
 package com.shiyu.ai.knowledge.implementation.application.rag;
 
 import com.shiyu.ai.knowledge.implementation.application.port.document.DocumentParserRegistry;
+import com.shiyu.ai.knowledge.implementation.infrastructure.document.MarkdownDocumentParser;
+import com.shiyu.ai.knowledge.implementation.infrastructure.document.TextDocumentParser;
 import com.shiyu.ai.knowledge.implementation.application.service.rag.DocumentIngestionService;
 import com.shiyu.ai.knowledge.implementation.application.port.rag.ChunkSplitter;
 import com.shiyu.ai.knowledge.implementation.infrastructure.rag.ChineseChunkSplitter;
@@ -37,6 +39,22 @@ class DocumentIngestionServiceTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> service.ingest((ActorContext) null, 1L, 2L, 3L, "content", List.of()));
+    }
+
+    @Test
+    void findParserNormalizesAliasesAndFallsBackToTextForUnknownFormat() {
+        // 同步路径与后台摄取统一语义：别名命中对应解析器，未知格式回退纯文本而非返回空。
+        DocumentIngestionService service =
+                new DocumentIngestionService(
+                        mock(EmbeddingService.class),
+                        mock(KnowledgeChunkRepository.class),
+                        new DocumentParserRegistry(
+                                List.of(new TextDocumentParser(), new MarkdownDocumentParser())),
+                        new ChineseChunkSplitter());
+
+        assertEquals("md", service.findParser("markdown").orElseThrow().getSupportedFormat());
+        assertEquals("txt", service.findParser("xyz").orElseThrow().getSupportedFormat());
+        assertEquals("txt", service.findParser(null).orElseThrow().getSupportedFormat());
     }
 
     @Test

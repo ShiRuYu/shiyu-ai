@@ -235,6 +235,10 @@ final class AgentExecutionLifecycle {
             stateStore.ensureAccessible(actor, active);
             synchronized (active) {
                 stateStore.effective(actor, active);
+                if (active.getStatus().isTerminal() || active.isSuperseded()) {
+                    // 保留区里的副本已被其他实例推进到终态或接管，库为准并清掉副本
+                    stateStore.evict(active);
+                }
                 AgentStateMachine.transition(active.getStatus(), ExecutionStatus.PAUSED);
                 active.pause();
                 stateStore.save(actor, active);
@@ -269,6 +273,9 @@ final class AgentExecutionLifecycle {
             synchronized (active) {
                 stateStore.effective(actor, active);
                 if (active.getStatus() != ExecutionStatus.PAUSED) {
+                    // 内存副本与库不一致时以库为准：已被其他实例恢复或推进终态，
+                    // 清掉本地副本后拒绝，绝不双跑
+                    stateStore.evict(active);
                     throw new IllegalStateException("执行未处于可恢复的暂停状态");
                 }
                 Checkpoint latest =
@@ -437,8 +444,18 @@ final class AgentExecutionLifecycle {
                         checkpointStore.loadByExecutionId(actor.tenantId(), executionId));
         RuntimeException persistenceFailure = null;
         boolean cancellationRequested = false;
+        boolean noWorkerExpected;
         synchronized (execution) {
             stateStore.effective(actor, execution);
+            // 暂停保留区里的副本没有工作线程，取消后必须立即离开注册表；
+            // 已终态的陈旧副本同理。暂停信号刚落库、工作线程还在 unwind 时
+            // 仍有 worker，清理等它 finally，避免删掉正在写的检查点。
+            Thread worker = executionWorkers.get(executionId);
+            boolean workerAlive = worker != null && worker.isAlive()
+                    && worker != Thread.currentThread();
+            noWorkerExpected = persistedOnly || approvalPaused
+                    || (execution.getStatus() == ExecutionStatus.PAUSED && !workerAlive)
+                    || execution.getStatus().isTerminal();
             if (!execution.getStatus().isTerminal()) {
                 AgentStateMachine.transition(execution.getStatus(), ExecutionStatus.CANCELLED);
                 cancellationRequested = execution.cancel();
@@ -464,11 +481,11 @@ final class AgentExecutionLifecycle {
             try {
                 events.finishRun(events.executionRun(actor, executionId), execution);
             } finally {
-                if (persistedOnly || approvalPaused) stateStore.cleanup(actor, execution);
+                if (noWorkerExpected) stateStore.cleanup(actor, execution);
             }
         }
         if (persistenceFailure != null) {
-            if (persistedOnly || approvalPaused) stateStore.cleanup(actor, execution);
+            if (noWorkerExpected) stateStore.cleanup(actor, execution);
             throw persistenceFailure;
         }
         return execution;
@@ -480,6 +497,9 @@ final class AgentExecutionLifecycle {
             synchronized (active) {
                 stateStore.ensureAccessible(actor, active);
                 stateStore.effective(actor, active);
+                if (active.getStatus().isTerminal() || active.isSuperseded()) {
+                    stateStore.evict(active);
+                }
                 return active.getStatus();
             }
         }
@@ -495,6 +515,9 @@ final class AgentExecutionLifecycle {
             synchronized (active) {
                 stateStore.ensureAccessible(actor, active);
                 stateStore.effective(actor, active);
+                if (active.getStatus().isTerminal() || active.isSuperseded()) {
+                    stateStore.evict(active);
+                }
                 return active;
             }
         }

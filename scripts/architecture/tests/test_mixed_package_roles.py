@@ -28,8 +28,6 @@ class MixedPackageRolesTest(unittest.TestCase):
             "ModelRoutePolicy": "infrastructure.gateway.model",
             "ModelProviderCapabilities": "infrastructure.gateway.model",
             "ProviderHealth": "infrastructure.gateway.model",
-            "MediaProvider": "infrastructure.media.port",
-            "MediaProviderRegistry": "infrastructure.media.service",
             "ContextTenantFactory": "mybatis.tenant",
             "StorageKeys": "storage.file.key",
             "AuthContextService": "implementation.application.service",

@@ -2,17 +2,12 @@ package com.shiyu.ai.tooling.implementation.tool;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import com.shiyu.ai.tooling.implementation.tool.mcp.McpToolDescriptor.ParameterInfo;
-import com.shiyu.ai.tooling.contract.api.ToolService.ToolExecutionContext;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
-import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * 验证 工具 Service Impl 相关功能、边界条件、异常路径和协作行为。
@@ -27,48 +22,25 @@ class ToolServiceImplTest {
     }
 
     @Test
-    void customAndUnknownToolsRequireApprovalEvenWhenGraphCallsThemNormal() {
-        service.registerTool("external.write", "external action", Map.of(), args -> "done");
-
+    void unknownToolsRequireApprovalEvenWhenGraphCallsThemNormal() {
         assertFalse(service.requiresApproval("CALCULATOR"));
-        assertTrue(service.requiresApproval("external.write"));
         assertTrue(service.requiresApproval("missing-tool"));
+        assertTrue(service.requiresApproval(null));
     }
 
     @Test
     void descriptorRegistryIsTheSingleSourceOfTruth() {
-        // 注册/注销同时写描述符注册表：MCP 市场与 ToolService 读到同一份数据，不再漂移。
-        service.registerTool("external.write", "external action", Map.of(), args -> "done");
-        assertNotNull(service.getDescriptorRegistry().getTool("external.write"));
+        // 内置工具注册进描述符注册表：MCP 市场与 ToolService 读到同一份数据，不再漂移。
+        assertNotNull(service.getDescriptorRegistry().getTool("CALCULATOR"));
         assertEquals(
                 service.listToolDescriptors().size(),
                 service.getDescriptorRegistry().listTools().size());
+        assertEquals(
+                service.listTools().size(), service.getDescriptorRegistry().listTools().size());
         assertTrue(
                 service.getDescriptorRegistry().listTools().stream()
-                        .anyMatch(t -> t.getName().equals("external.write")));
-
-        service.unregisterTool("external.write");
-        assertNull(service.getDescriptorRegistry().getTool("external.write"));
-        assertNull(service.getToolDefinition("external.write"));
-        assertEquals(
-                service.listToolDescriptors().size(),
-                service.getDescriptorRegistry().listTools().size());
-    }
-
-    @Test
-    void forwardsOperationIdToContextAwareToolExecutors() {
-        AtomicReference<ToolExecutionContext> received = new AtomicReference<>();
-        service.registerToolWithContext("REMOTE_WRITE", "remote write", Map.of(),
-                (parameters, context) -> {
-                    received.set(context);
-                    return "done";
-                });
-
-        var result = service.execute("REMOTE_WRITE", Map.of(),
-                new ToolExecutionContext("approval-42"));
-
-        assertTrue(result.success());
-        assertEquals("approval-42", received.get().operationId());
+                        .anyMatch(t -> t.getName().equals("CALCULATOR")));
+        assertNull(service.getToolDefinition("missing-tool"));
     }
 
     @Test
@@ -202,95 +174,15 @@ class ToolServiceImplTest {
     }
 
     @Test
-    void supportsCustomRegistrationValidationAndExecutorFailures() throws Exception {
-        service.registerTool(
-                "CUSTOM",
-                "custom",
-                Map.of("value", new ParameterInfo("string", "value", true)),
-                p -> p.get("value"));
-        assertEquals("custom", service.getToolDefinition("CUSTOM").description());
-        assertFalse(service.execute("CUSTOM", Map.of()).success());
-        Map<String, Object> nullValue = new HashMap<>();
-        nullValue.put("value", null);
-        assertFalse(service.execute("CUSTOM", nullValue).success());
-        assertEquals(
-                "ok",
-                ((Map<?, ?>) service.execute("CUSTOM", Map.of("value", "ok")).result())
-                        .get("result"));
-
-        service.registerTool("EMPTY", "empty", null, p -> "empty");
-        assertNotNull(service.getToolDefinition("EMPTY"));
-        assertTrue(service.execute("EMPTY", null).success());
-
-        service.registerTool(
-                "BROKEN",
-                "broken",
-                Map.of(),
-                p -> {
-                    throw new IllegalStateException("boom");
-                });
-        var failed = service.execute("BROKEN", Map.of());
-        assertFalse(failed.success());
-        assertEquals("工具执行失败，请稍后重试", failed.errorMessage());
-        assertFalse(failed.errorMessage().contains("boom"));
-
+    void reportsMissingExecutorWhenDescriptorHasNoExecutor() throws Exception {
         Field executors = ToolServiceImpl.class.getDeclaredField("executorRegistry");
         executors.setAccessible(true);
         @SuppressWarnings("unchecked")
         Map<String, Object> executorRegistry = (Map<String, Object>) executors.get(service);
-        executorRegistry.remove("EMPTY");
-        var missingExecutor = service.execute("EMPTY", null);
+        executorRegistry.remove("RANDOM");
+        var missingExecutor = service.execute("RANDOM", Map.of());
         assertFalse(missingExecutor.success());
         assertTrue(missingExecutor.errorMessage().contains("未注册执行器"));
-
-        assertNotNull(service.getToolDescriptor("CUSTOM"));
-        assertTrue(service.listTools().stream().anyMatch(t -> t.name().equals("CUSTOM")));
-        assertTrue(
-                service.listToolDescriptors().stream().anyMatch(t -> t.getName().equals("CUSTOM")));
-        service.unregisterTool("CUSTOM");
-        assertNull(service.getToolDefinition("CUSTOM"));
     }
 
-    @Test
-    void validatesDeclaredParameterFamiliesBeforeCallingCustomExecutors() {
-        Map<String, Object> accepted = Map.of(
-                "boolean", true,
-                "integer", 2L,
-                "number", 2.5D,
-                "object", Map.of("key", "value"),
-                "array", List.of("value"),
-                "any", new Object());
-        for (var entry : accepted.entrySet()) {
-            String tool = "TYPE_" + entry.getKey().toUpperCase();
-            service.registerTool(tool, "typed", Map.of("value",
-                    new ParameterInfo(entry.getKey(), "value", true)), p -> "called");
-            assertTrue(service.execute(tool, Map.of("value", entry.getValue())).success(),
-                    entry.getKey());
-            if (!entry.getKey().equals("any")) {
-                assertFalse(service.execute(tool, Map.of("value", new Object())).success(),
-                        entry.getKey());
-            }
-        }
-        assertTrue(service.execute("TYPE_ARRAY",
-                Map.of("value", new String[] {"value"})).success());
-        for (Object integer : List.of((byte) 1, (short) 1, 1,
-                java.math.BigInteger.ONE)) {
-            assertTrue(service.execute("TYPE_INTEGER", Map.of("value", integer)).success());
-        }
-        assertFalse(service.execute("TYPE_INTEGER", Map.of("value", 1.5D)).success());
-        service.registerTool("TYPE_UNTYPED", "legacy untyped parameter",
-                Map.of("value", new ParameterInfo(null, "value", true)), p -> "called");
-        service.registerTool("TYPE_BLANK", "legacy blank parameter",
-                Map.of("value", new ParameterInfo(" ", "value", true)), p -> "called");
-        assertTrue(service.execute("TYPE_UNTYPED", Map.of("value", new Object())).success());
-        assertTrue(service.execute("TYPE_BLANK", Map.of("value", new Object())).success());
-    }
-
-    @Test
-    void acceptsUnknownDeclaredTypesForBackwardCompatibility() {
-        service.registerTool("TYPE_UNKNOWN", "unknown declared type",
-                Map.of("value", new ParameterInfo("timestamp", "value", true)), p -> "called");
-
-        assertTrue(service.execute("TYPE_UNKNOWN", Map.of("value", new Object())).success());
-    }
 }

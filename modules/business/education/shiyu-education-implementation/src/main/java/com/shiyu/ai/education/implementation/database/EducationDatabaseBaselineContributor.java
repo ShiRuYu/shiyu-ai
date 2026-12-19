@@ -29,7 +29,6 @@ public final class EducationDatabaseBaselineContributor
                     "EDU_EXAM_QUESTION",
                     "EDU_EXAM_SECTION",
                     "EDU_KNOWLEDGE_TEXTBOOK",
-                    "EDU_LEARNING_STATE",
                     "EDU_QUESTION",
                     "EDU_QUESTION_KNOWLEDGE",
                     "EDU_RESOURCE",

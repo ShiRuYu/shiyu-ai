@@ -200,18 +200,6 @@ class AgentExecutorCoverageTest {
     }
 
     @Test
-    void retryAndTimeoutPathReturnsGraphResult() throws Exception {
-        Graph graph = mock(Graph.class);
-        Map<String, Object> output = Map.of("ok", true);
-        when(graph.execute(any())).thenReturn(output);
-        Map<String, Object> result =
-                new AgentExecutor(mock(CheckpointStore.class))
-                        .executeWithRetryAndTimeout(
-                                DEFINITION, version(graph), Map.of("input", "x"));
-        assertEquals(output, result);
-    }
-
-    @Test
     void globalTimeoutFailsLongGraphInsteadOfHangingCallerThread() throws Exception {
         CheckpointStore checkpoints = mock(CheckpointStore.class);
         // 节点自身不设超时（timeout(0L) 走 doExecute 直跑），只睡 10 秒：
@@ -229,7 +217,7 @@ class AgentExecutorCoverageTest {
         Execution execution = new Execution("agent-1", "v1", Map.of("input", "value"));
         long startedAt = System.currentTimeMillis();
         Execution result;
-        AgentExecutor executor = new AgentExecutor(checkpoints, null, 500, 60000);
+        AgentExecutor executor = new AgentExecutor(checkpoints, null, 500);
         result = executor.executeAgent(
                 TENANT, DEFINITION, version(graph), execution.getInput(), execution);
         long elapsedMs = System.currentTimeMillis() - startedAt;

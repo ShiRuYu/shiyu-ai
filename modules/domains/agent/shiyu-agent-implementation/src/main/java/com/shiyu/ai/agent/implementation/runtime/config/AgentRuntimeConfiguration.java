@@ -12,6 +12,7 @@ import com.shiyu.ai.agent.implementation.event.publisher.EventPublisher;
 import com.shiyu.ai.agent.implementation.port.repository.AgentCheckpointRepository;
 import com.shiyu.ai.agent.implementation.port.repository.AgentExecutionRepository;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -20,6 +21,16 @@ import org.springframework.context.annotation.Configuration;
  */
 @Configuration
 public class AgentRuntimeConfiguration {
+
+    /**
+     * 节点与图执行共用的重试/超时策略单例，节点工厂与图执行器注入同一实例。
+     *
+     * @return 共享的重试/超时策略
+     */
+    @Bean
+    public NodeExecutionPolicy nodeExecutionPolicy() {
+        return DefaultNodeExecutionPolicy.shared();
+    }
 
     /**
      * 装配带有持久化执行状态、检查点和工具审批能力的 Agent 运行时。
@@ -31,18 +42,11 @@ public class AgentRuntimeConfiguration {
      * @param eventPublisher 发布执行生命周期事件
      * @param runtime 记录 AI 运行事件与用量
      * @param approvals 管理高风险工具审批
+     * @param executionPolicy 节点与图共用的重试/超时策略
+     * @param pausedRetention 暂停实例内存保留时长，过期只丢副本、恢复走查库
+     * @param pausedRetentionMax 保留区容量上限，超限淘汰最久未用的副本
      * @return 已连接上述依赖的 Agent 运行时
      */
-    /**
-     * 节点与图执行共用的重试/超时策略单例，节点工厂与图执行器注入同一实例。
-     *
-     * @return 共享的重试/超时策略
-     */
-    @Bean
-    public NodeExecutionPolicy nodeExecutionPolicy() {
-        return DefaultNodeExecutionPolicy.shared();
-    }
-
     @Bean
     public AgentRuntime agentRuntime(
             AgentCacheManager cacheManager,
@@ -52,7 +56,11 @@ public class AgentRuntimeConfiguration {
             EventPublisher eventPublisher,
             AiRuntimeService runtime,
             com.shiyu.ai.agent.implementation.runtime.service.ToolApprovalService approvals,
-            NodeExecutionPolicy executionPolicy) {
+            NodeExecutionPolicy executionPolicy,
+            @Value("${shiyu.agent.execution.paused-retention:30m}")
+                    java.time.Duration pausedRetention,
+            @Value("${shiyu.agent.execution.paused-retention-max:1000}")
+                    long pausedRetentionMax) {
         return new AgentRuntimeImpl(
                 cacheManager,
                 agentLoader,
@@ -61,6 +69,8 @@ public class AgentRuntimeConfiguration {
                 eventPublisher,
                 runtime,
                 approvals,
-                executionPolicy);
+                executionPolicy,
+                pausedRetention,
+                pausedRetentionMax);
     }
 }

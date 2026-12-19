@@ -74,7 +74,7 @@ public class PluginRegistry {
     /** 扫描并加载插件目录 */
     public void scanAndLoadPlugins() {
         if (!inProcessEnabled) {
-            log.info("插件目录扫描已跳过：生产模式只允许通过受控 Worker RPC 执行插件");
+            log.info("插件目录扫描已跳过：in-process 插件未启用（shiyu.plugins.in-process=false）");
             return;
         }
         Path dir = Path.of(pluginsDir);
@@ -122,7 +122,7 @@ public class PluginRegistry {
      */
     public void install(PluginDescriptor descriptor, Plugin plugin) {
         if (!inProcessEnabled)
-            throw new SecurityException("in-process plugins are disabled; use a Worker RPC plugin");
+            throw new SecurityException("in-process plugins are disabled");
         pluginManager.install(descriptor, plugin);
     }
 
@@ -187,18 +187,9 @@ public class PluginRegistry {
         return pluginManager.listPlugins();
     }
 
-    /**
-     * 查询 插件 相关业务数据，并返回处理结果。
-     *
-     * @return 返回 插件 相关操作生成的结果数据。
-     */
-    public PluginManager getPluginManager() {
-        return pluginManager;
-    }
-
     private void requireInProcess() {
         if (!inProcessEnabled)
-            throw new SecurityException("in-process plugins are disabled; use a Worker RPC plugin");
+            throw new SecurityException("in-process plugins are disabled");
     }
 
     private static int valueLength(String value) {

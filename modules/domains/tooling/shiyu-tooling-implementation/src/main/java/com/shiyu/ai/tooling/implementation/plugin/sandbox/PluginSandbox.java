@@ -17,8 +17,8 @@ import java.util.concurrent.TimeoutException;
  * 为可信插件提供异常包装、显式包名检查与执行超时；不提供代码安全隔离。
  *
  * <p>隔离模型：插件回调在守护线程上执行，超时未返回会中断并抛错，插件异常不会直接
- * 拖垮宿主线程；但回调仍与宿主同进程、能访问文件、网络与系统 API——真正的代码
- * 隔离由 Worker 进程模型（{@code PluginWorkerLauncher}）提供，本类不是安全边界。
+ * 拖垮宿主线程；但回调仍与宿主同进程、能访问文件、网络与系统 API，本类不是
+ * 安全边界——不可信插件不应启用 in-process 模式。
  */
 @Slf4j
 public class PluginSandbox {

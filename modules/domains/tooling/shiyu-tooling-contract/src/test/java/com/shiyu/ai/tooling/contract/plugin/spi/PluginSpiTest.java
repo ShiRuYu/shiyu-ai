@@ -1,8 +1,9 @@
 package com.shiyu.ai.tooling.contract.plugin.spi;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -16,7 +17,7 @@ import org.junit.jupiter.api.Test;
 class PluginSpiTest {
 
     @Test
-    void pluginLifecycleDefaultsAreNoOpsAndExecuteReportsNotImplemented() {
+    void pluginLifecycleDefaultsAreNoOps() {
         Plugin plugin =
                 new Plugin() {
                     @Override
@@ -40,10 +41,6 @@ class PluginSpiTest {
         plugin.stop();
         plugin.destroy();
 
-        Object result = plugin.execute("unknown-action", Map.of("k", "v"));
-        assertTrue(result instanceof Map<?, ?>);
-        assertEquals("not_implemented", ((Map<?, ?>) result).get("status"));
-        assertEquals("unknown-action", ((Map<?, ?>) result).get("action"));
     }
 
     @Test
@@ -64,8 +61,22 @@ class PluginSpiTest {
         assertEquals("com.example.DemoPlugin", descriptor.getEntryClass());
         assertEquals("base64-publisher-key", descriptor.getPublisherKey());
         assertEquals(PluginDescriptor.PluginState.INSTALLED, descriptor.getState());
+        // ACTIVE 只能经 STARTING 到达：直接迁移被守卫拒绝且状态不变。
+        assertFalse(
+                PluginDescriptor.PluginState.INSTALLED.canTransitionTo(
+                        PluginDescriptor.PluginState.ACTIVE));
+        assertThrows(
+                IllegalStateException.class,
+                () -> descriptor.setState(PluginDescriptor.PluginState.ACTIVE));
+        assertEquals(PluginDescriptor.PluginState.INSTALLED, descriptor.getState());
+        descriptor.setState(PluginDescriptor.PluginState.RESOLVED);
+        descriptor.setState(PluginDescriptor.PluginState.INSTALLED);
+        descriptor.setState(PluginDescriptor.PluginState.STARTING);
         descriptor.setState(PluginDescriptor.PluginState.ACTIVE);
         assertEquals(PluginDescriptor.PluginState.ACTIVE, descriptor.getState());
+        descriptor.setState(PluginDescriptor.PluginState.STOPPING);
+        descriptor.setState(PluginDescriptor.PluginState.STOPPED);
+        assertEquals(PluginDescriptor.PluginState.STOPPED, descriptor.getState());
     }
 
     @Test

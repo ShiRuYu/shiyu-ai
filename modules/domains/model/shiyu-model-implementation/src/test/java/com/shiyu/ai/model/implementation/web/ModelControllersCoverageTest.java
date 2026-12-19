@@ -17,8 +17,6 @@ import com.shiyu.ai.model.implementation.infrastructure.service.ModelManager;
 import com.shiyu.ai.model.implementation.infrastructure.chat.ModelStreamEvent;
 import com.shiyu.ai.model.implementation.infrastructure.gateway.model.ModelProviderCapabilities;
 import com.shiyu.ai.model.implementation.infrastructure.gateway.service.ModelRouter;
-import com.shiyu.ai.model.implementation.infrastructure.media.port.MediaProvider;
-import com.shiyu.ai.model.implementation.infrastructure.media.service.MediaProviderRegistry;
 import com.shiyu.ai.model.implementation.web.request.AiModelRequest;
 import com.shiyu.ai.model.implementation.web.request.AiPlatformRequest;
 import com.shiyu.ai.model.implementation.web.response.AiModelResponse;
@@ -187,7 +185,7 @@ class ModelControllersCoverageTest {
     }
 
     @Test
-    void gatewayAndMediaControllersMapTenantRoutesAndProviderOperations() {
+    void gatewayControllerMapsTenantRoutesAndProviderOperations() {
         ModelRouter router = new ModelRouter();
         router.register(
                 new ModelProviderCapabilities(
@@ -213,26 +211,6 @@ class ModelControllersCoverageTest {
                     () -> gateway.healthById("malformed"));
         }
 
-        MediaProvider provider = mock(MediaProvider.class);
-        when(provider.textToSpeech(anyString(), any(), any())).thenReturn(new byte[] {1, 2});
-        when(provider.translate(anyString(), any(), any())).thenReturn("translated");
-        when(provider.understandImage(any(), any(), any()))
-                .thenReturn(new MediaProvider.VisionResult("seen", List.of("label")));
-        when(provider.generateImage(anyString(), any()))
-                .thenReturn(new MediaProvider.ImageResult("key", "image/png", 10, 20));
-        MediaController media = new MediaController(new MediaProviderRegistry(List.of(provider)));
-        MediaController.TtsRequest tts = new MediaController.TtsRequest();
-        tts.text = "hello";
-        assertTrue(media.tts(tts).isSuccess());
-        MediaController.TranslateRequest translate = new MediaController.TranslateRequest();
-        translate.text = "hello";
-        assertTrue(media.translate(translate).isSuccess());
-        MediaController.ImageRequest image = new MediaController.ImageRequest();
-        image.imageBase64 = "aGk=";
-        assertTrue(media.understand(image).isSuccess());
-        MediaController.GenerateRequest generate = new MediaController.GenerateRequest();
-        generate.prompt = "cat";
-        assertTrue(media.generate(generate).isSuccess());
     }
 
     @Test
