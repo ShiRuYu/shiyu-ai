@@ -20,7 +20,7 @@ class UserServiceTenantGuardTest {
 
     @Test
     void createRejectsMissingTargetTenantBeforePersistence() {
-        UserServiceImpl service = new UserServiceImpl(null, null, null, null, null, null);
+        UserServiceImpl service = new UserServiceImpl(null, null, null, null, null, null, null);
         assertThrows(
                 IllegalArgumentException.class,
                 () -> service.createUser(ACTOR, new UserRequest(), null, null));
@@ -28,7 +28,7 @@ class UserServiceTenantGuardTest {
 
     @Test
     void updateRejectsMissingTargetTenantBeforePersistence() {
-        UserServiceImpl service = new UserServiceImpl(null, null, null, null, null, null);
+        UserServiceImpl service = new UserServiceImpl(null, null, null, null, null, null, null);
         assertThrows(
                 IllegalArgumentException.class,
                 () -> service.updateUser(ACTOR, 42L, new UserRequest(), null, null));

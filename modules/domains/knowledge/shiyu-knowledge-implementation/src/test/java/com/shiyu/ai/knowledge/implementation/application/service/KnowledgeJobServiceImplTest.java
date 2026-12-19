@@ -12,6 +12,8 @@ import com.shiyu.ai.kernel.context.UserId;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeSpaceService;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeIngestionJobBO;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeIndexRebuildRepository;
+import com.shiyu.ai.knowledge.implementation.domain.IngestionJobStage;
+import com.shiyu.ai.knowledge.implementation.domain.IngestionJobStatus;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeIngestionJobRepository;
 
 import org.junit.jupiter.api.Test;
@@ -27,23 +29,23 @@ class KnowledgeJobServiceImplTest {
         KnowledgeIngestionJobRepository repository = mock(KnowledgeIngestionJobRepository.class);
         KnowledgeSpaceService spaces = mock(KnowledgeSpaceService.class);
         ActorContext actor = new ActorContext(new TenantId(3), new UserId(4), false);
-        KnowledgeIngestionJobBO visible = job(1L, 7L, "RUNNING");
+        KnowledgeIngestionJobBO visible = job(1L, 7L, IngestionJobStatus.RUNNING);
         visible.setJobType("INGEST");
         visible.setLockVersion(4L);
-        KnowledgeIngestionJobBO hidden = job(2L, 8L, "RUNNING");
-        KnowledgeIngestionJobBO cancelled = job(1L, 7L, "CANCELLED");
+        KnowledgeIngestionJobBO hidden = job(2L, 8L, IngestionJobStatus.RUNNING);
+        KnowledgeIngestionJobBO cancelled = job(1L, 7L, IngestionJobStatus.CANCELLED);
         cancelled.setJobType("INGEST");
         cancelled.setLockVersion(5L);
         cancelled.setProgress(35);
         cancelled.setErrorMessage("previous attempt failed");
         cancelled.setFinishedTime(java.time.LocalDateTime.now());
-        KnowledgeIngestionJobBO pending = job(1L, 7L, "PENDING");
+        KnowledgeIngestionJobBO pending = job(1L, 7L, IngestionJobStatus.PENDING);
         pending.setJobType("INGEST");
-        pending.setStage("QUEUED");
+        pending.setStage(IngestionJobStage.QUEUED);
         pending.setProgress(0);
         pending.setLockVersion(6L);
-        KnowledgeIngestionJobBO succeeded = job(1L, 7L, "SUCCEEDED");
-        KnowledgeIngestionJobBO running = job(1L, 7L, "RUNNING");
+        KnowledgeIngestionJobBO succeeded = job(1L, 7L, IngestionJobStatus.SUCCEEDED);
+        KnowledgeIngestionJobBO running = job(1L, 7L, IngestionJobStatus.RUNNING);
         when(repository.pageJobsByTenant(actor.tenantId(), 1, 10, null, null))
                 .thenReturn(new PageData<>(List.of(visible, hidden), 2));
         when(repository.findJob(actor.tenantId(), 1L))
@@ -66,8 +68,8 @@ class KnowledgeJobServiceImplTest {
                         eq(actor.tenantId()),
                         argThat(
                                 retried ->
-                                        "PENDING".equals(retried.getJobStatus())
-                                                && "QUEUED".equals(retried.getStage())
+                                        retried.getJobStatus() == IngestionJobStatus.PENDING
+                                                && retried.getStage() == IngestionJobStage.QUEUED
                                                 && Integer.valueOf(0).equals(retried.getProgress())
                                                 && retried.getErrorMessage() == null
                                                 && retried.getFinishedTime() == null
@@ -84,7 +86,7 @@ class KnowledgeJobServiceImplTest {
         KnowledgeIngestionJobRepository repository = mock(KnowledgeIngestionJobRepository.class);
         KnowledgeSpaceService spaces = mock(KnowledgeSpaceService.class);
         ActorContext actor = new ActorContext(new TenantId(3), new UserId(4), false);
-        KnowledgeIngestionJobBO stale = job(1L, 7L, "RUNNING");
+        KnowledgeIngestionJobBO stale = job(1L, 7L, IngestionJobStatus.RUNNING);
         stale.setJobType("INGEST");
         stale.setLockVersion(4L);
         when(repository.findJob(actor.tenantId(), 1L)).thenReturn(stale);
@@ -113,12 +115,12 @@ class KnowledgeJobServiceImplTest {
         assertThrows(ServiceException.class, () -> service.retry(actor, 9L));
     }
 
-    private static KnowledgeIngestionJobBO job(Long id, Long space, String status) {
+    private static KnowledgeIngestionJobBO job(Long id, Long space, IngestionJobStatus status) {
         KnowledgeIngestionJobBO job = new KnowledgeIngestionJobBO();
         job.setId(id);
         job.setSpaceId(space);
         job.setJobStatus(status);
-        job.setStage(status);
+        job.setStage(IngestionJobStage.QUEUED);
         job.setProgress(1);
         job.setAttempts(1);
         job.setMaxAttempts(3);

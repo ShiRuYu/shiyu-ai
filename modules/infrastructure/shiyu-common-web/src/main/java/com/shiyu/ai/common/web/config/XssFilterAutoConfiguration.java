@@ -23,10 +23,8 @@ import java.util.Map;
  * 显式配置 {@code xss.enabled=false} 可关闭；{@code xss.url-patterns}（默认
  * {@code /*}）与 {@code xss.excludes}（默认空）控制过滤范围。
  *
- * <p>shiyu-ai-web 的 {@code FilterConfig} 仍保留一份注册（仅当
- * {@code xss.enabled=true} 时生效）；本配置通过 {@code @ConditionalOnMissingBean}
- * 让位于它，保证应用里同一时刻只有一个 XSS 过滤注册。自动配置在普通配置类之后处理，
- * 因此该条件能看到 {@code FilterConfig} 已注册的同名 Bean。
+ * <p>这是应用中唯一的 XSS 过滤注册；{@code @ConditionalOnMissingBean} 仅允许
+ * 使用方以同名 Bean 显式覆盖默认注册。
  */
 @AutoConfiguration
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)

@@ -90,7 +90,7 @@ class IamAdapterCoverageTest {
         SaManager.setSaTokenDao(dao);
         SaTokenContextForThreadLocal context = new SaTokenContextForThreadLocal();
         SaManager.setSaTokenContext(context);
-        SaTokenHelper helper = SaTokenHelper.getInstance();
+        SaTokenHelper helper = new SaTokenHelper();
         try {
             context.setContext(
                     new SaRequestForMock(), new SaResponseForMock(), new SaStorageForMock());
@@ -132,7 +132,7 @@ class IamAdapterCoverageTest {
                 .thenReturn(7L);
         SaManager.setSaTokenDao(atomicDao);
         try (MockedStatic<StpUtil> stp = mockStatic(StpUtil.class)) {
-            SaTokenHelper helper = SaTokenHelper.getInstance();
+            SaTokenHelper helper = new SaTokenHelper();
             stp.when(() -> StpUtil.getLoginIdByToken("valid")).thenReturn("7");
             stp.when(() -> StpUtil.getLoginIdByToken("other")).thenReturn("7");
             assertEquals(7L, helper.getUserIdByToken("valid"));
@@ -161,11 +161,11 @@ class IamAdapterCoverageTest {
             SaSession session = mock(SaSession.class);
             stp.when(StpUtil::getSession).thenReturn(session);
             UserContext context = mock(UserContext.class);
-            SaTokenHelper.saveUserContextToSession(context);
+            helper.saveUserContextToSession(context);
             stp.verify(() -> StpUtil.getSession(), atLeastOnce());
             stp.when(() -> session.get("userContext")).thenReturn(context);
-            assertSame(context, SaTokenHelper.getUserContextFromSession());
-            SaTokenHelper.clearUserContextSession();
+            assertSame(context, helper.getUserContextFromSession());
+            helper.clearUserContextSession();
             verify(session).delete("userContext");
         } finally {
             SaManager.setSaTokenDao(previousDao);
@@ -176,8 +176,9 @@ class IamAdapterCoverageTest {
     void handlesUnavailableSessionAsUnauthenticated() {
         try (MockedStatic<StpUtil> stp = mockStatic(StpUtil.class)) {
             stp.when(StpUtil::getSession).thenThrow(new IllegalStateException("session expired"));
-            assertNull(SaTokenHelper.getUserContextFromSession());
-            assertDoesNotThrow(SaTokenHelper::clearUserContextSession);
+            SaTokenHelper helper = new SaTokenHelper();
+            assertNull(helper.getUserContextFromSession());
+            assertDoesNotThrow(helper::clearUserContextSession);
         }
     }
 

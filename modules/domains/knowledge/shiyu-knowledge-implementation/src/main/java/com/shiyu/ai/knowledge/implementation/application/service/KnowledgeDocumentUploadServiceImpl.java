@@ -1,8 +1,8 @@
 package com.shiyu.ai.knowledge.implementation.application.service;
 
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeSpaceService.SpaceRole;
-import com.shiyu.ai.knowledge.implementation.application.EnterpriseDocumentService.StoredFileRequest;
-import com.shiyu.ai.knowledge.implementation.application.EnterpriseDocumentService.UploadResult;
+import com.shiyu.ai.knowledge.implementation.application.EnterpriseDocumentIngestionService.StoredFileRequest;
+import com.shiyu.ai.knowledge.implementation.application.EnterpriseDocumentIngestionService.UploadResult;
 
 import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.common.storage.api.*;
@@ -13,7 +13,7 @@ import com.shiyu.ai.common.storage.metadata.*;
 import com.shiyu.ai.common.storage.rate.*;
 import com.shiyu.ai.common.storage.security.*;
 import com.shiyu.ai.kernel.context.ActorContext;
-import com.shiyu.ai.knowledge.implementation.application.EnterpriseDocumentService;
+import com.shiyu.ai.knowledge.implementation.application.EnterpriseDocumentIngestionService;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeDocumentUploadService;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeSpaceService;
 
@@ -60,7 +60,7 @@ public class KnowledgeDocumentUploadServiceImpl implements KnowledgeDocumentUplo
     /**
      * documentService 属性，保存当前对象中的业务数据或协作依赖。
      */
-    private final EnterpriseDocumentService documentService;
+    private final EnterpriseDocumentIngestionService documentIngestionService;
     /**
      * spaceService 属性，保存当前对象中的业务数据或协作依赖。
      */
@@ -73,18 +73,19 @@ public class KnowledgeDocumentUploadServiceImpl implements KnowledgeDocumentUplo
                     .build();
 
     /**
-     * 执行 知识 文档 Upload 相关业务数据，并返回处理结果。
+     * 校验空间编辑权限与文件安全性后，将内容写入对象存储并登记文档与摄取任务；
+     * 内容重复时删除刚写入的对象，登记或存储失败时清理已写入对象后抛错。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param spaceId 用于定位space的标识。
-     * @param title 用于完成本次业务处理的 title 参数。
-     * @param originalName 用于完成本次业务处理的 originalName 参数。
-     * @param contentType 用于完成本次业务处理的 contentType 参数。
-     * @param content 用于完成本次业务处理的 content 参数。
-     * @return 返回 知识 文档 Upload 相关操作生成的结果数据。
+     * @param actor 当前操作主体，须对目标空间有 EDITOR 权限。
+     * @param spaceId 目标知识空间标识，决定存储命名空间 knowledge/租户/空间。
+     * @param title 文档标题，为空时以原始文件名作为标题。
+     * @param originalName 原始文件名，参与安全校验与存储命名。
+     * @param contentType 文件 MIME 类型，参与安全校验并随对象保存。
+     * @param content 文件字节内容，登记时以其 SHA-256 校验和判重。
+     * @return 登记结果，含文档视图、版本与摄取任务标识；duplicate 为真表示命中已有相同内容。
      */
     @Override
-    public EnterpriseDocumentService.UploadResult upload(
+    public EnterpriseDocumentIngestionService.UploadResult upload(
             ActorContext actor,
             Long spaceId,
             String title,
@@ -103,10 +104,10 @@ public class KnowledgeDocumentUploadServiceImpl implements KnowledgeDocumentUplo
                             contentType,
                             content.length,
                             new ByteArrayInputStream(content));
-            EnterpriseDocumentService.UploadResult result =
-                    documentService.registerStoredFile(
+            EnterpriseDocumentIngestionService.UploadResult result =
+                    documentIngestionService.registerStoredFile(
                             actor,
-                            new EnterpriseDocumentService.StoredFileRequest(
+                            new EnterpriseDocumentIngestionService.StoredFileRequest(
                                     spaceId,
                                     title == null || title.isBlank() ? originalName : title.trim(),
                                     originalName,
@@ -129,16 +130,17 @@ public class KnowledgeDocumentUploadServiceImpl implements KnowledgeDocumentUplo
     }
 
     /**
-     * 执行 知识 文档 Upload 相关业务数据，并返回处理结果。
+     * 抓取外部 URL 内容后转交 {@link #upload} 登记：仅允许 http/https 且拒绝内网/回环地址，
+     * 不跟随重定向，下载上限 200 MB，文件名与内容类型分别由 URL 路径和响应头推导。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param spaceId 用于定位space的标识。
-     * @param title 用于完成本次业务处理的 title 参数。
-     * @param url 用于完成本次业务处理的 url 参数。
-     * @return 返回 知识 文档 Upload 相关操作生成的结果数据。
+     * @param actor 当前操作主体，须对目标空间有 EDITOR 权限。
+     * @param spaceId 目标知识空间标识。
+     * @param title 文档标题，为空时以 URL 推导的文件名作为标题。
+     * @param url 待抓取的外部地址，格式非法或非 2xx 响应时抛 ServiceException。
+     * @return 登记结果，含文档视图、版本与摄取任务标识；duplicate 为真表示命中已有相同内容。
      */
     @Override
-    public EnterpriseDocumentService.UploadResult importUrl(
+    public EnterpriseDocumentIngestionService.UploadResult importUrl(
             ActorContext actor, Long spaceId, String title, String url) {
         requireEditor(actor, spaceId);
         URI uri;

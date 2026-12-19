@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.education.implementation.domain.BloomTaxonomy;
+import com.shiyu.ai.education.implementation.domain.RecordType;
 import com.shiyu.ai.education.implementation.domain.QuestionPurpose;
 import com.shiyu.ai.education.implementation.domain.model.QuestionBO;
 import com.shiyu.ai.education.implementation.domain.model.StudentBO;
@@ -116,7 +117,7 @@ class TrustedScoreAnalysisServiceTest {
         StudyRecordBO record = new StudyRecordBO();
         record.setId(71L);
         record.setStudentId(studentId);
-        record.setRecordType("PRACTICE");
+        record.setRecordType(RecordType.PRACTICE);
         record.setSubmissionKey("94bd0973-cb05-434f-9113-d5a62845671b");
         record.setQuestionId(30L);
         record.setKnowledgeId(1001L);

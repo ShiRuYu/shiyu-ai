@@ -3,6 +3,7 @@ package com.shiyu.ai.education.implementation.application;
 import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.education.implementation.domain.BloomTaxonomy;
 import com.shiyu.ai.education.implementation.domain.QuestionPurpose;
+import com.shiyu.ai.education.implementation.domain.RecordType;
 import com.shiyu.ai.education.implementation.domain.model.QuestionBO;
 import com.shiyu.ai.education.implementation.domain.model.StudentBO;
 import com.shiyu.ai.education.implementation.domain.model.StudyRecordBO;
@@ -37,7 +38,7 @@ public class TrustedScoreAnalysisService {
         }
         StudyRecordBO record = records.selectById(actor.tenantId(), recordId);
         if (record == null || !student.getId().equals(record.getStudentId())
-                || !"PRACTICE".equals(record.getRecordType())
+                || record.getRecordType() != RecordType.PRACTICE
                 || record.getSubmissionKey() == null || record.getSubmissionKey().isBlank()
                 || record.getQuestionId() == null || record.getKnowledgeId() == null
                 || record.getSelectedAnswer() == null || record.getCorrectAnswer() == null

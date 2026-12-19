@@ -20,7 +20,7 @@
 1. `SaInterceptorConfig` 与 `SaTokenConfig` 组织登录态校验；`WebPublicPathPatterns` 汇总允许匿名访问的路径贡献者。
 2. `UserContextInterceptor` 将认证后的身份接入请求上下文，供 `ActorContextHttpAdapter` 生成领域服务可用的 `ActorContext`；请求结束必须清理线程上下文。
 3. `BusinessModuleAccessInterceptor` 拦截已关闭业务模块的入口，`AuditInterceptor` 记录请求审计；它们不能替代 Controller 操作权限及服务层资源归属校验。
-4. `OpenApiConfig` 定义 API 文档分组；`ApiExceptionHandler`、`SaTokenExceptionHandler` 与优先处理数据库异常的 `MybatisExceptionHandler` 统一响应边界，避免把底层异常详情返回客户端。
+4. `OpenApiConfig` 定义 API 文档分组；`SaTokenExceptionHandler` 与优先处理数据库异常的 `MybatisExceptionHandler` 处理专属异常，其余异常由 shiyu-common-web 的 `ShiYuDefaultExceptionHandler` 统一响应，避免把底层异常详情返回客户端。
 5. `AgentWebMvcConfig` 与 `ResourcesConfig` 分别承接 Agent Web 适配和静态资源映射，具体业务路由仍由领域 Controller 声明。
 
 ## 协作边界
@@ -39,7 +39,7 @@
 
 ## 主要包
 
-`com.shiyu.ai.web.auth`、`com.shiyu.ai.web.common`、`com.shiyu.ai.web.config`、`com.shiyu.ai.web.config.properties`、`com.shiyu.ai.web.exception`、`com.shiyu.ai.web.interceptor`
+`com.shiyu.ai.web.auth`、`com.shiyu.ai.web.config`、`com.shiyu.ai.web.exception`、`com.shiyu.ai.web.interceptor`
 
 ## 内部模块依赖
 

@@ -12,7 +12,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * 验证 XSS 过滤默认开启、显式关闭生效、以及与 shiyu-ai-web FilterConfig 的去重。
+ * 验证 XSS 过滤默认开启、显式关闭生效、以及同名注册时让位于使用方 Bean。
  */
 class XssFilterAutoConfigurationTest {
 

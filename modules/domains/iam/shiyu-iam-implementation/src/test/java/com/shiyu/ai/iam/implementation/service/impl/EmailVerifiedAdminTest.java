@@ -21,6 +21,7 @@ import com.shiyu.ai.iam.implementation.port.repository.UserScopeRoleRepository;
 import com.shiyu.ai.iam.implementation.request.UserRequest;
 import com.shiyu.ai.iam.implementation.request.UserRequestToUserBOMapperImpl;
 import com.shiyu.ai.iam.implementation.service.MenuService;
+import com.shiyu.ai.iam.implementation.utils.SaTokenHelper;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.UserId;
@@ -167,7 +168,7 @@ class EmailVerifiedAdminTest {
                 mock(UserScopeRoleRepository.class),
                 mock(TenantRepository.class),
                 mock(TenantRoleRepository.class),
-                mock(MenuService.class));
+                mock(MenuService.class), mock(SaTokenHelper.class));
     }
 
     /**

@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import com.shiyu.ai.common.foundation.utils.PasswordUtils;
@@ -48,10 +47,11 @@ class EmailVerifiedAuthTest {
     private final MenuService menus = mock(MenuService.class);
     private final CaptchaService captcha = mock(CaptchaService.class);
     private final VerificationCodeService verificationCodes = mock(VerificationCodeService.class);
+    private final SaTokenHelper saTokenHelper = mock(SaTokenHelper.class);
     private final AuthServiceImpl service =
             new AuthServiceImpl(
                     auth, users, assignments, tenantRoles, tenants, menus, captcha,
-                    verificationCodes);
+                    verificationCodes, saTokenHelper);
 
     @Test
     void loginRejectsExplicitlyUnverifiedEmail() {
@@ -66,27 +66,20 @@ class EmailVerifiedAuthTest {
     void loginAllowsGrandfatheredNullEmail() {
         UserBO user = user(20L, "alice", "secret", 1, null);
         stubSuccessfulLogin(user);
-        // 先建好 helper 再进 mockStatic：stubbing 表达式里不能再嵌套一次 stubbing。
-        SaTokenHelper helper = helper("token-null");
-        try (var mocked = mockStatic(SaTokenHelper.class)) {
-            mocked.when(SaTokenHelper::getInstance).thenReturn(helper);
-            LoginResponseVO response = service.login("alice", "secret");
-            assertNotNull(response);
-            assertEquals("token-null", response.getAccessToken());
-        }
+        helper("token-null");
+        LoginResponseVO response = service.login("alice", "secret");
+        assertNotNull(response);
+        assertEquals("token-null", response.getAccessToken());
     }
 
     @Test
     void loginAllowsVerifiedEmail() {
         UserBO user = user(20L, "alice", "secret", 1, Boolean.TRUE);
         stubSuccessfulLogin(user);
-        SaTokenHelper helper = helper("token-true");
-        try (var mocked = mockStatic(SaTokenHelper.class)) {
-            mocked.when(SaTokenHelper::getInstance).thenReturn(helper);
-            LoginResponseVO response = service.login("alice", "secret");
-            assertNotNull(response);
-            assertEquals("token-true", response.getAccessToken());
-        }
+        helper("token-true");
+        LoginResponseVO response = service.login("alice", "secret");
+        assertNotNull(response);
+        assertEquals("token-true", response.getAccessToken());
     }
 
     @Test
@@ -131,14 +124,11 @@ class EmailVerifiedAuthTest {
         when(verificationCodes.verifyCode(
                         VerificationCodeChannel.EMAIL, "new@test.local", "123456"))
                 .thenReturn(true);
-        SaTokenHelper helper = helper("registered-token");
-        try (var mocked = mockStatic(SaTokenHelper.class)) {
-            mocked.when(SaTokenHelper::getInstance).thenReturn(helper);
-            LoginResponseVO response =
-                    service.register("new-user", "Secret123", "new@test.local", "k", "ok", "123456");
-            assertNotNull(response);
-            assertEquals("registered-token", response.getAccessToken());
-        }
+        helper("registered-token");
+        LoginResponseVO response =
+                service.register("new-user", "Secret123", "new@test.local", "k", "ok", "123456");
+        assertNotNull(response);
+        assertEquals("registered-token", response.getAccessToken());
         assertEquals(Boolean.TRUE, inserted.getValue().getEmailVerified());
     }
 
@@ -151,11 +141,7 @@ class EmailVerifiedAuthTest {
         when(users.selectByEmail("a@b.test")).thenReturn(user);
         ArgumentCaptor<UserBO> updated = ArgumentCaptor.forClass(UserBO.class);
         when(users.update(updated.capture())).thenReturn(true);
-        SaTokenHelper helper = mock(SaTokenHelper.class);
-        try (var mocked = mockStatic(SaTokenHelper.class)) {
-            mocked.when(SaTokenHelper::getInstance).thenReturn(helper);
-            assertTrue(service.forgetPassword("a@b.test", "NewPass123", "ok", "captcha"));
-        }
+        assertTrue(service.forgetPassword("a@b.test", "NewPass123", "ok", "captcha"));
         assertEquals(Boolean.TRUE, updated.getValue().getEmailVerified());
     }
 
@@ -173,10 +159,9 @@ class EmailVerifiedAuthTest {
     }
 
     private SaTokenHelper helper(String token) {
-        SaTokenHelper helper = mock(SaTokenHelper.class);
-        when(helper.loginWithKickout(any())).thenReturn(token);
-        when(helper.getTokenTimeout()).thenReturn(7200L);
-        return helper;
+        when(saTokenHelper.loginWithKickout(any())).thenReturn(token);
+        when(saTokenHelper.getTokenTimeout()).thenReturn(7200L);
+        return saTokenHelper;
     }
 
     private static UserBO user(

@@ -33,6 +33,7 @@ import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeInd
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeSpaceRepository;
 import com.shiyu.ai.knowledge.implementation.infrastructure.index.port.FullTextIndex.FullTextHit;
 import com.shiyu.ai.knowledge.implementation.infrastructure.index.port.VectorIndex.VectorHit;
+import com.shiyu.ai.knowledge.implementation.domain.DocumentLifecycleStatus;
 import com.shiyu.ai.knowledge.implementation.infrastructure.index.service.KnowledgeIndexService;
 
 import org.junit.jupiter.api.Test;
@@ -444,7 +445,7 @@ class EmbeddedIndexRegistryCoverageTest {
         var document = new com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeDocumentBO();
         document.setId(20L);
         document.setCurrentVersionId(40L);
-        document.setLifecycleStatus("PUBLISHED");
+        document.setLifecycleStatus(DocumentLifecycleStatus.PUBLISHED);
         document.setTitle("Document");
         var chunk = new KnowledgeChunkBO();
         chunk.setId(30L);

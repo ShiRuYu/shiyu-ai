@@ -4,13 +4,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.shiyu.ai.agent.implementation.execution.ExecutionStatus;
 import com.shiyu.ai.agent.implementation.lifecycle.AgentStateMachine;
-import com.shiyu.ai.agent.implementation.retry.RetryConfig;
-import com.shiyu.ai.agent.implementation.retry.RetryPolicyImpl;
-import com.shiyu.ai.agent.implementation.timeout.TimeoutConfig;
-import com.shiyu.ai.agent.implementation.timeout.TimeoutPolicyImpl;
+import com.shiyu.ai.agent.contract.node.DefaultNodeExecutionPolicy;
+import com.shiyu.ai.agent.contract.node.NodeExecutionPolicy;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -50,17 +53,19 @@ class AgentPolicyCoverageTest {
     }
 
     @Test
-    void retriesTransientFailuresAndStopsAtTheConfiguredLimit() {
-        RetryPolicyImpl retry = new RetryPolicyImpl();
+    void retriesTransientFailuresAndStopsAtTheConfiguredLimit() throws Exception {
+        NodeExecutionPolicy policy = DefaultNodeExecutionPolicy.shared();
         AtomicInteger attempts = new AtomicInteger();
         String value =
-                retry.executeWithRetry(
+                policy.executeWithRetry(
                         () -> {
                             if (attempts.incrementAndGet() < 3)
                                 throw new IllegalStateException("transient");
                             return "ok";
                         },
-                        new RetryConfig(3, 0, 2D));
+                        new NodeExecutionPolicy.RetrySettings(3, 0, 2D),
+                        error -> true,
+                        null);
         assertEquals("ok", value);
         assertEquals(3, attempts.get());
 
@@ -68,71 +73,170 @@ class AgentPolicyCoverageTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () ->
-                        retry.executeWithRetry(
+                        policy.executeWithRetry(
                                 () -> {
                                     exhausted.incrementAndGet();
                                     throw new IllegalArgumentException("permanent");
                                 },
-                                new RetryConfig(1, 0, 2D)));
+                                new NodeExecutionPolicy.RetrySettings(1, 0, 2D),
+                                error -> true,
+                                null));
         assertEquals(2, exhausted.get());
     }
 
     @Test
+    void nonRetryableFailureThrowsImmediatelyAndListenerSeesEachAttempt() throws Exception {
+        NodeExecutionPolicy policy = DefaultNodeExecutionPolicy.shared();
+        List<String> events = new ArrayList<>();
+        NodeExecutionPolicy.AttemptListener listener =
+                new NodeExecutionPolicy.AttemptListener() {
+                    @Override
+                    public void onFailure(int attempt, int maxRetries, Exception error) {
+                        events.add("failure:" + attempt);
+                    }
+
+                    @Override
+                    public void onRetry(int attempt, int maxRetries, long delayMs) {
+                        events.add("retry:" + attempt + ":" + delayMs);
+                    }
+                };
+        AtomicInteger attempts = new AtomicInteger();
+        String value =
+                policy.executeWithRetry(
+                        () -> {
+                            if (attempts.incrementAndGet() < 3)
+                                throw new IllegalStateException("transient");
+                            return "ok";
+                        },
+                        NodeExecutionPolicy.RetrySettings.fixedInterval(5, 1),
+                        error -> true,
+                        listener);
+        assertEquals("ok", value);
+        assertEquals(List.of("failure:0", "retry:1:1", "failure:1", "retry:2:1"), events);
+
+        events.clear();
+        AtomicInteger nonRetryableAttempts = new AtomicInteger();
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        policy.executeWithRetry(
+                                () -> {
+                                    nonRetryableAttempts.incrementAndGet();
+                                    throw new IllegalArgumentException("fatal");
+                                },
+                                NodeExecutionPolicy.RetrySettings.fixedInterval(5, 1),
+                                error -> !(error instanceof IllegalArgumentException),
+                                listener));
+        assertEquals(1, nonRetryableAttempts.get());
+        assertTrue(events.isEmpty(), "不可重试异常不应触发失败/重试回调");
+    }
+
+    @Test
+    void retryWaitInterruptSurfacesAsRetryInterrupted() throws Exception {
+        NodeExecutionPolicy policy = DefaultNodeExecutionPolicy.shared();
+        CountDownLatch firstAttemptFailed = new CountDownLatch(1);
+        AtomicInteger outcome = new AtomicInteger();
+        Thread caller =
+                new Thread(
+                        () -> {
+                            try {
+                                policy.executeWithRetry(
+                                        () -> {
+                                            firstAttemptFailed.countDown();
+                                            throw new IllegalStateException("transient");
+                                        },
+                                        NodeExecutionPolicy.RetrySettings.fixedInterval(3, 10_000),
+                                        error -> true,
+                                        null);
+                                outcome.set(1);
+                            } catch (NodeExecutionPolicy.RetryInterruptedException expected) {
+                                outcome.set(2);
+                            } catch (Exception unexpected) {
+                                outcome.set(3);
+                            }
+                        });
+        caller.start();
+        assertTrue(firstAttemptFailed.await(5, TimeUnit.SECONDS));
+        Thread.sleep(100);
+        caller.interrupt();
+        caller.join(5000);
+        assertFalse(caller.isAlive());
+        assertEquals(2, outcome.get(), "重试等待被中断应抛 RetryInterruptedException");
+    }
+
+    @Test
     void mapsTimeoutAndExecutionFailureOutcomes() throws Exception {
-        TimeoutPolicyImpl timeout = new TimeoutPolicyImpl();
-        try {
-            assertEquals(
-                    "ok", timeout.executeWithTimeout(() -> "ok", new TimeoutConfig(1000, 1000)));
-            assertThrows(
-                    TimeoutException.class,
-                    () ->
-                            timeout.executeWithTimeout(
-                                    () -> {
-                                        Thread.sleep(100);
-                                        return "late";
-                                    },
-                                    new TimeoutConfig(1000, 1)));
-            assertThrows(
-                    IllegalStateException.class,
-                    () ->
-                            timeout.executeWithTimeout(
-                                    () -> {
-                                        throw new IllegalStateException("failed");
-                                    },
-                                    new TimeoutConfig(1000, 1000)));
-            assertThrows(
-                    RuntimeException.class,
-                    () ->
-                            timeout.executeWithTimeout(
-                                    () -> {
-                                        throw new AssertionError("fatal");
-                                    },
-                                    new TimeoutConfig(1000, 1000)));
-        } finally {
-            timeout.close();
-        }
+        NodeExecutionPolicy policy = DefaultNodeExecutionPolicy.shared();
+        assertEquals(
+                "ok",
+                policy.executeWithTimeout(
+                        () -> "ok", 1000, () -> new TimeoutException("节点执行超时: 1000ms")));
+        assertThrows(
+                TimeoutException.class,
+                () ->
+                        policy.executeWithTimeout(
+                                () -> {
+                                    Thread.sleep(100);
+                                    return "late";
+                                },
+                                1,
+                                () -> new TimeoutException("节点执行超时: 1ms")));
+        // 任务异常保留 ExecutionException 包装（节点现行语义），原因链可达原始异常。
+        ExecutionException failure =
+                assertThrows(
+                        ExecutionException.class,
+                        () ->
+                                policy.executeWithTimeout(
+                                        () -> {
+                                            throw new IllegalStateException("failed");
+                                        },
+                                        1000,
+                                        () -> new TimeoutException("节点执行超时: 1000ms")));
+        assertTrue(failure.getCause() instanceof IllegalStateException);
+        ExecutionException fatal =
+                assertThrows(
+                        ExecutionException.class,
+                        () ->
+                                policy.executeWithTimeout(
+                                        () -> {
+                                            throw new AssertionError("fatal");
+                                        },
+                                        1000,
+                                        () -> new TimeoutException("节点执行超时: 1000ms")));
+        assertTrue(fatal.getCause() instanceof AssertionError);
+    }
+
+    @Test
+    void nonPositiveTimeoutRunsDirectlyOnCallerThread() throws Exception {
+        NodeExecutionPolicy policy = DefaultNodeExecutionPolicy.shared();
+        String callerThread = Thread.currentThread().getName();
+        String executingThread =
+                policy.executeWithTimeout(
+                        () -> Thread.currentThread().getName(),
+                        0,
+                        () -> new TimeoutException("不应触发"));
+        assertEquals(callerThread, executingThread);
     }
 
     @Test
     void globalTimeoutUsesGlobalBudgetInsteadOfNodeBudget() throws Exception {
-        TimeoutPolicyImpl timeout = new TimeoutPolicyImpl();
-        try {
-            // 全局 200ms、节点 60 秒：跑 1 秒的任务必须按全局超时失败。
-            TimeoutException globalTimeout = assertThrows(
-                    TimeoutException.class,
-                    () -> timeout.executeWithGlobalTimeout(
-                            () -> {
-                                Thread.sleep(1000);
-                                return "late";
-                            },
-                            new TimeoutConfig(200, 60000)));
-            assertTrue(globalTimeout.getMessage().contains("全局执行超时"));
-            // 全局预算内完成时正常返回。
-            assertEquals(
-                    "ok",
-                    timeout.executeWithGlobalTimeout(() -> "ok", new TimeoutConfig(5000, 1000)));
-        } finally {
-            timeout.close();
-        }
+        NodeExecutionPolicy policy = DefaultNodeExecutionPolicy.shared();
+        // 全局预算 200ms：跑 1 秒的任务必须按全局超时失败，异常形态由调用方给出。
+        TimeoutException globalTimeout =
+                assertThrows(
+                        TimeoutException.class,
+                        () ->
+                                policy.executeWithTimeout(
+                                        () -> {
+                                            Thread.sleep(1000);
+                                            return "late";
+                                        },
+                                        200,
+                                        () -> new TimeoutException("全局执行超时: 200ms")));
+        assertTrue(globalTimeout.getMessage().contains("全局执行超时"));
+        assertEquals(
+                "ok",
+                policy.executeWithTimeout(
+                        () -> "ok", 5000, () -> new TimeoutException("全局执行超时: 5000ms")));
     }
 }

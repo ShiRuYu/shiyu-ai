@@ -1,8 +1,8 @@
 package com.shiyu.ai.knowledge.implementation.web.upload;
 
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeSpaceService.SpaceRole;
-import com.shiyu.ai.knowledge.implementation.application.EnterpriseDocumentService.StoredFileRequest;
-import com.shiyu.ai.knowledge.implementation.application.EnterpriseDocumentService.UploadResult;
+import com.shiyu.ai.knowledge.implementation.application.EnterpriseDocumentIngestionService.StoredFileRequest;
+import com.shiyu.ai.knowledge.implementation.application.EnterpriseDocumentIngestionService.UploadResult;
 
 import com.shiyu.ai.common.storage.api.*;
 import com.shiyu.ai.common.storage.backup.*;
@@ -15,7 +15,7 @@ import com.shiyu.ai.common.storage.security.*;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.RoleId;
 import com.shiyu.ai.kernel.context.TenantId;
-import com.shiyu.ai.knowledge.implementation.application.EnterpriseDocumentService;
+import com.shiyu.ai.knowledge.implementation.application.EnterpriseDocumentIngestionService;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeSpaceService;
 
 import lombok.RequiredArgsConstructor;
@@ -32,7 +32,7 @@ public class KnowledgeDocumentUploadHandler implements ResumableUploadHandler {
     /**
      * documentService 属性，保存当前对象中的业务数据或协作依赖。
      */
-    private final EnterpriseDocumentService documentService;
+    private final EnterpriseDocumentIngestionService documentIngestionService;
     /**
      * spaceService 属性，保存当前对象中的业务数据或协作依赖。
      */
@@ -76,10 +76,10 @@ public class KnowledgeDocumentUploadHandler implements ResumableUploadHandler {
             throw new IllegalArgumentException(
                     "upload registration tenant does not match actor tenant");
         }
-        EnterpriseDocumentService.UploadResult result =
-                documentService.registerStoredFile(
+        EnterpriseDocumentIngestionService.UploadResult result =
+                documentIngestionService.registerStoredFile(
                         toKnowledgeActor(actor),
-                        new EnterpriseDocumentService.StoredFileRequest(
+                        new EnterpriseDocumentIngestionService.StoredFileRequest(
                                 request.spaceId(),
                                 request.title(),
                                 request.originalName(),

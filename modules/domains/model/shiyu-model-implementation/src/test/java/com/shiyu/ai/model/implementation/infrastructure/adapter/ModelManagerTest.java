@@ -383,4 +383,36 @@ class ModelManagerTest {
         assertEquals("ALPHA", first.getDefaultPlatform());
         assertEquals("ALPHA", second.getDefaultPlatform());
     }
+    @Test
+    void routableModelsDerivesFromTenantPlatformAndModelRows() {
+        AiPlatformRepository platforms = mock(AiPlatformRepository.class);
+        AiModelRepository models = mock(AiModelRepository.class);
+        PlatformProperties props = new PlatformProperties();
+        props.setTenantId(9L);
+        props.init();
+        AiPlatformBO custom = new AiPlatformBO();
+        custom.setId(3L);
+        custom.setCode("CUSTOM");
+        custom.setAvailableModels("[\"listed-model\", \"row-model\"]");
+        when(platforms.selectAllEnabled(new TenantId(9L))).thenReturn(List.of(custom));
+        AiModelBO row = new AiModelBO();
+        row.setModelName("row-model");
+        AiModelBO second = new AiModelBO();
+        second.setModelName("second-model");
+        when(models.selectByPlatformId(new TenantId(9L), 3L)).thenReturn(List.of(row, second));
+        when(platforms.selectAllEnabled(new TenantId(10L))).thenReturn(List.of());
+        ModelManager manager = new ModelManager(platforms, models, props);
+
+        assertEquals(
+                List.of("row-model", "second-model", "listed-model"),
+                manager.routableModels(new TenantId(9L)).stream()
+                        .map(descriptor -> descriptor.id())
+                        .toList());
+        assertTrue(
+                manager.routableModels(new TenantId(9L)).stream()
+                        .allMatch(descriptor -> "CUSTOM".equals(descriptor.platform())));
+        // 其他租户无平台行时目录为空，不借用配置租户的平台。
+        assertTrue(manager.routableModels(new TenantId(10L)).isEmpty());
+    }
+
 }

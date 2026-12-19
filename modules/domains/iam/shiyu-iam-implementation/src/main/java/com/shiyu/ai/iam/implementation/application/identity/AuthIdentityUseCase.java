@@ -51,16 +51,19 @@ public final class AuthIdentityUseCase {
      * contextSupport 属性，保存当前对象中的业务数据或协作依赖。
      */
     private final AuthTenantContextSupport contextSupport;
+    /** 切换租户 / 角色后清理 session 上下文缓存的会话入口。 */
+    private final SaTokenHelper saTokenHelper;
 
     /**
-     * 执行 认证 Identity 相关业务操作，并维护必要的状态和协作关系。
+     * 组装租户 / 角色切换与用户租户列表用例的全部协作依赖。
      *
-     * @param userRepository 用于完成本次业务处理的 userRepository 参数。
-     * @param userScopeRoleRepository 用于完成本次业务处理的 userScopeRoleRepository 参数。
-     * @param tenantRoleRepository 用于完成本次业务处理的 tenantRoleRepository 参数。
-     * @param tenantRepository 用于完成本次业务处理的 tenantRepository 参数。
-     * @param menuService 用于完成本次业务处理的 menuService 参数。
-     * @param contextSupport 用于完成本次业务处理的 contextSupport 参数。
+     * @param userRepository 用户账号仓储。
+     * @param userScopeRoleRepository 用户在各租户下的角色分配仓储。
+     * @param tenantRoleRepository 租户与角色仓储。
+     * @param tenantRepository 租户仓储。
+     * @param menuService 菜单服务，切换后失效路由菜单缓存。
+     * @param contextSupport 租户上下文解析与 ext_info 编解码支持。
+     * @param saTokenHelper 切换后清理 session 上下文缓存的会话入口。
      */
     public AuthIdentityUseCase(
             UserRepository userRepository,
@@ -68,13 +71,15 @@ public final class AuthIdentityUseCase {
             TenantRoleRepository tenantRoleRepository,
             TenantRepository tenantRepository,
             MenuService menuService,
-            AuthTenantContextSupport contextSupport) {
+            AuthTenantContextSupport contextSupport,
+            SaTokenHelper saTokenHelper) {
         this.userRepository = userRepository;
         this.userScopeRoleRepository = userScopeRoleRepository;
         this.tenantRoleRepository = tenantRoleRepository;
         this.tenantRepository = tenantRepository;
         this.menuService = menuService;
         this.contextSupport = contextSupport;
+        this.saTokenHelper = saTokenHelper;
     }
 
     /**
@@ -152,7 +157,7 @@ public final class AuthIdentityUseCase {
                     "切换角色成功, userIdPresent={}, roleNamePresent={}",
                     userId != null,
                     target.getName() != null);
-            SaTokenHelper.clearUserContextSession();
+            saTokenHelper.clearUserContextSession();
             menuService.evictRouteMenuCache(userId);
             return true;
         } catch (Exception e) {
@@ -341,7 +346,7 @@ public final class AuthIdentityUseCase {
             }
             log.info(
                     "切换租户成功, userIdPresent={}, tenantPresent={}", userId != null, tenantId != null);
-            SaTokenHelper.clearUserContextSession();
+            saTokenHelper.clearUserContextSession();
             menuService.evictRouteMenuCache(userId);
             return true;
         } catch (Exception e) {

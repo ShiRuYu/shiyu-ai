@@ -16,6 +16,7 @@ import com.shiyu.ai.education.implementation.domain.model.CourseBO;
 import com.shiyu.ai.education.implementation.domain.model.CourseChapterBO;
 import com.shiyu.ai.education.implementation.domain.model.CourseSectionBO;
 import com.shiyu.ai.education.implementation.domain.QuestionPurpose;
+import com.shiyu.ai.education.implementation.domain.RecordType;
 import com.shiyu.ai.education.implementation.domain.QuestionType;
 import com.shiyu.ai.education.implementation.domain.model.QuestionBO;
 import com.shiyu.ai.education.implementation.domain.model.StudentBO;
@@ -174,7 +175,7 @@ class StudentLearningServiceTest {
         assertTrue(!result.correct());
         verify(records).insert(org.mockito.ArgumentMatchers.eq(ACTOR.tenantId()),
                 org.mockito.ArgumentMatchers.argThat(record ->
-                        "PRACTICE".equals(record.getRecordType())
+                        record.getRecordType() == RecordType.PRACTICE
                         && record.getStudentId().equals(4L)
                         && record.getKnowledgeId().equals(1001L)
                         && record.getScore().equals(0D)

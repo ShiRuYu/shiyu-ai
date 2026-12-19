@@ -15,6 +15,10 @@ import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.TenantScope;
 import com.shiyu.ai.kernel.context.UserId;
 import com.shiyu.ai.knowledge.implementation.application.port.document.DocumentParser;
+import com.shiyu.ai.knowledge.implementation.application.port.document.DocumentParserRegistry;
+import com.shiyu.ai.knowledge.implementation.domain.DocumentParseStatus;
+import com.shiyu.ai.knowledge.implementation.domain.IngestionJobStage;
+import com.shiyu.ai.knowledge.implementation.domain.IngestionJobStatus;
 import com.shiyu.ai.knowledge.implementation.application.service.rag.DocumentIngestionService;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeDocumentBO;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeDocumentVersionBO;
@@ -37,7 +41,6 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -75,9 +78,9 @@ public class EmbeddedIngestionWorker {
      */
     private final ContentSecurityScanner securityScanner;
     /**
-     * parsers 属性，保存当前对象中的业务数据或协作依赖。
+     * parserRegistry 属性，保存当前对象中的业务数据或协作依赖。
      */
-    private final List<DocumentParser> parsers;
+    private final DocumentParserRegistry parserRegistry;
     /**
      * 调度器，表示当前对象中的对应属性。
      */
@@ -117,7 +120,7 @@ public class EmbeddedIngestionWorker {
      * @param ingestionService 摄取服务：任务认领成功后执行解析、分块与建索引流水线
      * @param objectStorage 对象存储：按版本的对象键打开上传的原始文件
      * @param securityScanner 内容安全扫描：解析前校验文件名、内容类型与字节内容
-     * @param parsers 文档解析器集合：按文件格式选取匹配的解析器
+     * @param parserRegistry 文档解析器注册表：按文档类型选取匹配的解析器
      * @param scheduler 调度器：以固定延迟周期触发任务轮询
      * @param threadPoolManager 线程池管理器：提供 {@code knowledge-ingestion} 执行器并发跑任务
      */
@@ -128,7 +131,7 @@ public class EmbeddedIngestionWorker {
             DocumentIngestionService ingestionService,
             ObjectStorage objectStorage,
             ContentSecurityScanner securityScanner,
-            List<DocumentParser> parsers,
+            DocumentParserRegistry parserRegistry,
             ScheduledExecutorService scheduler,
             ThreadPoolManager threadPoolManager) {
         this.jobRepository = jobRepository;
@@ -137,7 +140,7 @@ public class EmbeddedIngestionWorker {
         this.ingestionService = ingestionService;
         this.objectStorage = objectStorage;
         this.securityScanner = securityScanner;
-        this.parsers = parsers;
+        this.parserRegistry = parserRegistry;
         this.scheduler = scheduler;
         this.threadPoolManager = threadPoolManager;
         log.info("Knowledge ingestion worker constructed");
@@ -277,9 +280,12 @@ public class EmbeddedIngestionWorker {
             return;
         }
 
-        update(job, "PARSING", 30);
+        update(job, IngestionJobStage.PARSING, 30);
         DocumentParser parser =
-                parserFor(document.getDocType())
+                parserRegistry
+                        .select(
+                                document.getDocType(),
+                                DocumentParserRegistry.FallbackPolicy.NORMALIZE_AND_TEXT)
                         .orElseThrow(
                                 () ->
                                         new IllegalStateException(
@@ -287,7 +293,7 @@ public class EmbeddedIngestionWorker {
                                                         + document.getDocType()));
         DocumentParser.ParseResult parsed;
         try {
-            update(job, "READING", 10);
+            update(job, IngestionJobStage.READING, 10);
             byte[] bytes;
             try (ObjectStorage.ReadableObject object = objectStorage.open(version.getObjectKey())) {
                 bytes = object.inputStream().readAllBytes();
@@ -309,7 +315,7 @@ public class EmbeddedIngestionWorker {
             throw new IllegalStateException("文档未解析出有效文本");
         }
 
-        update(job, "EMBEDDING", 55);
+        update(job, IngestionJobStage.EMBEDDING, 55);
         if (job.getActorUserId() == null || job.getActorUserId() <= 0) {
             throw new IllegalStateException(
                     "ingestion job has no actorUserId; refusing unattributed embedding");
@@ -318,9 +324,9 @@ public class EmbeddedIngestionWorker {
                 new ActorContext(
                         new TenantId(job.getTenantId()), new UserId(job.getActorUserId()), false);
         version.setContent(parsed.text());
-        version.setParseStatus("READY");
+        version.setParseStatus(DocumentParseStatus.READY);
         document.setContent(parsed.text());
-        document.setParseStatus("READY");
+        document.setParseStatus(DocumentParseStatus.READY);
         if (!ingestionService.ingestIfClaimed(
                 actor,
                 job.getSpaceId(),
@@ -335,8 +341,8 @@ public class EmbeddedIngestionWorker {
     }
 
     private void cancelSupersededJob(TenantId tenantId, KnowledgeIngestionJobBO job) {
-        job.setJobStatus("CANCELLED");
-        job.setStage("SUPERSEDED");
+        job.setJobStatus(IngestionJobStatus.CANCELLED);
+        job.setStage(IngestionJobStage.SUPERSEDED);
         job.setErrorMessage(null);
         job.setHeartbeatTime(LocalDateTime.now());
         job.setFinishedTime(LocalDateTime.now());
@@ -345,7 +351,7 @@ public class EmbeddedIngestionWorker {
         }
     }
 
-    private void update(KnowledgeIngestionJobBO job, String stage, int progress) {
+    private void update(KnowledgeIngestionJobBO job, IngestionJobStage stage, int progress) {
         job.setStage(stage);
         job.setProgress(progress);
         job.setHeartbeatTime(LocalDateTime.now());
@@ -357,13 +363,15 @@ public class EmbeddedIngestionWorker {
     private void fail(TenantId tenantId, KnowledgeIngestionJobBO job, Exception exception) {
         log.error("Knowledge ingestion failed, jobId={}", job.getId(), exception);
         boolean retry = job.getAttempts() < job.getMaxAttempts();
-        job.setJobStatus(retry ? "PENDING" : "FAILED");
-        job.setStage(retry ? "RETRY_WAIT" : "FAILED");
+        job.setJobStatus(retry ? IngestionJobStatus.PENDING : IngestionJobStatus.FAILED);
+        job.setStage(retry ? IngestionJobStage.RETRY_WAIT : IngestionJobStage.FAILED);
         job.setErrorMessage("文档处理失败，请稍后重试");
         job.setHeartbeatTime(LocalDateTime.now());
         if (!retry) job.setFinishedTime(LocalDateTime.now());
         jobRepository.failClaimedIngestion(
-                tenantId, job, retry ? "PENDING" : "FAILED");
+                tenantId,
+                job,
+                retry ? DocumentParseStatus.PENDING : DocumentParseStatus.FAILED);
     }
     /** 标识导入任务的领取权已失效，阻止旧工作线程继续发布索引结果。 */
 
@@ -380,24 +388,6 @@ public class EmbeddedIngestionWorker {
             throw new IllegalStateException("ingestion job has no valid tenantId");
         }
         return new TenantId(job.getTenantId());
-    }
-
-    private Optional<DocumentParser> parserFor(String type) {
-        String normalized =
-                "markdown".equalsIgnoreCase(type)
-                        ? "md"
-                        : "htm".equalsIgnoreCase(type) ? "html" : type;
-        Optional<DocumentParser> direct =
-                parsers.stream()
-                        .filter(parser -> parser.getSupportedFormat().equalsIgnoreCase(normalized))
-                        .findFirst();
-        if (direct.isPresent()) return direct;
-        // 语义文档类型（如 REFERENCE/ARTICLE/TEXTBOOK/LECTURE 等）或未知类型：
-        // 回退到纯文本解析，避免后台摄取任务直接失败
-        log.warn("未找到文档类型 [{}] 的解析器，回退使用纯文本解析", type);
-        return parsers.stream()
-                .filter(parser -> parser.getSupportedFormat().equalsIgnoreCase("txt"))
-                .findFirst();
     }
 
     @PreDestroy

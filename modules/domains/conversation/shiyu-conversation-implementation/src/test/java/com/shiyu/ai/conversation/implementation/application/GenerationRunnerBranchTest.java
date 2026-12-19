@@ -219,14 +219,11 @@ class GenerationRunnerBranchTest {
             GenerationRepository generations,
             ConversationRepository conversations,
             GenerationUsageSink usage) {
-        return new GenerationRunner(
-                engine,
-                generations,
-                conversations,
-                usage,
-                mock(GenerationAdmission.class),
-                null,
-                new ConversationPromptService(null));
+        return GenerationRunner.builder(engine, generations, conversations)
+                .usageSink(usage)
+                .admission(mock(GenerationAdmission.class))
+                .promptService(new ConversationPromptService(null))
+                .build();
     }
 
     private static GenerationRunner runner(
@@ -236,14 +233,12 @@ class GenerationRunnerBranchTest {
             GenerationUsageSink usage,
             GenerationAdmission admission,
             AiRuntimePort runtime) {
-        return new GenerationRunner(
-                engine,
-                generations,
-                conversations,
-                usage,
-                admission,
-                runtime,
-                new ConversationPromptService(null));
+        return GenerationRunner.builder(engine, generations, conversations)
+                .usageSink(usage)
+                .admission(admission)
+                .runtime(runtime)
+                .promptService(new ConversationPromptService(null))
+                .build();
     }
 
     private static void setupBasic(

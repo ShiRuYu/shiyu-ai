@@ -31,16 +31,70 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 class ModelRouterTest {
     @Test
-    void registersConfiguredDeepSeekFlashAsTheBuiltInModel() {
-        ModelRouter router = new ModelRouter();
+    void derivesCatalogFromRegistryIncludingNewPlatforms() {
+        ModelRouter router =
+                new ModelRouter(
+                        tenantId ->
+                                List.of(
+                                        new com.shiyu.ai.model.contract.api.ModelRoutingPort
+                                                .ModelDescriptor("deepseek-flash", "DEEPSEEK"),
+                                        new com.shiyu.ai.model.contract.api.ModelRoutingPort
+                                                .ModelDescriptor("custom-model", "CUSTOM")));
         assertTrue(router.models().stream().anyMatch(model ->
                 "DEEPSEEK".equals(model.provider())
-                        && "deepseek-flash".equals(model.model())));
+                        && "deepseek-flash".equals(model.model())
+                        && model.features().contains("reasoning")));
+        router.savePolicy(
+                new ModelRoutePolicy(
+                        "custom", 1, "custom", List.of("CUSTOM:custom-model"), 1000, true, 1000));
+        assertEquals(
+                "custom-model", router.choose("custom", tenant(1), Set.of("tool_calls")).model());
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        router.savePolicy(
+                                new ModelRoutePolicy(
+                                        "bad",
+                                        1,
+                                        "bad",
+                                        List.of("CUSTOM:missing"),
+                                        1000,
+                                        true,
+                                        1000)));
+    }
+
+    @Test
+    void resolvesBareModelNameOnlyWhenUniqueInCatalog() {
+        ModelRouter router =
+                new ModelRouter(
+                        tenantId ->
+                                List.of(
+                                        new com.shiyu.ai.model.contract.api.ModelRoutingPort
+                                                .ModelDescriptor("shared", "A"),
+                                        new com.shiyu.ai.model.contract.api.ModelRoutingPort
+                                                .ModelDescriptor("shared", "B"),
+                                        new com.shiyu.ai.model.contract.api.ModelRoutingPort
+                                                .ModelDescriptor("only", "A")));
+        router.savePolicy(
+                new ModelRoutePolicy("bare", 1, "bare", List.of("only"), 1000, true, 1000));
+        assertEquals("A", router.choose("bare", tenant(1), Set.of("chat")).provider());
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        router.savePolicy(
+                                new ModelRoutePolicy(
+                                        "ambiguous",
+                                        1,
+                                        "ambiguous",
+                                        List.of("shared"),
+                                        1000,
+                                        true,
+                                        1000)));
     }
 
     @Test
     void acceptsDefaultModelAliasAndMatchesCapabilities() {
-        ModelRouter router = new ModelRouter();
+        ModelRouter router = router();
         ModelRoutePolicy policy =
                 new ModelRoutePolicy(
                         "p1", 1, "default", java.util.List.of("configured"), 1000, true, 1000);
@@ -50,7 +104,7 @@ class ModelRouterTest {
 
     @Test
     void rejectsUnknownModelAndEmptyRoute() {
-        ModelRouter router = new ModelRouter();
+        ModelRouter router = router();
         assertThrows(
                 IllegalArgumentException.class,
                 () ->
@@ -72,7 +126,7 @@ class ModelRouterTest {
 
     @Test
     void unhealthyPreferredModelFallsBackToNext() {
-        ModelRouter router = new ModelRouter();
+        ModelRouter router = router();
         router.register(new ModelProviderCapabilities("p", "fast", Set.of("chat"), 100));
         router.savePolicy(
                 new ModelRoutePolicy(
@@ -91,7 +145,7 @@ class ModelRouterTest {
 
     @Test
     void recordsConcurrentFailuresWithoutLostUpdates() throws Exception {
-        ModelRouter router = new ModelRouter();
+        ModelRouter router = router();
         int attempts = 32;
         ExecutorService executor = Executors.newFixedThreadPool(attempts);
         CountDownLatch ready = new CountDownLatch(attempts);
@@ -120,7 +174,7 @@ class ModelRouterTest {
 
     @Test
     void executesFallbackAfterProviderFailureAndRespectsNoFallbackPolicy() {
-        ModelRouter router = new ModelRouter();
+        ModelRouter router = router();
         router.savePolicy(
                 new ModelRoutePolicy(
                         "fallback",
@@ -205,7 +259,7 @@ class ModelRouterTest {
 
     @Test
     void fallsBackWhenAProviderAttemptExceedsTheRouteTimeout() {
-        ModelRouter router = new ModelRouter();
+        ModelRouter router = router();
         router.register(new ModelProviderCapabilities("p", "slow", Set.of("chat"), 100));
         router.register(new ModelProviderCapabilities("p", "fast", Set.of("chat"), 100));
         router.savePolicy(
@@ -262,7 +316,7 @@ class ModelRouterTest {
 
     @Test
     void validatesPolicyScopeAndNormalizesLimits() {
-        ModelRouter router = new ModelRouter();
+        ModelRouter router = router();
         assertThrows(IllegalArgumentException.class, () -> router.savePolicy(null));
         ModelRoutePolicy policy =
                 new ModelRoutePolicy(
@@ -324,5 +378,29 @@ class ModelRouterTest {
 
     private static TenantId tenant(long value) {
         return new TenantId(value);
+    }
+
+    /** 手工注册原硬编码目录条目，目录派生后测试显式声明所需模型。 */
+    private static ModelRouter router() {
+        ModelRouter router = new ModelRouter();
+        router.register(
+                new ModelProviderCapabilities(
+                        "default",
+                        "configured",
+                        Set.of("chat", "stream", "tool_calls", "structured"),
+                        128000));
+        router.register(
+                new ModelProviderCapabilities(
+                        "OPENAI",
+                        "gpt-4o",
+                        Set.of("chat", "stream", "tool_calls", "structured"),
+                        128000));
+        router.register(
+                new ModelProviderCapabilities(
+                        "DEEPSEEK",
+                        "deepseek-flash",
+                        Set.of("chat", "stream", "tool_calls", "structured"),
+                        128000));
+        return router;
     }
 }

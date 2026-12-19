@@ -184,7 +184,7 @@ class MagmaMemoryServiceTest {
                         any(TenantId.class), anyString(), anyString(), anyString(), any()))
                 .thenReturn(Optional.of(previous));
         when(repository.findEdges(eq(TENANT), anyString(), eq(GraphType.TEMPORAL), eq(200)))
-                .thenReturn(List.of(edge("old-edge", "previous", "existing", "after")));
+                .thenReturn(List.of(edge("old-edge", "previous", "existing", MemoryRelationType.after)));
         doThrow(new IllegalStateException("delete unavailable"))
                 .when(semanticIndex)
                 .delete(anyString());
@@ -266,7 +266,7 @@ class MagmaMemoryServiceTest {
         when(repository.findByNamespace(TENANT, "magma", 1000))
                 .thenReturn(List.of(anchor, revoked, noise));
         when(repository.findEdges(TENANT, "anchor", GraphType.SEMANTIC, 20))
-                .thenReturn(List.of(edge("e1", "anchor", "related", "links")));
+                .thenReturn(List.of(edge("e1", "anchor", "related", MemoryRelationType.similar)));
         when(repository.findEdges(TENANT, "anchor", GraphType.TEMPORAL, 20)).thenReturn(List.of());
         when(repository.findEvent(TENANT, "related")).thenReturn(Optional.of(related));
         var result = service.retrieveWithTrace(query);
@@ -371,7 +371,7 @@ class MagmaMemoryServiceTest {
                         ConfirmationPolicy.AUTO,
                         OCCURRED_AT,
                         OCCURRED_AT);
-        MemoryEdge reverse = edge("reverse", "related-budget", "anchor-budget", "links");
+        MemoryEdge reverse = edge("reverse", "related-budget", "anchor-budget", MemoryRelationType.similar);
         MemoryQuery query =
                 new MemoryQuery(
                         new TenantId(7L),
@@ -556,20 +556,22 @@ class MagmaMemoryServiceTest {
                 () -> deniedByDefault.requireAccessibleEvent(TENANT, "event-policy", "USER", "7"));
 
         when(repository.findEdges(TENANT, "source", GraphType.TEMPORAL, 200))
-                .thenReturn(List.of(edge("edge", "source", "target", "after")));
+                .thenReturn(List.of(edge("edge", "source", "target", MemoryRelationType.after)));
         Method insert =
                 MagmaMemoryService.class.getDeclaredMethod(
                         "insertTemporalEdgeIfMissing",
                         TenantId.class,
                         String.class,
                         String.class,
-                        String.class,
+                        MemoryRelationType.class,
                         String.class,
                         Instant.class);
         insert.setAccessible(true);
-        insert.invoke(service, TENANT, "source", "target", "after", "evidence", OCCURRED_AT);
+        insert.invoke(
+                service, TENANT, "source", "target", MemoryRelationType.after, "evidence", OCCURRED_AT);
         verify(repository, never()).insertEdge(any(MemoryEdge.class));
-        insert.invoke(service, TENANT, "source", "target", "before", "evidence", OCCURRED_AT);
+        insert.invoke(
+                service, TENANT, "source", "target", MemoryRelationType.before, "evidence", OCCURRED_AT);
         verify(repository).insertEdge(any(MemoryEdge.class));
     }
 
@@ -692,7 +694,8 @@ class MagmaMemoryServiceTest {
         assertEquals(3, tokenCount.invoke(service, "你好世界"));
     }
 
-    private static MemoryEdge edge(String id, String source, String target, String relation) {
+    private static MemoryEdge edge(
+            String id, String source, String target, MemoryRelationType relation) {
         return new MemoryEdge(
                 id,
                 TENANT,

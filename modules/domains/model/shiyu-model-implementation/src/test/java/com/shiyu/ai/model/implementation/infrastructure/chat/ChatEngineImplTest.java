@@ -14,6 +14,7 @@ import com.shiyu.ai.model.implementation.infrastructure.port.ModelAdapter;
 import com.shiyu.ai.model.implementation.infrastructure.adapter.impl.GenericPlatformAdapter;
 import com.shiyu.ai.model.implementation.infrastructure.chat.impl.ChatEngineImpl;
 import com.shiyu.ai.model.implementation.infrastructure.gateway.model.ModelRoutePolicy;
+import com.shiyu.ai.model.implementation.infrastructure.gateway.model.ModelProviderCapabilities;
 import com.shiyu.ai.model.implementation.infrastructure.gateway.service.ModelRouter;
 
 import dev.langchain4j.data.message.AiMessage;
@@ -528,7 +529,7 @@ class ChatEngineImplTest {
     void routesChatAndStreamThroughTenantScopedPolicy() {
         ModelManager manager = mock(ModelManager.class);
         ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
-        ModelRouter router = new ModelRouter();
+        ModelRouter router = registerLegacy(new ModelRouter());
         router.savePolicy(
                 new ModelRoutePolicy(
                         "route-1", 7L, "Primary", List.of("OPENAI:gpt-4o"), 1000, true, 1000));
@@ -584,7 +585,7 @@ class ChatEngineImplTest {
     void routedChatKeepsUserIdAndRunContextInUsageEvent() {
         ModelManager manager = mock(ModelManager.class);
         ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
-        ModelRouter router = new ModelRouter();
+        ModelRouter router = registerLegacy(new ModelRouter());
         router.savePolicy(
                 new ModelRoutePolicy(
                         "route-1", 7L, "Primary", List.of("OPENAI:gpt-4o"), 1000, true, 1000));
@@ -634,7 +635,7 @@ class ChatEngineImplTest {
                                         .eventType("COMPLETED")
                                         .content("ok")
                                         .build()));
-        ModelRouter router = new ModelRouter();
+        ModelRouter router = registerLegacy(new ModelRouter());
         router.savePolicy(
                 new ModelRoutePolicy(
                         "route-limit",
@@ -674,7 +675,7 @@ class ChatEngineImplTest {
                 new java.util.concurrent.atomic.AtomicBoolean();
         when(provider.stream(any()))
                 .thenReturn(Flux.<ChatResponse>never().doOnCancel(() -> cancelled.set(true)));
-        ModelRouter router = new ModelRouter();
+        ModelRouter router = registerLegacy(new ModelRouter());
         router.savePolicy(
                 new ModelRoutePolicy(
                         "route-timeout",
@@ -711,8 +712,9 @@ class ChatEngineImplTest {
     void routedStreamDoesNotReserveCooldownProbeUntilSubscribed() throws InterruptedException {
         ModelManager manager = mock(ModelManager.class);
         ModelRouter router =
-                new ModelRouter(
-                        java.time.Clock.systemUTC(), java.time.Duration.ofMillis(20));
+                registerLegacy(
+                        new ModelRouter(
+                                java.time.Clock.systemUTC(), java.time.Duration.ofMillis(20)));
         router.savePolicy(
                 new ModelRoutePolicy(
                         "route-1", 7L, "Primary", List.of("OPENAI:gpt-4o"), 1000, true, 1000));
@@ -740,7 +742,7 @@ class ChatEngineImplTest {
     @Test
     void rejectsRouteWithoutHealthyCandidates() {
         ModelManager manager = mock(ModelManager.class);
-        ModelRouter router = new ModelRouter();
+        ModelRouter router = registerLegacy(new ModelRouter());
         router.markFailure(new TenantId(7), "default", "configured", "down");
         router.markFailure(new TenantId(7), "default", "configured", "down");
         router.markFailure(new TenantId(7), "default", "configured", "down");
@@ -938,7 +940,7 @@ class ChatEngineImplTest {
     @Test
     void routesMultimodalToolRequestThroughCapabilitySelection() {
         ModelManager manager = mock(ModelManager.class);
-        ModelRouter router = new ModelRouter();
+        ModelRouter router = registerLegacy(new ModelRouter());
         router.savePolicy(
                 new ModelRoutePolicy(
                         "route-mm", 7L, "MM", List.of("OPENAI:gpt-4o"), 1000, true, 1000));
@@ -977,7 +979,7 @@ class ChatEngineImplTest {
     void routedChatUsesStructuredDeepSeekCandidate() {
         ModelManager manager = mock(ModelManager.class);
         ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
-        ModelRouter router = new ModelRouter();
+        ModelRouter router = registerLegacy(new ModelRouter());
         router.savePolicy(
                 new ModelRoutePolicy(
                         "route-deep",
@@ -1015,7 +1017,7 @@ class ChatEngineImplTest {
     @Test
     void routedStreamFallsBackWhenFirstProviderFailsBeforeVisibleOutput() {
         ModelManager manager = mock(ModelManager.class);
-        ModelRouter router = new ModelRouter();
+        ModelRouter router = registerLegacy(new ModelRouter());
         router.savePolicy(
                 new ModelRoutePolicy(
                         "route-stream-fallback",
@@ -1097,7 +1099,7 @@ class ChatEngineImplTest {
     @Test
     void routedStreamDoesNotFallbackAfterVisibleOutput() {
         ModelManager manager = mock(ModelManager.class);
-        ModelRouter router = new ModelRouter();
+        ModelRouter router = registerLegacy(new ModelRouter());
         router.savePolicy(
                 new ModelRoutePolicy(
                         "route-visible",
@@ -1177,4 +1179,17 @@ class ChatEngineImplTest {
                 .messages(List.of(ChatMessage.text("user", "hello")))
                 .build();
     }
+    /** 手工注册原硬编码目录条目，目录派生后测试显式声明所需模型。 */
+    private static ModelRouter registerLegacy(ModelRouter router) {
+        java.util.Set<String> features =
+                java.util.Set.of("chat", "stream", "tool_calls", "structured");
+        router.register(new ModelProviderCapabilities("default", "configured", features, 128000));
+        router.register(new ModelProviderCapabilities("OPENAI", "gpt-4o", features, 128000));
+        router.register(
+                new ModelProviderCapabilities("DEEPSEEK", "deepseek-flash", features, 128000));
+        router.register(
+                new ModelProviderCapabilities("DEEPSEEK", "deepseek-v4-flash", features, 128000));
+        return router;
+    }
+
 }

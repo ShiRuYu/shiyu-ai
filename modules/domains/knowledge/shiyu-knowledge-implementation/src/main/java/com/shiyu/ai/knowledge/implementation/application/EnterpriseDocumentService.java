@@ -3,9 +3,6 @@ package com.shiyu.ai.knowledge.implementation.application;
 import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.kernel.context.ActorContext;
 
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -43,15 +40,6 @@ public interface EnterpriseDocumentService {
      * @return 返回 Enterprise 文档 相关操作生成的结果数据。
      */
     DocumentView get(ActorContext actor, Long documentId);
-
-    /**
-     * 创建或保存 Enterprise 文档 相关业务数据，并返回处理结果。
-     *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @return 返回 Enterprise 文档 相关操作生成的结果数据。
-     */
-    UploadResult registerStoredFile(ActorContext actor, StoredFileRequest request);
 
     /**
      * 执行 Enterprise 文档 相关业务数据，并返回处理结果。
@@ -129,25 +117,6 @@ public interface EnterpriseDocumentService {
      * @param documentId 用于定位document的标识。
      */
     void delete(ActorContext actor, Long documentId);
-
-    /**
-     * 封装 Stored 文件 相关的不可变数据及其字段约束。
-     */
-    record StoredFileRequest(
-            @NotNull Long spaceId,
-            @NotBlank String title,
-            @NotBlank String originalName,
-            @NotBlank String objectKey,
-            String storageProvider,
-            String mimeType,
-            long fileSize,
-            @NotBlank String checksum) {}
-
-
-    /**
-     * 返回文档上传后的文档、版本、摄取任务及重复上传标志。
-     */
-    record UploadResult(DocumentView document, Long versionId, Long jobId, boolean duplicate) {}
 
     /**
      * 封装 文档 View 相关的不可变数据及其字段约束。

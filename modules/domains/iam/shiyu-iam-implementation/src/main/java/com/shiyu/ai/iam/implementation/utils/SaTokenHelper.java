@@ -11,22 +11,19 @@ import com.shiyu.ai.common.foundation.context.model.UserContext;
 
 import lombok.extern.slf4j.Slf4j;
 
+import org.springframework.stereotype.Component;
+
 /**
- * 提供 Sa Token 相关的通用辅助操作，供业务和基础设施复用。
+ * Sa-Token 会话操作的唯一入口：登录签发、踢人、Token 轮换与 session 中
+ * UserContext 缓存的读写。由 Spring 容器管理，调用方构造器注入，
+ * 不再经静态单例获取，以便单测替换为 mock。
  */
 @Slf4j
+@Component
 public class SaTokenHelper extends LoginHelper {
 
     /** session 中 UserContext 的键名 */
     private static final String SESSION_KEY_LOGIN_USER = "userContext";
-
-    /** 单例实例（用于调用实例方法） */
-    private static final SaTokenHelper INSTANCE = new SaTokenHelper();
-
-    /** 获取实例 */
-    public static SaTokenHelper getInstance() {
-        return INSTANCE;
-    }
 
     // ==================== 实现抽象方法 ====================
 
@@ -175,22 +172,22 @@ public class SaTokenHelper extends LoginHelper {
     // ==================== 额外工具方法 ====================
 
     /** 获取当前登录用户 ID（基于 Sa-Token） */
-    public static Long getCurrentUserId() {
+    public Long getCurrentUserId() {
         return StpUtil.getLoginIdAsLong();
     }
 
     /** 获取当前 Token 值 */
-    public static String getCurrentToken() {
+    public String getCurrentToken() {
         return StpUtil.getTokenValue();
     }
 
     /** 缓存当前 UserContext 到 session */
-    public static void saveUserContextToSession(UserContext userContext) {
+    public void saveUserContextToSession(UserContext userContext) {
         StpUtil.getSession().set(SESSION_KEY_LOGIN_USER, userContext);
     }
 
     /** 从 session 中读取缓存的 UserContext */
-    public static UserContext getUserContextFromSession() {
+    public UserContext getUserContextFromSession() {
         try {
             return (UserContext) StpUtil.getSession().get(SESSION_KEY_LOGIN_USER);
         } catch (Exception e) {
@@ -199,7 +196,7 @@ public class SaTokenHelper extends LoginHelper {
     }
 
     /** 清除 session 中的 UserContext 缓存 在切换租户作用域或角色后调用，确保下次请求从数据库重新加载 */
-    public static void clearUserContextSession() {
+    public void clearUserContextSession() {
         try {
             StpUtil.getSession().delete(SESSION_KEY_LOGIN_USER);
         } catch (Exception e) {

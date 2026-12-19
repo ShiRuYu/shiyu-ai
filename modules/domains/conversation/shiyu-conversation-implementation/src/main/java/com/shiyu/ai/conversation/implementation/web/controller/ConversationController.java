@@ -7,14 +7,13 @@ import com.shiyu.ai.common.foundation.api.Result;
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.common.web.auth.ActorContextHttpAdapter;
 import com.shiyu.ai.conversation.contract.model.GenerationRun;
-import com.shiyu.ai.conversation.contract.model.GenerationStatus;
+import com.shiyu.ai.conversation.implementation.application.ConversationMessageService;
 import com.shiyu.ai.conversation.implementation.application.ConversationPromptService;
+import com.shiyu.ai.conversation.implementation.application.ConversationRequestException;
 import com.shiyu.ai.conversation.implementation.application.ConversationService;
-import com.shiyu.ai.conversation.implementation.application.GenerationRunner;
 import com.shiyu.ai.conversation.implementation.application.PromptSafety;
 import com.shiyu.ai.conversation.implementation.domain.model.*;
 import com.shiyu.ai.conversation.implementation.domain.port.ConversationRepository;
-import com.shiyu.ai.conversation.implementation.domain.port.GenerationRepository;
 import com.shiyu.ai.conversation.implementation.domain.port.IdempotencyRepository;
 import com.shiyu.ai.conversation.implementation.web.support.imports.ConversationImportPreviewStore;
 import com.shiyu.ai.kernel.context.TenantId;
@@ -46,18 +45,12 @@ public class ConversationController {
      * conversationRepository 属性，保存当前对象中的业务数据或协作依赖。
      */
     private final ConversationRepository conversationRepository;
-    /**
-     * generationRunner 属性，保存当前对象中的业务数据或协作依赖。
-     */
-    private final GenerationRunner generationRunner;
+    /** 消息发送编排服务，承接幂等校验、生成创建与准入拒绝回滚。 */
+    private final ConversationMessageService messageService;
     /**
      * idempotency 属性，保存当前对象中的业务数据或协作依赖。
      */
     private final IdempotencyRepository idempotency;
-    /**
-     * 生成仓储，表示当前对象中的对应属性。
-     */
-    private final GenerationRepository generationRepository;
     /**
      * importPreviews 属性，保存当前对象中的业务数据或协作依赖。
      */
@@ -68,29 +61,26 @@ public class ConversationController {
     private final ConversationPromptService promptService;
 
     /**
-     * 执行 会话 相关业务操作，并维护必要的状态和协作关系。
+     * 组装会话控制器所需的协作方；消息发送编排已下沉到应用层服务。
      *
-     * @param conversations 用于完成本次业务处理的 conversations 参数。
-     * @param conversationRepository 用于完成本次业务处理的 conversationRepository 参数。
-     * @param generationRunner 用于完成本次业务处理的 generationRunner 参数。
-     * @param idempotency 用于完成本次业务处理的 idempotency 参数。
-     * @param generationRepository 用于完成本次业务处理的 generationRepository 参数。
-     * @param importPreviews 用于完成本次业务处理的 importPreviews 参数。
-     * @param promptService 用于完成本次业务处理的 promptService 参数。
+     * @param conversations 会话应用服务，负责创建、分支与导入追加
+     * @param conversationRepository 会话仓储，用于查询与更新会话及消息
+     * @param messageService 消息发送编排服务，承接幂等与准入回滚
+     * @param idempotency 幂等仓储，用于会话创建的幂等校验与回放
+     * @param importPreviews 导入预览存储，用于校验并消费导入预览令牌
+     * @param promptService 提示词组装服务，用于提示词预览
      */
     public ConversationController(
             ConversationService conversations,
             ConversationRepository conversationRepository,
-            GenerationRunner generationRunner,
+            ConversationMessageService messageService,
             IdempotencyRepository idempotency,
-            GenerationRepository generationRepository,
             ConversationImportPreviewStore importPreviews,
             ConversationPromptService promptService) {
         this.conversations = conversations;
         this.conversationRepository = conversationRepository;
-        this.generationRunner = generationRunner;
+        this.messageService = messageService;
         this.idempotency = idempotency;
-        this.generationRepository = generationRepository;
         this.importPreviews = importPreviews;
         this.promptService = promptService;
     }
@@ -244,78 +234,43 @@ public class ConversationController {
     }
 
     /**
-     * 执行 会话 相关业务数据，并返回处理结果。
+     * 向会话发送一条用户消息并启动生成；幂等与准入回滚编排在应用层服务中完成。
      *
-     * @param messages 用于完成本次业务处理的 messages 参数。
-     * @return 返回 会话 相关操作生成的结果数据。
+     * @param id 目标会话标识
+     * @param idempotencyKey 幂等键请求头，可为空
+     * @param request 消息内容与可选的平台/模型覆盖
+     * @return 已启动（或幂等回放）的生成运行记录
      */
     @PostMapping("/{id}/messages")
     public Result<GenerationRun> message(
             @PathVariable String id,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @Valid @RequestBody MessageRequest request) {
-        return messageInternal(id, idempotencyKey, request);
-    }
-
-    private Result<GenerationRun> messageInternal(
-            String id, String idempotencyKey, MessageRequest request) {
-        if (request == null || request.content == null || request.content.isBlank())
-            throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.UNPROCESSABLE_CONTENT,
-                    "message content is required");
-        String operation = "conversation.message:" + id;
-        boolean keyed = idempotencyKey != null && !idempotencyKey.isBlank();
-        String fingerprint =
-                com.shiyu.ai.conversation.implementation.domain.port.IdempotencyRepository
-                        .fingerprint(request.content, request.platform, request.model);
-        if (keyed) {
-            var existingId = idempotency.find(currentTenant(), currentUser(), operation, idempotencyKey);
-            if (existingId.isPresent()) {
-                requireMatchingFingerprint(
-                        currentTenant(), currentUser(), operation, idempotencyKey, fingerprint);
-                return Result.success(
-                        requireReplayableGeneration(
-                                existingId.get(), currentTenant(), currentUser()));
-            }
-        }
-        Conversation conversation =
-                conversationRepository
-                        .findConversation(id, currentTenant(), currentUser())
-                        .orElseThrow(() -> new IllegalArgumentException("conversation not found"));
-        String previousLeaf = conversation.activeLeafMessageId();
-        GenerationRun run;
         try {
-            run = conversations.createMessageGeneration(
-                    conversation, request.content, request.platform, request.model,
-                    idempotency, operation, keyed ? idempotencyKey : null, fingerprint,
-                    java.util.UUID.randomUUID().toString(), java.util.UUID.randomUUID().toString(), null);
-        } catch (IllegalStateException conflict) {
-            if (keyed) return replayOrGenerationConflict(operation, idempotencyKey, fingerprint);
+            return Result.success(
+                    messageService.sendMessage(
+                            currentTenant(),
+                            currentUser(),
+                            id,
+                            idempotencyKey,
+                            request == null ? null : request.content,
+                            request == null ? null : request.platform,
+                            request == null ? null : request.model));
+        } catch (ConversationRequestException rejected) {
             throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.CONFLICT, conflict.getMessage(), conflict);
+                    org.springframework.http.HttpStatus.valueOf(rejected.status()),
+                    rejected.reason(),
+                    rejected.getCause());
         }
-        try {
-            generationRunner.start(run, currentTenant(), currentUser());
-        } catch (
-                com.shiyu.ai.conversation.implementation.application.GenerationAdmissionException
-                        denied) {
-            conversations.rollbackRejectedGeneration(
-                    run, currentTenant(), currentUser(), true, true,
-                    previousLeaf,
-                    operation, keyed ? idempotencyKey : null);
-            throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.TOO_MANY_REQUESTS,
-                    denied.errorCode(),
-                    denied);
-        }
-        return Result.success(run);
     }
 
     /**
-     * 执行 会话 相关业务数据，并返回处理结果。
+     * 在会话中创建一次生成，与发送消息同一条编排路径。
      *
-     * @param generations 用于完成本次业务处理的 generations 参数。
-     * @return 返回 会话 相关操作生成的结果数据。
+     * @param id 目标会话标识
+     * @param idempotencyKey 幂等键请求头，可为空
+     * @param request 消息内容与可选的平台/模型覆盖
+     * @return 已启动（或幂等回放）的生成运行记录
      */
     @PostMapping("/{id}/generations")
     public Result<GenerationRun> generation(
@@ -323,10 +278,6 @@ public class ConversationController {
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @Valid @RequestBody MessageRequest request) {
         return message(id, idempotencyKey, request);
-    }
-
-    private GenerationRepository generations() {
-        return generationRepository;
     }
 
     /**
@@ -755,36 +706,6 @@ public class ConversationController {
                     conversationRepository
                             .findConversation(existingId.get(), currentTenant(), currentUser())
                             .orElseThrow(() -> new IllegalStateException("idempotent conversation not found")));
-        }
-        throw new org.springframework.web.server.ResponseStatusException(
-                org.springframework.http.HttpStatus.CONFLICT, "idempotency key is already in use");
-    }
-
-    private GenerationRun requireReplayableGeneration(
-            String generationId, TenantId tenantId, long ownerUserId) {
-        GenerationRun generation =
-                generations()
-                        .find(generationId, tenantId, ownerUserId)
-                        .orElseThrow(
-                                () ->
-                                        new org.springframework.web.server.ResponseStatusException(
-                                                org.springframework.http.HttpStatus.CONFLICT,
-                                                "generation admission is being finalized; retry the request"));
-        if (generation.status() == GenerationStatus.CREATED) {
-            throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.CONFLICT,
-                    "generation admission is still in progress; retry the request");
-        }
-        return generation;
-    }
-
-    private Result<GenerationRun> replayOrGenerationConflict(
-            String operation, String key, String fingerprint) {
-        var existingId = idempotency.find(currentTenant(), currentUser(), operation, key);
-        if (existingId.isPresent()) {
-            requireMatchingFingerprint(currentTenant(), currentUser(), operation, key, fingerprint);
-            return Result.success(
-                    requireReplayableGeneration(existingId.get(), currentTenant(), currentUser()));
         }
         throw new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.CONFLICT, "idempotency key is already in use");

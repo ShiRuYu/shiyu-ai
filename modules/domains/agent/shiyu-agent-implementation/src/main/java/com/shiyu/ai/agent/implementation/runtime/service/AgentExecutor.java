@@ -13,12 +13,8 @@ import com.shiyu.ai.agent.implementation.execution.Execution;
 import com.shiyu.ai.agent.implementation.execution.NodeExecution;
 import com.shiyu.ai.agent.implementation.graph.Graph;
 import com.shiyu.ai.agent.implementation.graph.StateGraphBuilder;
-import com.shiyu.ai.agent.implementation.retry.RetryConfig;
-import com.shiyu.ai.agent.implementation.retry.RetryPolicy;
-import com.shiyu.ai.agent.implementation.retry.RetryPolicyImpl;
-import com.shiyu.ai.agent.implementation.timeout.TimeoutConfig;
-import com.shiyu.ai.agent.implementation.timeout.TimeoutPolicy;
-import com.shiyu.ai.agent.implementation.timeout.TimeoutPolicyImpl;
+import com.shiyu.ai.agent.contract.node.DefaultNodeExecutionPolicy;
+import com.shiyu.ai.agent.contract.node.NodeExecutionPolicy;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.TenantScope;
 import com.shiyu.ai.kernel.context.ActorContext;
@@ -29,6 +25,7 @@ import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.concurrent.Callable;
+import java.util.concurrent.TimeoutException;
 import org.bsc.langgraph4j.CompileConfig;
 import org.bsc.langgraph4j.GraphInput;
 import org.bsc.langgraph4j.RunnableConfig;
@@ -37,55 +34,54 @@ import org.bsc.langgraph4j.RunnableConfig;
  * 实现 智能体 Executor 相关的业务处理、协作逻辑或基础设施能力。
  */
 @Slf4j
-public class AgentExecutor implements AutoCloseable {
+public class AgentExecutor {
 
     /**
      * checkpointStore 属性，保存当前对象中的业务数据或协作依赖。
      */
     private final CheckpointStore checkpointStore;
     /**
-     * retryPolicy 属性，保存当前对象中的业务数据或协作依赖。
+     * 节点与图执行共用的重试/超时策略，由装配层注入；直构造时取共享单例，
+     * 与节点侧同一机制同一执行池。
      */
-    private final RetryPolicy retryPolicy;
-    /**
-     * timeoutPolicy 属性，保存当前对象中的业务数据或协作依赖。
-     */
-    private final TimeoutPolicy timeoutPolicy;
-    /**
-     * retryConfig 属性，保存当前对象中的业务数据或协作依赖。
-     */
-    private final RetryConfig retryConfig;
-    /**
-     * timeoutConfig 属性，保存当前对象中的业务数据或协作依赖。
-     */
-    private final TimeoutConfig timeoutConfig;
+    private final NodeExecutionPolicy executionPolicy;
+    /** 全局超时毫秒数：整次图执行从开始到结束的总耗时上限。 */
+    private final long globalTimeoutMs;
+    /** 图级重试的单次节点超时毫秒数。 */
+    private final long nodeTimeoutMs;
 
     /**
-     * 以默认超时配置创建图执行器；重试策略与重试配置取默认值。
+     * 以默认策略与超时创建图执行器：全局超时 5 分钟、节点超时 1 分钟。
      *
      * @param checkpointStore 检查点存储，执行时保存图状态快照，供暂停后恢复与审批续跑读取
      */
     public AgentExecutor(CheckpointStore checkpointStore) {
-        this(checkpointStore, TimeoutConfig.defaultConfig());
+        this(checkpointStore, DefaultNodeExecutionPolicy.shared(), 300000L, 60000L);
     }
 
     /**
-     * 创建图执行器；重试策略与重试配置取默认值，超时按传入配置生效。
+     * 创建图执行器，重试/超时机制由注入的策略组件统一提供。
      *
      * @param checkpointStore 检查点存储，执行时保存图状态快照，供暂停后恢复与审批续跑读取
-     * @param timeoutConfig 超时配置；为空时使用默认配置（全局 5 分钟，节点 1 分钟）
+     * @param executionPolicy 与节点共用的重试/超时策略；为空时取共享单例
+     * @param globalTimeoutMs 全局超时毫秒数，约束整次图执行总耗时
+     * @param nodeTimeoutMs 图级重试时单次执行的超时毫秒数
      */
-    public AgentExecutor(CheckpointStore checkpointStore, TimeoutConfig timeoutConfig) {
+    public AgentExecutor(
+            CheckpointStore checkpointStore,
+            NodeExecutionPolicy executionPolicy,
+            long globalTimeoutMs,
+            long nodeTimeoutMs) {
         this.checkpointStore = checkpointStore;
-        this.retryPolicy = new RetryPolicyImpl();
-        this.timeoutPolicy = new TimeoutPolicyImpl();
-        this.retryConfig = RetryConfig.defaultConfig();
-        this.timeoutConfig = timeoutConfig != null ? timeoutConfig : TimeoutConfig.defaultConfig();
+        this.executionPolicy =
+                executionPolicy != null ? executionPolicy : DefaultNodeExecutionPolicy.shared();
+        this.globalTimeoutMs = globalTimeoutMs;
+        this.nodeTimeoutMs = nodeTimeoutMs;
     }
 
     /** 全局超时（毫秒）：整次图执行从开始到结束的总耗时上限。 */
     public long globalTimeoutMs() {
-        return timeoutConfig.getGlobalTimeoutMs();
+        return globalTimeoutMs;
     }
 
     /**
@@ -97,7 +93,7 @@ public class AgentExecutor implements AutoCloseable {
     private Map<String, Object> invokeWithGlobalTimeout(
             Callable<Map<String, Object>> invoke) throws Exception {
         TenantId tenantId = TenantScope.current().orElse(null);
-        return timeoutPolicy.executeWithGlobalTimeout(
+        return executionPolicy.executeWithTimeout(
                 () -> {
                     TenantId previous = TenantScope.current().orElse(null);
                     if (tenantId == null) {
@@ -116,15 +112,8 @@ public class AgentExecutor implements AutoCloseable {
                         Thread.interrupted();
                     }
                 },
-                timeoutConfig);
-    }
-
-    /**
-     * {@code close} 释放或移除当前操作涉及的资源。
-     */
-    @Override
-    public void close() {
-        timeoutPolicy.close();
+                globalTimeoutMs,
+                () -> new TimeoutException("全局执行超时: " + globalTimeoutMs + "ms"));
     }
 
     /** 同步执行 Agent（使用 CompiledGraph.invoke） */
@@ -376,7 +365,7 @@ public class AgentExecutor implements AutoCloseable {
         return null;
     }
 
-    /** 带重试和超时的图执行 */
+    /** 带重试和超时的图执行：整图最多重试 3 次，退避 1 秒起翻倍，单次受节点超时约束。 */
     public Map<String, Object> executeWithRetryAndTimeout(
             AgentDefinition definition, AgentVersion agentVersion, Map<String, Object> input)
             throws Exception {
@@ -390,14 +379,33 @@ public class AgentExecutor implements AutoCloseable {
                     }
                 };
 
-        return retryPolicy.executeWithRetry(
+        return executionPolicy.executeWithRetry(
                 () -> {
                     try {
-                        return timeoutPolicy.executeWithTimeout(task, timeoutConfig);
+                        return executionPolicy.executeWithTimeout(
+                                task,
+                                nodeTimeoutMs,
+                                () ->
+                                        new TimeoutException(
+                                                "节点执行超时: " + nodeTimeoutMs + "ms"));
                     } catch (Exception e) {
                         throw new RuntimeException(e);
                     }
                 },
-                retryConfig);
+                new NodeExecutionPolicy.RetrySettings(3, 1000L, 2.0),
+                error -> true,
+                new NodeExecutionPolicy.AttemptListener() {
+                    @Override
+                    public void onFailure(int attempt, int maxRetries, Exception error) {
+                        if (attempt >= maxRetries) {
+                            log.error("重试耗尽 ({}次)，最终失败", maxRetries, error);
+                        }
+                    }
+
+                    @Override
+                    public void onRetry(int attempt, int maxRetries, long delayMs) {
+                        log.warn("第 {} 次重试失败，{}ms 后重试", attempt, delayMs);
+                    }
+                });
     }
 }

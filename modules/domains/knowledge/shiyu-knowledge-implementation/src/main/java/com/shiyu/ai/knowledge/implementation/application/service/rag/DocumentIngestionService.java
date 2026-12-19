@@ -6,6 +6,7 @@ import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.knowledge.implementation.application.port.document.DocumentParser;
+import com.shiyu.ai.knowledge.implementation.application.port.document.DocumentParserRegistry;
 import com.shiyu.ai.knowledge.implementation.application.port.rag.ChunkSplitter.Chunk;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeChunkBO;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeDocumentBO;
@@ -50,16 +51,16 @@ public class DocumentIngestionService {
      */
     private final ChunkSplitter chunkSplitter;
     /**
-     * documentParsers 属性，保存当前对象中的业务数据或协作依赖。
+     * parserRegistry 属性，保存当前对象中的业务数据或协作依赖。
      */
-    private final List<DocumentParser> documentParsers;
+    private final DocumentParserRegistry parserRegistry;
 
     /**
      * 执行 文档 Ingestion 相关业务操作，并维护必要的状态和协作关系。
      *
      * @param embeddingService 用于完成本次业务处理的 embeddingService 参数。
      * @param chunkRepository 用于完成本次业务处理的 chunkRepository 参数。
-     * @param documentParsers 用于完成本次业务处理的 documentParsers 参数。
+     * @param parserRegistry 用于完成本次业务处理的 parserRegistry 参数。
      */
     private final TransactionTemplate transactionTemplate;
 
@@ -70,7 +71,7 @@ public class DocumentIngestionService {
             KnowledgeIngestionJobRepository jobRepository,
             KnowledgeDocumentVersionRepository versionRepository,
             @Qualifier("agentDataSource") javax.sql.DataSource dataSource,
-            List<DocumentParser> documentParsers,
+            DocumentParserRegistry parserRegistry,
             ChunkSplitter chunkSplitter) {
         this.embeddingService = embeddingService;
         this.chunkRepository = chunkRepository;
@@ -79,7 +80,8 @@ public class DocumentIngestionService {
         this.transactionTemplate =
                 new TransactionTemplate(new DataSourceTransactionManager(dataSource));
         this.chunkSplitter = chunkSplitter;
-        this.documentParsers = documentParsers != null ? documentParsers : List.of();
+        this.parserRegistry =
+                parserRegistry != null ? parserRegistry : new DocumentParserRegistry(List.of());
     }
 
     public DocumentIngestionService(
@@ -87,7 +89,7 @@ public class DocumentIngestionService {
             KnowledgeChunkRepository chunkRepository,
             KnowledgeIngestionJobRepository jobRepository,
             KnowledgeDocumentVersionRepository versionRepository,
-            List<DocumentParser> documentParsers,
+            DocumentParserRegistry parserRegistry,
             ChunkSplitter chunkSplitter) {
         this.embeddingService = embeddingService;
         this.chunkRepository = chunkRepository;
@@ -95,23 +97,22 @@ public class DocumentIngestionService {
         this.versionRepository = versionRepository;
         this.transactionTemplate = null;
         this.chunkSplitter = chunkSplitter;
-        this.documentParsers = documentParsers != null ? documentParsers : List.of();
+        this.parserRegistry =
+                parserRegistry != null ? parserRegistry : new DocumentParserRegistry(List.of());
     }
 
     /** 保留兼容构造方法，供仅验证操作者的既有直接调用方使用。 */
     public DocumentIngestionService(
             EmbeddingService embeddingService,
             KnowledgeChunkRepository chunkRepository,
-            List<DocumentParser> documentParsers,
+            DocumentParserRegistry parserRegistry,
             ChunkSplitter chunkSplitter) {
-        this(embeddingService, chunkRepository, null, null, documentParsers, chunkSplitter);
+        this(embeddingService, chunkRepository, null, null, parserRegistry, chunkSplitter);
     }
 
-    /** 根据文件格式获取对应的文档解析器 */
+    /** 根据文件格式获取对应的文档解析器（精确匹配，无兜底） */
     public Optional<DocumentParser> findParser(String format) {
-        return documentParsers.stream()
-                .filter(p -> p.getSupportedFormat().equalsIgnoreCase(format))
-                .findFirst();
+        return parserRegistry.select(format, DocumentParserRegistry.FallbackPolicy.NONE);
     }
 
     /**

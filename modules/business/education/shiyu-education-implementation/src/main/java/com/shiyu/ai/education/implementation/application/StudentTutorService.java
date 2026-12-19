@@ -113,7 +113,8 @@ public class StudentTutorService {
                 + "\n请给出简短、可操作的下一步建议。";
         List<StudentTutorResponse.SourceRecord> sources = matching.stream()
                 .map(record -> new StudentTutorResponse.SourceRecord(record.getId(),
-                        record.getRecordType(), record.getQuestionId(), record.getScore(),
+                        record.getRecordType() == null ? null : record.getRecordType().getCode(),
+                        record.getQuestionId(), record.getScore(),
                         record.getCreateTime()))
                 .toList();
         return new StudentTutorResponse(generate(actor, prompt), null, null, label,

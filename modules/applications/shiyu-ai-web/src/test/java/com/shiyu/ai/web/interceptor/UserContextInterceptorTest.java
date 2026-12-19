@@ -34,6 +34,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
  */
 @Tag("dev")
 class UserContextInterceptorTest {
+    private final SaTokenHelper helper = mock(SaTokenHelper.class);
 
     @Test
     void delegatedChildRoleRequiresAnOwnedHomeSuperRole() throws Exception {
@@ -74,17 +75,15 @@ class UserContextInterceptorTest {
                 .thenReturn(java.util.List.of(10L, 20L));
         when(authContextService.tenantSuperRole(new TenantId(20L))).thenReturn(childSuper);
         UserContextInterceptor interceptor = new UserContextInterceptor(
-                authContextService, mock(ClientIpResolver.class));
+                authContextService, mock(ClientIpResolver.class), helper);
         HttpServletRequest request = mock(HttpServletRequest.class);
         MockHttpServletResponse response = new MockHttpServletResponse();
         when(request.getMethod()).thenReturn("GET");
         when(request.getDispatcherType()).thenReturn(DispatcherType.REQUEST);
-        SaTokenHelper helper = mock(SaTokenHelper.class);
         when(helper.isFrameworkLogin()).thenReturn(true);
-        try (var mocked = org.mockito.Mockito.mockStatic(SaTokenHelper.class)) {
-            mocked.when(SaTokenHelper::getInstance).thenReturn(helper);
-            mocked.when(SaTokenHelper::getCurrentUserId).thenReturn(42L);
-            mocked.when(SaTokenHelper::getCurrentToken).thenReturn("token");
+        try {
+            when(helper.getCurrentUserId()).thenReturn(42L);
+            when(helper.getCurrentToken()).thenReturn("token");
             assertTrue(interceptor.preHandle(request, response, new Object()));
             assertEquals("PARENT_SUPER_ADMIN", UserContextHolder.getSwitchMode());
             assertEquals(8L, UserContextHolder.getCurrentRoleId());
@@ -129,17 +128,15 @@ class UserContextInterceptorTest {
         when(authContextService.scopeRoles(42L)).thenReturn(java.util.List.of(assignment));
         when(authContextService.role(9L)).thenReturn(role);
         UserContextInterceptor interceptor = new UserContextInterceptor(
-                authContextService, mock(ClientIpResolver.class));
+                authContextService, mock(ClientIpResolver.class), helper);
         HttpServletRequest request = mock(HttpServletRequest.class);
         MockHttpServletResponse response = new MockHttpServletResponse();
         when(request.getMethod()).thenReturn("GET");
         when(request.getDispatcherType()).thenReturn(DispatcherType.REQUEST);
-        SaTokenHelper helper = mock(SaTokenHelper.class);
         when(helper.isFrameworkLogin()).thenReturn(true);
-        try (var mocked = org.mockito.Mockito.mockStatic(SaTokenHelper.class)) {
-            mocked.when(SaTokenHelper::getInstance).thenReturn(helper);
-            mocked.when(SaTokenHelper::getCurrentUserId).thenReturn(42L);
-            mocked.when(SaTokenHelper::getCurrentToken).thenReturn("token");
+        try {
+            when(helper.getCurrentUserId()).thenReturn(42L);
+            when(helper.getCurrentToken()).thenReturn("token");
             assertTrue(interceptor.preHandle(request, response, new Object()));
             assertEquals("NORMAL", UserContextHolder.getSwitchMode());
             assertFalse(UserContextHolder.getContext().isParentSuperAdminSwitch());
@@ -183,17 +180,15 @@ class UserContextInterceptorTest {
         when(authContextService.scopeRoles(42L)).thenReturn(java.util.List.of(assignment));
         when(authContextService.role(9L)).thenReturn(role);
         UserContextInterceptor interceptor = new UserContextInterceptor(
-                authContextService, mock(ClientIpResolver.class));
+                authContextService, mock(ClientIpResolver.class), helper);
         HttpServletRequest request = mock(HttpServletRequest.class);
         MockHttpServletResponse response = new MockHttpServletResponse();
         when(request.getMethod()).thenReturn("GET");
         when(request.getDispatcherType()).thenReturn(DispatcherType.REQUEST);
-        SaTokenHelper helper = mock(SaTokenHelper.class);
         when(helper.isFrameworkLogin()).thenReturn(true);
-        try (var mocked = org.mockito.Mockito.mockStatic(SaTokenHelper.class)) {
-            mocked.when(SaTokenHelper::getInstance).thenReturn(helper);
-            mocked.when(SaTokenHelper::getCurrentUserId).thenReturn(42L);
-            mocked.when(SaTokenHelper::getCurrentToken).thenReturn("token");
+        try {
+            when(helper.getCurrentUserId()).thenReturn(42L);
+            when(helper.getCurrentToken()).thenReturn("token");
             // 第一次：无 Session，走重载路径。
             assertTrue(interceptor.preHandle(request, response, new Object()));
             assertEquals(7L, UserContextHolder.getContext().getCurrentTenantId());
@@ -210,7 +205,7 @@ class UserContextInterceptorTest {
             cachedContext.setCurrentRoleId(9L);
             cachedContext.setCurrentRoleCode("member");
             cachedContext.setSwitchMode("NORMAL");
-            mocked.when(SaTokenHelper::getUserContextFromSession).thenReturn(cachedContext);
+            when(helper.getUserContextFromSession()).thenReturn(cachedContext);
             assertTrue(interceptor.preHandle(request, response, new Object()));
             assertEquals(7L, UserContextHolder.getContext().getCurrentTenantId());
             assertEquals(9L, UserContextHolder.getContext().getCurrentRoleId());
@@ -285,17 +280,15 @@ class UserContextInterceptorTest {
         when(authContextService.role(10L)).thenReturn(foreignRole);
         when(authContextService.role(11L)).thenReturn(disabledRole);
         UserContextInterceptor interceptor = new UserContextInterceptor(
-                authContextService, mock(ClientIpResolver.class));
+                authContextService, mock(ClientIpResolver.class), helper);
         HttpServletRequest request = mock(HttpServletRequest.class);
         MockHttpServletResponse response = new MockHttpServletResponse();
         when(request.getMethod()).thenReturn("GET");
         when(request.getDispatcherType()).thenReturn(DispatcherType.REQUEST);
-        SaTokenHelper helper = mock(SaTokenHelper.class);
         when(helper.isFrameworkLogin()).thenReturn(true);
-        try (var mocked = org.mockito.Mockito.mockStatic(SaTokenHelper.class)) {
-            mocked.when(SaTokenHelper::getInstance).thenReturn(helper);
-            mocked.when(SaTokenHelper::getCurrentUserId).thenReturn(42L);
-            mocked.when(SaTokenHelper::getCurrentToken).thenReturn("token");
+        try {
+            when(helper.getCurrentUserId()).thenReturn(42L);
+            when(helper.getCurrentToken()).thenReturn("token");
             assertTrue(interceptor.preHandle(request, response, new Object()));
             assertEquals(9L, UserContextHolder.getContext().getCurrentRoleId());
             assertEquals("member", UserContextHolder.getContext().getCurrentRoleCode());
@@ -313,7 +306,7 @@ class UserContextInterceptorTest {
     void skipsNonInitialDispatcherTypesBeforeUsingThreadLocalAuthentication() throws Exception {
         AuthContextService authContextService = mock(AuthContextService.class);
         UserContextInterceptor interceptor =
-                new UserContextInterceptor(authContextService, mock(ClientIpResolver.class));
+                new UserContextInterceptor(authContextService, mock(ClientIpResolver.class), helper);
         HttpServletRequest request = mock(HttpServletRequest.class);
         HttpServletResponse response = mock(HttpServletResponse.class);
         when(request.getDispatcherType()).thenReturn(DispatcherType.ASYNC);
@@ -328,7 +321,7 @@ class UserContextInterceptorTest {
         TenantScope.set(new TenantId(42L));
         UserContextInterceptor interceptor =
                 new UserContextInterceptor(
-                        mock(AuthContextService.class), mock(ClientIpResolver.class));
+                        mock(AuthContextService.class), mock(ClientIpResolver.class), helper);
 
         interceptor.afterCompletion(
                 mock(HttpServletRequest.class),
@@ -343,7 +336,7 @@ class UserContextInterceptorTest {
     void clearsTenantScopeWhenRequestHandsOffToAsyncProcessing() {
         TenantScope.set(new TenantId(42L));
         UserContextInterceptor interceptor = new UserContextInterceptor(
-                mock(AuthContextService.class), mock(ClientIpResolver.class));
+                mock(AuthContextService.class), mock(ClientIpResolver.class), helper);
 
         interceptor.afterConcurrentHandlingStarted(
                 mock(HttpServletRequest.class), mock(HttpServletResponse.class), new Object());
@@ -355,20 +348,16 @@ class UserContextInterceptorTest {
     void unauthenticatedRequestsUseHttpUnauthorizedStatus() throws Exception {
         AuthContextService authContextService = mock(AuthContextService.class);
         UserContextInterceptor interceptor =
-                new UserContextInterceptor(authContextService, mock(ClientIpResolver.class));
+                new UserContextInterceptor(authContextService, mock(ClientIpResolver.class), helper);
         HttpServletRequest request = mock(HttpServletRequest.class);
         MockHttpServletResponse response = new MockHttpServletResponse();
         when(request.getMethod()).thenReturn("GET");
         when(request.getDispatcherType()).thenReturn(DispatcherType.REQUEST);
         when(request.getRequestURI()).thenReturn("/api/agent/agents/definitions");
-        SaTokenHelper helper = mock(SaTokenHelper.class);
         when(helper.isFrameworkLogin()).thenReturn(false);
 
-        try (var mocked = org.mockito.Mockito.mockStatic(SaTokenHelper.class)) {
-            mocked.when(SaTokenHelper::getInstance).thenReturn(helper);
 
-            assertTrue(!interceptor.preHandle(request, response, new Object()));
-        }
+        assertTrue(!interceptor.preHandle(request, response, new Object()));
 
         assertEquals(HttpServletResponse.SC_UNAUTHORIZED, response.getStatus());
     }
@@ -376,16 +365,14 @@ class UserContextInterceptorTest {
     @Test
     void newRequestClearsTenantScopeLeftByPreviousAsyncRequest() throws Exception {
         UserContextInterceptor interceptor = new UserContextInterceptor(
-                mock(AuthContextService.class), mock(ClientIpResolver.class));
+                mock(AuthContextService.class), mock(ClientIpResolver.class), helper);
         HttpServletRequest request = mock(HttpServletRequest.class);
         MockHttpServletResponse response = new MockHttpServletResponse();
         when(request.getMethod()).thenReturn("GET");
         when(request.getDispatcherType()).thenReturn(DispatcherType.REQUEST);
-        SaTokenHelper helper = mock(SaTokenHelper.class);
         when(helper.isFrameworkLogin()).thenReturn(false);
         TenantScope.set(new TenantId(99L));
-        try (var mocked = org.mockito.Mockito.mockStatic(SaTokenHelper.class)) {
-            mocked.when(SaTokenHelper::getInstance).thenReturn(helper);
+        try {
             assertFalse(interceptor.preHandle(request, response, new Object()));
             assertTrue(TenantScope.current().isEmpty());
         } finally {
@@ -433,22 +420,18 @@ class UserContextInterceptorTest {
         cachedContext.setCurrentRoleCode("member");
         cachedContext.setSwitchMode("NORMAL");
         UserContextInterceptor interceptor =
-                new UserContextInterceptor(authContextService, clientIpResolver);
+                new UserContextInterceptor(authContextService, clientIpResolver, helper);
         HttpServletRequest request = mock(HttpServletRequest.class);
         HttpServletResponse response = mock(HttpServletResponse.class);
         when(request.getMethod()).thenReturn("GET");
         when(request.getDispatcherType()).thenReturn(DispatcherType.REQUEST);
 
-        SaTokenHelper helper = mock(SaTokenHelper.class);
         when(helper.isFrameworkLogin()).thenReturn(true);
-        try (var mocked = org.mockito.Mockito.mockStatic(SaTokenHelper.class)) {
-            mocked.when(SaTokenHelper::getInstance).thenReturn(helper);
-            mocked.when(SaTokenHelper::getCurrentUserId).thenReturn(42L);
-            mocked.when(SaTokenHelper::getUserContextFromSession).thenReturn(cachedContext);
-            mocked.when(SaTokenHelper::getCurrentToken).thenReturn("token");
+        when(helper.getCurrentUserId()).thenReturn(42L);
+        when(helper.getUserContextFromSession()).thenReturn(cachedContext);
+        when(helper.getCurrentToken()).thenReturn("token");
 
-            assertTrue(interceptor.preHandle(request, response, new Object()));
-        }
+        assertTrue(interceptor.preHandle(request, response, new Object()));
 
         assertEquals("203.0.113.7", cachedContext.getIpaddr());
         verify(clientIpResolver).currentClientIp();

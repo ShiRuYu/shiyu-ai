@@ -14,6 +14,8 @@ import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.TenantScope;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeIngestionJobBO;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeIndexRebuildRepository;
+import com.shiyu.ai.knowledge.implementation.domain.IngestionJobStage;
+import com.shiyu.ai.knowledge.implementation.domain.IngestionJobStatus;
 import com.shiyu.ai.knowledge.implementation.infrastructure.index.service.KnowledgeIndexService;
 
 import org.junit.jupiter.api.AfterEach;
@@ -43,7 +45,7 @@ class KnowledgeIndexRebuildWorkerTest {
                 .when(scheduler)
                 .scheduleWithFixedDelay(
                         any(Runnable.class), eq(30L), eq(30L), eq(TimeUnit.SECONDS));
-        KnowledgeIngestionJobBO job = job("RUNNING", 1, 3, 4L);
+        KnowledgeIngestionJobBO job = job(IngestionJobStatus.RUNNING, 1, 3, 4L);
         stubClaimedJob(enterprise, job);
         doThrow(new IllegalStateException("index unavailable"))
                 .when(index)
@@ -65,8 +67,8 @@ class KnowledgeIndexRebuildWorkerTest {
                         eq(TENANT),
                         org.mockito.ArgumentMatchers.argThat(
                                 updated ->
-                                        "PENDING".equals(updated.getJobStatus())
-                                                && "RETRY_WAIT".equals(updated.getStage())
+                                        updated.getJobStatus() == IngestionJobStatus.PENDING
+                                                && updated.getStage() == IngestionJobStage.RETRY_WAIT
                                                 && updated.getAttempts() == 2));
         verify(enterprise).releaseIndexRebuildLease(TENANT, 5L, 8L, false);
         verify(heartbeat, times(2)).cancel(false);
@@ -83,7 +85,7 @@ class KnowledgeIndexRebuildWorkerTest {
                 .when(scheduler)
                 .scheduleWithFixedDelay(
                         any(Runnable.class), eq(30L), eq(30L), eq(TimeUnit.SECONDS));
-        KnowledgeIngestionJobBO job = job("RUNNING", 1, 3, 4L);
+        KnowledgeIngestionJobBO job = job(IngestionJobStatus.RUNNING, 1, 3, 4L);
         stubClaimedJob(enterprise, job);
         when(index.rebuild(
                         eq(TENANT),
@@ -104,8 +106,8 @@ class KnowledgeIndexRebuildWorkerTest {
                         eq(TENANT),
                         org.mockito.ArgumentMatchers.argThat(
                                 updated ->
-                                        "SUCCEEDED".equals(updated.getJobStatus())
-                                                && "COMPLETED".equals(updated.getStage())
+                                        updated.getJobStatus() == IngestionJobStatus.SUCCEEDED
+                                                && updated.getStage() == IngestionJobStage.COMPLETED
                                                 && updated.getProgress() == 100
                                                 && updated.getAttempts() == 2));
         verify(enterprise).releaseIndexRebuildLease(TENANT, 5L, 8L, true);
@@ -124,7 +126,7 @@ class KnowledgeIndexRebuildWorkerTest {
     }
 
     private static KnowledgeIngestionJobBO job(
-            String status, int attempts, int maxAttempts, Long lockVersion) {
+            IngestionJobStatus status, int attempts, int maxAttempts, Long lockVersion) {
         KnowledgeIngestionJobBO job = new KnowledgeIngestionJobBO();
         job.setId(7L);
         job.setTenantId(1L);

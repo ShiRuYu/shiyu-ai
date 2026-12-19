@@ -1,7 +1,7 @@
 package com.shiyu.ai.knowledge.implementation.web.controller;
 
 import com.shiyu.ai.knowledge.implementation.application.EnterpriseDocumentService.DocumentView;
-import com.shiyu.ai.knowledge.implementation.application.EnterpriseDocumentService.UploadResult;
+import com.shiyu.ai.knowledge.implementation.application.EnterpriseDocumentIngestionService.UploadResult;
 import com.shiyu.ai.knowledge.implementation.application.EnterpriseDocumentService.VersionView;
 import com.shiyu.ai.knowledge.implementation.web.api.KnowledgeApiVersion;
 
@@ -22,6 +22,7 @@ import com.shiyu.ai.common.storage.security.*;
 import com.shiyu.ai.common.web.auth.ActorContextHttpAdapter;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.knowledge.implementation.application.EnterpriseDocumentService;
+import com.shiyu.ai.knowledge.implementation.application.EnterpriseDocumentIngestionService;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeDocumentUploadService;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -122,7 +123,7 @@ public class KnowledgeDocumentController {
            value = "/spaces/{spaceId}/documents",
            consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
    @SaCheckPermission("knowledge:document:upload")
-   public Result<EnterpriseDocumentService.UploadResult> upload(
+   public Result<EnterpriseDocumentIngestionService.UploadResult> upload(
             @PathVariable Long spaceId,
             @RequestPart("file") MultipartFile file,
             @RequestParam(required = false) String title,
@@ -153,14 +154,16 @@ public class KnowledgeDocumentController {
     }
 
     /**
-     * 执行 知识 文档 相关业务数据，并返回处理结果。
+     * 从外部 URL 导入文档到指定空间：服务端抓取 URL 内容后按文件上传流程登记并触发摄取。
      *
-     * @param url 用于完成本次业务处理的 url 参数。
-     * @return 返回 知识 文档 相关操作生成的结果数据。
+     * @param spaceId 目标知识空间标识。
+     * @param request 导入请求，url 为必填的 http/https 地址，title 为可选文档标题。
+     * @param version 知识 API 版本请求头，须为当前版本。
+     * @return 登记结果，含文档视图、版本与摄取任务标识；内容重复时 duplicate 为真。
      */
     @PostMapping("/spaces/{spaceId}/documents/import-url")
     @SaCheckPermission("knowledge:document:upload")
-    public Result<EnterpriseDocumentService.UploadResult> importUrl(
+    public Result<EnterpriseDocumentIngestionService.UploadResult> importUrl(
             @PathVariable Long spaceId,
             @RequestBody @Valid ImportUrlRequest request,
             @RequestHeader(
@@ -244,14 +247,16 @@ public class KnowledgeDocumentController {
     }
 
     /**
-     * 执行 知识 文档 相关业务数据，并返回处理结果。
+     * 完成分片上传会话：合并已上传分片并登记为知识文档，触发后续摄取。
      *
-     * @param complete 用于完成本次业务处理的 complete 参数。
-     * @return 返回 知识 文档 相关操作生成的结果数据。
+     * @param sessionId 上传会话标识，由创建上传会话端点返回。
+     * @param version 知识 API 版本请求头，须为当前版本。
+     * @return 登记结果，含文档视图、版本与摄取任务标识；内容重复时 duplicate 为真，
+     *         会话未完成文档注册时抛 ServiceException。
      */
     @PostMapping("/documents/upload-sessions/{sessionId}/complete")
     @SaCheckPermission("knowledge:document:upload")
-    public Result<EnterpriseDocumentService.UploadResult> completeUpload(
+    public Result<EnterpriseDocumentIngestionService.UploadResult> completeUpload(
             @PathVariable String sessionId,
             @RequestHeader(
                             value = KnowledgeApiVersion.HEADER,
@@ -260,7 +265,7 @@ public class KnowledgeDocumentController {
         KnowledgeApiVersion.requireCurrent(version);
         ResumableUploadHandler.RegistrationResult registration =
                 resumableUploadService.complete(currentUploadActor(), sessionId);
-        if (!(registration.value() instanceof EnterpriseDocumentService.UploadResult result)) {
+        if (!(registration.value() instanceof EnterpriseDocumentIngestionService.UploadResult result)) {
             throw new ServiceException("上传结果未完成知识文档注册");
         }
         return Result.success(result);

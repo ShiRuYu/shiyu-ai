@@ -145,9 +145,9 @@ class BaseNodeExecutorTest {
         }
         for (int i = 1; i < parallelism; i++) {
             assertSame(
-                    nodes.get(0).getNodeExecutor(),
-                    nodes.get(i).getNodeExecutor(),
-                    "全部节点应共用同一共享池实例");
+                    nodes.get(0).getExecutionPolicy(),
+                    nodes.get(i).getExecutionPolicy(),
+                    "全部节点应共用同一重试/超时策略实例");
         }
 
         ExecutorService callers = Executors.newFixedThreadPool(parallelism);

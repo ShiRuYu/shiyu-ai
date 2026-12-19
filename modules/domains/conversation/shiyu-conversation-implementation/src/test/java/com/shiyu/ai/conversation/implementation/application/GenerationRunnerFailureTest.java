@@ -4,9 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import com.shiyu.ai.agent.contract.runtime.AiRuntimePort;
 import com.shiyu.ai.conversation.contract.api.*;
 import com.shiyu.ai.conversation.contract.api.GenerationAdmission;
+import com.shiyu.ai.conversation.contract.api.GenerationUsageSink;
 import com.shiyu.ai.conversation.contract.model.*;
 import com.shiyu.ai.conversation.implementation.domain.model.*;
 import com.shiyu.ai.conversation.implementation.domain.port.*;
@@ -98,14 +98,11 @@ class GenerationRunnerFailureTest {
         doThrow(new IllegalStateException("provider unavailable")).when(engine).stream(any());
 
         GenerationRunner runner =
-                new GenerationRunner(
-                        engine,
-                        generations,
-                        conversations,
-                        new com.shiyu.ai.conversation.contract.api.GenerationUsageSink() {},
-                        admission,
-                        (AiRuntimePort) null,
-                        new ConversationPromptService(null));
+                GenerationRunner.builder(engine, generations, conversations)
+                        .usageSink(new GenerationUsageSink() {})
+                        .admission(admission)
+                        .promptService(new ConversationPromptService(null))
+                        .build();
 
         runner.start(created, new TenantId(1), 2);
 

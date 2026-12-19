@@ -1,9 +1,9 @@
 package com.shiyu.ai.agent.implementation.runtime.port;
 
 import com.shiyu.ai.agent.implementation.checkpoint.CheckpointStore;
-import com.shiyu.ai.agent.implementation.domain.enums.AgentExecutionStatus;
 import com.shiyu.ai.agent.implementation.domain.model.AgentExecutionBO;
 import com.shiyu.ai.agent.implementation.execution.Execution;
+import com.shiyu.ai.agent.implementation.execution.AgentExecutionStatusMapper;
 import com.shiyu.ai.agent.implementation.execution.ExecutionStatus;
 import com.shiyu.ai.agent.implementation.port.repository.AgentExecutionRepository;
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
@@ -231,36 +231,15 @@ public final class AgentRuntimeStateStore {
     }
 
     public static Integer toStoredStatus(ExecutionStatus status) {
-        if (status == null) return null;
-        return switch (status) {
-            case PENDING, RUNNING -> AgentExecutionStatus.RUNNING.getCode();
-            case PAUSED -> AgentExecutionStatus.PAUSED.getCode();
-            case COMPLETED -> AgentExecutionStatus.SUCCESS.getCode();
-            case FAILED -> AgentExecutionStatus.FAILED.getCode();
-            case CANCELLED -> AgentExecutionStatus.CANCELLED.getCode();
-        };
+        return AgentExecutionStatusMapper.toStoredStatus(status);
     }
 
     public static ExecutionStatus fromStoredStatus(Integer storedStatus) {
-        AgentExecutionStatus status = AgentExecutionStatus.fromCode(storedStatus);
-        if (status == null) return null;
-        return switch (status) {
-            case RUNNING -> ExecutionStatus.RUNNING;
-            case SUCCESS -> ExecutionStatus.COMPLETED;
-            case FAILED -> ExecutionStatus.FAILED;
-            case PAUSED -> ExecutionStatus.PAUSED;
-            case CANCELLED -> ExecutionStatus.CANCELLED;
-        };
+        return AgentExecutionStatusMapper.fromStoredStatus(storedStatus);
     }
 
     public static ExecutionStatus resolveStatus(AgentExecutionBO bo) {
-        ExecutionStatus status = fromStoredStatus(bo.getStatus());
-        if (status == ExecutionStatus.RUNNING && bo.getEndTime() != null) {
-            return bo.getErrorMessage() == null || bo.getErrorMessage().isBlank()
-                    ? ExecutionStatus.COMPLETED
-                    : ExecutionStatus.FAILED;
-        }
-        return status;
+        return AgentExecutionStatusMapper.resolveStatus(bo);
     }
 
     public static Map<String, Object> parseData(String data) {

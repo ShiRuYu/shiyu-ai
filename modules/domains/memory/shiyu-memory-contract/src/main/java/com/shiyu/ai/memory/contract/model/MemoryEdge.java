@@ -14,7 +14,7 @@ public record MemoryEdge(
         String sourceNodeId,
         String targetNodeId,
         GraphType graphType,
-        String relationType,
+        MemoryRelationType relationType,
         boolean directed,
         double weight,
         double confidence,
@@ -27,7 +27,7 @@ public record MemoryEdge(
         if (id == null || id.isBlank()) throw new IllegalArgumentException("edge id is required");
         if (sourceNodeId == null || targetNodeId == null)
             throw new IllegalArgumentException("edge nodes are required");
-        if (graphType == null || origin == null)
+        if (graphType == null || origin == null || relationType == null)
             throw new IllegalArgumentException("edge type is required");
         weight = clamp(weight);
         confidence = clamp(confidence);

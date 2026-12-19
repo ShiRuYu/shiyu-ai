@@ -6,6 +6,7 @@ import com.shiyu.ai.agent.implementation.request.EdgeRequest;
 import com.shiyu.ai.agent.implementation.request.GraphConfigRequest;
 import com.shiyu.ai.agent.implementation.request.NodeConfigRequest;
 import com.shiyu.ai.agent.implementation.request.VersionRequest;
+import com.shiyu.ai.agent.implementation.service.AgentGraphEditService;
 import com.shiyu.ai.agent.implementation.service.AgentVersionService;
 import com.shiyu.ai.agent.implementation.vo.AgentVersionDetailVO;
 import com.shiyu.ai.agent.implementation.vo.AgentVersionVO;
@@ -37,14 +38,19 @@ public class AgentVersionController {
      * agentVersionService 属性，保存当前对象中的业务数据或协作依赖。
      */
     private final AgentVersionService agentVersionService;
+    private final AgentGraphEditService agentGraphEditService;
 
     /**
-     * 执行 智能体 Version 相关业务操作，并维护必要的状态和协作关系。
+     * 创建版本生命周期与图编辑的 HTTP 入口。
      *
-     * @param agentVersionService 用于完成本次业务处理的 agentVersionService 参数。
+     * @param agentVersionService 版本生命周期服务（发布、归档、激活、复制）。
+     * @param agentGraphEditService 图编辑服务（图配置、节点、边与画布）。
      */
-    public AgentVersionController(AgentVersionService agentVersionService) {
+    public AgentVersionController(
+            AgentVersionService agentVersionService,
+            AgentGraphEditService agentGraphEditService) {
         this.agentVersionService = agentVersionService;
+        this.agentGraphEditService = agentGraphEditService;
     }
 
     private ActorContext actor() {
@@ -137,7 +143,7 @@ public class AgentVersionController {
     @GetMapping("/graph/detail")
     public Result<AgentVersionDetailVO> getGraph(
             @RequestParam String agentId, @RequestParam Long versionId) {
-        AgentVersionDetailVO vo = agentVersionService.getGraphConfig(actor(), agentId, versionId);
+        AgentVersionDetailVO vo = agentGraphEditService.getGraphConfig(actor(), agentId, versionId);
         if (vo == null) return Result.fail(BizResultCode.NOT_FOUND, "版本不存在");
         return Result.success(vo);
     }
@@ -156,7 +162,7 @@ public class AgentVersionController {
             @Valid @RequestBody GraphConfigRequest request) {
         try {
             return Result.success(
-                    agentVersionService.updateGraphConfig(actor(), agentId, versionId, request));
+                    agentGraphEditService.updateGraphConfig(actor(), agentId, versionId, request));
         } catch (Exception e) {
             log.error("更新Graph配置失败", e);
             return Result.fail("更新失败");
@@ -175,7 +181,7 @@ public class AgentVersionController {
             @RequestParam String agentId,
             @RequestParam Long versionId,
             @Valid @RequestBody GraphConfigRequest request) {
-        return Result.success(agentVersionService.validateGraphConfig(request));
+        return Result.success(agentGraphEditService.validateGraphConfig(request));
     }
 
     /**
@@ -191,7 +197,7 @@ public class AgentVersionController {
             @RequestParam Long versionId,
             @Valid @RequestBody NodeConfigRequest request) {
         try {
-            agentVersionService.addNode(actor(), agentId, versionId, request);
+            agentGraphEditService.addNode(actor(), agentId, versionId, request);
             return Result.success();
         } catch (Exception e) {
             log.error("添加节点失败", e);
@@ -213,7 +219,7 @@ public class AgentVersionController {
             @RequestParam String nodeId,
             @Valid @RequestBody NodeConfigRequest request) {
         try {
-            agentVersionService.updateNode(actor(), agentId, versionId, nodeId, request);
+            agentGraphEditService.updateNode(actor(), agentId, versionId, nodeId, request);
             return Result.success();
         } catch (Exception e) {
             log.error("更新节点失败", e);
@@ -234,7 +240,7 @@ public class AgentVersionController {
             @RequestParam Long versionId,
             @RequestParam String nodeId) {
         try {
-            agentVersionService.deleteNode(actor(), agentId, versionId, nodeId);
+            agentGraphEditService.deleteNode(actor(), agentId, versionId, nodeId);
             return Result.success();
         } catch (Exception e) {
             log.error("删除节点失败", e);
@@ -255,7 +261,7 @@ public class AgentVersionController {
             @RequestParam Long versionId,
             @Valid @RequestBody EdgeRequest request) {
         try {
-            agentVersionService.addEdge(actor(), agentId, versionId, request);
+            agentGraphEditService.addEdge(actor(), agentId, versionId, request);
             return Result.success();
         } catch (Exception e) {
             log.error("添加边失败", e);
@@ -277,7 +283,7 @@ public class AgentVersionController {
             @RequestParam String sourceNodeId,
             @RequestParam String targetNodeId) {
         try {
-            agentVersionService.deleteEdge(actor(), agentId, versionId, sourceNodeId, targetNodeId);
+            agentGraphEditService.deleteEdge(actor(), agentId, versionId, sourceNodeId, targetNodeId);
             return Result.success();
         } catch (Exception e) {
             log.error("删除边失败", e);
@@ -294,7 +300,7 @@ public class AgentVersionController {
     @SaCheckPermission("agent:admin:list")
     @GetMapping("/graph/canvas")
     public Result<String> getCanvas(@RequestParam String agentId, @RequestParam Long versionId) {
-        String canvas = agentVersionService.getCanvasConfig(actor(), agentId, versionId);
+        String canvas = agentGraphEditService.getCanvasConfig(actor(), agentId, versionId);
         return Result.success(canvas);
     }
 
@@ -311,7 +317,7 @@ public class AgentVersionController {
             @RequestParam Long versionId,
             @RequestBody String canvasConfig) {
         try {
-            agentVersionService.updateCanvasConfig(actor(), agentId, versionId, canvasConfig);
+            agentGraphEditService.updateCanvasConfig(actor(), agentId, versionId, canvasConfig);
             return Result.success();
         } catch (Exception e) {
             log.error("更新画布失败", e);

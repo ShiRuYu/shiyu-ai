@@ -1,16 +1,16 @@
 package com.shiyu.ai.agent.implementation.web;
-import com.shiyu.ai.agent.implementation.runtime.model.AiApp;
-import com.shiyu.ai.agent.implementation.runtime.model.AiAppPreview;
-import com.shiyu.ai.agent.implementation.runtime.model.AiAppVersion;
-import com.shiyu.ai.agent.implementation.runtime.service.AiAppService;
-import com.shiyu.ai.agent.implementation.runtime.service.AiRuntimeService;
 
-import com.shiyu.ai.agent.contract.runtime.*;
+import com.shiyu.ai.agent.contract.runtime.AiRun;
+import com.shiyu.ai.agent.contract.runtime.AiRunContext;
+import com.shiyu.ai.agent.contract.runtime.AiRunEvent;
+import com.shiyu.ai.agent.contract.runtime.AiRunEventType;
+import com.shiyu.ai.agent.contract.runtime.AiRunSource;
+import com.shiyu.ai.agent.contract.runtime.AiRunStatus;
 import com.shiyu.ai.agent.implementation.execution.Execution;
 import com.shiyu.ai.agent.implementation.execution.ExecutionStatus;
 import com.shiyu.ai.agent.implementation.runtime.port.AgentRuntime;
+import com.shiyu.ai.agent.implementation.runtime.service.AiRuntimeService;
 import com.shiyu.ai.common.foundation.api.Result;
-import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.common.web.auth.ActorContextHttpAdapter;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.TenantId;
@@ -21,7 +21,14 @@ import jakarta.validation.Valid;
 import lombok.Data;
 
 import org.springframework.http.MediaType;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import reactor.core.publisher.Flux;
 
@@ -29,105 +36,27 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
-import com.shiyu.ai.agent.contract.node.NodeFields.FieldKey;
 
 /**
- * 处理 AI Runtime 相关的 Web 请求，并将请求转换为应用服务调用。
+ * AI Run 的 HTTP 入口：Run 启动与查询、事件流、轨迹、提示词快照与取消。
+ *
+ * <p>应用与版本管理见 {@link AiAppController}。
  */
 @RestController
 @RequestMapping("/api/agent")
 public class AiRuntimeController {
     private final AiRuntimeService runtime;
-    private final AiAppService apps;
     private final AgentRuntime agents;
 
     /**
-     * 创建应用与 Run 的 HTTP 入口。
+     * 创建 Run HTTP 入口。
      *
      * @param runtime Run 运行时服务。
-     * @param apps 应用及版本管理服务。
-     * @param agents Agent 执行入口。
+     * @param agents Agent 执行入口，用于取消与终态对账。
      */
-    public AiRuntimeController(AiRuntimeService runtime, AiAppService apps, AgentRuntime agents) {
+    public AiRuntimeController(AiRuntimeService runtime, AgentRuntime agents) {
         this.runtime = runtime;
-        this.apps = apps;
         this.agents = agents;
-    }
-
-    /**
-     * 执行 AI Runtime 相关业务操作，并维护必要的状态和协作关系。
-     *
-     * @param apps 用于完成本次业务处理的 apps 参数。
-     */
-    @PostMapping("/apps")
-    public Result<AiApp> createApp(@Valid @RequestBody AppRequest request) {
-        return Result.success(
-                apps.createApp(tenant(), user(), request.name, request.description));
-    }
-
-    /**
-     * 执行 AI Runtime 相关业务数据，并返回处理结果。
-     *
-     * @param apps 用于完成本次业务处理的 apps 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
-     */
-    @GetMapping("/apps")
-    public Result<List<AiApp>> apps(@RequestParam(defaultValue = "50") int limit) {
-        return Result.success(apps.listApps(tenant(), user(), limit));
-    }
-
-    /**
-     * 执行 AI Runtime 相关业务操作，并维护必要的状态和协作关系。
-     *
-     * @param versions 用于完成本次业务处理的 versions 参数。
-     */
-    @PostMapping("/apps/{id}/versions")
-    public Result<AiAppVersion> version(
-            @PathVariable String id, @Valid @RequestBody VersionRequest request) {
-        return Result.success(
-                apps.createVersion(id, tenant(), user(), request.version, request.configJson));
-    }
-
-    /**
-     * 查询 AI Runtime 相关业务操作，并维护必要的状态和协作关系。
-     *
-     * @param versions 用于完成本次业务处理的 versions 参数。
-     */
-    @GetMapping("/apps/{id}/versions")
-    public Result<List<AiAppVersion>> versions(@PathVariable String id) {
-        return Result.success(apps.versions(id, tenant(), user()));
-    }
-
-    /**
-     * 执行 AI Runtime 相关业务操作，并维护必要的状态和协作关系。
-     *
-     * @param publish 用于完成本次业务处理的 publish 参数。
-     */
-    @PostMapping("/apps/{id}/versions/{versionId}/publish")
-    public Result<AiAppVersion> publish(@PathVariable String id, @PathVariable String versionId) {
-        return Result.success(apps.publish(id, versionId, tenant(), user()));
-    }
-
-    /**
-     * 执行 AI Runtime 相关业务操作，并维护必要的状态和协作关系。
-     *
-     * @param archive 用于完成本次业务处理的 archive 参数。
-     */
-    @PostMapping("/apps/{id}/versions/{versionId}/archive")
-    public Result<AiAppVersion> archive(@PathVariable String id, @PathVariable String versionId) {
-        return Result.success(apps.archive(id, versionId, tenant(), user()));
-    }
-
-    /**
-     * 执行 AI Runtime 相关业务操作，并维护必要的状态和协作关系。
-     *
-     * @param preview 用于完成本次业务处理的 preview 参数。
-     */
-    @PostMapping("/apps/{id}/preview")
-    public Result<AiAppPreview> preview(
-            @PathVariable String id, @Valid @RequestBody PreviewRequest request) {
-        return Result.success(
-                apps.preview(id, request.appVersionId, tenant(), user(), request.prompt));
     }
 
     /**
@@ -155,55 +84,6 @@ public class AiRuntimeController {
                         request.sourceId,
                         request.model,
                         request.prompt));
-    }
-
-    /**
-     * 执行 AI Runtime 相关业务操作，并维护必要的状态和协作关系。
-     *
-     * @param execute 用于完成本次业务处理的 execute 参数。
-     */
-    @PostMapping("/apps/{id}/execute")
-    public Result<Map<String, Object>> executeApp(
-            @PathVariable String id, @Valid @RequestBody AppExecutionRequest request) {
-        AiAppVersion version = apps.requirePublishedVersion(id, tenant(), user());
-        if (request.appVersionId != null
-                && !request.appVersionId.isBlank()
-                && !version.id().equals(request.appVersionId)) {
-            throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.CONFLICT,
-                    "only the currently published app version can execute");
-        }
-        Map<String, Object> config =
-                version.configJson() == null || version.configJson().isBlank()
-                        ? Map.of()
-                        : JSONUtils.parseMap(version.configJson());
-        String agentId =
-                config.get("agentId") == null ? null : String.valueOf(config.get("agentId"));
-        if (agentId == null || agentId.isBlank())
-            throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.UNPROCESSABLE_CONTENT,
-                    "published app does not declare agentId");
-        Map<String, Object> input = new java.util.LinkedHashMap<>();
-        if (request.input != null) input.putAll(request.input);
-        input.put("prompt", request.prompt == null ? "" : request.prompt);
-        input.put(FieldKey.APP_ID.key(), id);
-        input.put(FieldKey.APP_VERSION_ID.key(), version.id());
-        Execution execution =
-                agents.execute(
-                        actor(),
-                        agentId,
-                        config.get("agentVersion") == null
-                                ? null
-                                : String.valueOf(config.get("agentVersion")),
-                        input);
-        Map<String, Object> result = new java.util.LinkedHashMap<>();
-        result.put("executionId", execution.getExecutionId());
-        result.put("status", execution.getStatus().name());
-        result.put("output", execution.getOutput());
-        result.put(
-                "runtimeRunId",
-                runtime.requireExecutionRun(execution.getExecutionId(), tenant(), user()).id());
-        return Result.success(result);
     }
 
     /**
@@ -510,42 +390,6 @@ public class AiRuntimeController {
     }
 
     /**
-     * 封装 应用 操作所需的请求条件和输入数据。
-     */
-    @Data
-    public static class AppRequest {
-        private String name;
-        /**
-         * 描述，表示当前对象中的对应属性。
-         */
-        private String description;
-    }
-
-    /**
-     * 封装 Version 操作所需的请求条件和输入数据。
-     */
-    @Data
-    public static class VersionRequest {
-        private String version;
-        /**
-         * configJson 属性，保存当前对象中的业务数据或协作依赖。
-         */
-        private String configJson = "{}";
-    }
-
-    /**
-     * 封装 Preview 操作所需的请求条件和输入数据。
-     */
-    @Data
-    public static class PreviewRequest {
-        private String appVersionId;
-        /**
-         * 提示词，表示当前对象中的对应属性。
-         */
-        private String prompt;
-    }
-
-    /**
      * 封装 运行 操作所需的请求条件和输入数据。
      */
     @Data
@@ -593,19 +437,5 @@ public class AiRuntimeController {
         private Map<String, String> attributes;
     }
 
-    /**
-     * 封装 应用 Execution 操作所需的请求条件和输入数据。
-     */
-    @Data
-    public static class AppExecutionRequest {
-        private String prompt;
-        /**
-         * appVersionId 属性，保存当前对象中的业务数据或协作依赖。
-         */
-        private String appVersionId;
-        /**
-         * 输入，表示当前对象中的对应属性。
-         */
-        private Map<String, Object> input;
-    }
+
 }

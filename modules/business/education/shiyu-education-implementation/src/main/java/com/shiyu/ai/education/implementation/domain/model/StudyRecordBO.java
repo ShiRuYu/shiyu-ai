@@ -1,5 +1,7 @@
 package com.shiyu.ai.education.implementation.domain.model;
 
+import com.shiyu.ai.education.implementation.domain.RecordType;
+
 import lombok.Data;
 
 import java.io.Serial;
@@ -35,7 +37,7 @@ public class StudyRecordBO implements Serializable {
     /**
      * recordType 属性，保存当前对象中的业务数据或协作依赖。
      */
-    private String recordType;
+    private RecordType recordType;
 
     /**
      * 题目标识，表示当前对象中的对应属性。

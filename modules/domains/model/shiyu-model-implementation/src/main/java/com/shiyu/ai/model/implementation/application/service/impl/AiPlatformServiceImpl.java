@@ -2,7 +2,6 @@ package com.shiyu.ai.model.implementation.application.service.impl;
 
 import com.shiyu.ai.common.foundation.vo.IdNameOptionVO;
 import com.shiyu.ai.kernel.context.ActorContext;
-import com.shiyu.ai.model.contract.model.PlatformCode;
 import com.shiyu.ai.model.implementation.application.assembler.AiPlatformAssembler;
 import com.shiyu.ai.model.implementation.application.service.AiPlatformService;
 import com.shiyu.ai.model.implementation.domain.model.AiPlatformBO;
@@ -256,16 +255,7 @@ public class AiPlatformServiceImpl implements AiPlatformService {
         if (bo == null || StringUtils.isBlank(bo.getCode())) {
             return;
         }
-        String code = bo.getCode().toUpperCase();
-        String externalApiKey =
-                switch (PlatformCode.parse(code)) {
-                    case null -> null;
-                    case OLLAMA -> platformProperties.getOllama().getApiKey();
-                    case DEEPSEEK -> platformProperties.getDeepseek().getApiKey();
-                    case OPENAI -> platformProperties.getOpenai().getApiKey();
-                    case OPENROUTER -> platformProperties.getOpenrouter().getApiKey();
-                    case SILICON_FLOW -> platformProperties.getSiliconflow().getApiKey();
-                };
+        String externalApiKey = platformProperties.getApiKey(bo.getCode());
         if (StringUtils.isNotBlank(externalApiKey)) {
             bo.setApiKey(externalApiKey);
         }

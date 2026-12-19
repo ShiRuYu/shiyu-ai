@@ -35,8 +35,7 @@ class EducationRepositoryCoverageTest {
                     ChapterRepositoryImpl.class, CourseChapterRepositoryImpl.class,
                     CourseKnowledgeRepositoryImpl.class, CourseRepositoryImpl.class,
                     CourseSectionRepositoryImpl.class, ExamRepositoryImpl.class,
-                    KnowledgeTextbookRepositoryImpl.class, LearningStateRepositoryImpl.class,
-                    QuestionRepositoryImpl.class, ResourceRepositoryImpl.class,
+                    KnowledgeTextbookRepositoryImpl.class, QuestionRepositoryImpl.class, ResourceRepositoryImpl.class,
                     ReviewTaskRepositoryImpl.class, StudentRepositoryImpl.class,
                     StudyPlanItemRepositoryImpl.class, StudyPlanRepositoryImpl.class,
                     StudyRecordRepositoryImpl.class, SubjectRepositoryImpl.class,
@@ -84,31 +83,6 @@ class EducationRepositoryCoverageTest {
         }
     }
 
-    @Test
-    void rejectsLearningStateInsertWhenTenantScopedMutationAffectsNoRows() {
-        LearningStateRepositoryImpl repository = new LearningStateRepositoryImpl();
-        com.shiyu.ai.education.implementation.persistence.mapper.LearningStateMapper mapper =
-                mock(
-                        com.shiyu.ai.education.implementation.persistence.mapper.LearningStateMapper
-                                .class);
-        setMapper(repository, "learningStateMapper", mapper);
-        when(mapper.selectOneByQuery(any())).thenReturn(null);
-        when(mapper.insert(any())).thenReturn(0);
-        try (MockedStatic<MapstructUtils> conversions = mockStatic(MapstructUtils.class)) {
-            conversions
-                    .when(() -> MapstructUtils.convert(any(Object.class), any(Class.class)))
-                    .thenAnswer(
-                            invocation ->
-                                    convert(invocation.getArgument(0), invocation.getArgument(1)));
-            assertThrows(
-                    IllegalStateException.class,
-                    () ->
-                            repository.upsert(
-                                    TENANT,
-                                    new com.shiyu.ai.education.implementation.domain.model
-                                            .LearningStateBO()));
-        }
-    }
 
     @Test
     void rejectsKnowledgeTextbookInsertWhenTenantScopedMutationAffectsNoRows() {

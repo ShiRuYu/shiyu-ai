@@ -241,14 +241,11 @@ class GenerationRunnerEdgeTest {
             ConversationRepository conversations,
             GenerationUsageSink usage,
             GenerationAdmission admission) {
-        return new GenerationRunner(
-                engine,
-                generations,
-                conversations,
-                usage,
-                admission,
-                null,
-                new ConversationPromptService(null));
+        return GenerationRunner.builder(engine, generations, conversations)
+                .usageSink(usage)
+                .admission(admission)
+                .promptService(new ConversationPromptService(null))
+                .build();
     }
 
     private static void setupBasic(

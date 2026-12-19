@@ -78,14 +78,11 @@ class GenerationRunnerStreamTest {
                                 ChatResponse.builder().eventType("COMPLETED").build()));
 
         GenerationRunner runner =
-                new GenerationRunner(
-                        engine,
-                        generations,
-                        conversations,
-                        usage,
-                        admission,
-                        null,
-                        new ConversationPromptService(null));
+                GenerationRunner.builder(engine, generations, conversations)
+                        .usageSink(usage)
+                        .admission(admission)
+                        .promptService(new ConversationPromptService(null))
+                        .build();
         runner.start(created, new TenantId(1), 2);
 
         verify(conversations)
@@ -139,14 +136,11 @@ class GenerationRunnerStreamTest {
                         argThat(event -> event.type() == GenerationEventType.FAILED),
                         eq(new TenantId(1L)));
 
-        new GenerationRunner(
-                        engine,
-                        generations,
-                        conversations,
-                        usage,
-                        admission,
-                        null,
-                        new ConversationPromptService(null))
+        GenerationRunner.builder(engine, generations, conversations)
+                .usageSink(usage)
+                .admission(admission)
+                .promptService(new ConversationPromptService(null))
+                .build()
                 .start(created, new TenantId(1), 2);
 
         verify(admission).release(any(), argThat(run -> run.status() == GenerationStatus.FAILED));
@@ -185,14 +179,11 @@ class GenerationRunnerStreamTest {
         when(engine.stream(any()))
                 .thenReturn(Flux.just(ChatResponse.builder().eventType("CANCELLED").build()));
 
-        new GenerationRunner(
-                        engine,
-                        generations,
-                        conversations,
-                        usage,
-                        admission,
-                        null,
-                        new ConversationPromptService(null))
+        GenerationRunner.builder(engine, generations, conversations)
+                .usageSink(usage)
+                .admission(admission)
+                .promptService(new ConversationPromptService(null))
+                .build()
                 .start(created, new TenantId(1), 2);
 
         verify(admission)
@@ -225,14 +216,11 @@ class GenerationRunnerStreamTest {
                 .thenReturn(Flux.create(sink -> sink.onCancel(() -> providerCancelled.set(true))));
 
         GenerationRunner runner =
-                new GenerationRunner(
-                        engine,
-                        generations,
-                        conversations,
-                        new GenerationUsageSink() {},
-                        admission,
-                        null,
-                        new ConversationPromptService(null));
+                GenerationRunner.builder(engine, generations, conversations)
+                        .usageSink(new GenerationUsageSink() {})
+                        .admission(admission)
+                        .promptService(new ConversationPromptService(null))
+                        .build();
         runner.start(created, new TenantId(1), 2);
 
         runner.cancel("g1");
@@ -264,9 +252,12 @@ class GenerationRunnerStreamTest {
                 .scheduleWithFixedDelay(
                         any(Runnable.class), eq(0L), eq(333L), eq(TimeUnit.MILLISECONDS));
 
-        GenerationRunner runner = new GenerationRunner(
-                engine, generations, conversations, new GenerationUsageSink() {}, admission,
-                null, new ConversationPromptService(null), null, scheduler);
+        GenerationRunner runner = GenerationRunner.builder(engine, generations, conversations)
+                .usageSink(new GenerationUsageSink() {})
+                .admission(admission)
+                .promptService(new ConversationPromptService(null))
+                .scheduler(scheduler)
+                .build();
         runner.start(created, new TenantId(1), 2);
 
         runner.cancel("g1");
@@ -323,9 +314,12 @@ class GenerationRunnerStreamTest {
                         any(Runnable.class), eq(0L), eq(333L), eq(TimeUnit.MILLISECONDS));
         when(engine.stream(any())).thenReturn(Flux.never());
 
-        GenerationRunner runner = new GenerationRunner(
-                engine, generations, conversations, new GenerationUsageSink() {}, admission,
-                null, new ConversationPromptService(null), null, scheduler);
+        GenerationRunner runner = GenerationRunner.builder(engine, generations, conversations)
+                .usageSink(new GenerationUsageSink() {})
+                .admission(admission)
+                .promptService(new ConversationPromptService(null))
+                .scheduler(scheduler)
+                .build();
         runner.start(created, new TenantId(1), 2);
 
         verify(scheduler)
@@ -389,14 +383,12 @@ class GenerationRunnerStreamTest {
                                 ChatResponse.builder().eventType("DELTA").content("answer").build(),
                                 ChatResponse.builder().eventType("COMPLETED").build()));
 
-        new GenerationRunner(
-                        engine,
-                        generations,
-                        conversations,
-                        new GenerationUsageSink() {},
-                        admission,
-                        runtime,
-                        new ConversationPromptService(null))
+        GenerationRunner.builder(engine, generations, conversations)
+                .usageSink(new GenerationUsageSink() {})
+                .admission(admission)
+                .runtime(runtime)
+                .promptService(new ConversationPromptService(null))
+                .build()
                 .start(created, new TenantId(1), 2);
 
         verify(runtime, atLeastOnce())
@@ -445,14 +437,12 @@ class GenerationRunnerStreamTest {
                         anyString()))
                 .thenThrow(new IllegalStateException("runtime unavailable"));
 
-        new GenerationRunner(
-                        engine,
-                        generations,
-                        conversations,
-                        new GenerationUsageSink() {},
-                        admission,
-                        runtime,
-                        new ConversationPromptService(null))
+        GenerationRunner.builder(engine, generations, conversations)
+                .usageSink(new GenerationUsageSink() {})
+                .admission(admission)
+                .runtime(runtime)
+                .promptService(new ConversationPromptService(null))
+                .build()
                 .start(created, new TenantId(1), 2);
 
         verify(admission).release(any(), argThat(run -> run.status() == GenerationStatus.FAILED));

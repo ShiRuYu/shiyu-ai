@@ -22,6 +22,7 @@ import com.shiyu.ai.iam.implementation.port.repository.TenantRoleRepository;
 import com.shiyu.ai.iam.implementation.port.repository.UserRepository;
 import com.shiyu.ai.iam.implementation.port.repository.UserScopeRoleRepository;
 import com.shiyu.ai.iam.implementation.service.MenuService;
+import com.shiyu.ai.iam.implementation.utils.SaTokenHelper;
 import com.shiyu.ai.iam.implementation.request.UserRequest;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.TenantId;
@@ -41,7 +42,7 @@ class UserTenantAssignmentBoundaryTest {
         TenantRepository tenants = mock(TenantRepository.class);
         UserServiceImpl service = new UserServiceImpl(
                 users, mock(RoleRepository.class), assignments, tenants,
-                mock(TenantRoleRepository.class), mock(MenuService.class));
+                mock(TenantRoleRepository.class), mock(MenuService.class), mock(SaTokenHelper.class));
         ActorContext delegated = new ActorContext(
                 new TenantId(8L), new UserId(11L), null, "tenant_super",
                 new TenantId(7L), "PARENT_SUPER_ADMIN", false);
@@ -62,7 +63,7 @@ class UserTenantAssignmentBoundaryTest {
         RoleRepository roles = mock(RoleRepository.class);
         UserServiceImpl service = new UserServiceImpl(users, roles,
                 mock(UserScopeRoleRepository.class), mock(TenantRepository.class),
-                mock(TenantRoleRepository.class), mock(MenuService.class));
+                mock(TenantRoleRepository.class), mock(MenuService.class), mock(SaTokenHelper.class));
         ActorContext actor = new ActorContext(new TenantId(7), new UserId(11), false);
         UserRequest request = new UserRequest();
         UserBO user = new UserBO();
@@ -82,7 +83,7 @@ class UserTenantAssignmentBoundaryTest {
         RoleRepository roles = mock(RoleRepository.class);
         UserServiceImpl service = new UserServiceImpl(users, roles,
                 mock(UserScopeRoleRepository.class), mock(TenantRepository.class),
-                mock(TenantRoleRepository.class), mock(MenuService.class));
+                mock(TenantRoleRepository.class), mock(MenuService.class), mock(SaTokenHelper.class));
         ActorContext actor = new ActorContext(new TenantId(7), new UserId(11), false);
         UserRequest request = new UserRequest();
         UserBO patch = new UserBO();
@@ -109,7 +110,7 @@ class UserTenantAssignmentBoundaryTest {
         TenantRoleRepository tenantRoles = mock(TenantRoleRepository.class);
         UserServiceImpl service = new UserServiceImpl(
                 users, mock(RoleRepository.class), assignments, tenants, tenantRoles,
-                mock(MenuService.class));
+                mock(MenuService.class), mock(SaTokenHelper.class));
         ActorContext actor = new ActorContext(new TenantId(7), new UserId(11), false);
         UserScopeRoleBO grant = new UserScopeRoleBO();
         grant.setUserId(20L);

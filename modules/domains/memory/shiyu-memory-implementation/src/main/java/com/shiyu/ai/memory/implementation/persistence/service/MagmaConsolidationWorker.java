@@ -162,7 +162,8 @@ public class MagmaConsolidationWorker {
                 displayName,
                 displayName.toLowerCase(),
                 "{}");
-        edgeIfAbsent(tenant, eventId, entityId, "ENTITY", "about", 1.0, 1.0, "RULE", eventId);
+        edgeIfAbsent(
+                tenant, eventId, entityId, "ENTITY", MemoryRelationType.about, 1.0, 1.0, "RULE", eventId);
 
         String content = String.valueOf(event.get("CONTENT"));
         String namespace = String.valueOf(event.get("NAMESPACE"));
@@ -177,7 +178,7 @@ public class MagmaConsolidationWorker {
                                 eventId,
                                 rs.getString("ID"),
                                 "SEMANTIC",
-                                "similar",
+                                MemoryRelationType.similar,
                                 similarity,
                                 similarity,
                                 "RULE",
@@ -203,7 +204,15 @@ public class MagmaConsolidationWorker {
                             caused);
             if (exists != null && exists > 0)
                 edgeIfAbsent(
-                        tenant, caused, eventId, "CAUSAL", "causes", 1.0, 0.8, "DOMAIN", eventId);
+                        tenant,
+                                caused,
+                                eventId,
+                                "CAUSAL",
+                                MemoryRelationType.causes,
+                                1.0,
+                                0.8,
+                                "DOMAIN",
+                                eventId);
         }
     }
 
@@ -212,7 +221,7 @@ public class MagmaConsolidationWorker {
             String source,
             String target,
             String graph,
-            String relation,
+            MemoryRelationType relation,
             double weight,
             double confidence,
             String origin,
@@ -227,7 +236,7 @@ public class MagmaConsolidationWorker {
                         source,
                         target,
                         graph,
-                        relation);
+                        relation.code());
         if (exists != null && exists > 0) return;
         String edgeId =
                 UUID.nameUUIDFromBytes(
@@ -245,9 +254,9 @@ public class MagmaConsolidationWorker {
                                                 + ":"
                                                 + graph
                                                 + ":"
-                                                + relation.length()
+                                                + relation.code().length()
                                                 + ":"
-                                                + relation)
+                                                + relation.code())
                                         .getBytes(StandardCharsets.UTF_8))
                         .toString();
         jdbc.update(
@@ -275,7 +284,7 @@ public class MagmaConsolidationWorker {
                 source,
                 target,
                 graph,
-                relation,
+                relation.code(),
                 weight,
                 confidence,
                 origin,

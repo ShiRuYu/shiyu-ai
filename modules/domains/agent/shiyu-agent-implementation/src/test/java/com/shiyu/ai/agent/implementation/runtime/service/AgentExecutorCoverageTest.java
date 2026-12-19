@@ -28,7 +28,6 @@ import com.shiyu.ai.agent.implementation.checkpoint.CheckpointStore;
 import com.shiyu.ai.agent.implementation.execution.Execution;
 import com.shiyu.ai.agent.implementation.execution.ExecutionStatus;
 import com.shiyu.ai.agent.implementation.graph.Graph;
-import com.shiyu.ai.agent.implementation.timeout.TimeoutConfig;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.UserId;
@@ -230,11 +229,9 @@ class AgentExecutorCoverageTest {
         Execution execution = new Execution("agent-1", "v1", Map.of("input", "value"));
         long startedAt = System.currentTimeMillis();
         Execution result;
-        try (AgentExecutor executor =
-                new AgentExecutor(checkpoints, new TimeoutConfig(500, 60000))) {
-            result = executor.executeAgent(
-                    TENANT, DEFINITION, version(graph), execution.getInput(), execution);
-        }
+        AgentExecutor executor = new AgentExecutor(checkpoints, null, 500, 60000);
+        result = executor.executeAgent(
+                TENANT, DEFINITION, version(graph), execution.getInput(), execution);
         long elapsedMs = System.currentTimeMillis() - startedAt;
 
         assertEquals(ExecutionStatus.FAILED, result.getStatus());

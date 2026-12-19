@@ -31,6 +31,7 @@ import com.shiyu.ai.kernel.context.RoleId;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.UserId;
 import com.shiyu.ai.knowledge.implementation.application.EnterpriseDocumentService;
+import com.shiyu.ai.knowledge.implementation.application.EnterpriseDocumentIngestionService;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeAuditService;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeDocumentRelationService;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeSpaceService;
@@ -43,6 +44,9 @@ import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeDoc
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeDocumentVersionRepository;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeIngestionJobRepository;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeRecordRepository;
+import com.shiyu.ai.knowledge.implementation.domain.DocumentLifecycleStatus;
+import com.shiyu.ai.knowledge.implementation.domain.DocumentParseStatus;
+import com.shiyu.ai.knowledge.implementation.domain.IngestionJobStatus;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeSpaceRepository;
 
 import org.junit.jupiter.api.Test;
@@ -72,7 +76,6 @@ class EnterpriseDocumentServiceImplTenantTest {
                         documents,
                         mock(KnowledgeSpaceRepository.class),
                         mock(KnowledgeDocumentVersionRepository.class),
-                        mock(KnowledgeIngestionJobRepository.class),
                         mock(KnowledgeRecordRepository.class),
                         spaces,
                         mock(KnowledgeAuditService.class),
@@ -80,7 +83,8 @@ class EnterpriseDocumentServiceImplTenantTest {
                         mock(DocumentIngestionService.class),
                         mock(TransactionTemplateExecutor.class),
                         mock(StorageMetadataStore.class),
-                        mock(ObjectStorage.class));
+                        mock(ObjectStorage.class),
+                        new EnterpriseDocumentSupport(documents, mock(KnowledgeIngestionJobRepository.class)));
 
         ActorContext actor =
                 new ActorContext(new TenantId(1L), new UserId(7L), new RoleId(3L), false);
@@ -104,7 +108,6 @@ class EnterpriseDocumentServiceImplTenantTest {
                         documents,
                         mock(KnowledgeSpaceRepository.class),
                         mock(KnowledgeDocumentVersionRepository.class),
-                        mock(KnowledgeIngestionJobRepository.class),
                         mock(KnowledgeRecordRepository.class),
                         spaces,
                         mock(KnowledgeAuditService.class),
@@ -112,7 +115,8 @@ class EnterpriseDocumentServiceImplTenantTest {
                         mock(DocumentIngestionService.class),
                         mock(TransactionTemplateExecutor.class),
                         mock(StorageMetadataStore.class),
-                        mock(ObjectStorage.class));
+                        mock(ObjectStorage.class),
+                        new EnterpriseDocumentSupport(documents, mock(KnowledgeIngestionJobRepository.class)));
         var result = service.page(actor(1L), 5L, 1, 20, null, null, null);
         assertEquals(1, result.getItems().size());
         verify(spaces).requireAccess(5L, KnowledgeSpaceService.SpaceRole.VIEWER, actor(1L));
@@ -128,22 +132,18 @@ class EnterpriseDocumentServiceImplTenantTest {
         duplicate.setTitle("Guide");
         duplicate.setCurrentVersionId(3L);
         when(documents.findBySpaceAndChecksum(new TenantId(1L), 5L, "sha")).thenReturn(duplicate);
-        EnterpriseDocumentServiceImpl service =
-                new EnterpriseDocumentServiceImpl(
+        EnterpriseDocumentIngestionServiceImpl service =
+                new EnterpriseDocumentIngestionServiceImpl(
                         documents,
                         mock(KnowledgeSpaceRepository.class),
                         mock(KnowledgeDocumentVersionRepository.class),
                         mock(KnowledgeIngestionJobRepository.class),
-                        mock(KnowledgeRecordRepository.class),
                         spaces,
                         mock(KnowledgeAuditService.class),
-                        mock(KnowledgeDocumentRelationService.class),
-                        mock(DocumentIngestionService.class),
-                        mock(TransactionTemplateExecutor.class),
                         mock(StorageMetadataStore.class),
-                        mock(ObjectStorage.class));
+                        new EnterpriseDocumentSupport(documents, mock(KnowledgeIngestionJobRepository.class)));
         var request =
-                new EnterpriseDocumentService.StoredFileRequest(
+                new EnterpriseDocumentIngestionService.StoredFileRequest(
                         5L,
                         "Guide",
                         "guide.pdf",
@@ -203,19 +203,18 @@ class EnterpriseDocumentServiceImplTenantTest {
                         })
                 .when(jobRepository)
                 .insertJob(eq(new TenantId(1L)), any());
-        EnterpriseDocumentServiceImpl service =
-                new EnterpriseDocumentServiceImpl(
+        EnterpriseDocumentIngestionServiceImpl service =
+                new EnterpriseDocumentIngestionServiceImpl(
                         documents,
-                        spaceRepository,                        versionRepository,                        jobRepository,                        recordRepository,
+                        spaceRepository,
+                        versionRepository,
+                        jobRepository,
                         spaces,
                         audit,
-                        mock(KnowledgeDocumentRelationService.class),
-                        mock(DocumentIngestionService.class),
-                        mock(TransactionTemplateExecutor.class),
                         metadata,
-                        mock(ObjectStorage.class));
+                        new EnterpriseDocumentSupport(documents, jobRepository));
         var request =
-                new EnterpriseDocumentService.StoredFileRequest(
+                new EnterpriseDocumentIngestionService.StoredFileRequest(
                         5L,
                         "Guide",
                         "guide.PDF",
@@ -240,23 +239,19 @@ class EnterpriseDocumentServiceImplTenantTest {
         when(documents.findBySpaceAndChecksum(new TenantId(1L), 5L, "sha-failed")).thenReturn(null);
         when(metadata.findObjectByKey(1L, "objects/failed")).thenReturn(java.util.Optional.empty());
         when(documents.insert(eq(new TenantId(1L)), any(KnowledgeDocumentBO.class))).thenReturn(0);
-        EnterpriseDocumentServiceImpl service =
-                new EnterpriseDocumentServiceImpl(
+        EnterpriseDocumentIngestionServiceImpl service =
+                new EnterpriseDocumentIngestionServiceImpl(
                         documents,
                         mock(KnowledgeSpaceRepository.class),
                         mock(KnowledgeDocumentVersionRepository.class),
                         mock(KnowledgeIngestionJobRepository.class),
-                        mock(KnowledgeRecordRepository.class),
                         spaces,
                         mock(KnowledgeAuditService.class),
-                        mock(KnowledgeDocumentRelationService.class),
-                        mock(DocumentIngestionService.class),
-                        mock(TransactionTemplateExecutor.class),
                         metadata,
-                        mock(ObjectStorage.class));
+                        new EnterpriseDocumentSupport(documents, mock(KnowledgeIngestionJobRepository.class)));
 
         var request =
-                new EnterpriseDocumentService.StoredFileRequest(
+                new EnterpriseDocumentIngestionService.StoredFileRequest(
                         5L,
                         "Failed",
                         "failed.txt",
@@ -279,8 +274,8 @@ class EnterpriseDocumentServiceImplTenantTest {
         KnowledgeSpaceService spaces = mock(KnowledgeSpaceService.class);
         KnowledgeAuditService audit = mock(KnowledgeAuditService.class);
         DocumentIngestionService ingestion = mock(DocumentIngestionService.class);
-        KnowledgeDocumentBO document = document(10L, 5L, 9L, "DRAFT", "READY");
-        KnowledgeDocumentVersionBO version = version(9L, 10L, 1, "DRAFT", "READY");
+        KnowledgeDocumentBO document = document(10L, 5L, 9L, DocumentLifecycleStatus.DRAFT, DocumentParseStatus.READY);
+        KnowledgeDocumentVersionBO version = version(9L, 10L, 1, DocumentLifecycleStatus.DRAFT, DocumentParseStatus.READY);
         when(documents.selectById(new TenantId(1L), 10L)).thenReturn(document);
         when(ingestion.hasChunks(new TenantId(1L), 10L, 9L)).thenReturn(true);
         when(ingestion.copyVersionChunks(new TenantId(1L), 10L, 9L, 11L)).thenReturn(true);
@@ -296,20 +291,23 @@ class EnterpriseDocumentServiceImplTenantTest {
         EnterpriseDocumentServiceImpl service =
                 new EnterpriseDocumentServiceImpl(
                         documents,
-                        spaceRepository,                        versionRepository,                        jobRepository,                        recordRepository,
+                        spaceRepository,
+                        versionRepository,
+                        recordRepository,
                         spaces,
                         audit,
                         mock(KnowledgeDocumentRelationService.class),
                         ingestion,
                         mock(TransactionTemplateExecutor.class),
                         mock(StorageMetadataStore.class),
-                        mock(ObjectStorage.class));
+                        mock(ObjectStorage.class),
+                        new EnterpriseDocumentSupport(documents, jobRepository));
 
         assertEquals(
                 "REVIEWING", service.submit(actor(1L), 10L, "please review").lifecycleStatus());
-        document.setLifecycleStatus("REVIEWING");
+        document.setLifecycleStatus(DocumentLifecycleStatus.REVIEWING);
         assertEquals("DRAFT", service.reject(actor(1L), 10L, "needs changes").lifecycleStatus());
-        document.setLifecycleStatus("DRAFT");
+        document.setLifecycleStatus(DocumentLifecycleStatus.DRAFT);
         assertEquals(11L, service.rollback(actor(1L), 10L, 9L).currentVersionId());
         verify(ingestion).hasChunks(new TenantId(1L), 10L, 9L);
         verify(ingestion).copyVersionChunks(new TenantId(1L), 10L, 9L, 11L);
@@ -331,7 +329,7 @@ class EnterpriseDocumentServiceImplTenantTest {
         TransactionTemplateExecutor tx = mock(TransactionTemplateExecutor.class);
         StorageMetadataStore metadata = mock(StorageMetadataStore.class);
         ObjectStorage storage = mock(ObjectStorage.class);
-        KnowledgeDocumentBO document = document(10L, 5L, 9L, "DRAFT", "PENDING");
+        KnowledgeDocumentBO document = document(10L, 5L, 9L, DocumentLifecycleStatus.DRAFT, DocumentParseStatus.PENDING);
         document.setTenantId(1L);
         document.setObjectKey("objects/doc");
         when(documents.selectById(new TenantId(1L), 10L)).thenReturn(document);
@@ -339,14 +337,17 @@ class EnterpriseDocumentServiceImplTenantTest {
         EnterpriseDocumentServiceImpl service =
                 new EnterpriseDocumentServiceImpl(
                         documents,
-                        spaceRepository,                        versionRepository,                        jobRepository,                        recordRepository,
+                        spaceRepository,
+                        versionRepository,
+                        recordRepository,
                         spaces,
                         audit,
                         relations,
                         ingestion,
                         tx,
                         metadata,
-                        storage);
+                        storage,
+                        new EnterpriseDocumentSupport(documents, jobRepository));
         assertThrows(ServiceException.class, () -> service.publish(actor(1L), 10L, "publish"));
         when(tx.execute(any(), any()))
                 .thenAnswer(
@@ -403,19 +404,18 @@ class EnterpriseDocumentServiceImplTenantTest {
                 .when(versionRepository)
                 .insertVersion(eq(new TenantId(1L)), any(KnowledgeDocumentVersionBO.class));
 
-        EnterpriseDocumentServiceImpl service =
-                new EnterpriseDocumentServiceImpl(
+        EnterpriseDocumentIngestionServiceImpl service =
+                new EnterpriseDocumentIngestionServiceImpl(
                         documents,
-                        spaceRepository,                        versionRepository,                        jobRepository,                        recordRepository,
+                        spaceRepository,
+                        versionRepository,
+                        jobRepository,
                         spaces,
                         audit,
-                        mock(KnowledgeDocumentRelationService.class),
-                        mock(DocumentIngestionService.class),
-                        mock(TransactionTemplateExecutor.class),
                         metadata,
-                        mock(ObjectStorage.class));
+                        new EnterpriseDocumentSupport(documents, jobRepository));
         var request =
-                new EnterpriseDocumentService.StoredFileRequest(
+                new EnterpriseDocumentIngestionService.StoredFileRequest(
                         5L,
                         "Guide",
                         "guide.txt",
@@ -439,19 +439,22 @@ class EnterpriseDocumentServiceImplTenantTest {
         KnowledgeIngestionJobRepository jobRepository = mock(KnowledgeIngestionJobRepository.class);
         KnowledgeRecordRepository recordRepository = mock(KnowledgeRecordRepository.class);
         KnowledgeSpaceService spaces = mock(KnowledgeSpaceService.class);
-        KnowledgeDocumentBO document = document(10L, 5L, 9L, "DRAFT", "READY");
+        KnowledgeDocumentBO document = document(10L, 5L, 9L, DocumentLifecycleStatus.DRAFT, DocumentParseStatus.READY);
         when(documents.selectById(new TenantId(1L), 10L)).thenReturn(document);
         EnterpriseDocumentServiceImpl service =
                 new EnterpriseDocumentServiceImpl(
                         documents,
-                        spaceRepository,                        versionRepository,                        jobRepository,                        recordRepository,
+                        spaceRepository,
+                        versionRepository,
+                        recordRepository,
                         spaces,
                         mock(KnowledgeAuditService.class),
                         mock(KnowledgeDocumentRelationService.class),
                         mock(DocumentIngestionService.class),
                         mock(TransactionTemplateExecutor.class),
                         mock(StorageMetadataStore.class),
-                        mock(ObjectStorage.class));
+                        mock(ObjectStorage.class),
+                        new EnterpriseDocumentSupport(documents, jobRepository));
         assertThrows(ServiceException.class, () -> service.approve(actor(1L), 10L, "approve"));
         assertThrows(ServiceException.class, () -> service.rollback(actor(1L), 10L, 999L));
     }
@@ -466,7 +469,7 @@ class EnterpriseDocumentServiceImplTenantTest {
         KnowledgeRecordRepository recordRepository = mock(KnowledgeRecordRepository.class);
         KnowledgeSpaceService spaces = mock(KnowledgeSpaceService.class);
         KnowledgeDocumentRelationService relations = mock(KnowledgeDocumentRelationService.class);
-        KnowledgeDocumentBO document = document(10L, 5L, 9L, "REVIEWING", "READY");
+        KnowledgeDocumentBO document = document(10L, 5L, 9L, DocumentLifecycleStatus.REVIEWING, DocumentParseStatus.READY);
         KnowledgeSpaceBO space = new KnowledgeSpaceBO();
         space.setId(5L);
         space.setTenantId(1L);
@@ -476,18 +479,21 @@ class EnterpriseDocumentServiceImplTenantTest {
         when(spaceRepository.findSpace(new TenantId(1L), 5L)).thenReturn(space);
         when(relations.listPointIds(actor(1L), 10L)).thenReturn(List.of(7L));
         when(versionRepository.findVersion(new TenantId(1L), 9L))
-                .thenReturn(version(9L, 10L, 1, "REVIEWING", "READY"));
+                .thenReturn(version(9L, 10L, 1, DocumentLifecycleStatus.REVIEWING, DocumentParseStatus.READY));
         EnterpriseDocumentServiceImpl service =
                 new EnterpriseDocumentServiceImpl(
                         documents,
-                        spaceRepository,                        versionRepository,                        jobRepository,                        recordRepository,
+                        spaceRepository,
+                        versionRepository,
+                        recordRepository,
                         spaces,
                         mock(KnowledgeAuditService.class),
                         relations,
                         mock(DocumentIngestionService.class),
                         mock(TransactionTemplateExecutor.class),
                         mock(StorageMetadataStore.class),
-                        mock(ObjectStorage.class));
+                        mock(ObjectStorage.class),
+                        new EnterpriseDocumentSupport(documents, jobRepository));
 
         TransactionSynchronizationManager.initSynchronization();
         EnterpriseDocumentService.DocumentView result;
@@ -509,21 +515,24 @@ class EnterpriseDocumentServiceImplTenantTest {
                 mock(KnowledgeDocumentVersionRepository.class);
         KnowledgeIngestionJobRepository jobRepository = mock(KnowledgeIngestionJobRepository.class);
         KnowledgeRecordRepository recordRepository = mock(KnowledgeRecordRepository.class);
-        KnowledgeDocumentBO document = document(10L, 5L, 9L, "REVIEWING", "READY");
-        KnowledgeDocumentVersionBO version = version(9L, 10L, 1, "REVIEWING", "READY");
+        KnowledgeDocumentBO document = document(10L, 5L, 9L, DocumentLifecycleStatus.REVIEWING, DocumentParseStatus.READY);
+        KnowledgeDocumentVersionBO version = version(9L, 10L, 1, DocumentLifecycleStatus.REVIEWING, DocumentParseStatus.READY);
         when(documents.selectById(new TenantId(1L), 10L)).thenReturn(document);
         when(versionRepository.findVersion(new TenantId(1L), 9L)).thenReturn(version);
         EnterpriseDocumentServiceImpl service =
                 new EnterpriseDocumentServiceImpl(
                         documents,
-                        spaceRepository,                        versionRepository,                        jobRepository,                        recordRepository,
+                        spaceRepository,
+                        versionRepository,
+                        recordRepository,
                         mock(KnowledgeSpaceService.class),
                         mock(KnowledgeAuditService.class),
                         mock(KnowledgeDocumentRelationService.class),
                         mock(DocumentIngestionService.class),
                         mock(TransactionTemplateExecutor.class),
                         mock(StorageMetadataStore.class),
-                        mock(ObjectStorage.class));
+                        mock(ObjectStorage.class),
+                        new EnterpriseDocumentSupport(documents, jobRepository));
 
         TransactionSynchronizationManager.initSynchronization();
         try {
@@ -537,7 +546,7 @@ class EnterpriseDocumentServiceImplTenantTest {
         verify(jobRepository).insertJob(eq(new TenantId(1L)), job.capture());
         assertEquals("INDEX_REBUILD", job.getValue().getJobType());
         assertEquals(5L, job.getValue().getSpaceId());
-        assertEquals("PENDING", job.getValue().getJobStatus());
+        assertEquals(IngestionJobStatus.PENDING, job.getValue().getJobStatus());
     }
 
     @Test
@@ -584,16 +593,29 @@ class EnterpriseDocumentServiceImplTenantTest {
         EnterpriseDocumentServiceImpl service =
                 new EnterpriseDocumentServiceImpl(
                         documents,
-                        spaceRepository,                        versionRepository,                        jobRepository,                        recordRepository,
+                        spaceRepository,
+                        versionRepository,
+                        recordRepository,
                         spaces,
                         audit,
                         relations,
                         ingestion,
                         tx,
                         metadata,
-                        storage);
+                        storage,
+                        new EnterpriseDocumentSupport(documents, jobRepository));
+        EnterpriseDocumentIngestionServiceImpl ingestionRegistration =
+                new EnterpriseDocumentIngestionServiceImpl(
+                        documents,
+                        spaceRepository,
+                        versionRepository,
+                        jobRepository,
+                        spaces,
+                        audit,
+                        metadata,
+                        new EnterpriseDocumentSupport(documents, jobRepository));
         var request =
-                new EnterpriseDocumentService.StoredFileRequest(
+                new EnterpriseDocumentIngestionService.StoredFileRequest(
                         5L,
                         "Existing",
                         "readme",
@@ -602,12 +624,12 @@ class EnterpriseDocumentServiceImplTenantTest {
                         "text/plain",
                         4L,
                         "sha-existing");
-        assertEquals(30L, service.registerStoredFile(actor, request).jobId());
+        assertEquals(30L, ingestionRegistration.registerStoredFile(actor, request).jobId());
         verify(documents, never()).selectById(new TenantId(1L), null);
         assertThrows(ServiceException.class, () -> service.get(null, 31L));
 
-        KnowledgeDocumentBO published = document(40L, 5L, 41L, "PUBLISHED", "READY");
-        KnowledgeDocumentVersionBO source = version(41L, 40L, 1, "PUBLISHED", "READY");
+        KnowledgeDocumentBO published = document(40L, 5L, 41L, DocumentLifecycleStatus.PUBLISHED, DocumentParseStatus.READY);
+        KnowledgeDocumentVersionBO source = version(41L, 40L, 1, DocumentLifecycleStatus.PUBLISHED, DocumentParseStatus.READY);
         when(documents.selectById(new TenantId(1L), 40L)).thenReturn(published);
         when(versionRepository.findVersion(new TenantId(1L), 41L)).thenReturn(source);
         when(ingestion.hasChunks(new TenantId(1L), 40L, 41L)).thenReturn(true);
@@ -631,9 +653,9 @@ class EnterpriseDocumentServiceImplTenantTest {
         } finally {
             TransactionSynchronizationManager.clearSynchronization();
         }
-        published.setLifecycleStatus("PUBLISHED");
+        published.setLifecycleStatus(DocumentLifecycleStatus.PUBLISHED);
         when(versionRepository.findVersion(new TenantId(1L), 42L))
-                .thenReturn(version(42L, 40L, 2, "PUBLISHED", "READY"));
+                .thenReturn(version(42L, 40L, 2, DocumentLifecycleStatus.PUBLISHED, DocumentParseStatus.READY));
         TransactionSynchronizationManager.initSynchronization();
         try {
             assertEquals("ARCHIVED", service.archive(actor, 40L, "archive").lifecycleStatus());
@@ -643,10 +665,10 @@ class EnterpriseDocumentServiceImplTenantTest {
             TransactionSynchronizationManager.clearSynchronization();
         }
 
-        published.setLifecycleStatus("REVIEWING");
-        published.setParseStatus("READY");
+        published.setLifecycleStatus(DocumentLifecycleStatus.REVIEWING);
+        published.setParseStatus(DocumentParseStatus.READY);
         when(versionRepository.findVersion(new TenantId(1L), 42L))
-                .thenReturn(version(42L, 40L, 2, "REVIEWING", "READY"));
+                .thenReturn(version(42L, 40L, 2, DocumentLifecycleStatus.REVIEWING, DocumentParseStatus.READY));
         TransactionSynchronizationManager.initSynchronization();
         try {
             assertEquals("PUBLISHED", service.approve(actor, 40L, "approve").lifecycleStatus());
@@ -655,7 +677,7 @@ class EnterpriseDocumentServiceImplTenantTest {
         } finally {
             TransactionSynchronizationManager.clearSynchronization();
         }
-        published.setLifecycleStatus("REVIEWING");
+        published.setLifecycleStatus(DocumentLifecycleStatus.REVIEWING);
         assertEquals("DRAFT", service.reject(actor, 40L, "reject").lifecycleStatus());
 
         KnowledgeSpaceBO requiredBinding = new KnowledgeSpaceBO();
@@ -681,7 +703,11 @@ class EnterpriseDocumentServiceImplTenantTest {
     }
 
     private static KnowledgeDocumentBO document(
-            Long id, Long spaceId, Long versionId, String lifecycle, String parse) {
+            Long id,
+            Long spaceId,
+            Long versionId,
+            DocumentLifecycleStatus lifecycle,
+            DocumentParseStatus parse) {
         KnowledgeDocumentBO value = new KnowledgeDocumentBO();
         value.setId(id);
         value.setTenantId(1L);
@@ -694,7 +720,11 @@ class EnterpriseDocumentServiceImplTenantTest {
     }
 
     private static KnowledgeDocumentVersionBO version(
-            Long id, Long documentId, int versionNo, String lifecycle, String parse) {
+            Long id,
+            Long documentId,
+            int versionNo,
+            DocumentLifecycleStatus lifecycle,
+            DocumentParseStatus parse) {
         KnowledgeDocumentVersionBO value = new KnowledgeDocumentVersionBO();
         value.setId(id);
         value.setDocumentId(documentId);

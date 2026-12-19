@@ -3,6 +3,8 @@ import com.shiyu.ai.agent.implementation.runtime.port.AgentRuntime;
 import com.shiyu.ai.agent.implementation.runtime.service.AgentRuntimeImpl;
 import com.shiyu.ai.agent.implementation.runtime.service.AiRuntimeService;
 
+import com.shiyu.ai.agent.contract.node.DefaultNodeExecutionPolicy;
+import com.shiyu.ai.agent.contract.node.NodeExecutionPolicy;
 import com.shiyu.ai.agent.contract.runtime.*;
 import com.shiyu.ai.agent.implementation.cache.AgentCacheManager;
 import com.shiyu.ai.agent.implementation.cache.AgentLoader;
@@ -31,6 +33,16 @@ public class AgentRuntimeConfiguration {
      * @param approvals 管理高风险工具审批
      * @return 已连接上述依赖的 Agent 运行时
      */
+    /**
+     * 节点与图执行共用的重试/超时策略单例，节点工厂与图执行器注入同一实例。
+     *
+     * @return 共享的重试/超时策略
+     */
+    @Bean
+    public NodeExecutionPolicy nodeExecutionPolicy() {
+        return DefaultNodeExecutionPolicy.shared();
+    }
+
     @Bean
     public AgentRuntime agentRuntime(
             AgentCacheManager cacheManager,
@@ -39,7 +51,8 @@ public class AgentRuntimeConfiguration {
             AgentCheckpointRepository checkpointRepository,
             EventPublisher eventPublisher,
             AiRuntimeService runtime,
-            com.shiyu.ai.agent.implementation.runtime.service.ToolApprovalService approvals) {
+            com.shiyu.ai.agent.implementation.runtime.service.ToolApprovalService approvals,
+            NodeExecutionPolicy executionPolicy) {
         return new AgentRuntimeImpl(
                 cacheManager,
                 agentLoader,
@@ -47,6 +60,7 @@ public class AgentRuntimeConfiguration {
                 checkpointRepository,
                 eventPublisher,
                 runtime,
-                approvals);
+                approvals,
+                executionPolicy);
     }
 }

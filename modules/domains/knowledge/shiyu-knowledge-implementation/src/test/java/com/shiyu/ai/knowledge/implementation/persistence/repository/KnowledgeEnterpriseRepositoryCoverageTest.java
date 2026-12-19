@@ -10,6 +10,7 @@ import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.TenantScope;
 import com.shiyu.ai.knowledge.implementation.domain.model.*;
 import com.shiyu.ai.knowledge.implementation.persistence.dataobject.*;
+import com.shiyu.ai.knowledge.implementation.domain.IngestionJobStatus;
 import com.shiyu.ai.knowledge.implementation.persistence.mapper.*;
 
 import org.junit.jupiter.api.AfterEach;
@@ -138,7 +139,7 @@ class KnowledgeEnterpriseRepositoryCoverageTest {
             assertThrows(IllegalArgumentException.class, () -> repository.insertJob(TENANT, null));
             assertThrows(IllegalArgumentException.class, () -> repository.updateJob(TENANT, null));
             assertEquals(1, repository.pageJobsByTenant(TENANT, 1, 10, null, null).getTotal());
-            assertEquals(1, repository.pageJobsByTenant(TENANT, 1, 10, 2L, "PENDING").getTotal());
+            assertEquals(1, repository.pageJobsByTenant(TENANT, 1, 10, 2L, IngestionJobStatus.PENDING).getTotal());
             assertEquals(1, repository.pollPendingJobs(5).size());
             assertEquals(1, repository.findStaleJobs(java.time.LocalDateTime.now()).size());
 

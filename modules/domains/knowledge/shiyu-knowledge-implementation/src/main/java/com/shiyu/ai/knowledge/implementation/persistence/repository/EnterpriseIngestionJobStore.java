@@ -6,6 +6,9 @@ import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.common.mybatis.tenant.TenantQueryExecutor;
 import com.shiyu.ai.kernel.context.TenantId;
+import com.shiyu.ai.knowledge.implementation.domain.DocumentParseStatus;
+import com.shiyu.ai.knowledge.implementation.domain.IngestionJobStage;
+import com.shiyu.ai.knowledge.implementation.domain.IngestionJobStatus;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeDocumentVersionBO;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeIngestionJobBO;
 import com.shiyu.ai.knowledge.implementation.persistence.dataobject.KnowledgeDocumentDO;
@@ -83,12 +86,12 @@ final class EnterpriseIngestionJobStore extends KnowledgeEnterpriseRepositorySup
         requireTenant(tenantId);
         KnowledgeIngestionJobBO job = findJob(tenantId, jobId);
         if (job == null || !"INGEST".equals(job.getJobType())
-                || !"PENDING".equals(job.getJobStatus())) return null;
+                || job.getJobStatus() != IngestionJobStatus.PENDING) return null;
         long currentVersion = job.getLockVersion() == null ? 0L : job.getLockVersion();
         LocalDateTime now = LocalDateTime.now();
         KnowledgeIngestionJobDO update = new KnowledgeIngestionJobDO();
-        update.setJobStatus("RUNNING");
-        update.setStage("STARTING");
+        update.setJobStatus(IngestionJobStatus.RUNNING.code());
+        update.setStage(IngestionJobStage.STARTING.code());
         update.setProgress(1);
         update.setAttempts((job.getAttempts() == null ? 0 : job.getAttempts()) + 1);
         update.setErrorMessage(null);
@@ -103,12 +106,12 @@ final class EnterpriseIngestionJobStore extends KnowledgeEnterpriseRepositorySup
                                 .eq(KnowledgeIngestionJobDO::getTenantId, tenantId.value())
                                 .eq(KnowledgeIngestionJobDO::getId, jobId)
                                 .eq(KnowledgeIngestionJobDO::getJobType, "INGEST")
-                                .eq(KnowledgeIngestionJobDO::getJobStatus, "PENDING")
+                                .eq(KnowledgeIngestionJobDO::getJobStatus, IngestionJobStatus.PENDING.code())
                                 .eq(KnowledgeIngestionJobDO::getLockVersion, currentVersion)
                                 .eq(KnowledgeIngestionJobDO::getDelFlag, 0));
         if (affected != 1) return null;
-        job.setJobStatus("RUNNING");
-        job.setStage("STARTING");
+        job.setJobStatus(IngestionJobStatus.RUNNING);
+        job.setStage(IngestionJobStage.STARTING);
         job.setProgress(1);
         job.setAttempts(update.getAttempts());
         job.setErrorMessage(null);
@@ -126,8 +129,10 @@ final class EnterpriseIngestionJobStore extends KnowledgeEnterpriseRepositorySup
         boolean retry = job.getAttempts() < job.getMaxAttempts();
         LocalDateTime now = LocalDateTime.now();
         KnowledgeIngestionJobDO update = new KnowledgeIngestionJobDO();
-        update.setJobStatus(retry ? "PENDING" : "FAILED");
-        update.setStage(retry ? "RECOVERED" : "FAILED");
+        update.setJobStatus(
+                (retry ? IngestionJobStatus.PENDING : IngestionJobStatus.FAILED).code());
+        update.setStage(
+                (retry ? IngestionJobStage.RECOVERED : IngestionJobStage.FAILED).code());
         update.setErrorMessage("任务租约超时，等待恢复");
         update.setHeartbeatTime(now);
         update.setFinishedTime(retry ? null : now);
@@ -139,7 +144,7 @@ final class EnterpriseIngestionJobStore extends KnowledgeEnterpriseRepositorySup
                                 .eq(KnowledgeIngestionJobDO::getTenantId, tenantId.value())
                                 .eq(KnowledgeIngestionJobDO::getId, job.getId())
                                 .eq(KnowledgeIngestionJobDO::getJobType, "INGEST")
-                                .eq(KnowledgeIngestionJobDO::getJobStatus, "RUNNING")
+                                .eq(KnowledgeIngestionJobDO::getJobStatus, IngestionJobStatus.RUNNING.code())
                                 .eq(KnowledgeIngestionJobDO::getLockVersion, job.getLockVersion())
                                 .lt(KnowledgeIngestionJobDO::getHeartbeatTime, heartbeatBefore)
                                 .eq(KnowledgeIngestionJobDO::getDelFlag, 0));
@@ -147,7 +152,7 @@ final class EnterpriseIngestionJobStore extends KnowledgeEnterpriseRepositorySup
             return changed == 1;
         }
         KnowledgeDocumentDO documentUpdate = new KnowledgeDocumentDO();
-        documentUpdate.setParseStatus("FAILED");
+        documentUpdate.setParseStatus(DocumentParseStatus.FAILED.code());
         documentMapper.updateByQuery(
                 documentUpdate,
                 QueryWrapper.create()
@@ -155,7 +160,7 @@ final class EnterpriseIngestionJobStore extends KnowledgeEnterpriseRepositorySup
                         .eq(KnowledgeDocumentDO::getId, job.getDocumentId())
                         .eq(KnowledgeDocumentDO::getCurrentVersionId, job.getVersionId()));
         KnowledgeDocumentVersionDO versionUpdate = new KnowledgeDocumentVersionDO();
-        versionUpdate.setParseStatus("FAILED");
+        versionUpdate.setParseStatus(DocumentParseStatus.FAILED.code());
         versionMapper.updateByQuery(
                 versionUpdate,
                 QueryWrapper.create()
@@ -182,7 +187,7 @@ final class EnterpriseIngestionJobStore extends KnowledgeEnterpriseRepositorySup
                                 .eq(KnowledgeIngestionJobDO::getTenantId, tenantId.value())
                                 .eq(KnowledgeIngestionJobDO::getId, jobId)
                                 .eq(KnowledgeIngestionJobDO::getJobType, "INGEST")
-                                .eq(KnowledgeIngestionJobDO::getJobStatus, "RUNNING")
+                                .eq(KnowledgeIngestionJobDO::getJobStatus, IngestionJobStatus.RUNNING.code())
                                 .eq(KnowledgeIngestionJobDO::getLockVersion, lockVersion)
                                 .eq(KnowledgeIngestionJobDO::getDelFlag, 0))
                 == 1;
@@ -205,14 +210,14 @@ final class EnterpriseIngestionJobStore extends KnowledgeEnterpriseRepositorySup
                                 .eq(KnowledgeIngestionJobDO::getTenantId, tenantId.value())
                                 .eq(KnowledgeIngestionJobDO::getId, job.getId())
                                 .eq(KnowledgeIngestionJobDO::getJobType, "INGEST")
-                                .eq(KnowledgeIngestionJobDO::getJobStatus, "RUNNING")
+                                .eq(KnowledgeIngestionJobDO::getJobStatus, IngestionJobStatus.RUNNING.code())
                                 .eq(KnowledgeIngestionJobDO::getLockVersion, job.getLockVersion())
                                 .eq(KnowledgeIngestionJobDO::getDelFlag, 0))
                 == 1;
     }
 
     public boolean failClaimedIngestion(
-            TenantId tenantId, KnowledgeIngestionJobBO job, String documentParseStatus) {
+            TenantId tenantId, KnowledgeIngestionJobBO job, DocumentParseStatus documentParseStatus) {
         requireTenant(tenantId);
         if (job == null || job.getId() == null || job.getLockVersion() == null) return false;
         if (jobMapper.lockClaimedIngestionJob(
@@ -230,13 +235,14 @@ final class EnterpriseIngestionJobStore extends KnowledgeEnterpriseRepositorySup
                                 .eq(KnowledgeIngestionJobDO::getTenantId, tenantId.value())
                                 .eq(KnowledgeIngestionJobDO::getId, job.getId())
                                 .eq(KnowledgeIngestionJobDO::getJobType, "INGEST")
-                                .eq(KnowledgeIngestionJobDO::getJobStatus, "RUNNING")
+                                .eq(KnowledgeIngestionJobDO::getJobStatus, IngestionJobStatus.RUNNING.code())
                                 .eq(KnowledgeIngestionJobDO::getLockVersion, job.getLockVersion())
                                 .eq(KnowledgeIngestionJobDO::getDelFlag, 0));
         if (changed != 1) return false;
         com.shiyu.ai.knowledge.implementation.persistence.dataobject.KnowledgeDocumentDO documentUpdate =
                 new com.shiyu.ai.knowledge.implementation.persistence.dataobject.KnowledgeDocumentDO();
-        documentUpdate.setParseStatus(documentParseStatus);
+        documentUpdate.setParseStatus(
+                documentParseStatus == null ? null : documentParseStatus.code());
         documentMapper.updateByQuery(
                 documentUpdate,
                 QueryWrapper.create()
@@ -250,8 +256,12 @@ final class EnterpriseIngestionJobStore extends KnowledgeEnterpriseRepositorySup
         requireTenant(tenantId);
         if (job == null || job.getId() == null) return false;
         KnowledgeIngestionJobDO update = new KnowledgeIngestionJobDO();
-        update.setJobStatus("CANCELLED");
-        update.setStage("SUPERSEDED".equals(job.getStage()) ? "SUPERSEDED" : "CANCELLED");
+        update.setJobStatus(IngestionJobStatus.CANCELLED.code());
+        update.setStage(
+                (job.getStage() == IngestionJobStage.SUPERSEDED
+                                ? IngestionJobStage.SUPERSEDED
+                                : IngestionJobStage.CANCELLED)
+                        .code());
         update.setFinishedTime(LocalDateTime.now());
         update.setLockVersion((job.getLockVersion() == null ? 0L : job.getLockVersion()) + 1);
         return jobMapper.updateByQuery(
@@ -262,7 +272,10 @@ final class EnterpriseIngestionJobStore extends KnowledgeEnterpriseRepositorySup
                                 .eq(KnowledgeIngestionJobDO::getJobType, "INGEST")
                                 .eq(KnowledgeIngestionJobDO::getLockVersion,
                                         job.getLockVersion() == null ? 0L : job.getLockVersion())
-                                .in(KnowledgeIngestionJobDO::getJobStatus, "PENDING", "RUNNING")
+                                .in(
+                                KnowledgeIngestionJobDO::getJobStatus,
+                                IngestionJobStatus.PENDING.code(),
+                                IngestionJobStatus.RUNNING.code())
                                 .eq(KnowledgeIngestionJobDO::getDelFlag, 0))
                 == 1;
     }
@@ -286,7 +299,8 @@ final class EnterpriseIngestionJobStore extends KnowledgeEnterpriseRepositorySup
         com.shiyu.ai.knowledge.implementation.persistence.dataobject.KnowledgeDocumentDO docUpdate =
                 new com.shiyu.ai.knowledge.implementation.persistence.dataobject.KnowledgeDocumentDO();
         docUpdate.setContent(document.getContent());
-        docUpdate.setParseStatus(document.getParseStatus());
+        docUpdate.setParseStatus(
+                document.getParseStatus() == null ? null : document.getParseStatus().code());
         requireAffected(
                 documentMapper.updateByQuery(
                         docUpdate,
@@ -308,8 +322,8 @@ final class EnterpriseIngestionJobStore extends KnowledgeEnterpriseRepositorySup
                                 .eq(KnowledgeDocumentVersionDO::getDocumentId, job.getDocumentId())),
                 "publish ingested document version");
         KnowledgeIngestionJobDO completed = new KnowledgeIngestionJobDO();
-        completed.setJobStatus("SUCCEEDED");
-        completed.setStage("COMPLETED");
+        completed.setJobStatus(IngestionJobStatus.SUCCEEDED.code());
+        completed.setStage(IngestionJobStage.COMPLETED.code());
         completed.setProgress(100);
         completed.setHeartbeatTime(LocalDateTime.now());
         completed.setFinishedTime(LocalDateTime.now());
@@ -320,12 +334,12 @@ final class EnterpriseIngestionJobStore extends KnowledgeEnterpriseRepositorySup
                                 .eq(KnowledgeIngestionJobDO::getTenantId, tenantId.value())
                                 .eq(KnowledgeIngestionJobDO::getId, job.getId())
                                 .eq(KnowledgeIngestionJobDO::getJobType, "INGEST")
-                                .eq(KnowledgeIngestionJobDO::getJobStatus, "RUNNING")
+                                .eq(KnowledgeIngestionJobDO::getJobStatus, IngestionJobStatus.RUNNING.code())
                                 .eq(KnowledgeIngestionJobDO::getLockVersion, job.getLockVersion())
                                 .eq(KnowledgeIngestionJobDO::getDelFlag, 0)),
                 "complete claimed ingestion job");
-        job.setJobStatus("SUCCEEDED");
-        job.setStage("COMPLETED");
+        job.setJobStatus(IngestionJobStatus.SUCCEEDED);
+        job.setStage(IngestionJobStage.COMPLETED);
         job.setProgress(100);
         job.setHeartbeatTime(completed.getHeartbeatTime());
         job.setFinishedTime(completed.getFinishedTime());
@@ -333,7 +347,7 @@ final class EnterpriseIngestionJobStore extends KnowledgeEnterpriseRepositorySup
     }
 
     public PageData<KnowledgeIngestionJobBO> pageJobsByTenant(
-            TenantId tenantId, int pageNum, int pageSize, Long spaceId, String status) {
+            TenantId tenantId, int pageNum, int pageSize, Long spaceId, IngestionJobStatus status) {
         requireTenant(tenantId);
         QueryWrapper query =
                 QueryWrapper.create()
@@ -342,8 +356,8 @@ final class EnterpriseIngestionJobStore extends KnowledgeEnterpriseRepositorySup
         if (spaceId != null) {
             query.eq(KnowledgeIngestionJobDO::getSpaceId, spaceId);
         }
-        if (status != null && !status.isBlank()) {
-            query.eq(KnowledgeIngestionJobDO::getJobStatus, status);
+        if (status != null) {
+            query.eq(KnowledgeIngestionJobDO::getJobStatus, status.code());
         }
         Page<KnowledgeIngestionJobDO> page =
                 jobMapper.paginate(
@@ -361,7 +375,7 @@ final class EnterpriseIngestionJobStore extends KnowledgeEnterpriseRepositorySup
                                         QueryWrapper.create()
                                                 .eq(
                                                         KnowledgeIngestionJobDO::getJobStatus,
-                                                        "PENDING")
+                                                        IngestionJobStatus.PENDING.code())
                                                 .eq(KnowledgeIngestionJobDO::getJobType, "INGEST")
                                                 .eq(KnowledgeIngestionJobDO::getDelFlag, 0)
                                                 .orderBy(
@@ -379,7 +393,7 @@ final class EnterpriseIngestionJobStore extends KnowledgeEnterpriseRepositorySup
                                         QueryWrapper.create()
                                                 .eq(
                                                         KnowledgeIngestionJobDO::getJobStatus,
-                                                        "RUNNING")
+                                                        IngestionJobStatus.RUNNING.code())
                                                 .eq(KnowledgeIngestionJobDO::getJobType, "INGEST")
                                                 .lt(
                                                         KnowledgeIngestionJobDO::getHeartbeatTime,

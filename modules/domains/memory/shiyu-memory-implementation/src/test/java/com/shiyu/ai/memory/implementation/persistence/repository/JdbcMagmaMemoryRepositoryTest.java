@@ -81,7 +81,7 @@ class JdbcMagmaMemoryRepositoryTest {
                         "e1",
                         "n1",
                         GraphType.ENTITY,
-                        "about",
+                        MemoryRelationType.about,
                         true,
                         .9,
                         .8,

@@ -1,5 +1,7 @@
 package com.shiyu.ai.education.implementation.application.impl;
 
+import com.shiyu.ai.education.implementation.domain.RecordType;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
@@ -102,18 +104,18 @@ class AnalyticsServiceImplTest {
 
         StudyRecordBO practice = new StudyRecordBO();
         practice.setKnowledgeId(20L);
-        practice.setRecordType("PRACTICE");
+        practice.setRecordType(RecordType.PRACTICE);
         practice.setAccuracy(0.8);
         practice.setDurationSec(1800);
         practice.setCreateTime(LocalDateTime.now());
         StudyRecordBO learn = new StudyRecordBO();
         learn.setKnowledgeId(21L);
-        learn.setRecordType("LEARN");
+        learn.setRecordType(RecordType.LEARN);
         learn.setAccuracy(1.0);
         learn.setDurationSec(600);
         learn.setCreateTime(LocalDateTime.now());
         StudyRecordBO sparse = new StudyRecordBO();
-        sparse.setRecordType("READ");
+        sparse.setRecordType(RecordType.REVIEW);
         when(records.selectByStudent(ACTOR.tenantId(), 10L))
                 .thenReturn(List.of(practice, learn, sparse));
         OverviewResponse overview = service.getOverview(ACTOR, 10L);

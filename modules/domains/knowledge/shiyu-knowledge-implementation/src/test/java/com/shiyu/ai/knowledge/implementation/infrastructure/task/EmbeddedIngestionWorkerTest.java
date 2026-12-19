@@ -15,12 +15,16 @@ import com.shiyu.ai.common.thread.api.ThreadPoolManager;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.TenantScope;
 import com.shiyu.ai.knowledge.implementation.application.port.document.DocumentParser;
+import com.shiyu.ai.knowledge.implementation.application.port.document.DocumentParserRegistry;
 import com.shiyu.ai.knowledge.implementation.application.service.rag.DocumentIngestionService;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeDocumentBO;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeDocumentVersionBO;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeIngestionJobBO;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeDocumentRepository;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeDocumentVersionRepository;
+import com.shiyu.ai.knowledge.implementation.domain.DocumentParseStatus;
+import com.shiyu.ai.knowledge.implementation.domain.IngestionJobStage;
+import com.shiyu.ai.knowledge.implementation.domain.IngestionJobStatus;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeIngestionJobRepository;
 
 import org.junit.jupiter.api.Test;
@@ -90,7 +94,7 @@ class EmbeddedIngestionWorkerTest {
         ThreadPoolManager pools = mock(ThreadPoolManager.class);
         ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
         ExecutorService executor = mock(ExecutorService.class);
-        KnowledgeIngestionJobBO stale = job(1L, 7L, 8L, 9L, "RUNNING", 10, 3);
+        KnowledgeIngestionJobBO stale = job(1L, 7L, 8L, 9L, IngestionJobStatus.RUNNING, 10, 3);
         stale.setLockVersion(1L);
         when(enterprise.findStaleJobs(any())).thenReturn(List.of(stale));
         when(enterprise.recoverStaleIngestionJob(eq(new TenantId(10L)), eq(stale), any()))
@@ -127,7 +131,7 @@ class EmbeddedIngestionWorkerTest {
         KnowledgeIngestionJobRepository enterprise = mock(KnowledgeIngestionJobRepository.class);
         KnowledgeDocumentVersionRepository versions = mock(KnowledgeDocumentVersionRepository.class);
         ExecutorService executor = mock(ExecutorService.class);
-        KnowledgeIngestionJobBO pending = job(5L, 7L, 8L, 9L, "PENDING", 0, 2);
+        KnowledgeIngestionJobBO pending = job(5L, 7L, 8L, 9L, IngestionJobStatus.PENDING, 0, 2);
         when(enterprise.pollPendingJobs(2)).thenReturn(List.of(pending));
         EmbeddedIngestionWorker worker =
                 worker(
@@ -161,7 +165,7 @@ class EmbeddedIngestionWorkerTest {
         ObjectStorage storage = mock(ObjectStorage.class);
         ContentSecurityScanner scanner = mock(ContentSecurityScanner.class);
         DocumentParser parser = mock(DocumentParser.class);
-        KnowledgeIngestionJobBO job = job(2L, 7L, 8L, 9L, "PENDING", 0, 3);
+        KnowledgeIngestionJobBO job = job(2L, 7L, 8L, 9L, IngestionJobStatus.PENDING, 0, 3);
         KnowledgeDocumentBO document = document(8L, "TXT");
         KnowledgeDocumentVersionBO version = version(9L, "obj");
         stubClaim(enterprise, job);
@@ -190,9 +194,9 @@ class EmbeddedIngestionWorkerTest {
                         mock(ThreadPoolManager.class));
 
         invokeExecute(worker, new TenantId(10L), 2L);
-        assertEquals("SUCCEEDED", job.getJobStatus());
-        assertEquals("READY", document.getParseStatus());
-        assertEquals("READY", version.getParseStatus());
+        assertEquals(IngestionJobStatus.SUCCEEDED, job.getJobStatus());
+        assertEquals(DocumentParseStatus.READY, document.getParseStatus());
+        assertEquals(DocumentParseStatus.READY, version.getParseStatus());
         verify(ingestion)
                 .ingestIfClaimed(
                         any(com.shiyu.ai.kernel.context.ActorContext.class),
@@ -214,7 +218,7 @@ class EmbeddedIngestionWorkerTest {
         DocumentIngestionService ingestion = mock(DocumentIngestionService.class);
         ObjectStorage storage = mock(ObjectStorage.class);
         DocumentParser textParser = mock(DocumentParser.class);
-        KnowledgeIngestionJobBO job = job(6L, 7L, 8L, 9L, "PENDING", 0, 1);
+        KnowledgeIngestionJobBO job = job(6L, 7L, 8L, 9L, IngestionJobStatus.PENDING, 0, 1);
         KnowledgeDocumentBO document = document(8L, "REFERENCE");
         KnowledgeDocumentVersionBO version = version(9L, "missing");
         version.setContent("stored text");
@@ -235,7 +239,7 @@ class EmbeddedIngestionWorkerTest {
                         mock(ScheduledExecutorService.class),
                         mock(ThreadPoolManager.class));
         invokeExecute(worker, new TenantId(10L), 6L);
-        assertEquals("SUCCEEDED", job.getJobStatus());
+        assertEquals(IngestionJobStatus.SUCCEEDED, job.getJobStatus());
         verify(textParser, never()).parse(any(byte[].class));
         verify(ingestion)
                 .ingestIfClaimed(
@@ -258,7 +262,7 @@ class EmbeddedIngestionWorkerTest {
         DocumentParser parser = mock(DocumentParser.class);
         KnowledgeDocumentBO document = document(8L, "TXT");
         KnowledgeDocumentVersionBO version = version(9L, "missing");
-        KnowledgeIngestionJobBO retry = job(3L, 7L, 8L, 9L, "PENDING", 1, 3);
+        KnowledgeIngestionJobBO retry = job(3L, 7L, 8L, 9L, IngestionJobStatus.PENDING, 1, 3);
         stubClaim(enterprise, retry);
         when(documents.selectById(new TenantId(10L), 8L)).thenReturn(document);
         when(versions.findVersion(new TenantId(10L), 9L)).thenReturn(version);
@@ -276,18 +280,18 @@ class EmbeddedIngestionWorkerTest {
                         mock(ScheduledExecutorService.class),
                         mock(ThreadPoolManager.class));
         invokeExecute(worker, new TenantId(10L), 3L);
-        assertEquals("PENDING", retry.getJobStatus());
-        assertEquals("RETRY_WAIT", retry.getStage());
+        assertEquals(IngestionJobStatus.PENDING, retry.getJobStatus());
+        assertEquals(IngestionJobStage.RETRY_WAIT, retry.getStage());
         assertEquals("文档处理失败，请稍后重试", retry.getErrorMessage());
         assertFalse(retry.getErrorMessage().contains("gone"));
         retry.setAttempts(3);
-        retry.setJobStatus("PENDING");
+        retry.setJobStatus(IngestionJobStatus.PENDING);
         invokeExecute(worker, new TenantId(10L), 3L);
-        assertEquals("FAILED", retry.getJobStatus());
-        assertEquals("FAILED", retry.getStage());
+        assertEquals(IngestionJobStatus.FAILED, retry.getJobStatus());
+        assertEquals(IngestionJobStage.FAILED, retry.getStage());
         assertEquals("文档处理失败，请稍后重试", retry.getErrorMessage());
-        verify(enterprise).failClaimedIngestion(eq(new TenantId(10L)), eq(retry), eq("PENDING"));
-        verify(enterprise).failClaimedIngestion(eq(new TenantId(10L)), eq(retry), eq("FAILED"));
+        verify(enterprise).failClaimedIngestion(eq(new TenantId(10L)), eq(retry), eq(DocumentParseStatus.PENDING));
+        verify(enterprise).failClaimedIngestion(eq(new TenantId(10L)), eq(retry), eq(DocumentParseStatus.FAILED));
 
         clearInvocations(storage);
         when(enterprise.claimIngestionJob(new TenantId(10L), 4L)).thenReturn(null);
@@ -315,19 +319,19 @@ class EmbeddedIngestionWorkerTest {
         when(enterprise.claimIngestionJob(new TenantId(10L), 99L)).thenReturn(null);
         invokeExecute(worker, new TenantId(10L), 99L);
 
-        KnowledgeIngestionJobBO running = job(100L, 7L, 8L, 9L, "RUNNING", 1, 2);
+        KnowledgeIngestionJobBO running = job(100L, 7L, 8L, 9L, IngestionJobStatus.RUNNING, 1, 2);
         when(enterprise.claimIngestionJob(new TenantId(10L), 100L)).thenReturn(null);
         invokeExecute(worker, new TenantId(10L), 100L);
         verify(documents, never()).selectById(any(TenantId.class), anyLong());
 
-        KnowledgeIngestionJobBO missing = job(101L, 7L, 8L, 9L, "PENDING", 2, 2);
+        KnowledgeIngestionJobBO missing = job(101L, 7L, 8L, 9L, IngestionJobStatus.PENDING, 2, 2);
         stubClaim(enterprise, missing);
         when(documents.selectById(new TenantId(10L), 8L)).thenReturn(null);
         invokeExecute(worker, new TenantId(10L), 101L);
-        assertEquals("FAILED", missing.getJobStatus());
-        assertEquals("FAILED", missing.getStage());
+        assertEquals(IngestionJobStatus.FAILED, missing.getJobStatus());
+        assertEquals(IngestionJobStage.FAILED, missing.getStage());
         verify(enterprise)
-                .failClaimedIngestion(eq(new TenantId(10L)), eq(missing), eq("FAILED"));
+                .failClaimedIngestion(eq(new TenantId(10L)), eq(missing), eq(DocumentParseStatus.FAILED));
     }
 
     @Test
@@ -338,7 +342,7 @@ class EmbeddedIngestionWorkerTest {
         DocumentIngestionService ingestion = mock(DocumentIngestionService.class);
         ObjectStorage storage = mock(ObjectStorage.class);
         DocumentParser parser = mock(DocumentParser.class);
-        KnowledgeIngestionJobBO blank = job(102L, 7L, 8L, 9L, "PENDING", 0, 1);
+        KnowledgeIngestionJobBO blank = job(102L, 7L, 8L, 9L, IngestionJobStatus.PENDING, 0, 1);
         KnowledgeDocumentBO document = document(8L, "markdown");
         KnowledgeDocumentVersionBO version = version(9L, "obj");
         stubClaim(enterprise, blank);
@@ -366,10 +370,10 @@ class EmbeddedIngestionWorkerTest {
                         mock(ScheduledExecutorService.class),
                         mock(ThreadPoolManager.class));
         invokeExecute(worker, new TenantId(10L), 102L);
-        assertEquals("FAILED", blank.getJobStatus());
-        assertEquals("FAILED", blank.getStage());
+        assertEquals(IngestionJobStatus.FAILED, blank.getJobStatus());
+        assertEquals(IngestionJobStage.FAILED, blank.getStage());
         verify(enterprise)
-                .failClaimedIngestion(eq(new TenantId(10L)), eq(blank), eq("FAILED"));
+                .failClaimedIngestion(eq(new TenantId(10L)), eq(blank), eq(DocumentParseStatus.FAILED));
         verify(ingestion, never())
                 .ingestIfClaimed(
                         any(com.shiyu.ai.kernel.context.ActorContext.class),
@@ -381,7 +385,7 @@ class EmbeddedIngestionWorkerTest {
                         nullable(String.class),
                         anyList());
 
-        KnowledgeIngestionJobBO staleClaim = job(103L, 7L, 8L, 9L, "PENDING", 0, 3);
+        KnowledgeIngestionJobBO staleClaim = job(103L, 7L, 8L, 9L, IngestionJobStatus.PENDING, 0, 3);
         stubClaim(enterprise, staleClaim);
         when(ingestion.ingestIfClaimed(
                         any(), anyLong(), any(), any(), eq(staleClaim), anyString(), nullable(String.class), anyList()))
@@ -389,10 +393,10 @@ class EmbeddedIngestionWorkerTest {
         when(parser.parse(any(byte[].class)))
                 .thenReturn(new DocumentParser.ParseResult("title", "text", ""));
         invokeExecute(worker, new TenantId(10L), 103L);
-        assertEquals("PENDING", staleClaim.getJobStatus());
-        assertEquals("RETRY_WAIT", staleClaim.getStage());
+        assertEquals(IngestionJobStatus.PENDING, staleClaim.getJobStatus());
+        assertEquals(IngestionJobStage.RETRY_WAIT, staleClaim.getStage());
         verify(enterprise)
-                .failClaimedIngestion(eq(new TenantId(10L)), eq(staleClaim), eq("PENDING"));
+                .failClaimedIngestion(eq(new TenantId(10L)), eq(staleClaim), eq(DocumentParseStatus.PENDING));
         verify(ingestion, never()).delete(any(TenantId.class), anyLong());
     }
 
@@ -437,7 +441,7 @@ class EmbeddedIngestionWorkerTest {
         invokeExecute(worker, new TenantId(10L), 110L);
         verify(storage, never()).open(anyString());
 
-        KnowledgeIngestionJobBO noContent = job(111L, 7L, 8L, 9L, "PENDING", 0, 1);
+        KnowledgeIngestionJobBO noContent = job(111L, 7L, 8L, 9L, IngestionJobStatus.PENDING, 0, 1);
         KnowledgeDocumentBO document = document(8L, "UNKNOWN");
         KnowledgeDocumentVersionBO version = version(9L, "missing");
         KnowledgeDocumentVersionBO readable = version(9L, "obj");
@@ -448,9 +452,9 @@ class EmbeddedIngestionWorkerTest {
                 .thenReturn(version, readable, readable, untitled);
         when(storage.open("missing")).thenThrow(new java.io.IOException("gone"));
         invokeExecute(worker, new TenantId(10L), 111L);
-        assertEquals("FAILED", noContent.getJobStatus());
+        assertEquals(IngestionJobStatus.FAILED, noContent.getJobStatus());
 
-        KnowledgeIngestionJobBO unknown = job(112L, 7L, 8L, 9L, "PENDING", 0, 1);
+        KnowledgeIngestionJobBO unknown = job(112L, 7L, 8L, 9L, IngestionJobStatus.PENDING, 0, 1);
         stubClaim(enterprise, unknown);
         when(storage.open("obj"))
                 .thenReturn(
@@ -460,13 +464,13 @@ class EmbeddedIngestionWorkerTest {
                                 "application/octet-stream",
                                 3));
         invokeExecute(worker, new TenantId(10L), 112L);
-        assertEquals("FAILED", unknown.getJobStatus());
+        assertEquals(IngestionJobStatus.FAILED, unknown.getJobStatus());
 
         DocumentParser parser = mock(DocumentParser.class);
         when(parser.getSupportedFormat()).thenReturn("txt");
         when(parser.parse(any(byte[].class)))
                 .thenReturn(new DocumentParser.ParseResult("title", "text", ""));
-        KnowledgeIngestionJobBO noActor = job(113L, 7L, 8L, 9L, "PENDING", 0, 1);
+        KnowledgeIngestionJobBO noActor = job(113L, 7L, 8L, 9L, IngestionJobStatus.PENDING, 0, 1);
         noActor.setActorUserId(0L);
         stubClaim(enterprise, noActor);
         when(storage.open("obj"))
@@ -488,7 +492,7 @@ class EmbeddedIngestionWorkerTest {
                         scheduler,
                         pools);
         invokeExecute(actorWorker, new TenantId(10L), 113L);
-        assertEquals("FAILED", noActor.getJobStatus());
+        assertEquals(IngestionJobStatus.FAILED, noActor.getJobStatus());
         verify(ingestion, never())
                 .ingestIfClaimed(
                         any(com.shiyu.ai.kernel.context.ActorContext.class),
@@ -500,7 +504,7 @@ class EmbeddedIngestionWorkerTest {
                         nullable(String.class),
                         anyList());
 
-        KnowledgeIngestionJobBO titled = job(114L, 7L, 8L, 9L, "PENDING", 0, 1);
+        KnowledgeIngestionJobBO titled = job(114L, 7L, 8L, 9L, IngestionJobStatus.PENDING, 0, 1);
         stubClaim(enterprise, titled);
         when(versions.findVersion(new TenantId(10L), 9L)).thenReturn(untitled);
         when(parser.parse(any(byte[].class)))
@@ -516,7 +520,7 @@ class EmbeddedIngestionWorkerTest {
         KnowledgeIngestionJobRepository enterprise = mock(KnowledgeIngestionJobRepository.class);
         KnowledgeDocumentVersionRepository versions = mock(KnowledgeDocumentVersionRepository.class);
         ExecutorService executor = mock(ExecutorService.class);
-        KnowledgeIngestionJobBO duplicate = job(200L, 7L, 8L, 9L, "PENDING", 0, 1);
+        KnowledgeIngestionJobBO duplicate = job(200L, 7L, 8L, 9L, IngestionJobStatus.PENDING, 0, 1);
         when(enterprise.pollPendingJobs(3)).thenReturn(List.of(duplicate, duplicate));
         EmbeddedIngestionWorker worker =
                 worker(
@@ -539,15 +543,16 @@ class EmbeddedIngestionWorkerTest {
                         "jobTenant", KnowledgeIngestionJobBO.class);
         jobTenant.setAccessible(true);
         assertThrows(Exception.class, () -> jobTenant.invoke(worker, new Object[] {null}));
-        KnowledgeIngestionJobBO invalidTenant = job(201L, 7L, 8L, 9L, "PENDING", 0, 1);
+        KnowledgeIngestionJobBO invalidTenant = job(201L, 7L, 8L, 9L, IngestionJobStatus.PENDING, 0, 1);
         invalidTenant.setTenantId(0L);
         assertThrows(Exception.class, () -> jobTenant.invoke(worker, invalidTenant));
 
-        Method parserFor =
-                EmbeddedIngestionWorker.class.getDeclaredMethod("parserFor", String.class);
-        parserFor.setAccessible(true);
         assertTrue(
-                ((java.util.Optional<?>) parserFor.invoke(worker, new Object[] {null})).isEmpty());
+                new DocumentParserRegistry(List.of())
+                        .select(
+                                null,
+                                DocumentParserRegistry.FallbackPolicy.NORMALIZE_AND_TEXT)
+                        .isEmpty());
         when(enterprise.claimIngestionJob(new TenantId(10L), 202L)).thenReturn(null);
         invokeExecute(worker, new TenantId(10L), 202L);
         verify(enterprise).claimIngestionJob(new TenantId(10L), 202L);
@@ -564,7 +569,8 @@ class EmbeddedIngestionWorkerTest {
             ScheduledExecutorService scheduler,
             ThreadPoolManager pools) {
         when(enterprise.updateClaimedIngestionJob(any(TenantId.class), any())).thenReturn(true);
-        when(enterprise.failClaimedIngestion(any(TenantId.class), any(), anyString()))
+        when(enterprise.failClaimedIngestion(
+                        any(TenantId.class), any(), any(DocumentParseStatus.class)))
                 .thenReturn(true);
         when(enterprise.cancelIngestionJob(any(TenantId.class), any())).thenReturn(true);
         when(ingestion.ingestIfClaimed(
@@ -580,13 +586,21 @@ class EmbeddedIngestionWorkerTest {
                                 version.setTitle(parsedTitle);
                             }
                             KnowledgeIngestionJobBO job = invocation.getArgument(4);
-                            job.setJobStatus("SUCCEEDED");
-                            job.setStage("COMPLETED");
+                            job.setJobStatus(IngestionJobStatus.SUCCEEDED);
+                            job.setStage(IngestionJobStage.COMPLETED);
                             job.setProgress(100);
                             return true;
                         });
         return new EmbeddedIngestionWorker(
-                enterprise, versions, documents, ingestion, storage, scanner, parsers, scheduler, pools);
+                enterprise,
+                versions,
+                documents,
+                ingestion,
+                storage,
+                scanner,
+                new DocumentParserRegistry(parsers),
+                scheduler,
+                pools);
     }
 
     private static void stubClaim(
@@ -594,10 +608,10 @@ class EmbeddedIngestionWorkerTest {
         when(enterprise.claimIngestionJob(new TenantId(10L), job.getId()))
                 .thenAnswer(
                         invocation -> {
-                            if (!"PENDING".equals(job.getJobStatus())) return null;
+                            if (job.getJobStatus() != IngestionJobStatus.PENDING) return null;
                             job.setJobType("INGEST");
-                            job.setJobStatus("RUNNING");
-                            job.setStage("STARTING");
+                            job.setJobStatus(IngestionJobStatus.RUNNING);
+                            job.setStage(IngestionJobStage.STARTING);
                             job.setProgress(1);
                             job.setAttempts((job.getAttempts() == null ? 0 : job.getAttempts()) + 1);
                             job.setLockVersion((job.getLockVersion() == null ? 0L : job.getLockVersion()) + 1);
@@ -633,7 +647,7 @@ class EmbeddedIngestionWorkerTest {
             Long space,
             Long document,
             Long version,
-            String status,
+            IngestionJobStatus status,
             int attempts,
             int max) {
         KnowledgeIngestionJobBO value = new KnowledgeIngestionJobBO();

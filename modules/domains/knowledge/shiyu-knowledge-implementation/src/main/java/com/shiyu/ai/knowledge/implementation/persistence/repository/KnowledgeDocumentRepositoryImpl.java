@@ -5,6 +5,8 @@ import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.TenantScope;
+import com.shiyu.ai.knowledge.implementation.domain.DocumentLifecycleStatus;
+import com.shiyu.ai.knowledge.implementation.domain.DocumentParseStatus;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeDocumentBO;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeDocumentRepository;
 import com.shiyu.ai.knowledge.implementation.persistence.dataobject.KnowledgeDocRelationDO;
@@ -170,16 +172,18 @@ public class KnowledgeDocumentRepositoryImpl implements KnowledgeDocumentReposit
     }
 
     /**
-     * 查询 知识 文档 相关业务数据，并返回处理结果。
+     * 按空间分页查询未删除的知识文档：基础条件为租户与未删除标记，再叠加空间限定，
+     * 关键词对标题做模糊匹配，生命周期与解析状态以枚举 code 精确匹配，
+     * 三个过滤条件均为可选（null 或空白时不拼入查询）；结果按文档标识倒序分页。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @param pageNum 用于完成本次业务处理的 pageNum 参数。
-     * @param pageSize 每页返回的数据数量。
-     * @param keyword 用于完成本次业务处理的 keyword 参数。
-     * @param lifecycleStatus 用于完成本次业务处理的 lifecycleStatus 参数。
-     * @param parseStatus 用于完成本次业务处理的 parseStatus 参数。
-     * @return 返回 知识 文档 相关操作生成的结果数据。
+     * @param tenantId 租户标识，为 null 时抛 IllegalArgumentException
+     * @param spaceId 知识空间标识，只返回该空间下的文档
+     * @param pageNum 页码，从 1 开始
+     * @param pageSize 每页条数
+     * @param keyword 标题关键词，为 null 或空白时不过滤
+     * @param lifecycleStatus 生命周期状态过滤，为 null 时不过滤
+     * @param parseStatus 解析状态过滤，为 null 时不过滤
+     * @return 当前页文档列表与满足条件的总条数
      */
     @Override
     public PageData<KnowledgeDocumentBO> pageBySpace(
@@ -188,15 +192,15 @@ public class KnowledgeDocumentRepositoryImpl implements KnowledgeDocumentReposit
             int pageNum,
             int pageSize,
             String keyword,
-            String lifecycleStatus,
-            String parseStatus) {
+            DocumentLifecycleStatus lifecycleStatus,
+            DocumentParseStatus parseStatus) {
         QueryWrapper query = base(tenantId).eq(KnowledgeDocumentDO::getSpaceId, spaceId);
         if (keyword != null && !keyword.isBlank())
             query.like(KnowledgeDocumentDO::getTitle, keyword);
-        if (lifecycleStatus != null && !lifecycleStatus.isBlank())
-            query.eq(KnowledgeDocumentDO::getLifecycleStatus, lifecycleStatus);
-        if (parseStatus != null && !parseStatus.isBlank())
-            query.eq(KnowledgeDocumentDO::getParseStatus, parseStatus);
+        if (lifecycleStatus != null)
+            query.eq(KnowledgeDocumentDO::getLifecycleStatus, lifecycleStatus.code());
+        if (parseStatus != null)
+            query.eq(KnowledgeDocumentDO::getParseStatus, parseStatus.code());
         var page =
                 knowledgeDocumentMapper.paginate(
                         pageNum, pageSize, query.orderBy(KnowledgeDocumentDO::getId, false));
@@ -251,8 +255,10 @@ public class KnowledgeDocumentRepositoryImpl implements KnowledgeDocumentReposit
                         base(tenantId).isNull(KnowledgeDocumentDO::getSpaceId));
         for (KnowledgeDocumentDO record : records) {
             record.setSpaceId(spaceId);
-            if (record.getLifecycleStatus() == null) record.setLifecycleStatus("PUBLISHED");
-            if (record.getParseStatus() == null) record.setParseStatus("READY");
+            if (record.getLifecycleStatus() == null)
+                record.setLifecycleStatus(DocumentLifecycleStatus.PUBLISHED.code());
+            if (record.getParseStatus() == null)
+                record.setParseStatus(DocumentParseStatus.READY.code());
             knowledgeDocumentMapper.update(record);
         }
     }

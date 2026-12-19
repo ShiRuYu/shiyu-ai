@@ -19,6 +19,7 @@ import com.shiyu.ai.iam.implementation.port.repository.TenantRoleRepository;
 import com.shiyu.ai.iam.implementation.port.repository.UserRepository;
 import com.shiyu.ai.iam.implementation.port.repository.UserScopeRoleRepository;
 import com.shiyu.ai.iam.implementation.service.MenuService;
+import com.shiyu.ai.iam.implementation.utils.SaTokenHelper;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.UserId;
@@ -38,7 +39,7 @@ class AuthIdentityBoundaryTest {
         MenuService menus = mock(MenuService.class);
         AuthIdentityUseCase identity = new AuthIdentityUseCase(
                 users, assignments, tenantRoles, tenants, menus,
-                new AuthTenantContextSupport(tenants, tenantRoles));
+                new AuthTenantContextSupport(tenants, tenantRoles), mock(SaTokenHelper.class));
         UserBO user = new UserBO();
         user.setId(11L);
         user.setExtInfo("{\"homeTenantId\":7,\"currentTenantId\":7}");
@@ -77,7 +78,7 @@ class AuthIdentityBoundaryTest {
         TenantRepository tenants = mock(TenantRepository.class);
         AuthIdentityUseCase identity = new AuthIdentityUseCase(
                 users, assignments, tenantRoles, tenants, mock(MenuService.class),
-                new AuthTenantContextSupport(tenants, tenantRoles));
+                new AuthTenantContextSupport(tenants, tenantRoles), mock(SaTokenHelper.class));
         UserBO user = new UserBO();
         user.setId(11L);
         user.setExtInfo("{}");
@@ -125,7 +126,7 @@ class AuthIdentityBoundaryTest {
         TenantRepository tenants = mock(TenantRepository.class);
         AuthIdentityUseCase identity = new AuthIdentityUseCase(
                 users, assignments, tenantRoles, tenants, mock(MenuService.class),
-                new AuthTenantContextSupport(tenants, tenantRoles));
+                new AuthTenantContextSupport(tenants, tenantRoles), mock(SaTokenHelper.class));
         UserBO user = new UserBO();
         user.setId(11L);
         user.setExtInfo("{\"homeTenantId\":7,\"currentTenantId\":7}");
@@ -164,7 +165,7 @@ class AuthIdentityBoundaryTest {
         TenantRepository tenants = mock(TenantRepository.class);
         AuthIdentityUseCase identity = new AuthIdentityUseCase(
                 users, assignments, tenantRoles, tenants, mock(MenuService.class),
-                new AuthTenantContextSupport(tenants, tenantRoles));
+                new AuthTenantContextSupport(tenants, tenantRoles), mock(SaTokenHelper.class));
         UserBO user = new UserBO();
         user.setId(11L);
         user.setExtInfo("{\"homeTenantId\":7,\"currentTenantId\":7}");
@@ -210,7 +211,7 @@ class AuthIdentityBoundaryTest {
         TenantRepository tenants = mock(TenantRepository.class);
         AuthIdentityUseCase identity = new AuthIdentityUseCase(
                 users, assignments, tenantRoles, tenants, mock(MenuService.class),
-                new AuthTenantContextSupport(tenants, tenantRoles));
+                new AuthTenantContextSupport(tenants, tenantRoles), mock(SaTokenHelper.class));
         UserBO user = new UserBO();
         user.setId(11L);
         user.setExtInfo("{\"homeTenantId\":7,\"currentTenantId\":7}");
@@ -257,7 +258,7 @@ class AuthIdentityBoundaryTest {
         TenantRepository tenants = mock(TenantRepository.class);
         AuthIdentityUseCase identity = new AuthIdentityUseCase(
                 users, assignments, tenantRoles, tenants, mock(MenuService.class),
-                new AuthTenantContextSupport(tenants, tenantRoles));
+                new AuthTenantContextSupport(tenants, tenantRoles), mock(SaTokenHelper.class));
         UserBO user = new UserBO();
         user.setId(11L);
         user.setExtInfo("{\"homeTenantId\":7,\"currentTenantId\":7}");
@@ -300,7 +301,7 @@ class AuthIdentityBoundaryTest {
         TenantRepository tenants = mock(TenantRepository.class);
         AuthIdentityUseCase identity = new AuthIdentityUseCase(
                 users, assignments, tenantRoles, tenants, mock(MenuService.class),
-                new AuthTenantContextSupport(tenants, tenantRoles));
+                new AuthTenantContextSupport(tenants, tenantRoles), mock(SaTokenHelper.class));
         ActorContext actor = new ActorContext(new TenantId(7), new UserId(11), false);
 
         assertTrue(identity.getUserTenants(actor, 20L).isEmpty());

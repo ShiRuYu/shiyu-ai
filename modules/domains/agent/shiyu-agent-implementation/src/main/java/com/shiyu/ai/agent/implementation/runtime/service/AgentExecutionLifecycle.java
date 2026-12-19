@@ -10,38 +10,26 @@ import com.shiyu.ai.agent.implementation.cache.AgentLoader;
 import com.shiyu.ai.agent.implementation.checkpoint.Checkpoint;
 import com.shiyu.ai.agent.implementation.checkpoint.CheckpointStore;
 import com.shiyu.ai.agent.implementation.checkpoint.AgentGraphCheckpointSaver;
-import com.shiyu.ai.agent.implementation.graph.StateGraphBuilder;
 import com.shiyu.ai.agent.implementation.runtime.model.ToolApproval;
 import com.shiyu.ai.agent.implementation.runtime.model.ToolApprovalStatus;
 import com.shiyu.ai.agent.implementation.domain.model.AgentExecutionBO;
-import com.shiyu.ai.agent.implementation.event.model.AgentExecutionCompletedEvent;
-import com.shiyu.ai.agent.implementation.event.model.AgentExecutionFailedEvent;
-import com.shiyu.ai.agent.implementation.event.model.AgentExecutionStartedEvent;
 import com.shiyu.ai.agent.implementation.event.publisher.EventPublisher;
+import com.shiyu.ai.agent.implementation.execution.AgentExecutionStatusMapper;
 import com.shiyu.ai.agent.implementation.execution.Execution;
 import com.shiyu.ai.agent.implementation.execution.ExecutionStatus;
 import com.shiyu.ai.agent.implementation.lifecycle.AgentStateMachine;
 import com.shiyu.ai.agent.implementation.port.repository.AgentExecutionRepository;
-import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.kernel.context.ActorContext;
-import com.shiyu.ai.kernel.context.TenantScope;
 
 import lombok.extern.slf4j.Slf4j;
 
 import reactor.core.publisher.Flux;
-import reactor.core.scheduler.Schedulers;
-import org.bsc.langgraph4j.CompileConfig;
-import org.bsc.langgraph4j.GraphInput;
-import org.bsc.langgraph4j.RunnableConfig;
-import org.bsc.langgraph4j.streaming.StreamingOutput;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -73,17 +61,13 @@ final class AgentExecutionLifecycle {
      */
     private final CheckpointStore checkpointStore;
     /**
-     * eventPublisher 属性，保存当前对象中的业务数据或协作依赖。
-     */
-    private final EventPublisher eventPublisher;
-    /**
      * 状态存储，表示当前对象中的对应属性。
      */
     private final AgentRuntimeStateStore stateStore;
-    /**
-     * eventBridge 属性，保存当前对象中的业务数据或协作依赖。
-     */
-    private final AgentRuntimeEventBridge eventBridge;
+    /** 执行领域事件与 AI 运行记录投影的统一入口。 */
+    private final AgentExecutionEventCoordinator events;
+    /** 流式订阅、节点输出与终态事件编排器。 */
+    private final AgentExecutionStreamOrchestrator streamOrchestrator;
     private final ToolApprovalService approvals;
     private final ConcurrentMap<String, Thread> executionWorkers = new ConcurrentHashMap<>();
 
@@ -105,10 +89,23 @@ final class AgentExecutionLifecycle {
         this.executionRepository = executionRepository;
         this.agentExecutor = agentExecutor;
         this.checkpointStore = checkpointStore;
-        this.eventPublisher = eventPublisher;
         this.stateStore = stateStore;
-        this.eventBridge = eventBridge;
+        this.events = new AgentExecutionEventCoordinator(eventPublisher, eventBridge);
         this.approvals = approvals;
+        this.streamOrchestrator =
+                new AgentExecutionStreamOrchestrator(
+                        agentExecutor,
+                        checkpointStore,
+                        stateStore,
+                        events,
+                        executionWorkers,
+                        new AgentExecutionStreamOrchestrator.Callbacks(
+                                this::createExecution,
+                                this::getAgentDefinition,
+                                AgentExecutionLifecycle::requireVersion,
+                                this::startExecution,
+                                this::checkpointRecorder,
+                                this::pauseGate));
     }
 
     Execution execute(
@@ -161,7 +158,7 @@ final class AgentExecutionLifecycle {
                     AiRun finishedRun = null;
                     try {
                         if (result.getStatus().isTerminal()) {
-                            finishedRun = eventBridge.finish(runtimeRun, result);
+                            finishedRun = events.finishRun(runtimeRun, result);
                         }
                     } catch (RuntimeException cleanupFailure) {
                         suppressDistinct(e, cleanupFailure);
@@ -170,11 +167,7 @@ final class AgentExecutionLifecycle {
                             && (finishedRun == null
                                     || finishedRun.status() == AiRunStatus.FAILED)) {
                         try {
-                            eventPublisher.publish(
-                                    new AgentExecutionFailedEvent(
-                                            result.getExecutionId(),
-                                            agentId,
-                                            AgentRuntimeImpl.publicFailureCode()));
+                            events.publishFailed(result, agentId);
                         } catch (RuntimeException cleanupFailure) {
                             suppressDistinct(e, cleanupFailure);
                         }
@@ -192,11 +185,13 @@ final class AgentExecutionLifecycle {
         }
         try {
             AiRun finishedRun = result.getStatus() == ExecutionStatus.PAUSED
-                    ? null : eventBridge.finish(runtimeRun, result);
+                    ? null : events.finishRun(runtimeRun, result);
             boolean runtimeStatusMatches = finishedRun == null
-                    || finishedRun.status() == runtimeStatus(result.getStatus());
+                    || finishedRun.status()
+                            == AgentExecutionStatusMapper.toRuntimeStatus(result.getStatus());
             if (!runtimeStatusMatches && finishedRun != null) {
-                ExecutionStatus persistedRuntimeStatus = executionStatus(finishedRun.status());
+                ExecutionStatus persistedRuntimeStatus =
+                        AgentExecutionStatusMapper.toExecutionStatus(finishedRun.status());
                 AgentExecutionBO persisted = stateStore.persisted(actor, result.getExecutionId());
                 Execution authoritative = persisted == null ? result : stateStore.rebuild(persisted);
                 if (!authoritative.getStatus().isTerminal()) {
@@ -208,18 +203,9 @@ final class AgentExecutionLifecycle {
                 result.reconcile(authoritative);
             }
             if (runtimeStatusMatches && result.getStatus() == ExecutionStatus.COMPLETED) {
-                eventPublisher.publish(
-                        new AgentExecutionCompletedEvent(
-                                result.getExecutionId(),
-                                agentId,
-                                result.getOutput(),
-                                result.getDurationMs()));
+                events.publishCompleted(result, agentId, result.getOutput());
             } else if (runtimeStatusMatches && result.getStatus() == ExecutionStatus.FAILED) {
-                eventPublisher.publish(
-                        new AgentExecutionFailedEvent(
-                                result.getExecutionId(),
-                                agentId,
-                                AgentRuntimeImpl.publicFailureCode()));
+                events.publishFailed(result, agentId);
             }
         } catch (RuntimeException failure) {
             try {
@@ -235,314 +221,7 @@ final class AgentExecutionLifecycle {
 
     Flux<Map<String, Object>> executeStream(
             ActorContext actor, String agentId, String version, Map<String, Object> input) {
-        AtomicBoolean subscribed = new AtomicBoolean();
-        return Flux.defer(() -> {
-            if (!subscribed.compareAndSet(false, true)) {
-                return Flux.<Map<String, Object>>error(
-                        new IllegalStateException("同一流式执行不能重复订阅"));
-            }
-            Map<String, Object> actorInput = withActor(actor, input);
-            AtomicReference<Execution> executionRef = new AtomicReference<>();
-            AtomicReference<AiRun> runtimeRunRef = new AtomicReference<>();
-            AtomicBoolean cancellationRequested = new AtomicBoolean();
-            // 流式执行同样受全局超时约束：从流开始到结束的总耗时上限。
-            // 审批暂停期间不产生节点输出，不会触发检查；恢复后续跑时按总耗时判定。
-            long streamStartMs = System.currentTimeMillis();
-            return Flux.<Map<String, Object>>create(
-                    sink -> TenantScope.withTenant(actor.tenantId(), () -> {
-                            Thread worker = Thread.currentThread();
-                            sink.onCancel(
-                                    () -> {
-                                        cancellationRequested.set(true);
-                                        Execution current = executionRef.get();
-                                        if (current == null) return;
-                                        RuntimeException persistenceFailure = null;
-                                        boolean cancellationAccepted = false;
-                                        try {
-                                            synchronized (current) {
-                                                stateStore.effective(actor, current);
-                                                if (current.getStatus() == ExecutionStatus.RUNNING
-                                                        && current.cancel()) {
-                                                    cancellationAccepted = true;
-                                                    stateStore.save(actor, current);
-                                                    stateStore.effective(actor, current);
-                                                }
-                                            }
-                                        } catch (RuntimeException failure) {
-                                            persistenceFailure = failure;
-                                            if (current.getStatus() == ExecutionStatus.RUNNING) {
-                                                cancellationAccepted = current.cancel();
-                                            }
-                                        } finally {
-                                            if (cancellationAccepted
-                                                    || current.getStatus() == ExecutionStatus.CANCELLED) {
-                                                try {
-                                                    eventBridge.finish(runtimeRunRef.get(), current);
-                                                } catch (RuntimeException finishFailure) {
-                                                    log.warn(
-                                                            "客户端断开后终止运行记录失败: executionIdPresent={}, errorType={}",
-                                                            current.getExecutionId() != null,
-                                                            finishFailure.getClass().getSimpleName());
-                                                }
-                                                executionWorkers.computeIfPresent(
-                                                        current.getExecutionId(),
-                                                        (id, activeWorker) -> {
-                                                            AgentCancellationLogContext.mark(activeWorker);
-                                                            activeWorker.interrupt();
-                                                            return activeWorker;
-                                                        });
-                                            }
-                                        }
-                                        if (persistenceFailure != null) {
-                                            log.warn(
-                                                    "客户端断开后持久化执行取消失败: executionIdPresent={}, errorType={}",
-                                                    current.getExecutionId() != null,
-                                                    persistenceFailure.getClass().getSimpleName());
-                                        }
-                                    });
-                            if (cancellationRequested.get() || sink.isCancelled()) return null;
-                            Execution execution = createExecution(actor, agentId, version, actorInput);
-                            executionRef.set(execution);
-                            if (cancellationRequested.get() || sink.isCancelled()) {
-                                execution.cancel();
-                                stateStore.save(actor, execution);
-                                stateStore.cleanup(actor, execution);
-                                return null;
-                            }
-                            AgentDefinition definition = getAgentDefinition(actor, agentId);
-                            AgentVersion agentVersion = requireVersion(definition, execution.getVersion());
-                            if (cancellationRequested.get()
-                                    || sink.isCancelled()
-                                    || Thread.currentThread().isInterrupted()) {
-                                execution.cancel();
-                                stateStore.save(actor, execution);
-                                stateStore.cleanup(actor, execution);
-                                return null;
-                            }
-                            AtomicBoolean completedEventPublicationAttempted =
-                                    new AtomicBoolean();
-                            AiRun runtimeRun;
-                            executionWorkers.put(execution.getExecutionId(), worker);
-                            try {
-                                runtimeRun = startExecution(actor, agentId, actorInput, execution);
-                                runtimeRunRef.set(runtimeRun);
-                            } catch (RuntimeException startupFailure) {
-                                executionWorkers.remove(execution.getExecutionId(), worker);
-                                AgentCancellationLogContext.clear(worker);
-                                throw startupFailure;
-                            }
-                            try {
-                                execution.refreshState();
-                                if (cancellationRequested.get()
-                                        || sink.isCancelled()
-                                        || execution.getStatus() != ExecutionStatus.RUNNING
-                                        || Thread.currentThread().isInterrupted()) {
-                                    stateStore.effective(actor, execution);
-                                    if (!execution.getStatus().isTerminal()) execution.cancel();
-                                    emitStreamTerminal(
-                                            actor, agentId, execution, runtimeRun, sink,
-                                            completedEventPublicationAttempted,
-                                            ExecutionStatus.CANCELLED, null);
-                                    return null;
-                                }
-                                Map<String, Object> started = new HashMap<>();
-                                started.put("status", "STARTED");
-                                started.put("executionId", execution.getExecutionId());
-                                if (runtimeRun != null) started.put("runtimeRunId", runtimeRun.id());
-                                if (runtimeRun != null) {
-                                    started.put("sequence", eventBridge.lastSequence(runtimeRun));
-                                }
-                                sink.next(started);
-                                AtomicReference<Map<String, Object>> finalState =
-                                        new AtomicReference<>();
-                                Map<String, Object> graphInput =
-                                        NodeActorContext.bind(actor,
-                                                withRuntime(
-                                                        withExecution(actorInput, execution),
-                                                        runtimeRun));
-                                AgentGraphCheckpointSaver saver = new AgentGraphCheckpointSaver(
-                                        actor.tenantId(), execution.getExecutionId(),
-                                        checkpointStore, checkpointRecorder(actor, execution));
-                                var compiled = StateGraphBuilder.fromGraph(agentVersion.getGraph())
-                                        .pauseGate(pauseGate(actor, execution))
-                                        .build(CompileConfig.builder().checkpointSaver(saver)
-                                                .build());
-                                RunnableConfig config = RunnableConfig.builder()
-                                        .threadId(execution.getExecutionId()).build();
-                                // 图已编译通过才读取全局超时：畸形图在编译处失败，不触碰同步执行器。
-                                long globalTimeoutMs = agentExecutor.globalTimeoutMs();
-                                checkGlobalTimeout(streamStartMs, globalTimeoutMs);
-                                if (!checkExecutionActive(actor, execution)) {
-                                    throw new ExecutionCancelledException();
-                                }
-                                // 先写初始检查点，覆盖首个节点前就被暂停的缺口
-                                saver.markInitial(config,
-                                        agentVersion.getGraph().getStartNode(), graphInput);
-                                compiled.stream(GraphInput.args(graphInput), config)
-                                        .forEach(
-                                                nodeOutput -> {
-                                                    checkGlobalTimeout(
-                                                            streamStartMs, globalTimeoutMs);
-                                                    if (!checkExecutionActive(actor, execution)) {
-                                                        throw new ExecutionCancelledException();
-                                                    }
-                                                    if (nodeOutput instanceof StreamingOutput<?> streaming) {
-                                                        String chunk = streaming.chunk();
-                                                        if (chunk != null && !chunk.isEmpty()) {
-                                                            long sequence = eventBridge.append(runtimeRun,
-                                                                    AiRunEventType.MODEL_DELTA,
-                                                                    JSONUtils.toJsonString(
-                                                                            Map.of("content", chunk)));
-                                                            Map<String, Object> delta = new HashMap<>();
-                                                            delta.put("status", "DELTA");
-                                                            delta.put("executionId", execution.getExecutionId());
-                                                            delta.put("content", chunk);
-                                                            if (sequence > 0) delta.put("sequence", sequence);
-                                                            if (runtimeRun != null) delta.put("runtimeRunId", runtimeRun.id());
-                                                            sink.next(delta);
-                                                        }
-                                                        return;
-                                                    }
-                                                    Map<String, Object> stateData =
-                                                            NodeActorContext.publicData(
-                                                                    nodeOutput.state().data());
-                                                    finalState.set(stateData);
-                                                    eventBridge.append(
-                                                            runtimeRun,
-                                                            AiRunEventType.MODEL_DELTA,
-                                                            JSONUtils.toJsonString(
-                                                                    Map.of(
-                                                                            "node",
-                                                                            nodeOutput.node())));
-                                                    if (!checkExecutionActive(actor, execution)) {
-                                                        throw new ExecutionCancelledException();
-                                                    }
-                                                    sink.next(
-                                                            Map.of(
-                                                                    "executionId",
-                                                                    execution.getExecutionId(),
-                                                                    "node",
-                                                                    nodeOutput.node(),
-                                                                    "state",
-                                                                    stateData));
-                                                });
-                                if (!checkExecutionActive(actor, execution)) {
-                                    throw new ExecutionCancelledException();
-                                }
-                                Map<String, Object> output =
-                                        finalState.get() == null ? Map.of() : finalState.get();
-                                if (!execution.complete(output)) {
-                                    stateStore.effective(actor, execution);
-                                    if (execution.getStatus() == ExecutionStatus.PAUSED) {
-                                        // 暂停在最后一个节点期间到达：保存最终结果检查点，
-                                        // 恢复时直接返回结果，不重跑节点
-                                        Checkpoint finalCheckpoint = new Checkpoint(
-                                                actor.tenantId(),
-                                                execution.getExecutionId(),
-                                                "graph_final", output);
-                                        checkpointStore.save(actor.tenantId(), finalCheckpoint);
-                                        checkpointRecorder(actor, execution)
-                                                .accept(finalCheckpoint.getCheckpointId());
-                                        sink.next(Map.of(
-                                                "status", "PAUSED",
-                                                "executionId", execution.getExecutionId()));
-                                        sink.complete();
-                                        return null;
-                                    }
-                                    throw new ExecutionCancelledException();
-                                }
-                                emitStreamTerminal(
-                                        actor, agentId, execution, runtimeRun, sink,
-                                        completedEventPublicationAttempted, null, null);
-                            } catch (ExecutionCancelledException e) {
-                                stateStore.effective(actor, execution);
-                                if (execution.getStatus() == ExecutionStatus.PAUSED) {
-                                    sink.next(Map.of(
-                                            "status", "PAUSED",
-                                            "executionId", execution.getExecutionId()));
-                                    sink.complete();
-                                } else if (execution.getStatus().isTerminal()) {
-                                    emitStreamTerminal(
-                                            actor, agentId, execution, runtimeRun, sink,
-                                            completedEventPublicationAttempted, null, null);
-                                } else {
-                                    sink.complete();
-                                }
-                            } catch (Exception e) {
-                                stateStore.effective(actor, execution);
-                                if (execution.getStatus().isTerminal()) {
-                                    emitStreamTerminal(
-                                            actor, agentId, execution, runtimeRun, sink,
-                                            completedEventPublicationAttempted, null, e);
-                                    return null;
-                                }
-                                if (AgentExecutor.pauseRequested(e) != null
-                                        || execution.getStatus() == ExecutionStatus.PAUSED) {
-                                    // 人工暂停已在节点边界停下图执行，推 PAUSED 后关流，
-                                    // 恢复走检查点续跑，不再挂着连接等
-                                    execution.markPauseUnwinding();
-                                    sink.next(Map.of(
-                                            "status", "PAUSED",
-                                            "executionId", execution.getExecutionId()));
-                                    sink.complete();
-                                    return null;
-                                }
-                                var approvalRequired = AgentExecutor.approvalRequired(e);
-                                if (approvalRequired != null) {
-                                    execution.refreshState();
-                                    if (execution.isSuperseded()) {
-                                        throw new ExecutionCancelledException();
-                                    }
-                                    execution.pause();
-                                    stateStore.save(actor, execution);
-                                    stateStore.effective(actor, execution);
-                                    if (execution.getStatus() == ExecutionStatus.PAUSED) {
-                                        sink.next(Map.of(
-                                                "status", "PAUSED",
-                                                "executionId", execution.getExecutionId(),
-                                                "approvalId", approvalRequired.approvalId()));
-                                        sink.complete();
-                                    } else {
-                                        emitStreamTerminal(
-                                                actor, agentId, execution, runtimeRun, sink,
-                                                completedEventPublicationAttempted, null, e);
-                                    }
-                                    return null;
-                                }
-                                log.error(
-                                        "Agent 流式执行失败: agentIdPresent={}, executionIdPresent={},"
-                                                + " errorType={}, errorMessageLength={}",
-                                        agentId != null,
-                                        execution.getExecutionId() != null,
-                                        e.getClass().getSimpleName(),
-                                        e.getMessage() == null ? 0 : e.getMessage().length());
-                                if (!execution.fail(e.getMessage())) {
-                                    emitStreamTerminal(
-                                            actor, agentId, execution, runtimeRun, sink,
-                                            completedEventPublicationAttempted, null, e);
-                                    return null;
-                                }
-                                try {
-                                    stateStore.save(actor, execution);
-                                    stateStore.effective(actor, execution);
-                                    emitStreamTerminal(
-                                            actor, agentId, execution, runtimeRun, sink,
-                                            completedEventPublicationAttempted,
-                                            ExecutionStatus.FAILED, e);
-                                } catch (RuntimeException terminalFailure) {
-                                    if (terminalFailure != e) terminalFailure.addSuppressed(e);
-                                    sink.error(terminalFailure);
-                                }
-                            } finally {
-                                executionWorkers.remove(
-                                        execution.getExecutionId(), Thread.currentThread());
-                                AgentCancellationLogContext.clear(Thread.currentThread());
-                                stateStore.cleanup(actor, execution);
-                            }
-                            return null;
-                        }));
-        })
-                .subscribeOn(Schedulers.boundedElastic());
+        return streamOrchestrator.executeStream(actor, agentId, version, input);
     }
 
     /**
@@ -632,17 +311,28 @@ final class AgentExecutionLifecycle {
         return true;
     }
 
-    /** 有界等待旧工作线程退出；超时仍未退出则拒绝恢复，避免双 worker 重跑节点。 */
+    /**
+     * 有界等待旧工作线程退出注册表；超时仍未退出则拒绝恢复，避免双 worker 重跑节点。
+     * 流式工作线程来自 boundedElastic 线程池，任务结束只注销注册表、线程本身不死，
+     * 因此等待的是注销而不是线程终止。
+     */
     private void awaitWorkerExit(String executionId) {
         Thread worker = executionWorkers.get(executionId);
         if (worker == null || worker == Thread.currentThread()) return;
+        long deadline = System.nanoTime()
+                + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(WORKER_EXIT_WAIT_MS);
         try {
-            worker.join(WORKER_EXIT_WAIT_MS);
+            while (executionWorkers.get(executionId) == worker && worker.isAlive()) {
+                long remainingMs = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(
+                        deadline - System.nanoTime());
+                if (remainingMs <= 0) break;
+                Thread.sleep(Math.min(remainingMs, 10));
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("等待执行线程退出被中断: " + executionId);
         }
-        if (worker.isAlive()) {
+        if (executionWorkers.get(executionId) == worker && worker.isAlive()) {
             throw new IllegalStateException("执行仍在停止中，请稍后重试恢复: " + executionId);
         }
     }
@@ -672,7 +362,7 @@ final class AgentExecutionLifecycle {
                 && checkpoint.getNextNodeId() == null) {
             throw new IllegalStateException("旧格式中间检查点缺少下一节点，拒绝重跑");
         }
-        AiRun runtimeRun = eventBridge.executionRun(actor, execution.getExecutionId());
+        AiRun runtimeRun = events.executionRun(actor, execution.getExecutionId());
         if (AgentGraphCheckpointSaver.isApprovalPending(checkpoint)) {
             if (approvals == null || runtimeRun == null) {
                 throw new IllegalStateException("审批恢复缺少运行记录或审批服务");
@@ -710,21 +400,19 @@ final class AgentExecutionLifecycle {
         }
         result = stateStore.save(actor, result);
         if (result.getStatus().isTerminal()) {
-            AiRun finishedRun = eventBridge.finish(runtimeRun, result);
-            if (finishedRun == null || finishedRun.status() == runtimeStatus(result.getStatus())) {
+            AiRun finishedRun = events.finishRun(runtimeRun, result);
+            if (finishedRun == null || finishedRun.status()
+                            == AgentExecutionStatusMapper.toRuntimeStatus(result.getStatus())) {
                 if (result.getStatus() == ExecutionStatus.COMPLETED) {
-                    eventPublisher.publish(new AgentExecutionCompletedEvent(
-                            result.getExecutionId(), result.getAgentId(),
-                            result.getOutput(), result.getDurationMs()));
+                    events.publishCompleted(result, result.getAgentId(), result.getOutput());
                 } else if (result.getStatus() == ExecutionStatus.FAILED) {
-                    eventPublisher.publish(new AgentExecutionFailedEvent(
-                            result.getExecutionId(), result.getAgentId(),
-                            AgentRuntimeImpl.publicFailureCode()));
+                    events.publishFailed(result, result.getAgentId());
                 }
             } else {
                 AgentExecutionBO persisted = stateStore.persisted(actor, result.getExecutionId());
                 Execution authoritative = persisted == null ? result : stateStore.rebuild(persisted);
-                ExecutionStatus runtimeWon = executionStatus(finishedRun.status());
+                ExecutionStatus runtimeWon =
+                        AgentExecutionStatusMapper.toExecutionStatus(finishedRun.status());
                 if (authoritative.getStatus() != runtimeWon) {
                     throw new IllegalStateException("execution and runtime terminal states differ");
                 }
@@ -774,7 +462,7 @@ final class AgentExecutionLifecycle {
         }
         if (execution.getStatus() == ExecutionStatus.CANCELLED && persistenceFailure == null) {
             try {
-                eventBridge.finish(eventBridge.executionRun(actor, executionId), execution);
+                events.finishRun(events.executionRun(actor, executionId), execution);
             } finally {
                 if (persistedOnly || approvalPaused) stateStore.cleanup(actor, execution);
             }
@@ -896,9 +584,8 @@ final class AgentExecutionLifecycle {
         try {
             execution.setStateRefresh(() -> stateStore.effective(actor, execution));
             beginExecution(actor, execution);
-            runtimeRun = eventBridge.start(execution, actorInput);
-            eventPublisher.publish(new AgentExecutionStartedEvent(
-                    execution.getExecutionId(), agentId, actorInput));
+            runtimeRun = events.startRun(execution, actorInput);
+            events.publishStarted(execution, agentId, actorInput);
             return runtimeRun;
         } catch (RuntimeException failure) {
             execution.refreshState();
@@ -910,15 +597,13 @@ final class AgentExecutionLifecycle {
             }
             execution.refreshState();
             try {
-                eventBridge.finish(runtimeRun, execution);
+                events.finishRun(runtimeRun, execution);
             } catch (RuntimeException cleanupFailure) {
                 suppressDistinct(failure, cleanupFailure);
             }
             if (failed && execution.getStatus() == ExecutionStatus.FAILED) {
                 try {
-                    eventPublisher.publish(new AgentExecutionFailedEvent(
-                            execution.getExecutionId(), agentId,
-                            AgentRuntimeImpl.publicFailureCode()));
+                    events.publishFailed(execution, agentId);
                 } catch (RuntimeException cleanupFailure) {
                     suppressDistinct(failure, cleanupFailure);
                 }
@@ -930,132 +615,6 @@ final class AgentExecutionLifecycle {
             }
             throw failure;
         }
-    }
-
-    private void emitStreamTerminal(
-            ActorContext actor,
-            String agentId,
-            Execution execution,
-            AiRun runtimeRun,
-            reactor.core.publisher.FluxSink<Map<String, Object>> sink,
-            AtomicBoolean completedEventPublicationAttempted,
-            ExecutionStatus requestedTerminal,
-            Throwable failure) {
-        if (requestedTerminal != null && !execution.getStatus().isTerminal()) {
-            switch (requestedTerminal) {
-                case CANCELLED -> execution.cancel();
-                case FAILED -> execution.fail(failure == null ? null : failure.getMessage());
-                default -> throw new IllegalArgumentException("unsupported terminal status");
-            }
-        }
-        Execution effective = stateStore.save(actor, execution);
-        if (effective.isSuperseded()) {
-            stateStore.cleanup(actor, effective);
-            if (effective.getStatus().isTerminal()) {
-                emitStreamTerminal(actor, agentId, effective, runtimeRun, sink,
-                        completedEventPublicationAttempted, null, failure);
-            } else {
-                sink.complete();
-            }
-            return;
-        }
-        if (effective.getStatus().isTerminal()) {
-            stateStore.effective(actor, effective);
-        }
-        if (effective.getStatus() == ExecutionStatus.PAUSED) {
-            if (failure instanceof com.shiyu.ai.agent.contract.node.NodeApprovalRequiredException approval) {
-                sink.next(Map.of(
-                        "status", "PAUSED",
-                        "executionId", execution.getExecutionId(),
-                        "approvalId", approval.approvalId()));
-                sink.complete();
-                return;
-            }
-            if (!sink.isCancelled()) sink.error(failure == null
-                    ? new IllegalStateException("agent execution is paused") : failure);
-            return;
-        }
-        AiRun finishedRun = effective.getStatus().isTerminal()
-                ? eventBridge.finish(runtimeRun, effective) : null;
-        ExecutionStatus status = effective.getStatus();
-        if (finishedRun != null) status = executionStatus(finishedRun.status());
-        if (finishedRun != null && status != effective.getStatus()) {
-            AgentExecutionBO persisted = stateStore.persisted(actor, execution.getExecutionId());
-            Execution authoritative = persisted == null ? effective : stateStore.rebuild(persisted);
-            if (authoritative.getStatus() != status) {
-                throw new IllegalStateException("execution and runtime terminal states differ");
-            }
-            effective.reconcile(authoritative);
-        }
-        if (status == ExecutionStatus.CANCELLED) {
-            if (!sink.isCancelled()) sink.next(Map.of(
-                    "status", "CANCELLED", "executionId", execution.getExecutionId()));
-            sink.complete();
-            return;
-        }
-        if (status == ExecutionStatus.COMPLETED) {
-            Map<String, Object> output = effective.getOutput();
-            Map<String, Object> completed = completedEvent(effective, output, runtimeRun);
-            if (runtimeRun != null) completed.put("sequence", eventBridge.lastSequence(runtimeRun));
-            if (!completedEventPublicationAttempted.get()) {
-                publishCompletedEvent(effective, agentId, output);
-                completedEventPublicationAttempted.set(true);
-            }
-            if (!sink.isCancelled()) sink.next(completed);
-            sink.complete();
-            return;
-        }
-        if (status == ExecutionStatus.FAILED) {
-            if (requestedTerminal == ExecutionStatus.FAILED) {
-                eventPublisher.publish(new AgentExecutionFailedEvent(
-                        effective.getExecutionId(), agentId,
-                        AgentRuntimeImpl.publicFailureCode()));
-            }
-            if (!sink.isCancelled()) sink.error(failure == null
-                    ? new IllegalStateException("agent execution failed") : failure);
-            return;
-        }
-        if (!sink.isCancelled()) sink.error(failure == null
-                ? new IllegalStateException("agent execution did not reach a terminal state")
-                : failure);
-    }
-
-    private static ExecutionStatus executionStatus(AiRunStatus status) {
-        return switch (status) {
-            case COMPLETED -> ExecutionStatus.COMPLETED;
-            case CANCELLED -> ExecutionStatus.CANCELLED;
-            case FAILED -> ExecutionStatus.FAILED;
-            case CREATED, RUNNING -> ExecutionStatus.RUNNING;
-        };
-    }
-
-    private static AiRunStatus runtimeStatus(ExecutionStatus status) {
-        return switch (status) {
-            case COMPLETED -> AiRunStatus.COMPLETED;
-            case FAILED -> AiRunStatus.FAILED;
-            case CANCELLED -> AiRunStatus.CANCELLED;
-            case PENDING, RUNNING, PAUSED -> AiRunStatus.RUNNING;
-        };
-    }
-
-    private Map<String, Object> completedEvent(
-            Execution execution, Map<String, Object> output, AiRun runtimeRun) {
-        Map<String, Object> completed = new HashMap<>();
-        completed.put("status", "COMPLETED");
-        completed.put("executionId", execution.getExecutionId());
-        completed.put("output", output);
-        if (runtimeRun != null) completed.put("runtimeRunId", runtimeRun.id());
-        return completed;
-    }
-
-    private void publishCompletedEvent(
-            Execution execution, String agentId, Map<String, Object> output) {
-        eventPublisher.publish(
-                new AgentExecutionCompletedEvent(
-                        execution.getExecutionId(),
-                        agentId,
-                        output,
-                        execution.getDurationMs()));
     }
 
     /** 保留清理异常，同时避免同一个异常实例被添加为自己的附加异常。 */
@@ -1083,14 +642,6 @@ final class AgentExecutionLifecycle {
                 return false;
             }
         };
-    }
-
-    /** 非阻塞检查执行是否还能继续产出：已终态或被其他 runtime 接管时返回 false。 */
-    private boolean checkExecutionActive(ActorContext actor, Execution execution) {
-        if (execution.isSuperseded()) return false;
-        execution.setStateRefresh(() -> stateStore.effective(actor, execution));
-        stateStore.effective(actor, execution);
-        return !execution.getStatus().isTerminal() && !execution.isSuperseded();
     }
 
     private Consumer<String> checkpointRecorder(ActorContext actor, Execution execution) {
@@ -1153,19 +704,4 @@ final class AgentExecutionLifecycle {
         @java.io.Serial private static final long serialVersionUID = 1L;
     }
 
-    /** 流式执行超过全局超时（总耗时）时抛出，由流的异常分支转为执行失败。 */
-    static final class GlobalTimeoutException extends RuntimeException {
-        @java.io.Serial private static final long serialVersionUID = 1L;
-
-        GlobalTimeoutException(String message) {
-            super(message);
-        }
-    }
-
-    /** 检查流式执行是否超过全局超时；超时返回时不再继续产生费用。 */
-    static void checkGlobalTimeout(long startMs, long timeoutMs) {
-        if (timeoutMs > 0 && System.currentTimeMillis() - startMs > timeoutMs) {
-            throw new GlobalTimeoutException("全局执行超时: " + timeoutMs + "ms");
-        }
-    }
 }

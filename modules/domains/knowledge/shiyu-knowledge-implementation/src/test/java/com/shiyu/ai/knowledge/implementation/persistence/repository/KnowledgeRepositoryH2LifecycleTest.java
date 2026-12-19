@@ -11,6 +11,9 @@ import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.TenantScope;
 import com.shiyu.ai.knowledge.implementation.domain.model.*;
+import com.shiyu.ai.knowledge.implementation.domain.DocumentParseStatus;
+import com.shiyu.ai.knowledge.implementation.domain.IngestionJobStage;
+import com.shiyu.ai.knowledge.implementation.domain.IngestionJobStatus;
 import com.shiyu.ai.knowledge.implementation.persistence.mapper.*;
 import org.apache.ibatis.mapping.Environment;
 import org.h2.jdbcx.JdbcDataSource;
@@ -131,18 +134,18 @@ class KnowledgeRepositoryH2LifecycleTest {
         claimed.setProgress(50);
         assertTrue(enterprise.updateClaimedIngestionJob(TENANT, claimed));
         KnowledgeDocumentVersionBO version = enterprise.findVersion(TENANT, 20L);
-        version.setParseStatus("SUCCEEDED");
+        version.setParseStatus(DocumentParseStatus.READY);
         KnowledgeDocumentBO document = new KnowledgeDocumentBO();
-        document.setId(10L); document.setContent("已解析"); document.setParseStatus("SUCCEEDED");
-        jdbc.execute("ALTER TABLE knowledge_document_version ADD CONSTRAINT reject_published CHECK(parse_status<>'SUCCEEDED')");
+        document.setId(10L); document.setContent("已解析"); document.setParseStatus(DocumentParseStatus.READY);
+        jdbc.execute("ALTER TABLE knowledge_document_version ADD CONSTRAINT reject_published CHECK(parse_status<>'READY')");
         assertThrows(RuntimeException.class,
                 () -> enterprise.completeClaimedIngestion(TENANT, claimed, version, document, "解析标题"));
         assertEquals("", jdbc.queryForObject("SELECT content FROM knowledge_document WHERE id=10", String.class));
-        assertEquals("RUNNING", enterprise.findJob(TENANT, claimed.getId()).getJobStatus());
+        assertEquals(IngestionJobStatus.RUNNING, enterprise.findJob(TENANT, claimed.getId()).getJobStatus());
         jdbc.execute("ALTER TABLE knowledge_document_version DROP CONSTRAINT reject_published");
         assertTrue(enterprise.completeClaimedIngestion(TENANT, claimed, version, document, "解析标题"));
         assertEquals("已解析", jdbc.queryForObject("SELECT content FROM knowledge_document WHERE id=10", String.class));
-        assertEquals("SUCCEEDED", enterprise.findJob(TENANT, claimed.getId()).getJobStatus());
+        assertEquals(IngestionJobStatus.SUCCEEDED, enterprise.findJob(TENANT, claimed.getId()).getJobStatus());
         assertFalse(enterprise.completeClaimedIngestion(TENANT, claimed, version, document, "不应覆盖"));
         assertFalse(enterprise.updateClaimedIngestionJob(TENANT, claimed));
     }
@@ -155,14 +158,14 @@ class KnowledgeRepositoryH2LifecycleTest {
             jdbc.update("UPDATE knowledge_ingestion_job SET heartbeat_time=?,attempts=? WHERE id=?",
                     LocalDateTime.now().minusHours(1), attempts, claimed.getId());
             assertTrue(enterprise.recoverStaleIngestionJob(TENANT, claimed, LocalDateTime.now().minusMinutes(10)));
-            assertEquals(attempts < 3 ? "PENDING" : "FAILED", enterprise.findJob(TENANT, claimed.getId()).getJobStatus());
+            assertEquals(attempts < 3 ? IngestionJobStatus.PENDING : IngestionJobStatus.FAILED, enterprise.findJob(TENANT, claimed.getId()).getJobStatus());
             assertFalse(enterprise.recoverStaleIngestionJob(TENANT, claimed, LocalDateTime.now()));
         }
         assertEquals("FAILED", jdbc.queryForObject("SELECT parse_status FROM knowledge_document WHERE id=10", String.class));
         KnowledgeIngestionJobBO stale = enterprise.claimIngestionJob(TENANT, job("INGEST", 1).getId());
         jdbc.update("UPDATE knowledge_document SET current_version_id=22,parse_status='PENDING' WHERE id=10");
-        stale.setJobStatus("FAILED");
-        assertFalse(enterprise.failClaimedIngestion(TENANT, stale, "FAILED"));
+        stale.setJobStatus(IngestionJobStatus.FAILED);
+        assertFalse(enterprise.failClaimedIngestion(TENANT, stale, DocumentParseStatus.FAILED));
         assertFalse(enterprise.heartbeatIngestionJob(TENANT, stale.getId(), stale.getLockVersion(), LocalDateTime.now()));
         assertEquals("PENDING", jdbc.queryForObject("SELECT parse_status FROM knowledge_document WHERE id=10", String.class));
     }
@@ -170,11 +173,11 @@ class KnowledgeRepositoryH2LifecycleTest {
     @Test
     void failedAndCancelledIngestionsCannotPublishOrRemainClaimable() {
         KnowledgeIngestionJobBO failed = enterprise.claimIngestionJob(TENANT, job("INGEST", 1).getId());
-        failed.setJobStatus("FAILED"); failed.setStage("FAILED");
-        assertTrue(enterprise.failClaimedIngestion(TENANT, failed, "FAILED"));
-        assertFalse(enterprise.failClaimedIngestion(TENANT, failed, "FAILED"));
+        failed.setJobStatus(IngestionJobStatus.FAILED); failed.setStage(IngestionJobStage.FAILED);
+        assertTrue(enterprise.failClaimedIngestion(TENANT, failed, DocumentParseStatus.FAILED));
+        assertFalse(enterprise.failClaimedIngestion(TENANT, failed, DocumentParseStatus.FAILED));
         assertEquals("FAILED", jdbc.queryForObject("SELECT parse_status FROM knowledge_document WHERE id=10", String.class));
-        for (String stage : List.of("SUPERSEDED", "PENDING")) {
+        for (IngestionJobStage stage : List.of(IngestionJobStage.SUPERSEDED, IngestionJobStage.QUEUED)) {
             KnowledgeIngestionJobBO pending = job("INGEST", 1); pending.setStage(stage);
             assertTrue(enterprise.cancelIngestionJob(TENANT, pending));
             assertFalse(enterprise.cancelIngestionJob(TENANT, pending));
@@ -208,12 +211,12 @@ class KnowledgeRepositoryH2LifecycleTest {
         assertFalse(enterprise.findStaleIndexRebuildJobs(LocalDateTime.now().minusMinutes(5)).isEmpty());
         assertTrue(enterprise.recoverStaleIndexRebuildJob(TENANT, retry, LocalDateTime.now().minusMinutes(5)));
         assertFalse(enterprise.recoverStaleIndexRebuildJob(TENANT, retry, LocalDateTime.now()));
-        assertEquals("PENDING", enterprise.findJob(TENANT, retry.getId()).getJobStatus());
+        assertEquals(IngestionJobStatus.PENDING, enterprise.findJob(TENANT, retry.getId()).getJobStatus());
         KnowledgeIngestionJobBO exhausted = enterprise.claimIndexRebuildJob(TENANT, job("INDEX_REBUILD", 1).getId());
         exhausted.setAttempts(3); exhausted.setMaxAttempts(3);
         jdbc.update("UPDATE knowledge_ingestion_job SET heartbeat_time=? WHERE id=?", LocalDateTime.now().minusHours(1), exhausted.getId());
         assertTrue(enterprise.recoverStaleIndexRebuildJob(TENANT, exhausted, LocalDateTime.now().minusMinutes(5)));
-        assertEquals("FAILED", enterprise.findJob(TENANT, exhausted.getId()).getJobStatus());
+        assertEquals(IngestionJobStatus.FAILED, enterprise.findJob(TENANT, exhausted.getId()).getJobStatus());
     }
 
     @Test
@@ -248,7 +251,7 @@ class KnowledgeRepositoryH2LifecycleTest {
         KnowledgeIngestionJobBO job = new KnowledgeIngestionJobBO();
         job.setJobKey(UUID.randomUUID().toString()); job.setJobType(type);
         job.setSpaceId(5L); job.setDocumentId(10L); job.setVersionId(20L);
-        job.setJobStatus("PENDING"); job.setAttempts(attempts - 1); job.setMaxAttempts(3);
+        job.setJobStatus(IngestionJobStatus.PENDING); job.setAttempts(attempts - 1); job.setMaxAttempts(3);
         job.setLockVersion(0L); job.setDelFlag(0);
         return enterprise.insertJob(TENANT, job);
     }
@@ -261,7 +264,7 @@ class KnowledgeRepositoryH2LifecycleTest {
         for (KnowledgeIngestionJobBO invalid : java.util.Arrays.asList(null,
                 new KnowledgeIngestionJobBO(), invalidClaim(pending.getId()))) {
             assertFalse(enterprise.updateClaimedIngestionJob(TENANT, invalid));
-            assertFalse(enterprise.failClaimedIngestion(TENANT, invalid, "FAILED"));
+            assertFalse(enterprise.failClaimedIngestion(TENANT, invalid, DocumentParseStatus.FAILED));
             assertFalse(enterprise.completeClaimedIngestion(TENANT, invalid, version, document, null));
             assertFalse(enterprise.recoverStaleIngestionJob(TENANT, invalid, LocalDateTime.now()));
             assertFalse(enterprise.updateIndexRebuildJob(TENANT, invalid));
@@ -281,7 +284,7 @@ class KnowledgeRepositoryH2LifecycleTest {
         assertFalse(enterprise.heartbeatIndexRebuildJob(TENANT, pending.getId(), claimed.getLockVersion(), LocalDateTime.now()));
         assertNull(enterprise.claimIndexRebuildJob(TENANT, -1L));
         assertNull(enterprise.claimIndexRebuildJob(TENANT, pending.getId()));
-        assertEquals("RUNNING", enterprise.findJob(TENANT, pending.getId()).getJobStatus());
+        assertEquals(IngestionJobStatus.RUNNING, enterprise.findJob(TENANT, pending.getId()).getJobStatus());
         assertEquals("",jdbc.queryForObject("SELECT content FROM knowledge_document WHERE id=10",String.class));
     }
 
@@ -312,7 +315,7 @@ class KnowledgeRepositoryH2LifecycleTest {
         enterprise.beginIndexRebuildAttempt(TENANT,claimed.getId(),claimed.getLockVersion());
         long lease=enterprise.claimIndexRebuildLease(TENANT,5L,claimed.getId());
         assertThrows(IllegalStateException.class, () -> enterprise.activateIndexRebuild(TENANT,5L,lease+1,0L,1L,claimed.getId(),claimed.getLockVersion()));
-        assertEquals("LEASED_BUILD",enterprise.findJob(TENANT,claimed.getId()).getStage());
+        assertEquals(IngestionJobStage.LEASED_BUILD, enterprise.findJob(TENANT,claimed.getId()).getStage());
         assertTrue(enterprise.activateIndexRebuild(TENANT,5L,lease,0L,1L,claimed.getId(),claimed.getLockVersion()));
         assertFalse(enterprise.cancelIndexRebuildJob(TENANT,claimed));
         assertFalse(enterprise.activateIndexRebuild(TENANT,5L,lease,0L,2L,claimed.getId(),claimed.getLockVersion()));
@@ -339,15 +342,15 @@ class KnowledgeRepositoryH2LifecycleTest {
         KnowledgeIngestionJobBO pending=job("INDEX_REBUILD",1);
         pending.setLockVersion(null);
         assertTrue(enterprise.cancelIndexRebuildJob(TENANT,pending));
-        assertEquals(2,enterprise.pageJobsByTenant(TENANT,1,10,null,"").getTotal());
-        assertEquals(0,enterprise.pageJobsByTenant(TENANT,1,10,null,"RUNNING").getTotal());
+        assertEquals(2,enterprise.pageJobsByTenant(TENANT,1,10,null,null).getTotal());
+        assertEquals(0,enterprise.pageJobsByTenant(TENANT,1,10,null,IngestionJobStatus.RUNNING).getTotal());
         KnowledgeIngestionJobBO recovery=job("INDEX_REBUILD",1);
         jdbc.update("UPDATE knowledge_ingestion_job SET job_status='RUNNING',heartbeat_time=? WHERE id=?",
                 LocalDateTime.now().minusHours(1),recovery.getId());
         recovery.setLockVersion(null); recovery.setAttempts(null); recovery.setMaxAttempts(null);
         recovery.setSpaceId(null);
         assertTrue(enterprise.recoverStaleIndexRebuildJob(TENANT,recovery,LocalDateTime.now().minusMinutes(5)));
-        assertEquals("PENDING",enterprise.findJob(TENANT,recovery.getId()).getJobStatus());
+        assertEquals(IngestionJobStatus.PENDING, enterprise.findJob(TENANT,recovery.getId()).getJobStatus());
     }
 
     private static KnowledgeChunkBO chunk(Long version, String content) {
@@ -361,6 +364,29 @@ class KnowledgeRepositoryH2LifecycleTest {
         if (source == null) return null;
         Object result = BeanUtils.instantiateClass(type);
         BeanUtils.copyProperties(source, result);
+        // 模拟 MapStruct 的枚举与字符串互转（name/valueOf），BeanUtils 同名拷贝会跳过类型不兼容属性
+        for (java.beans.PropertyDescriptor property :
+                BeanUtils.getPropertyDescriptors(type)) {
+            if (property.getWriteMethod() == null) continue;
+            java.beans.PropertyDescriptor sourceProperty =
+                    BeanUtils.getPropertyDescriptor(source.getClass(), property.getName());
+            if (sourceProperty == null || sourceProperty.getReadMethod() == null) continue;
+            try {
+                Object value = sourceProperty.getReadMethod().invoke(source);
+                if (value instanceof Enum<?> enumValue
+                        && property.getPropertyType() == String.class) {
+                    property.getWriteMethod().invoke(result, enumValue.name());
+                } else if (value instanceof String text
+                        && property.getPropertyType().isEnum()) {
+                    @SuppressWarnings({"unchecked", "rawtypes"})
+                    Object enumValue =
+                            Enum.valueOf((Class<Enum>) property.getPropertyType(), text);
+                    property.getWriteMethod().invoke(result, enumValue);
+                }
+            } catch (ReflectiveOperationException exception) {
+                throw new IllegalStateException("copy property failed: " + property.getName(), exception);
+            }
+        }
         return result;
     }
 

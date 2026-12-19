@@ -41,7 +41,13 @@ class ConversationControllerTest {
     private final ConversationImportPreviewStore imports = new ConversationImportPreviewStore();
     private final ConversationController controller =
             new ConversationController(
-                    service, conversations, runner, idempotency, generations, imports, prompts);
+                    service,
+                    conversations,
+                    new ConversationMessageService(
+                            service, conversations, runner, idempotency, generations),
+                    idempotency,
+                    imports,
+                    prompts);
     private final Instant now = Instant.now();
     private final Conversation conversation =
             new Conversation(

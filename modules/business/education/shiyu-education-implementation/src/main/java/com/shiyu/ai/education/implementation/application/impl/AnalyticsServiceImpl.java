@@ -1,7 +1,9 @@
 package com.shiyu.ai.education.implementation.application.impl;
 
+import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.education.implementation.application.AnalyticsService;
+import com.shiyu.ai.education.implementation.domain.RecordType;
 import com.shiyu.ai.education.implementation.domain.model.AbilityBO;
 import com.shiyu.ai.education.implementation.domain.model.StudyRecordBO;
 import com.shiyu.ai.education.implementation.domain.port.repository.AbilityRepository;
@@ -79,7 +81,7 @@ public class AnalyticsServiceImpl implements AnalyticsService {
         StudyRecordBO bo = new StudyRecordBO();
         bo.setStudentId(request.getStudentId());
         bo.setKnowledgeId(request.getKnowledgeId());
-        bo.setRecordType(request.getRecordType());
+        bo.setRecordType(recordType(request.getRecordType()));
         bo.setQuestionId(request.getQuestionId());
         bo.setScore(request.getScore());
         bo.setAccuracy(request.getAccuracy());
@@ -139,7 +141,7 @@ public class AnalyticsServiceImpl implements AnalyticsService {
         Set<String> studyDays = new HashSet<>();
         for (StudyRecordBO r : records) {
             if (r.getKnowledgeId() != null) knowledgeLearned.add(r.getKnowledgeId());
-            if (r.getRecordType() != null && "PRACTICE".equals(r.getRecordType())) {
+            if (r.getRecordType() == RecordType.PRACTICE) {
                 if (r.getKnowledgeId() != null) knowledgePracticed.add(r.getKnowledgeId());
                 totalQuestions++;
             }
@@ -211,5 +213,14 @@ public class AnalyticsServiceImpl implements AnalyticsService {
 
     private static double valueOf(Double value) {
         return value == null ? 0.0 : value;
+    }
+
+    /** 解析入参学习记录类型，未知编码拒绝落库。 */
+    private static RecordType recordType(String value) {
+        try {
+            return RecordType.fromCode(value);
+        } catch (IllegalArgumentException unknownType) {
+            throw new ServiceException("学习记录类型无效");
+        }
     }
 }

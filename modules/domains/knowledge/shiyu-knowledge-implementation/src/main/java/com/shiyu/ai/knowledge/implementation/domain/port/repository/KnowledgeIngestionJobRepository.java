@@ -2,6 +2,8 @@ package com.shiyu.ai.knowledge.implementation.domain.port.repository;
 
 import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.kernel.context.TenantId;
+import com.shiyu.ai.knowledge.implementation.domain.DocumentParseStatus;
+import com.shiyu.ai.knowledge.implementation.domain.IngestionJobStatus;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeDocumentBO;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeDocumentVersionBO;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeIngestionJobBO;
@@ -27,7 +29,7 @@ public interface KnowledgeIngestionJobRepository {
 
     /** 分页查询租户下的摄取任务，可按空间与状态过滤。 */
     PageData<KnowledgeIngestionJobBO> pageJobsByTenant(
-            TenantId tenantId, int pageNum, int pageSize, Long spaceId, String status);
+            TenantId tenantId, int pageNum, int pageSize, Long spaceId, IngestionJobStatus status);
 
     /** 跨租户轮询待处理的摄取任务，供 Worker 领取。 */
     List<KnowledgeIngestionJobBO> pollPendingJobs(int limit);
@@ -56,7 +58,7 @@ public interface KnowledgeIngestionJobRepository {
 
     /** 仅针对仍有效的任务版本更新失败或重试状态。 */
     boolean failClaimedIngestion(
-            TenantId tenantId, KnowledgeIngestionJobBO job, String documentParseStatus);
+            TenantId tenantId, KnowledgeIngestionJobBO job, DocumentParseStatus documentParseStatus);
 
     /** 取消摄取任务并递增租约版本，使旧 Worker 立即失去写权限。 */
     boolean cancelIngestionJob(TenantId tenantId, KnowledgeIngestionJobBO job);

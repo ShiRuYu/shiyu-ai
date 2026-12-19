@@ -25,17 +25,23 @@ public final class AuthRecoveryUseCase {
      * 不能证明操作者拥有这个邮箱，所以这里只认邮箱验证码。
      */
     private final VerificationCodeService verificationCodeService;
+    /** 重置密码后踢出全部会话的会话入口。 */
+    private final SaTokenHelper saTokenHelper;
 
     /**
-     * 执行 认证 Recovery 相关业务操作，并维护必要的状态和协作关系。
+     * 组装找回密码用例的协作依赖。
      *
-     * @param userRepository 用于完成本次业务处理的 userRepository 参数。
+     * @param userRepository 用户账号仓储。
      * @param verificationCodeService 邮箱验证码服务。
+     * @param saTokenHelper 重置密码后踢出全部会话的会话入口。
      */
     public AuthRecoveryUseCase(
-            UserRepository userRepository, VerificationCodeService verificationCodeService) {
+            UserRepository userRepository,
+            VerificationCodeService verificationCodeService,
+            SaTokenHelper saTokenHelper) {
         this.userRepository = userRepository;
         this.verificationCodeService = verificationCodeService;
+        this.saTokenHelper = saTokenHelper;
     }
 
     /**
@@ -68,8 +74,8 @@ public final class AuthRecoveryUseCase {
         user.setEmailVerified(Boolean.TRUE);
         boolean updated = userRepository.update(user);
         if (updated) {
-            SaTokenHelper.getInstance().logout(user.getId());
-            SaTokenHelper.clearUserContextSession();
+            saTokenHelper.logout(user.getId());
+            saTokenHelper.clearUserContextSession();
         }
         log.info("密码重置成功: userIdPresent={}", user.getId() != null);
         return updated;

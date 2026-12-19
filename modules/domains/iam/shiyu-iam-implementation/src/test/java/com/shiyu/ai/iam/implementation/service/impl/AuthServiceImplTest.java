@@ -59,10 +59,11 @@ class AuthServiceImplTest {
     private final CaptchaService captcha = mock(CaptchaService.class);
     private final VerificationCodeService verificationCodes =
             mock(VerificationCodeService.class);
+    private final SaTokenHelper saTokenHelper = mock(SaTokenHelper.class);
     private final AuthServiceImpl service =
             new AuthServiceImpl(
                     auth, users, assignments, tenantRoles, tenants, menus, captcha,
-                    verificationCodes);
+                    verificationCodes, saTokenHelper);
 
     @Test
     void selectsPermissionCodesForUsernameAndActorModes() {
@@ -178,10 +179,7 @@ class AuthServiceImplTest {
         when(tenants.selectAll()).thenReturn(List.of(parent, child));
         when(users.update(user)).thenReturn(true);
 
-        try (var mocked = mockStatic(SaTokenHelper.class)) {
-            mocked.when(SaTokenHelper::clearUserContextSession).thenAnswer(invocation -> null);
-            assertTrue(service.switchCurrentTenant(20L, new TenantId(11L)));
-        }
+        assertTrue(service.switchCurrentTenant(20L, new TenantId(11L)));
         assertTrue(user.getExtInfo().contains("PARENT_SUPER_ADMIN"));
         assertTrue(user.getExtInfo().contains("switchFromTenantId"));
 
@@ -203,18 +201,15 @@ class AuthServiceImplTest {
         when(tenantRoles.selectTenantById(new TenantId(10L))).thenReturn(tenant);
         when(tenantRoles.selectRoleById(3L)).thenReturn(editor);
         when(users.update(user)).thenReturn(true);
-        SaTokenHelper helper = mock(SaTokenHelper.class);
+        SaTokenHelper helper = saTokenHelper;
         when(helper.loginWithKickout(20L)).thenReturn("access-token");
         when(helper.getTokenTimeout()).thenReturn(3600L);
-        try (var mocked = mockStatic(SaTokenHelper.class)) {
-            mocked.when(SaTokenHelper::getInstance).thenReturn(helper);
-            LoginResponseVO response = service.login("alice", "secret", 3L);
-            assertNotNull(response);
-            assertEquals("access-token", response.getAccessToken());
-            assertEquals(10L, response.getCurrentTenantId());
-            assertEquals(List.of("editor"), response.getRoles());
-            verify(users).update(user);
-        }
+        LoginResponseVO response = service.login("alice", "secret", 3L);
+        assertNotNull(response);
+        assertEquals("access-token", response.getAccessToken());
+        assertEquals(10L, response.getCurrentTenantId());
+        assertEquals(List.of("editor"), response.getRoles());
+        verify(users).update(user);
     }
 
     @Test
@@ -357,22 +352,19 @@ class AuthServiceImplTest {
 
     @Test
     void refreshesAndLogsOutOnlyValidTokens() {
-        SaTokenHelper helper = mock(SaTokenHelper.class);
+        SaTokenHelper helper = saTokenHelper;
         when(helper.getUserIdByToken("old")).thenReturn(20L);
         when(helper.refreshToken("old")).thenReturn("new");
-        try (var mocked = mockStatic(SaTokenHelper.class)) {
-            mocked.when(SaTokenHelper::getInstance).thenReturn(helper);
-            assertEquals("new", service.refreshToken("old"));
-            verify(helper).refreshToken("old");
-            when(helper.getUserIdByToken("bad")).thenReturn(null);
-            assertNull(service.refreshToken("bad"));
-            service.logout("old");
-            verify(helper).logoutToken("old");
-            service.logout("bad");
-            verify(helper, times(1)).logoutToken("old");
-            when(helper.getUserIdByToken("throws")).thenThrow(new IllegalStateException("expired"));
-            assertNull(service.refreshToken("throws"));
-        }
+        assertEquals("new", service.refreshToken("old"));
+        verify(helper).refreshToken("old");
+        when(helper.getUserIdByToken("bad")).thenReturn(null);
+        assertNull(service.refreshToken("bad"));
+        service.logout("old");
+        verify(helper).logoutToken("old");
+        service.logout("bad");
+        verify(helper, times(1)).logoutToken("old");
+        when(helper.getUserIdByToken("throws")).thenThrow(new IllegalStateException("expired"));
+        assertNull(service.refreshToken("throws"));
     }
 
     @Test
@@ -397,7 +389,7 @@ class AuthServiceImplTest {
         when(tenantRoles.selectTenantById(new TenantId(1L)))
                 .thenReturn(tenant(1L, "default", "Default"));
         when(tenantRoles.selectRoleById(3L)).thenReturn(defaultRole);
-        SaTokenHelper helper = mock(SaTokenHelper.class);
+        SaTokenHelper helper = saTokenHelper;
         when(helper.loginWithKickout(21L)).thenReturn("registered-token");
         when(helper.getTokenTimeout()).thenReturn(7200L);
         when(captcha.validateCaptcha("k", "ok")).thenReturn(true);
@@ -405,29 +397,26 @@ class AuthServiceImplTest {
                 .thenReturn(true);
         when(verificationCodes.verifyCode(VerificationCodeChannel.EMAIL, "new@test.local", "123456"))
                 .thenReturn(true);
-        try (var mocked = mockStatic(SaTokenHelper.class)) {
-            mocked.when(SaTokenHelper::getInstance).thenReturn(helper);
-            LoginResponseVO response =
-                    service.register("new-user", "Secret123", "new@test.local", "k", "ok", "123456");
-            assertNotNull(response);
-            assertEquals("registered-token", response.getAccessToken());
-            verify(assignments).insert(any(UserScopeRoleBO.class));
+        LoginResponseVO response =
+                service.register("new-user", "Secret123", "new@test.local", "k", "ok", "123456");
+        assertNotNull(response);
+        assertEquals("registered-token", response.getAccessToken());
+        verify(assignments).insert(any(UserScopeRoleBO.class));
 
-            when(verificationCodes.verifyCode(VerificationCodeChannel.SMS, "phone", "code"))
-                    .thenReturn(false);
-            assertThrows(
-                    IllegalArgumentException.class,
-                    () -> service.codeLogin("phone", "code", "key"));
-            when(verificationCodes.verifyCode(VerificationCodeChannel.SMS, "phone", "code"))
-                    .thenReturn(true);
-            UserBO phoneUser = user(22L, "phone", "unused", 1);
-            when(users.selectByUsername("phone")).thenReturn(phoneUser);
-            when(users.selectRolesByUserId(22L)).thenReturn(List.of(defaultRole));
-            when(assignments.selectByUserId(22L)).thenReturn(List.of(assignment(22L, 1L, 3L)));
-            LoginResponseVO codeResponse = service.codeLogin("phone", "code", "key");
-            assertNotNull(codeResponse);
-            assertEquals(22L, codeResponse.getId());
-        }
+        when(verificationCodes.verifyCode(VerificationCodeChannel.SMS, "phone", "code"))
+                .thenReturn(false);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> service.codeLogin("phone", "code", "key"));
+        when(verificationCodes.verifyCode(VerificationCodeChannel.SMS, "phone", "code"))
+                .thenReturn(true);
+        UserBO phoneUser = user(22L, "phone", "unused", 1);
+        when(users.selectByUsername("phone")).thenReturn(phoneUser);
+        when(users.selectRolesByUserId(22L)).thenReturn(List.of(defaultRole));
+        when(assignments.selectByUserId(22L)).thenReturn(List.of(assignment(22L, 1L, 3L)));
+        LoginResponseVO codeResponse = service.codeLogin("phone", "code", "key");
+        assertNotNull(codeResponse);
+        assertEquals(22L, codeResponse.getId());
     }
 
     @Test
@@ -535,20 +524,17 @@ class AuthServiceImplTest {
         TenantBO disabled = tenant(12L, "disabled", "Disabled");
         disabled.setStatus(0);
         when(tenants.selectAll()).thenReturn(Arrays.asList(parent, child, disabled));
-        SaTokenHelper helper = mock(SaTokenHelper.class);
+        SaTokenHelper helper = saTokenHelper;
         when(helper.loginWithKickout(20L)).thenReturn("delegated-token");
         when(helper.getTokenTimeout()).thenReturn(7200L);
-        try (var mocked = mockStatic(SaTokenHelper.class)) {
-            mocked.when(SaTokenHelper::getInstance).thenReturn(helper);
-            LoginResponseVO response = service.login("parent-admin", "secret");
-            assertNotNull(response);
-            assertEquals(11L, response.getCurrentTenantId());
-            assertEquals(2, response.getTenants().size());
-            assertTrue(
-                    response.getTenants().stream()
-                            .anyMatch(item -> "Parent / Child".equals(item.getPathName())));
-            assertEquals(List.of("tenant_super"), response.getRoles());
-        }
+        LoginResponseVO response = service.login("parent-admin", "secret");
+        assertNotNull(response);
+        assertEquals(11L, response.getCurrentTenantId());
+        assertEquals(2, response.getTenants().size());
+        assertTrue(
+                response.getTenants().stream()
+                        .anyMatch(item -> "Parent / Child".equals(item.getPathName())));
+        assertEquals(List.of("tenant_super"), response.getRoles());
     }
 
     @Test
@@ -564,12 +550,9 @@ class AuthServiceImplTest {
                 .thenReturn(tenant(10L, "TENANT", "Tenant"));
         when(tenantRoles.selectRoleById(3L)).thenReturn(editor);
         when(users.update(user)).thenReturn(false);
-        SaTokenHelper helper = mock(SaTokenHelper.class);
-        try (var mocked = mockStatic(SaTokenHelper.class)) {
-            mocked.when(SaTokenHelper::getInstance).thenReturn(helper);
-            assertNull(service.login("alice", "secret", 3L));
-            verify(helper, never()).loginWithKickout(anyLong());
-        }
+        SaTokenHelper helper = saTokenHelper;
+        assertNull(service.login("alice", "secret", 3L));
+        verify(helper, never()).loginWithKickout(anyLong());
     }
 
     @Test
@@ -941,12 +924,9 @@ class AuthServiceImplTest {
                 .thenReturn(true);
         when(users.update(recover)).thenReturn(false, true);
         assertFalse(service.forgetPassword("recover@y", "NewPass123", "code", "key"));
-        SaTokenHelper helper = mock(SaTokenHelper.class);
-        try (var mocked = mockStatic(SaTokenHelper.class)) {
-            mocked.when(SaTokenHelper::getInstance).thenReturn(helper);
-            assertTrue(service.forgetPassword("recover@y", "NewPass123", "code", "key"));
-            verify(helper).logout(54L);
-        }
+        SaTokenHelper helper = saTokenHelper;
+        assertTrue(service.forgetPassword("recover@y", "NewPass123", "code", "key"));
+        verify(helper).logout(54L);
 
         UserBO admin = user(60L, "admin", "secret", 1);
         admin.setExtInfo(

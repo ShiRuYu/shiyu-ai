@@ -80,7 +80,7 @@ public class MagmaContextRetrievalAdapter implements ContextRetrievalPort {
                                                         e ->
                                                                 e.graphType().name()
                                                                         + ":"
-                                                                        + e.relationType())
+                                                                        + e.relationType().code())
                                                 .toList(),
                                         "tenant-subject",
                                         0,

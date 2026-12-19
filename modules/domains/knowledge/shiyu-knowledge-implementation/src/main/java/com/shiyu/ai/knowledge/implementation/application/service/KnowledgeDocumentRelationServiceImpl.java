@@ -348,7 +348,9 @@ public class KnowledgeDocumentRelationServiceImpl implements KnowledgeDocumentRe
                 document.getSpaceId(),
                 document.getTitle(),
                 document.getDocType(),
-                document.getLifecycleStatus(),
-                document.getParseStatus());
+                document.getLifecycleStatus() == null
+                        ? null
+                        : document.getLifecycleStatus().code(),
+                document.getParseStatus() == null ? null : document.getParseStatus().code());
     }
 }

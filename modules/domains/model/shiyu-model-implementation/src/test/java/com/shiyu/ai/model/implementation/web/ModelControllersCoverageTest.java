@@ -15,6 +15,7 @@ import com.shiyu.ai.model.implementation.domain.event.EmbeddingCallEvent;
 import com.shiyu.ai.model.implementation.domain.event.ModelCallEvent;
 import com.shiyu.ai.model.implementation.infrastructure.service.ModelManager;
 import com.shiyu.ai.model.implementation.infrastructure.chat.ModelStreamEvent;
+import com.shiyu.ai.model.implementation.infrastructure.gateway.model.ModelProviderCapabilities;
 import com.shiyu.ai.model.implementation.infrastructure.gateway.service.ModelRouter;
 import com.shiyu.ai.model.implementation.infrastructure.media.port.MediaProvider;
 import com.shiyu.ai.model.implementation.infrastructure.media.service.MediaProviderRegistry;
@@ -188,6 +189,12 @@ class ModelControllersCoverageTest {
     @Test
     void gatewayAndMediaControllersMapTenantRoutesAndProviderOperations() {
         ModelRouter router = new ModelRouter();
+        router.register(
+                new ModelProviderCapabilities(
+                        "default",
+                        "configured",
+                        java.util.Set.of("chat", "stream", "tool_calls", "structured"),
+                        128000));
         ModelGatewayController gateway = new ModelGatewayController(router);
         try (var ignored = mockStatic(ActorContextHttpAdapter.class)) {
             ignored.when(ActorContextHttpAdapter::tenantId).thenReturn(7L);

@@ -124,16 +124,19 @@ public class UserServiceImpl implements UserService {
      * menuService 属性，保存当前对象中的业务数据或协作依赖。
      */
     private final MenuService menuService;
+    /** 重置 / 修改密码后踢出全部会话的会话入口。 */
+    private final SaTokenHelper saTokenHelper;
 
     /**
-     * 执行 用户 相关业务操作，并维护必要的状态和协作关系。
+     * 组装用户管理服务的全部协作依赖。
      *
-     * @param userRepository 用于完成本次业务处理的 userRepository 参数。
-     * @param roleRepository 用于完成本次业务处理的 roleRepository 参数。
-     * @param userScopeRoleRepository 用于完成本次业务处理的 userScopeRoleRepository 参数。
-     * @param tenantRepository 用于完成本次业务处理的 tenantRepository 参数。
-     * @param tenantRoleRepository 用于完成本次业务处理的 tenantRoleRepository 参数。
-     * @param menuService 用于完成本次业务处理的 menuService 参数。
+     * @param userRepository 用户账号仓储。
+     * @param roleRepository 角色仓储。
+     * @param userScopeRoleRepository 用户在各租户下的角色分配仓储。
+     * @param tenantRepository 租户仓储。
+     * @param tenantRoleRepository 租户与角色仓储。
+     * @param menuService 菜单服务。
+     * @param saTokenHelper 重置 / 修改密码后踢出全部会话的会话入口。
      */
     public UserServiceImpl(
             UserRepository userRepository,
@@ -142,13 +145,15 @@ public class UserServiceImpl implements UserService {
             com.shiyu.ai.iam.implementation.port.repository.TenantRepository tenantRepository,
             com.shiyu.ai.iam.implementation.port.repository.TenantRoleRepository
                     tenantRoleRepository,
-            MenuService menuService) {
+            MenuService menuService,
+            SaTokenHelper saTokenHelper) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.userScopeRoleRepository = userScopeRoleRepository;
         this.tenantRepository = tenantRepository;
         this.tenantRoleRepository = tenantRoleRepository;
         this.menuService = menuService;
+        this.saTokenHelper = saTokenHelper;
     }
 
     private UserBO getUserDetail(ActorContext actor, Long userId) {
@@ -428,8 +433,8 @@ public class UserServiceImpl implements UserService {
 
         if (success) {
             // 🔐 重置密码后踢出用户所有会话，强制重新登录
-            SaTokenHelper.getInstance().logout(userId);
-            SaTokenHelper.clearUserContextSession();
+            saTokenHelper.logout(userId);
+            saTokenHelper.clearUserContextSession();
             log.info("重置密码后已踢出用户会话: userIdPresent={}", userId != null);
         }
 
@@ -719,8 +724,8 @@ public class UserServiceImpl implements UserService {
 
         if (success) {
             // 🔐 修改密码后踢出用户所有会话，强制重新登录
-            SaTokenHelper.getInstance().logout(userId);
-            SaTokenHelper.clearUserContextSession();
+            saTokenHelper.logout(userId);
+            saTokenHelper.clearUserContextSession();
             log.info("修改密码后已踢出用户会话: userIdPresent={}", userId != null);
         }
 

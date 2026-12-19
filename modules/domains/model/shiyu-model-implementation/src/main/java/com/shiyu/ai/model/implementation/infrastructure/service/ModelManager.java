@@ -1,5 +1,6 @@
 package com.shiyu.ai.model.implementation.infrastructure.service;
 
+import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.model.contract.model.PlatformCode;
 import com.shiyu.ai.model.implementation.infrastructure.port.ModelAdapter;
 
@@ -27,8 +28,11 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Service;
 
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
@@ -497,6 +501,91 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
                                                 : entry.getValue().getDefaultModelName(),
                                         entry.getKey()))
                 .toList();
+    }
+
+    /**
+     * 派生指定租户可进入模型路由的模型目录。
+     *
+     * <p>目录来自该租户已启用的平台行与其模型行（模型行与平台
+     * {@code availableModels} JSON 清单取并集），新平台或新模型加配置与数据行即可进路由，
+     * 不再依赖路由器内的硬编码清单。配置租户在数据库无平台行时回退到硬编码默认适配器
+     * 的默认模型，与 {@link #availableModels()} 的口径一致；其他租户无平台行时返回空目录，
+     * 不借用配置租户的平台。已启用但没有任何模型名的平台不产生目录条目。
+     *
+     * @param tenantId 目标租户；为 {@code null} 时取当前租户作用域，再为空取配置租户
+     * @return 可路由模型描述列表，平台与模型均按注册顺序去重
+     */
+    public List<ModelDescriptor> routableModels(TenantId tenantId) {
+        TenantId tenant =
+                tenantId != null
+                        ? tenantId
+                        : TenantScope.current().orElseGet(this::configuredTenant);
+        List<AiPlatformBO> platforms;
+        try {
+            platforms =
+                    TenantScope.withTenant(
+                            tenant, () -> platformRepository.selectAllEnabled(tenant));
+        } catch (Exception e) {
+            log.debug(
+                    "查询租户平台失败，路由目录回退: errorType={}, errorMessageLength={}",
+                    e.getClass().getSimpleName(),
+                    e.getMessage() == null ? 0 : e.getMessage().length());
+            platforms = null;
+        }
+        if (platforms == null || platforms.isEmpty()) {
+            return tenant.equals(configuredTenant())
+                    ? TenantScope.withTenant(tenant, this::availableModels)
+                    : List.of();
+        }
+        Map<String, ModelDescriptor> catalog = new LinkedHashMap<>();
+        for (AiPlatformBO platform : platforms) {
+            if (platform == null || StringUtils.isBlank(platform.getCode())) {
+                continue;
+            }
+            Set<String> modelNames = new LinkedHashSet<>();
+            try {
+                List<AiModelBO> models =
+                        TenantScope.withTenant(
+                                tenant,
+                                () -> modelRepository.selectByPlatformId(tenant, platform.getId()));
+                if (models != null) {
+                    models.stream()
+                            .map(AiModelBO::getModelName)
+                            .filter(StringUtils::isNotBlank)
+                            .forEach(modelNames::add);
+                }
+            } catch (Exception e) {
+                log.debug(
+                        "查询平台模型失败，跳过模型行: errorType={}, errorMessageLength={}",
+                        e.getClass().getSimpleName(),
+                        e.getMessage() == null ? 0 : e.getMessage().length());
+            }
+            modelNames.addAll(parseAvailableModelNames(platform.getAvailableModels()));
+            for (String modelName : modelNames) {
+                catalog.putIfAbsent(
+                        platform.getCode() + ":" + modelName,
+                        new ModelDescriptor(modelName, platform.getCode()));
+            }
+        }
+        return List.copyOf(catalog.values());
+    }
+
+    private List<String> parseAvailableModelNames(String availableModelsJson) {
+        if (StringUtils.isBlank(availableModelsJson)) {
+            return List.of();
+        }
+        try {
+            List<String> names = JSONUtils.parseArray(availableModelsJson, String.class);
+            return names == null
+                    ? List.of()
+                    : names.stream().filter(StringUtils::isNotBlank).toList();
+        } catch (Exception e) {
+            log.debug(
+                    "解析平台可用模型清单失败，忽略清单: errorType={}, errorMessageLength={}",
+                    e.getClass().getSimpleName(),
+                    e.getMessage() == null ? 0 : e.getMessage().length());
+            return List.of();
+        }
     }
 
     /**

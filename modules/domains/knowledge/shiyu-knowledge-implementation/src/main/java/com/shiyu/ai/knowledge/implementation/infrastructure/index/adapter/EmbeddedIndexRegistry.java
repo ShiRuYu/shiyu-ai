@@ -6,6 +6,7 @@ import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.TenantScope;
 import com.shiyu.ai.knowledge.contract.model.RetrievalMode;
+import com.shiyu.ai.knowledge.implementation.domain.DocumentLifecycleStatus;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeChunkBO;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeDocumentBO;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeSpaceBO;
@@ -284,7 +285,10 @@ public class EmbeddedIndexRegistry implements KnowledgeIndexService {
                     tenantId, spaceId, fencingVersion, leaseIsCurrent);
             List<KnowledgeDocumentBO> published =
                     documentRepository.findBySpace(tenant, spaceId).stream()
-                            .filter(document -> "PUBLISHED".equals(document.getLifecycleStatus()))
+                            .filter(
+                                document ->
+                                        document.getLifecycleStatus()
+                                                == DocumentLifecycleStatus.PUBLISHED)
                             .toList();
             Map<Long, KnowledgeDocumentBO> documents =
                     published.stream()

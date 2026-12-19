@@ -1,5 +1,6 @@
 package com.shiyu.ai.knowledge.implementation.application.rag;
 
+import com.shiyu.ai.knowledge.implementation.application.port.document.DocumentParserRegistry;
 import com.shiyu.ai.knowledge.implementation.application.service.rag.DocumentIngestionService;
 import com.shiyu.ai.knowledge.implementation.application.port.rag.ChunkSplitter;
 import com.shiyu.ai.knowledge.implementation.infrastructure.rag.ChineseChunkSplitter;
@@ -30,7 +31,7 @@ class DocumentIngestionServiceTest {
                 new DocumentIngestionService(
                         mock(EmbeddingService.class),
                         mock(KnowledgeChunkRepository.class),
-                        List.of(),
+                        new DocumentParserRegistry(List.of()),
                         new ChineseChunkSplitter());
 
         assertThrows(
@@ -47,7 +48,7 @@ class DocumentIngestionServiceTest {
                 new DocumentIngestionService(
                         embedding,
                         mock(KnowledgeChunkRepository.class),
-                        List.of(),
+                        new DocumentParserRegistry(List.of()),
                         new ChineseChunkSplitter());
         ActorContext actor = new ActorContext(new TenantId(7), new UserId(9), false);
 
@@ -68,7 +69,8 @@ class DocumentIngestionServiceTest {
         KnowledgeChunkRepository chunks = mock(KnowledgeChunkRepository.class);
         when(chunks.replaceByDocumentVersion(any(), any(), any(), any())).thenReturn(true);
         DocumentIngestionService service =
-                new DocumentIngestionService(embedding, chunks, List.of(), splitter);
+                new DocumentIngestionService(
+                        embedding, chunks, new DocumentParserRegistry(List.of()), splitter);
         ActorContext actor = new ActorContext(new TenantId(7), new UserId(9), false);
 
         var ingested = service.ingest(actor, 1L, 2L, 3L, "中文内容", List.of());

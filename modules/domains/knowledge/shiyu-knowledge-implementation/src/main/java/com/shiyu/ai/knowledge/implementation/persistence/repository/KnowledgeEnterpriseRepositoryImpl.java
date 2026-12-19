@@ -2,6 +2,8 @@ package com.shiyu.ai.knowledge.implementation.persistence.repository;
 
 import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.kernel.context.TenantId;
+import com.shiyu.ai.knowledge.implementation.domain.DocumentParseStatus;
+import com.shiyu.ai.knowledge.implementation.domain.IngestionJobStatus;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeAuditLogBO;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeDocumentBO;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeDocumentVersionBO;
@@ -267,7 +269,8 @@ public class KnowledgeEnterpriseRepositoryImpl
 
     @Override
     @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
-    public boolean failClaimedIngestion(TenantId tenantId, KnowledgeIngestionJobBO job, String documentParseStatus) {
+    public boolean failClaimedIngestion(
+            TenantId tenantId, KnowledgeIngestionJobBO job, DocumentParseStatus documentParseStatus) {
         return jobStore.failClaimedIngestion(tenantId, job, documentParseStatus);
     }
 
@@ -282,7 +285,8 @@ public class KnowledgeEnterpriseRepositoryImpl
         return jobStore.completeClaimedIngestion(tenantId, job, version, document, parsedTitle);
     }
 
-    public PageData<KnowledgeIngestionJobBO> pageJobsByTenant(TenantId tenantId, int pageNum, int pageSize, Long spaceId, String status) {
+    public PageData<KnowledgeIngestionJobBO> pageJobsByTenant(
+            TenantId tenantId, int pageNum, int pageSize, Long spaceId, IngestionJobStatus status) {
         return jobStore.pageJobsByTenant(tenantId, pageNum, pageSize, spaceId, status);
     }
 

@@ -5,6 +5,7 @@ import cn.hutool.core.bean.BeanUtil;
 import com.shiyu.ai.agent.contract.ExecutionHistoryService;
 import com.shiyu.ai.agent.contract.node.BaseNode;
 import com.shiyu.ai.agent.contract.node.NodeConfig;
+import com.shiyu.ai.agent.contract.node.NodeExecutionPolicy;
 import com.shiyu.ai.agent.contract.node.NodeType;
 import com.shiyu.ai.agent.contract.node.creator.NodeCreator;
 
@@ -29,14 +30,18 @@ final class NodeInstanceFactory {
      * executionHistoryService 属性，保存当前对象中的业务数据或协作依赖。
      */
     private final ExecutionHistoryService executionHistoryService;
+    /** 节点重试/超时策略，创建节点时注入；为空时节点保留共享单例兜底。 */
+    private final NodeExecutionPolicy executionPolicy;
 
     NodeInstanceFactory(
             NodeTypeRegistry registry,
             List<com.shiyu.ai.agent.contract.node.creator.NodeCreator> beanNodeCreators,
-            ExecutionHistoryService executionHistoryService) {
+            ExecutionHistoryService executionHistoryService,
+            NodeExecutionPolicy executionPolicy) {
         this.registry = registry;
         this.beanNodeCreators = beanNodeCreators;
         this.executionHistoryService = executionHistoryService;
+        this.executionPolicy = executionPolicy;
     }
 
     BaseNode create(NodeConfig sourceConfig) {
@@ -65,6 +70,9 @@ final class NodeInstanceFactory {
             }
             if (executionHistoryService != null) {
                 node.setExecutionHistoryService(executionHistoryService);
+            }
+            if (executionPolicy != null) {
+                node.setExecutionPolicy(executionPolicy);
             }
             log.info(
                     "成功创建节点：classPresent={}, nodeTypePresent={}, nodeIdPresent={}",

@@ -16,27 +16,34 @@ import jakarta.servlet.http.HttpServletRequest;
 public final class UserContextAssembler {
 
     private final ClientIpResolver clientIpResolver;
+    private final SaTokenHelper saTokenHelper;
 
-    public UserContextAssembler(ClientIpResolver clientIpResolver) {
+    /**
+     * 组装用户上下文展示字段的协作依赖。
+     *
+     * @param clientIpResolver 客户端 IP 解析器。
+     * @param saTokenHelper 当前 Token 与过期时间的会话入口。
+     */
+    public UserContextAssembler(ClientIpResolver clientIpResolver, SaTokenHelper saTokenHelper) {
         this.clientIpResolver = clientIpResolver;
+        this.saTokenHelper = saTokenHelper;
     }
 
     /** 新建一个用户上下文（重载路径用）：身份字段之外的初始字段。 */
-    public UserContext newContext(
-            Long userId, SaTokenHelper helper, HttpServletRequest request) {
+    public UserContext newContext(Long userId, HttpServletRequest request) {
         UserContext userContext = new UserContext();
         userContext.setUserId(userId);
-        userContext.setToken(SaTokenHelper.getCurrentToken());
+        userContext.setToken(saTokenHelper.getCurrentToken());
         userContext.setUserType(UserTypeEnum.SYS_USER);
         userContext.setLoginTime(System.currentTimeMillis());
-        userContext.setExpireTime(helper.getTokenTimeout());
+        userContext.setExpireTime(saTokenHelper.getTokenTimeout());
         applyRequestFields(userContext, request);
         return userContext;
     }
 
     /** 刷新缓存上下文每次请求都要更新的字段（缓存路径用）。 */
     public void refreshCached(UserContext userContext, HttpServletRequest request) {
-        userContext.setToken(SaTokenHelper.getCurrentToken());
+        userContext.setToken(saTokenHelper.getCurrentToken());
         applyRequestFields(userContext, request);
     }
 

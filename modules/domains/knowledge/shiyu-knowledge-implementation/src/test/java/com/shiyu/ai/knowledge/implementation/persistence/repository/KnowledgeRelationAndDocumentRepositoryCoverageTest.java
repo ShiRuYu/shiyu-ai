@@ -11,6 +11,8 @@ import com.shiyu.ai.kernel.context.TenantScope;
 import com.shiyu.ai.knowledge.implementation.domain.RelationType;
 import com.shiyu.ai.knowledge.implementation.domain.model.*;
 import com.shiyu.ai.knowledge.implementation.persistence.dataobject.*;
+import com.shiyu.ai.knowledge.implementation.domain.DocumentLifecycleStatus;
+import com.shiyu.ai.knowledge.implementation.domain.DocumentParseStatus;
 import com.shiyu.ai.knowledge.implementation.persistence.mapper.*;
 
 import org.junit.jupiter.api.AfterEach;
@@ -80,7 +82,14 @@ class KnowledgeRelationAndDocumentRepositoryCoverageTest {
             assertEquals(
                     1,
                     repository
-                            .pageBySpace(TENANT, 2L, 1, 10, "math", "PUBLISHED", "READY")
+                            .pageBySpace(
+                                    TENANT,
+                                    2L,
+                                    1,
+                                    10,
+                                    "math",
+                                    DocumentLifecycleStatus.PUBLISHED,
+                                    DocumentParseStatus.READY)
                             .getTotal());
             assertNotNull(repository.findBySpaceAndChecksum(TENANT, 2L, "sha"));
             assertEquals(1, repository.findBySpace(TENANT, 2L).size());

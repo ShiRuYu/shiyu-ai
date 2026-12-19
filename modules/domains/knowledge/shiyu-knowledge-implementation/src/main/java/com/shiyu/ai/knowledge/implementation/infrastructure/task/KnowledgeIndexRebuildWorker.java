@@ -3,6 +3,8 @@ package com.shiyu.ai.knowledge.implementation.infrastructure.task;
 import com.shiyu.ai.common.thread.api.ThreadPoolManager;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.TenantScope;
+import com.shiyu.ai.knowledge.implementation.domain.IngestionJobStage;
+import com.shiyu.ai.knowledge.implementation.domain.IngestionJobStatus;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeIngestionJobBO;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeIndexRebuildRepository;
 import com.shiyu.ai.knowledge.implementation.infrastructure.index.service.KnowledgeIndexService;
@@ -148,8 +150,8 @@ public class KnowledgeIndexRebuildWorker {
                     enterpriseRepository.claimIndexRebuildLease(
                             tenantId, job.getSpaceId(), job.getId());
             if (claimedLeaseVersion == null || claimedLeaseVersion <= 0) {
-                job.setJobStatus("PENDING");
-                job.setStage("WAITING_FOR_SPACE_LEASE");
+                job.setJobStatus(IngestionJobStatus.PENDING);
+                job.setStage(IngestionJobStage.WAITING_FOR_SPACE_LEASE);
                 job.setProgress(0);
                 job.setHeartbeatTime(LocalDateTime.now());
                 finalJobUpdateCompleted =
@@ -168,7 +170,7 @@ public class KnowledgeIndexRebuildWorker {
                 return;
             }
             job.setAttempts((job.getAttempts() == null ? 0 : job.getAttempts()) + 1);
-            job.setStage("LEASED_BUILD");
+            job.setStage(IngestionJobStage.LEASED_BUILD);
             long fencedVersion = claimedLeaseVersion;
             jobHeartbeat =
                     scheduler.scheduleWithFixedDelay(
@@ -222,8 +224,8 @@ public class KnowledgeIndexRebuildWorker {
                             tenantId, job.getId(), job.getLockVersion())) {
                 return;
             }
-            job.setJobStatus("SUCCEEDED");
-            job.setStage("COMPLETED");
+            job.setJobStatus(IngestionJobStatus.SUCCEEDED);
+            job.setStage(IngestionJobStage.COMPLETED);
             job.setProgress(100);
             job.setErrorMessage(null);
             job.setHeartbeatTime(LocalDateTime.now());
@@ -232,8 +234,8 @@ public class KnowledgeIndexRebuildWorker {
         } catch (RuntimeException exception) {
             if (!leaseCurrent.get()) return;
             boolean retry = job.getAttempts() < job.getMaxAttempts();
-            job.setJobStatus(retry ? "PENDING" : "FAILED");
-            job.setStage(retry ? "RETRY_WAIT" : "FAILED");
+            job.setJobStatus(retry ? IngestionJobStatus.PENDING : IngestionJobStatus.FAILED);
+            job.setStage(retry ? IngestionJobStage.RETRY_WAIT : IngestionJobStage.FAILED);
             job.setProgress(0);
             job.setErrorMessage("知识空间索引重建失败");
             job.setHeartbeatTime(LocalDateTime.now());

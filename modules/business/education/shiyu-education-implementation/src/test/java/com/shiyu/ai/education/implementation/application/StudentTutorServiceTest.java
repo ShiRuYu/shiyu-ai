@@ -1,5 +1,7 @@
 package com.shiyu.ai.education.implementation.application;
 
+import com.shiyu.ai.education.implementation.domain.RecordType;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -81,7 +83,7 @@ class StudentTutorServiceTest {
     void reportOnlyIncludesCurrentStudentAndSelectedPeriod() {
         StudyRecordBO recent = record(LocalDateTime.now().minusDays(2), 80D);
         recent.setId(101L);
-        recent.setRecordType("PRACTICE");
+        recent.setRecordType(RecordType.PRACTICE);
         recent.setQuestionId(9L);
         StudyRecordBO old = record(LocalDateTime.now().minusDays(40), 10D);
         old.setId(102L);
@@ -168,7 +170,7 @@ class StudentTutorServiceTest {
     void reportUsesOnlyPeriodBoundedCurrentStudentSourcesInModelPrompt() {
         StudyRecordBO atStart = record(LocalDate.now().minusDays(29).atStartOfDay(), 70D);
         atStart.setId(201L);
-        atStart.setRecordType("PRACTICE");
+        atStart.setRecordType(RecordType.PRACTICE);
         atStart.setQuestionId(301L);
         StudyRecordBO today = record(LocalDateTime.now(), 90D);
         today.setId(202L);

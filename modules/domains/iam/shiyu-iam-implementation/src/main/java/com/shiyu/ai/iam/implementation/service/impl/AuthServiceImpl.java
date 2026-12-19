@@ -20,6 +20,7 @@ import com.shiyu.ai.iam.implementation.service.CaptchaService;
 import com.shiyu.ai.iam.implementation.service.MenuService;
 import com.shiyu.ai.iam.implementation.service.VerificationCodeChannel;
 import com.shiyu.ai.iam.implementation.service.VerificationCodeService;
+import com.shiyu.ai.iam.implementation.utils.SaTokenHelper;
 import com.shiyu.ai.iam.implementation.vo.LoginResponseVO;
 import com.shiyu.ai.iam.implementation.vo.TenantContextVO;
 import com.shiyu.ai.iam.implementation.vo.TenantInfoVO;
@@ -72,18 +73,17 @@ public class AuthServiceImpl implements AuthService {
     private final VerificationCodeService verificationCodeService;
 
     /**
-     * 处理认证serviceimpl。
+     * 组装认证门面：按职责拆分的用例在此统一构造并共享同一会话入口。
      *
-     * @param authRepository authRepository 参数。
-     * @param userRepository userRepository 参数。
-     * @param userScopeRoleRepository userScopeRoleRepository 参数。
-     * @param tenantRoleRepository tenantRoleRepository 参数。
-     * @param tenantRepository tenantRepository 参数。
-     * @param menuService menuService 参数。
-     * @param captchaService captchaService 参数。
+     * @param authRepository 权限码查询仓储。
+     * @param userRepository 用户账号仓储。
+     * @param userScopeRoleRepository 用户在各租户下的角色分配仓储。
+     * @param tenantRoleRepository 租户与角色仓储。
+     * @param tenantRepository 租户仓储。
+     * @param menuService 菜单服务。
+     * @param captchaService 图形验证码服务。
      * @param verificationCodeService 邮箱 / 短信验证码服务。
-     *
-     * @return 处理结果。
+     * @param saTokenHelper 登录签发、踢人与 session 上下文清理的会话入口。
      */
     public AuthServiceImpl(
             AuthRepository authRepository,
@@ -93,7 +93,8 @@ public class AuthServiceImpl implements AuthService {
             TenantRepository tenantRepository,
             MenuService menuService,
             CaptchaService captchaService,
-            VerificationCodeService verificationCodeService) {
+            VerificationCodeService verificationCodeService,
+            SaTokenHelper saTokenHelper) {
         this.contextSupport = new AuthTenantContextSupport(tenantRepository, tenantRoleRepository);
         this.captchaService = captchaService;
         this.verificationCodeService = verificationCodeService;
@@ -104,7 +105,8 @@ public class AuthServiceImpl implements AuthService {
                         tenantRoleRepository,
                         captchaService,
                         verificationCodeService,
-                        contextSupport);
+                        contextSupport,
+                        saTokenHelper);
         this.permissions = new AuthPermissionUseCase(authRepository);
         this.identity =
                 new AuthIdentityUseCase(
@@ -113,9 +115,11 @@ public class AuthServiceImpl implements AuthService {
                         tenantRoleRepository,
                         tenantRepository,
                         menuService,
-                        contextSupport);
-        this.sessions = new AuthSessionUseCase();
-        this.recovery = new AuthRecoveryUseCase(userRepository, verificationCodeService);
+                        contextSupport,
+                        saTokenHelper);
+        this.sessions = new AuthSessionUseCase(saTokenHelper);
+        this.recovery =
+                new AuthRecoveryUseCase(userRepository, verificationCodeService, saTokenHelper);
     }
 
     /**

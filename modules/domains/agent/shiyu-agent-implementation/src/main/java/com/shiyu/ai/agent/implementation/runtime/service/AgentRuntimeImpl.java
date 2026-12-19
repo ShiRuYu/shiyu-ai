@@ -3,6 +3,7 @@ import com.shiyu.ai.agent.implementation.runtime.port.AgentRuntime;
 import com.shiyu.ai.agent.implementation.runtime.port.AgentRuntimeStateStore;
 
 import com.shiyu.ai.agent.AgentDefinition;
+import com.shiyu.ai.agent.contract.node.NodeExecutionPolicy;
 import com.shiyu.ai.agent.contract.runtime.*;
 import com.shiyu.ai.agent.implementation.cache.AgentCacheManager;
 import com.shiyu.ai.agent.implementation.cache.AgentLoader;
@@ -15,8 +16,6 @@ import com.shiyu.ai.agent.implementation.execution.ExecutionStatus;
 import com.shiyu.ai.agent.implementation.port.repository.AgentCheckpointRepository;
 import com.shiyu.ai.agent.implementation.port.repository.AgentExecutionRepository;
 import com.shiyu.ai.kernel.context.ActorContext;
-
-import jakarta.annotation.PreDestroy;
 
 import reactor.core.publisher.Flux;
 
@@ -97,8 +96,34 @@ public class AgentRuntimeImpl implements AgentRuntime {
             EventPublisher eventPublisher,
             AiRuntimeService runtime,
             ToolApprovalService approvals) {
+        this(cacheManager, agentLoader, executionRepository, checkpointRepository,
+                eventPublisher, runtime, approvals, null);
+    }
+
+    /**
+     * 创建 Agent 运行时并注入节点与图共用的重试/超时策略。
+     *
+     * @param cacheManager 按租户缓存 Agent 定义
+     * @param agentLoader 从数据库加载已发布 Agent 版本
+     * @param executionRepository 持久化执行状态
+     * @param checkpointRepository 持久化图检查点
+     * @param eventPublisher 发布执行生命周期事件
+     * @param runtime 记录 AI 运行事件与用量
+     * @param approvals 管理高风险工具审批
+     * @param executionPolicy 重试/超时策略；为空时图执行器取共享单例
+     */
+    public AgentRuntimeImpl(
+            AgentCacheManager cacheManager,
+            AgentLoader agentLoader,
+            AgentExecutionRepository executionRepository,
+            AgentCheckpointRepository checkpointRepository,
+            EventPublisher eventPublisher,
+            AiRuntimeService runtime,
+            ToolApprovalService approvals,
+            NodeExecutionPolicy executionPolicy) {
         CheckpointStore checkpointStore = new DbCheckpointStore(checkpointRepository);
-        this.agentExecutor = new AgentExecutor(checkpointStore);
+        this.agentExecutor =
+                new AgentExecutor(checkpointStore, executionPolicy, 300000L, 60000L);
         this.stateStore = new AgentRuntimeStateStore(executionRepository, checkpointStore);
         this.eventBridge = new AgentRuntimeEventBridge(runtime);
         this.lifecycle =
@@ -112,14 +137,6 @@ public class AgentRuntimeImpl implements AgentRuntime {
                         stateStore,
                         eventBridge,
                         approvals);
-    }
-
-    /**
-     * 执行 智能体 Runtime Impl 相关业务操作，并维护必要的状态和协作关系。
-     */
-    @PreDestroy
-    public void shutdown() {
-        agentExecutor.close();
     }
 
     /**

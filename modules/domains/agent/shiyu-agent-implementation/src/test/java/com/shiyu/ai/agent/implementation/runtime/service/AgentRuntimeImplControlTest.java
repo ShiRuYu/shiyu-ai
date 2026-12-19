@@ -2153,12 +2153,12 @@ class AgentRuntimeImplControlTest {
     @Test
     void globalTimeoutCheckRejectsOverdueStreamsAndAcceptsFreshOnes() {
         assertThrows(
-                AgentExecutionLifecycle.GlobalTimeoutException.class,
-                () -> AgentExecutionLifecycle.checkGlobalTimeout(
+                AgentExecutionStreamOrchestrator.GlobalTimeoutException.class,
+                () -> AgentExecutionStreamOrchestrator.checkGlobalTimeout(
                         System.currentTimeMillis() - 1000, 500));
         // 未超时与不设超时（0）时不抛错。
-        AgentExecutionLifecycle.checkGlobalTimeout(System.currentTimeMillis(), 5000);
-        AgentExecutionLifecycle.checkGlobalTimeout(System.currentTimeMillis() - 100000, 0);
+        AgentExecutionStreamOrchestrator.checkGlobalTimeout(System.currentTimeMillis(), 5000);
+        AgentExecutionStreamOrchestrator.checkGlobalTimeout(System.currentTimeMillis() - 100000, 0);
     }
 
     @Test

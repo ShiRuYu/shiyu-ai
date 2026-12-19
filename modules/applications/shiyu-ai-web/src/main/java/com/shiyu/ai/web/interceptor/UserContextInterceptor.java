@@ -51,19 +51,25 @@ public class UserContextInterceptor implements AsyncHandlerInterceptor {
      * clientIpResolver 属性，保存当前对象中的业务数据或协作依赖。
      */
     private final ClientIpResolver clientIpResolver;
+    /** 登录检查与 session 上下文缓存读写的会话入口。 */
+    private final SaTokenHelper saTokenHelper;
     private final UserContextAssembler assembler;
 
     /**
-     * 执行 用户 Context 相关业务操作，并维护必要的状态和协作关系。
+     * 组装请求上下文拦截器的协作依赖。
      *
-     * @param authContextService 用于完成本次业务处理的 authContextService 参数。
-     * @param clientIpResolver 用于完成本次业务处理的 clientIpResolver 参数。
+     * @param authContextService 作用域数据（用户 / 租户 / 角色）加载服务。
+     * @param clientIpResolver 客户端 IP 解析器。
+     * @param saTokenHelper 登录检查与 session 上下文缓存读写的会话入口。
      */
     public UserContextInterceptor(
-            AuthContextService authContextService, ClientIpResolver clientIpResolver) {
+            AuthContextService authContextService,
+            ClientIpResolver clientIpResolver,
+            SaTokenHelper saTokenHelper) {
         this.authContextService = authContextService;
         this.clientIpResolver = clientIpResolver;
-        this.assembler = new UserContextAssembler(clientIpResolver);
+        this.saTokenHelper = saTokenHelper;
+        this.assembler = new UserContextAssembler(clientIpResolver, saTokenHelper);
     }
 
     /**
@@ -87,15 +93,14 @@ public class UserContextInterceptor implements AsyncHandlerInterceptor {
         if ("OPTIONS".equalsIgnoreCase(request.getMethod())) return true;
 
         try {
-            SaTokenHelper helper = SaTokenHelper.getInstance();
-            if (!helper.isFrameworkLogin()) {
+            if (!saTokenHelper.isFrameworkLogin()) {
                 log.warn("用户未登录，拦截请求: requestPathLength={}", valueLength(request.getRequestURI()));
                 writeUnauthorized(response, "未登录或登录已失效");
                 return false;
             }
 
-            Long userId = SaTokenHelper.getCurrentUserId();
-            UserContext userContext = SaTokenHelper.getUserContextFromSession();
+            Long userId = saTokenHelper.getCurrentUserId();
+            UserContext userContext = saTokenHelper.getUserContextFromSession();
             // 单次请求内只加载一次作用域数据：租户作用域查一次，每个角色最多查一次，
             // 缓存校验与重载共用同一份加载结果。
             ScopeData scopeData = new ScopeData(authContextService, userId);
@@ -113,19 +118,19 @@ public class UserContextInterceptor implements AsyncHandlerInterceptor {
                     // 切换租户或角色后 ext_info 已持久化，旧 Session 不能继续作为授权依据。
                     // 清除无效缓存，随后由 loadScopeContext 从持久层重新加载。
                     log.debug("检测到用户 Session 上下文失效，重新加载: userIdPresent={}", userId != null);
-                    SaTokenHelper.clearUserContextSession();
+                    saTokenHelper.clearUserContextSession();
                 }
             }
 
             // 缓存不存在或已失效时，重新加载用户上下文。
-            userContext = assembler.newContext(userId, helper, request);
+            userContext = assembler.newContext(userId, request);
             loadScopeContext(userId, userContext, scopeData, resolver);
 
             UserContextHolder.setContext(userContext);
             bindTenantScope(userContext);
             bindRequestActor(request, userContext);
             try {
-                SaTokenHelper.saveUserContextToSession(userContext);
+                saTokenHelper.saveUserContextToSession(userContext);
             } catch (Exception ignored) {
             }
 

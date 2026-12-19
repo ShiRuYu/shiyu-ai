@@ -15,7 +15,7 @@ import com.shiyu.ai.common.storage.security.*;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.UserId;
-import com.shiyu.ai.knowledge.implementation.application.EnterpriseDocumentService;
+import com.shiyu.ai.knowledge.implementation.application.EnterpriseDocumentIngestionService;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeSpaceService;
 
 import org.junit.jupiter.api.Test;
@@ -108,7 +108,7 @@ class KnowledgeDocumentUploadServiceImplTest {
     void cancelsOversizedDownloadBeforeCompletingOrStoringItsBody() throws Exception {
         ObjectStorage storage = mock(ObjectStorage.class);
         ContentSecurityScanner scanner = mock(ContentSecurityScanner.class);
-        EnterpriseDocumentService documents = mock(EnterpriseDocumentService.class);
+        EnterpriseDocumentIngestionService documents = mock(EnterpriseDocumentIngestionService.class);
         KnowledgeSpaceService spaces = mock(KnowledgeSpaceService.class);
         var service = new KnowledgeDocumentUploadServiceImpl(storage, scanner, documents, spaces);
         HttpClient client = mock(HttpClient.class);
@@ -143,12 +143,12 @@ class KnowledgeDocumentUploadServiceImplTest {
     void uploadsSecureFilesWithFallbackTitleAndDeletesDuplicateObjects() throws Exception {
         ObjectStorage storage = mock(ObjectStorage.class);
         ContentSecurityScanner scanner = mock(ContentSecurityScanner.class);
-        EnterpriseDocumentService documents = mock(EnterpriseDocumentService.class);
+        EnterpriseDocumentIngestionService documents = mock(EnterpriseDocumentIngestionService.class);
         KnowledgeSpaceService spaces = mock(KnowledgeSpaceService.class);
         ObjectStorage.StoredObject stored =
                 new ObjectStorage.StoredObject("obj/1", "a.txt", "text/plain", 3, "local");
-        EnterpriseDocumentService.UploadResult result =
-                new EnterpriseDocumentService.UploadResult(null, 1L, 2L, false);
+        EnterpriseDocumentIngestionService.UploadResult result =
+                new EnterpriseDocumentIngestionService.UploadResult(null, 1L, 2L, false);
         when(storage.put(anyString(), eq("a.txt"), eq("text/plain"), eq(3L), any()))
                 .thenReturn(stored);
         when(documents.registerStoredFile(eq(ACTOR), any())).thenReturn(result);
@@ -171,7 +171,7 @@ class KnowledgeDocumentUploadServiceImplTest {
                                                 && "a.txt".equals(request.originalName())));
 
         when(documents.registerStoredFile(eq(ACTOR), any()))
-                .thenReturn(new EnterpriseDocumentService.UploadResult(null, 1L, 2L, true));
+                .thenReturn(new EnterpriseDocumentIngestionService.UploadResult(null, 1L, 2L, true));
         service.upload(ACTOR, 10L, "Title", "a.txt", "text/plain", new byte[] {1, 2, 3});
         verify(storage).delete("obj/1");
     }
@@ -180,7 +180,7 @@ class KnowledgeDocumentUploadServiceImplTest {
     void translatesStorageAndRegistrationFailuresAndRejectsMissingActor() throws Exception {
         ObjectStorage storage = mock(ObjectStorage.class);
         ContentSecurityScanner scanner = mock(ContentSecurityScanner.class);
-        EnterpriseDocumentService documents = mock(EnterpriseDocumentService.class);
+        EnterpriseDocumentIngestionService documents = mock(EnterpriseDocumentIngestionService.class);
         KnowledgeSpaceService spaces = mock(KnowledgeSpaceService.class);
         KnowledgeDocumentUploadServiceImpl service =
                 new KnowledgeDocumentUploadServiceImpl(storage, scanner, documents, spaces);
@@ -217,7 +217,7 @@ class KnowledgeDocumentUploadServiceImplTest {
     void validatesImportedUrlBeforeNetworkAccess() {
         ObjectStorage storage = mock(ObjectStorage.class);
         ContentSecurityScanner scanner = mock(ContentSecurityScanner.class);
-        EnterpriseDocumentService documents = mock(EnterpriseDocumentService.class);
+        EnterpriseDocumentIngestionService documents = mock(EnterpriseDocumentIngestionService.class);
         KnowledgeSpaceService spaces = mock(KnowledgeSpaceService.class);
         KnowledgeDocumentUploadServiceImpl service =
                 new KnowledgeDocumentUploadServiceImpl(storage, scanner, documents, spaces);
@@ -245,7 +245,7 @@ class KnowledgeDocumentUploadServiceImplTest {
     void coversImportTransportFailuresAndPrivateUrlHelpers() throws Exception {
         ObjectStorage storage = mock(ObjectStorage.class);
         ContentSecurityScanner scanner = mock(ContentSecurityScanner.class);
-        EnterpriseDocumentService documents = mock(EnterpriseDocumentService.class);
+        EnterpriseDocumentIngestionService documents = mock(EnterpriseDocumentIngestionService.class);
         KnowledgeSpaceService spaces = mock(KnowledgeSpaceService.class);
         KnowledgeDocumentUploadServiceImpl service =
                 new KnowledgeDocumentUploadServiceImpl(storage, scanner, documents, spaces);
@@ -267,7 +267,7 @@ class KnowledgeDocumentUploadServiceImplTest {
         when(storage.put(anyString(), eq("path.txt"), eq("text/plain"), eq(5L), any()))
                 .thenReturn(stored);
         when(documents.registerStoredFile(eq(ACTOR), any()))
-                .thenReturn(new EnterpriseDocumentService.UploadResult(null, 1L, 2L, false));
+                .thenReturn(new EnterpriseDocumentIngestionService.UploadResult(null, 1L, 2L, false));
         doReturn(response).when(client).send(any(), any());
         assertNotNull(service.importUrl(ACTOR, 10L, " ", "http://198.51.100.1/path.txt"));
         verify(scanner).validate(eq("path.txt"), eq("text/plain"), any());

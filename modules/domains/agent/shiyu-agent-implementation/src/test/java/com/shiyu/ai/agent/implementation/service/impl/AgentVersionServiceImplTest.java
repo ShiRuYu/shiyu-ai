@@ -37,7 +37,9 @@ class AgentVersionServiceImplTest {
     private final AgentService agentService = mock(AgentService.class);
     private final NodeFactory nodeFactory = mock(NodeFactory.class);
     private final AgentVersionServiceImpl service =
-            new AgentVersionServiceImpl(repository, agentService, nodeFactory);
+            new AgentVersionServiceImpl(repository, agentService);
+    private final AgentGraphEditServiceImpl graphService =
+            new AgentGraphEditServiceImpl(repository, agentService, nodeFactory);
 
     @Test
     void createsPublishesActivatesAndArchivesVersions() {
@@ -179,17 +181,17 @@ class AgentVersionServiceImplTest {
 
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> service.updateGraphConfig(ACTOR, "math", 10L, replacement)),
+                        () -> graphService.updateGraphConfig(ACTOR, "math", 10L, replacement)),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> service.addNode(ACTOR, "math", 10L, node)),
+                        () -> graphService.addNode(ACTOR, "math", 10L, node)),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> service.updateNode(ACTOR, "math", 10L, "n", node)),
+                        () -> graphService.updateNode(ACTOR, "math", 10L, "n", node)),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> service.deleteNode(ACTOR, "math", 10L, "n")),
+                        () -> graphService.deleteNode(ACTOR, "math", 10L, "n")),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> service.addEdge(ACTOR, "math", 10L, edge)),
+                        () -> graphService.addEdge(ACTOR, "math", 10L, edge)),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> service.deleteEdge(ACTOR, "math", 10L, "n", "other")));
+                        () -> graphService.deleteEdge(ACTOR, "math", 10L, "n", "other")));
         assertEquals(originalGraph, published.getGraphConfig());
         verify(repository, never()).updateVersion(eq(ACTOR.tenantId()), any());
     }
@@ -210,20 +212,20 @@ class AgentVersionServiceImplTest {
                         "end",
                         new GraphConfigRequest.NodeConfigDTO()));
         graph.setEdges(Map.of("start", List.of("end")));
-        service.updateGraphConfig(ACTOR, "math", 3L, graph);
+        graphService.updateGraphConfig(ACTOR, "math", 3L, graph);
         NodeConfigRequest node = new NodeConfigRequest();
         node.setNodeId("start");
         node.setNodeName("Start");
         node.setNodeType("DEFAULT");
-        service.addNode(ACTOR, "math", 3L, node);
+        graphService.addNode(ACTOR, "math", 3L, node);
         EdgeRequest edge = new EdgeRequest();
         edge.setSourceNodeId("start");
         edge.setTargetNodeId("end");
-        service.addEdge(ACTOR, "math", 3L, edge);
-        service.deleteEdge(ACTOR, "math", 3L, "start", "end");
-        service.deleteNode(ACTOR, "math", 3L, "start");
+        graphService.addEdge(ACTOR, "math", 3L, edge);
+        graphService.deleteEdge(ACTOR, "math", 3L, "start", "end");
+        graphService.deleteNode(ACTOR, "math", 3L, "start");
         verify(repository, atLeast(4)).updateVersion(ACTOR.tenantId(), version);
-        assertTrue(service.validateGraphConfig(graph).isValid());
+        assertTrue(graphService.validateGraphConfig(graph).isValid());
     }
 
     @Test
@@ -302,9 +304,9 @@ class AgentVersionServiceImplTest {
         assertEquals("updated", service.updateVersion(ACTOR, "math", 4L, update).getDescription());
         service.deleteVersion(ACTOR, "math", 4L);
         verify(repository).deleteVersionById(ACTOR.tenantId(), 4L);
-        assertNull(service.getCanvasConfig(ACTOR, "other", 4L));
+        assertNull(graphService.getCanvasConfig(ACTOR, "other", 4L));
         v.setCanvasConfig("{}");
-        service.updateCanvasConfig(ACTOR, "math", 4L, "canvas");
+        graphService.updateCanvasConfig(ACTOR, "math", 4L, "canvas");
         assertEquals("canvas", v.getCanvasConfig());
         v.setStatus(AgentVersionStatus.PUBLISHED.getCode());
         assertThrows(
@@ -337,7 +339,7 @@ class AgentVersionServiceImplTest {
         update.setRetryCount(2);
         update.setErrorStrategy("SKIP");
         update.setConfig(Map.of("prompt", "hello"));
-        service.updateNode(ACTOR, "math", 5L, "start", update);
+        graphService.updateNode(ACTOR, "math", 5L, "start", update);
         Map<String, Object> savedGraph = JSONUtils.parseMap(v.getGraphConfig());
         @SuppressWarnings("unchecked")
         Map<String, Object> savedNode = (Map<String, Object>)
@@ -347,18 +349,18 @@ class AgentVersionServiceImplTest {
         EdgeRequest duplicate = new EdgeRequest();
         duplicate.setSourceNodeId("start");
         duplicate.setTargetNodeId("end");
-        service.addEdge(ACTOR, "math", 5L, duplicate);
+        graphService.addEdge(ACTOR, "math", 5L, duplicate);
         EdgeRequest conditional = new EdgeRequest();
         conditional.setSourceNodeId("start");
         conditional.setConditionType("INTENT");
         conditional.setDefaultTarget("end");
         conditional.setConditionMappings(Map.of("yes", "end"));
-        service.addEdge(ACTOR, "math", 5L, conditional);
-        service.deleteEdge(ACTOR, "math", 5L, "start", "end");
+        graphService.addEdge(ACTOR, "math", 5L, conditional);
+        graphService.deleteEdge(ACTOR, "math", 5L, "start", "end");
         assertThrows(
                 IllegalArgumentException.class,
-                () -> service.updateNode(ACTOR, "math", 5L, "missing", update));
-        service.deleteNode(ACTOR, "math", 5L, "start");
+                () -> graphService.updateNode(ACTOR, "math", 5L, "missing", update));
+        graphService.deleteNode(ACTOR, "math", 5L, "start");
         verify(repository, atLeast(5)).updateVersion(ACTOR.tenantId(), v);
     }
 
@@ -386,7 +388,7 @@ class AgentVersionServiceImplTest {
         NodeConfigRequest change = new NodeConfigRequest();
         change.setNodeName("new");
 
-        service.updateNode(ACTOR, "math", 17L, "start", change);
+        graphService.updateNode(ACTOR, "math", 17L, "start", change);
 
         Map<String, Object> graph = JSONUtils.parseMap(draft.getGraphConfig());
         Map<String, Object> nodes = (Map<String, Object>) graph.get("nodes");
@@ -412,11 +414,11 @@ class AgentVersionServiceImplTest {
                 + "\"nodeMappings\":{\"yes\":\"finish\",\"no\":\"choice\"}}}}");
         when(repository.selectVersionById(ACTOR.tenantId(), 15L)).thenReturn(draft);
 
-        service.deleteNode(ACTOR, "math", 15L, "choice");
+        graphService.deleteNode(ACTOR, "math", 15L, "choice");
 
         GraphConfigRequest remaining = JSONUtils.parseObject(draft.getGraphConfig(),
                 new tools.jackson.core.type.TypeReference<GraphConfigRequest>() {});
-        assertTrue(service.validateGraphConfig(remaining).isValid());
+        assertTrue(graphService.validateGraphConfig(remaining).isValid());
         assertFalse(draft.getGraphConfig().contains("\"choice\""));
     }
 
@@ -430,12 +432,12 @@ class AgentVersionServiceImplTest {
                 + "\"nodeMappings\":{\"yes\":\"choice\"}}}} ");
         when(repository.selectVersionById(ACTOR.tenantId(), 23L)).thenReturn(draft);
 
-        service.deleteNode(ACTOR, "math", 23L, "choice");
+        graphService.deleteNode(ACTOR, "math", 23L, "choice");
 
         GraphConfigRequest remaining = JSONUtils.parseObject(draft.getGraphConfig(),
                 new tools.jackson.core.type.TypeReference<GraphConfigRequest>() {});
         assertTrue(remaining.getConditionalEdges().isEmpty());
-        assertTrue(service.validateGraphConfig(remaining).isValid());
+        assertTrue(graphService.validateGraphConfig(remaining).isValid());
     }
 
     @Test
@@ -447,12 +449,12 @@ class AgentVersionServiceImplTest {
                 + "\"edges\":{\"start\":[\"choice\"]},\"conditionalEdges\":{}}");
         when(repository.selectVersionById(ACTOR.tenantId(), 24L)).thenReturn(draft);
 
-        service.deleteNode(ACTOR, "math", 24L, "choice");
+        graphService.deleteNode(ACTOR, "math", 24L, "choice");
 
         GraphConfigRequest remaining = JSONUtils.parseObject(draft.getGraphConfig(),
                 new tools.jackson.core.type.TypeReference<GraphConfigRequest>() {});
         assertTrue(remaining.getEdges().isEmpty());
-        assertTrue(service.validateGraphConfig(remaining).isValid());
+        assertTrue(graphService.validateGraphConfig(remaining).isValid());
     }
 
     @Test
@@ -466,11 +468,11 @@ class AgentVersionServiceImplTest {
                 + "\"nodeMappings\":{\"yes\":\"finish\"}}}}");
         when(repository.selectVersionById(ACTOR.tenantId(), 18L)).thenReturn(draft);
 
-        service.deleteNode(ACTOR, "math", 18L, "orphan");
+        graphService.deleteNode(ACTOR, "math", 18L, "orphan");
 
         GraphConfigRequest remaining = JSONUtils.parseObject(draft.getGraphConfig(),
                 new tools.jackson.core.type.TypeReference<GraphConfigRequest>() {});
-        assertTrue(service.validateGraphConfig(remaining).isValid());
+        assertTrue(graphService.validateGraphConfig(remaining).isValid());
         assertEquals("finish", remaining.getConditionalEdges().get("start").getDefaultTarget());
         assertEquals(Map.of("yes", "finish"),
                 remaining.getConditionalEdges().get("start").getNodeMappings());
@@ -485,7 +487,7 @@ class AgentVersionServiceImplTest {
                 + "\"nodeMappings\":{\"yes\":\"left\",\"no\":\"right\"}}}}");
         when(repository.selectVersionById(ACTOR.tenantId(), 16L)).thenReturn(draft);
 
-        service.deleteEdge(ACTOR, "math", 16L, "start", "finish");
+        graphService.deleteEdge(ACTOR, "math", 16L, "start", "finish");
 
         Map<String, Object> graph = JSONUtils.parseMap(draft.getGraphConfig());
         Map<String, Object> routes = (Map<String, Object>) graph.get("conditionalEdges");
@@ -493,7 +495,7 @@ class AgentVersionServiceImplTest {
         assertEquals("right", route.get("defaultTarget"));
         assertEquals(Map.of("yes", "left", "no", "right"), route.get("nodeMappings"));
 
-        service.deleteEdge(ACTOR, "math", 16L, "start", "left");
+        graphService.deleteEdge(ACTOR, "math", 16L, "start", "left");
 
         graph = JSONUtils.parseMap(draft.getGraphConfig());
         routes = (Map<String, Object>) graph.get("conditionalEdges");
@@ -501,7 +503,7 @@ class AgentVersionServiceImplTest {
         assertEquals("right", route.get("defaultTarget"));
         assertEquals(Map.of("no", "right"), route.get("nodeMappings"));
 
-        service.deleteEdge(ACTOR, "math", 16L, "start", "right");
+        graphService.deleteEdge(ACTOR, "math", 16L, "start", "right");
 
         graph = JSONUtils.parseMap(draft.getGraphConfig());
         routes = (Map<String, Object>) graph.get("conditionalEdges");
@@ -529,8 +531,8 @@ class AgentVersionServiceImplTest {
         when(repository.selectVersionById(ACTOR.tenantId(), 7L)).thenReturn(target);
         assertThrows(
                 RuntimeException.class,
-                () -> service.addNode(ACTOR, "math", 7L, new NodeConfigRequest()));
-        var emptyGraph = service.validateGraphConfig(new GraphConfigRequest());
+                () -> graphService.addNode(ACTOR, "math", 7L, new NodeConfigRequest()));
+        var emptyGraph = graphService.validateGraphConfig(new GraphConfigRequest());
         assertFalse(emptyGraph.isValid());
         assertEquals(List.of("图配置校验失败，请检查配置"), emptyGraph.getErrors());
         BaseNode node = mock(BaseNode.class);
@@ -542,7 +544,7 @@ class AgentVersionServiceImplTest {
         add.setNodeId("n2");
         add.setNodeName("N2");
         add.setNodeType("DEFAULT");
-        service.addNode(ACTOR, "math", 7L, add);
+        graphService.addNode(ACTOR, "math", 7L, add);
         assertNotNull(target.getExtInfo());
     }
 
@@ -557,7 +559,7 @@ class AgentVersionServiceImplTest {
         valid.setNodes(new LinkedHashMap<>(Map.of("start", start, "end", end, "orphan", orphan)));
         valid.setEdges(Map.of("start", List.of("end")));
 
-        var validResult = service.validateGraphConfig(valid);
+        var validResult = graphService.validateGraphConfig(valid);
         assertTrue(validResult.isValid());
         assertEquals(List.of("节点不可达: orphan"), validResult.getWarnings());
 
@@ -569,13 +571,13 @@ class AgentVersionServiceImplTest {
         conditionalEdge.setDefaultTarget("end");
         conditionalEdge.setNodeMappings(Map.of("next", "end"));
         conditional.setConditionalEdges(Map.of("start", conditionalEdge));
-        assertTrue(service.validateGraphConfig(conditional).isValid());
+        assertTrue(graphService.validateGraphConfig(conditional).isValid());
 
         GraphConfigRequest invalid = new GraphConfigRequest();
         invalid.setStartNode("start");
         invalid.setNodes(Map.of("start", start));
         invalid.setEdges(Map.of("start", List.of("missing")));
-        var invalidResult = service.validateGraphConfig(invalid);
+        var invalidResult = graphService.validateGraphConfig(invalid);
         assertFalse(invalidResult.isValid());
         assertEquals(List.of("图配置校验失败，请检查配置"), invalidResult.getErrors());
     }
@@ -604,9 +606,9 @@ class AgentVersionServiceImplTest {
         when(repository.selectVersionById(ACTOR.tenantId(), 99L)).thenReturn(null);
         service.deleteVersion(ACTOR, "math", 99L);
         v.setCanvasConfig("canvas");
-        assertEquals("canvas", service.getCanvasConfig(ACTOR, "math", 8L));
-        assertNotNull(service.getGraphConfig(ACTOR, "math", 8L));
-        var invalidGraph = service.validateGraphConfig(null);
+        assertEquals("canvas", graphService.getCanvasConfig(ACTOR, "math", 8L));
+        assertNotNull(graphService.getGraphConfig(ACTOR, "math", 8L));
+        var invalidGraph = graphService.validateGraphConfig(null);
         assertFalse(invalidGraph.isValid());
         assertEquals(List.of("图配置校验失败，请检查配置"), invalidGraph.getErrors());
 
@@ -616,7 +618,7 @@ class AgentVersionServiceImplTest {
         add.setNodeId("n2");
         add.setNodeName("N2");
         add.setNodeType("DEFAULT");
-        service.addNode(ACTOR, "math", 8L, add);
+        graphService.addNode(ACTOR, "math", 8L, add);
         assertNotNull(v.getExtInfo());
 
         NodeConfigRequest complete = new NodeConfigRequest();
@@ -630,7 +632,7 @@ class AgentVersionServiceImplTest {
         complete.setRetryInterval(3L);
         complete.setErrorStrategy("SKIP");
         complete.setConfig(Map.of("key", "value"));
-        service.addNode(ACTOR, "math", 8L, complete);
+        graphService.addNode(ACTOR, "math", 8L, complete);
         NodeConfigRequest update = new NodeConfigRequest();
         update.setNodeName("updated");
         update.setDescription("updated description");
@@ -640,20 +642,20 @@ class AgentVersionServiceImplTest {
         update.setRetryCount(4);
         update.setErrorStrategy("THROW");
         update.setConfig(Map.of("updated", true));
-        service.updateNode(ACTOR, "math", 8L, "n3", update);
+        graphService.updateNode(ACTOR, "math", 8L, "n3", update);
         EdgeRequest regular = new EdgeRequest();
         regular.setSourceNodeId("n3");
         regular.setTargetNodeId("n4");
-        service.addEdge(ACTOR, "math", 8L, regular);
+        graphService.addEdge(ACTOR, "math", 8L, regular);
         EdgeRequest conditionalNoMappings = new EdgeRequest();
         conditionalNoMappings.setSourceNodeId("n3");
         conditionalNoMappings.setConditionType("CONDITION");
         conditionalNoMappings.setDefaultTarget("n4");
-        service.addEdge(ACTOR, "math", 8L, conditionalNoMappings);
-        service.deleteEdge(ACTOR, "math", 8L, "n3", "n4");
+        graphService.addEdge(ACTOR, "math", 8L, conditionalNoMappings);
+        graphService.deleteEdge(ACTOR, "math", 8L, "n3", "n4");
         v.setGraphConfig(
                 "{\"nodes\":{},\"edges\":{\"n3\":\"not-a-list\"},\"conditionalEdges\":{\"n3\":{}}}");
-        service.deleteNode(ACTOR, "math", 8L, "n3");
+        graphService.deleteNode(ACTOR, "math", 8L, "n3");
         v.setGraphConfig("not-json");
         assertNotNull(service.getVersionDetail(ACTOR, "math", 8L));
         v.setStatus(null);
@@ -675,7 +677,7 @@ class AgentVersionServiceImplTest {
                         "blankDefault", Map.of("defaultTarget", " ", "nodeMappings", Map.of("x", "removed")),
                         "legacyMapping", Map.of("nodeMappings", "legacy")))));
         when(repository.selectVersionById(ACTOR.tenantId(), 77L)).thenReturn(draft);
-        service.deleteNode(ACTOR, "math", 77L, "removed");
+        graphService.deleteNode(ACTOR, "math", 77L, "removed");
         Map<String, Object> graph = JSONUtils.parseMap(draft.getGraphConfig());
         assertEquals(Map.of("kept", Map.of()), graph.get("nodes"));
         assertEquals(Map.of("mixed", List.of("kept")), graph.get("edges"));
@@ -697,13 +699,13 @@ class AgentVersionServiceImplTest {
             draft.setGraphConfig(JSONUtils.toJsonString(Map.of("nodes", Map.of(),
                     "edges", Map.of("from", List.of("removed")),
                     "conditionalEdges", Map.of("from", config))));
-            service.deleteEdge(ACTOR, "math", 77L, "from", "removed");
+            graphService.deleteEdge(ACTOR, "math", 77L, "from", "removed");
             Map<String, Object> graph = JSONUtils.parseMap(draft.getGraphConfig());
             assertTrue(((Map<?, ?>) graph.get("edges")).isEmpty());
             assertEquals(1, ((Map<?, ?>) graph.get("conditionalEdges")).size());
         }
         draft.setGraphConfig("{\"nodes\":{},\"conditionalEdges\":{\"from\":{\"nodeMappings\":\"legacy\"}}}");
-        service.deleteEdge(ACTOR, "math", 77L, "from", "removed");
+        graphService.deleteEdge(ACTOR, "math", 77L, "from", "removed");
         assertTrue(((Map<?, ?>) JSONUtils.parseMap(draft.getGraphConfig()).get("conditionalEdges")).isEmpty());
     }
 
@@ -712,11 +714,11 @@ class AgentVersionServiceImplTest {
         for (AgentVersionBO row : java.util.Arrays.asList(null, version(77L, "other", "v", 0))) {
             when(repository.selectVersionById(ACTOR.tenantId(), 77L)).thenReturn(row);
             assertNull(service.getVersionDetail(ACTOR, "math", 77L));
-            assertNull(service.getCanvasConfig(ACTOR, "math", 77L));
+            assertNull(graphService.getCanvasConfig(ACTOR, "math", 77L));
             assertThrows(IllegalArgumentException.class,
                     () -> service.updateVersion(ACTOR, "math", 77L, new VersionRequest()));
             assertThrows(IllegalArgumentException.class,
-                    () -> service.updateCanvasConfig(ACTOR, "math", 77L, "{}"));
+                    () -> graphService.updateCanvasConfig(ACTOR, "math", 77L, "{}"));
         }
         verify(repository, never()).updateVersion(any(), any());
     }
@@ -740,13 +742,13 @@ class AgentVersionServiceImplTest {
             draft.setGraphConfig(graph);
             assertNull(service.getVersionDetail(ACTOR, "math", 77L).getGraphConfig());
             assertThrows(IllegalArgumentException.class,
-                    () -> service.updateNode(ACTOR, "math", 77L, "missing", new NodeConfigRequest()));
+                    () -> graphService.updateNode(ACTOR, "math", 77L, "missing", new NodeConfigRequest()));
         }
         draft.setGraphConfig("{\"nodes\":{\"n\":{\"nodeType\":\"DEFAULT\"}}}");
         when(nodeFactory.createNode(any())).thenThrow(new IllegalStateException());
         NodeConfigRequest update = new NodeConfigRequest();
         update.setNodeName("renamed");
-        service.updateNode(ACTOR, "math", 77L, "n", update);
+        graphService.updateNode(ACTOR, "math", 77L, "n", update);
         Map<?, ?> nodes = (Map<?, ?>) JSONUtils.parseMap(draft.getGraphConfig()).get("nodes");
         assertEquals("renamed", ((Map<?, ?>) nodes.get("n")).get("nodeName"));
         verify(repository).updateVersion(ACTOR.tenantId(), draft);

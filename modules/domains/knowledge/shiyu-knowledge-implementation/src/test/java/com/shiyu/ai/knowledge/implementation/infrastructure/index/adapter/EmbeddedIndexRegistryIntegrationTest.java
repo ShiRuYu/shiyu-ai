@@ -27,6 +27,7 @@ import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeChu
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeDocumentRepository;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeIndexRebuildRepository;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeSpaceRepository;
+import com.shiyu.ai.knowledge.implementation.domain.DocumentLifecycleStatus;
 import com.shiyu.ai.knowledge.implementation.infrastructure.index.service.KnowledgeIndexService;
 
 import org.junit.jupiter.api.AfterEach;
@@ -76,7 +77,7 @@ class EmbeddedIndexRegistryIntegrationTest {
         document.setSpaceId(10L);
         document.setCurrentVersionId(40L);
         document.setTitle("统一向量接口");
-        document.setLifecycleStatus("PUBLISHED");
+        document.setLifecycleStatus(DocumentLifecycleStatus.PUBLISHED);
 
         KnowledgeChunkBO chunk = new KnowledgeChunkBO();
         chunk.setId(30L);

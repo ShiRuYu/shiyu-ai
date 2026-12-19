@@ -57,17 +57,6 @@ class EducationDomainBehaviorTest {
         assertEquals(1.0, EbbinghausCurve.mastery(Instant.now(), 0), 0.0001);
     }
 
-    @Test
-    void appliesLearningStateTransitions() {
-        assertEquals(LearningState.LEARNING, LearningState.NOT_STARTED.startLearning());
-        assertEquals(LearningState.LEARNING, LearningState.FORGOTTEN.startLearning());
-        assertEquals(LearningState.MASTERED, LearningState.REVIEWING.passAssessment());
-        assertEquals(LearningState.PROFICIENT, LearningState.MASTERED.deepPractice());
-        assertEquals(LearningState.FORGOTTEN, LearningState.PROFICIENT.forget());
-        assertEquals(LearningState.REVIEWING, LearningState.FORGOTTEN.scheduleReview());
-        assertEquals(LearningState.NOT_STARTED, LearningState.LEARNING.giveUp());
-        assertEquals(LearningState.MASTERED, LearningState.MASTERED.passAssessment());
-    }
 
     @Test
     void createsReviewTasksAndStopsAfterTheLastRound() {

@@ -1,12 +1,11 @@
 package com.shiyu.ai.education.implementation.application;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.education.implementation.domain.QuestionPurpose;
 import com.shiyu.ai.education.implementation.domain.QuestionType;
+import com.shiyu.ai.education.implementation.domain.RecordType;
 import com.shiyu.ai.education.implementation.domain.model.QuestionBO;
 import com.shiyu.ai.education.implementation.domain.model.StudentBO;
 import com.shiyu.ai.education.implementation.domain.model.StudyRecordBO;
@@ -20,7 +19,6 @@ import com.shiyu.ai.education.implementation.domain.port.repository.StudyRecordR
 import com.shiyu.ai.education.implementation.domain.port.repository.WrongQuestionRepository;
 import com.shiyu.ai.education.implementation.web.dto.CourseResponse;
 import com.shiyu.ai.education.implementation.web.dto.CourseDetailResponse;
-import com.shiyu.ai.education.implementation.web.dto.ExamPaperResponse;
 import com.shiyu.ai.education.implementation.web.dto.PracticeCheckResponse;
 import com.shiyu.ai.education.implementation.web.dto.PracticeQuestionResponse;
 import com.shiyu.ai.education.implementation.web.dto.PracticeSubmissionResponse;
@@ -37,8 +35,6 @@ import java.util.Objects;
 @Service
 @RequiredArgsConstructor
 public class StudentLearningService {
-    private static final ObjectMapper JSON = new ObjectMapper();
-    private static final TypeReference<List<String>> OPTIONS = new TypeReference<>() {};
     private final CourseRepository courses;
     private final CourseChapterRepository chapters;
     private final CourseSectionRepository sections;
@@ -118,7 +114,7 @@ public class StudentLearningService {
     public PracticeCheckResponse check(ActorContext actor, Long id, String answer) {
         QuestionBO question = requireQuestion(actor, id);
         String value = answer == null ? "" : answer.trim().toUpperCase(java.util.Locale.ROOT);
-        if (value.isBlank() || options(question.getOptions()).stream()
+        if (value.isBlank() || ExamTakingSupport.options(question.getOptions()).stream()
                 .noneMatch(option -> option.value().equals(value))) {
             throw new ServiceException("答案无效");
         }
@@ -133,7 +129,7 @@ public class StudentLearningService {
         StudentBO student = requireStudent(actor);
         QuestionBO question = requireQuestion(actor, id);
         String value = answer == null ? "" : answer.trim().toUpperCase(java.util.Locale.ROOT);
-        if (value.isBlank() || options(question.getOptions()).stream()
+        if (value.isBlank() || ExamTakingSupport.options(question.getOptions()).stream()
                 .noneMatch(option -> option.value().equals(value))) {
             throw new ServiceException("答案无效");
         }
@@ -158,7 +154,7 @@ public class StudentLearningService {
         record.setStudentId(student.getId());
         record.setKnowledgeId(questions.primaryKnowledgeId(actor.tenantId(), id));
         record.setQuestionId(id);
-        record.setRecordType("PRACTICE");
+        record.setRecordType(RecordType.PRACTICE);
         record.setSubmissionKey(submissionKey);
         record.setSelectedAnswer(value);
         record.setCorrectAnswer(question.getAnswer());
@@ -228,20 +224,6 @@ public class StudentLearningService {
     private static PracticeQuestionResponse visible(QuestionBO question) {
         return new PracticeQuestionResponse(question.getId(), question.getTitle(),
                 question.getType().getCode(), question.getSubjectCode(), question.getGrade(),
-                options(question.getOptions()));
-    }
-
-    private static List<ExamPaperResponse.Option> options(String encoded) {
-        try {
-            List<String> labels = JSON.readValue(encoded, OPTIONS);
-            List<ExamPaperResponse.Option> result = new ArrayList<>();
-            for (int index = 0; index < labels.size(); index++) {
-                result.add(new ExamPaperResponse.Option(String.valueOf((char) ('A' + index)),
-                        labels.get(index)));
-            }
-            return List.copyOf(result);
-        } catch (Exception error) {
-            throw new ServiceException("题目选项格式无效");
-        }
+                ExamTakingSupport.options(question.getOptions()));
     }
 }

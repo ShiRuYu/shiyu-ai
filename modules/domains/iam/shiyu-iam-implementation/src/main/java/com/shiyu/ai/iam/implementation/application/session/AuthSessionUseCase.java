@@ -9,6 +9,18 @@ import lombok.extern.slf4j.Slf4j;
  */
 @Slf4j
 public final class AuthSessionUseCase {
+
+    /** Token 轮换与单 Token 注销的会话入口。 */
+    private final SaTokenHelper saTokenHelper;
+
+    /**
+     * 组装会话刷新与注销用例的协作依赖。
+     *
+     * @param saTokenHelper Token 轮换与单 Token 注销的会话入口。
+     */
+    public AuthSessionUseCase(SaTokenHelper saTokenHelper) {
+        this.saTokenHelper = saTokenHelper;
+    }
     /**
      * 执行 认证 Session 相关业务数据，并返回处理结果。
      *
@@ -18,8 +30,7 @@ public final class AuthSessionUseCase {
     public String refreshToken(String oldToken) {
         log.info("刷新Token");
         try {
-            SaTokenHelper helper = SaTokenHelper.getInstance();
-            String newAccessToken = helper.refreshToken(oldToken);
+            String newAccessToken = saTokenHelper.refreshToken(oldToken);
             if (newAccessToken == null) {
                 log.warn("无效的access token");
                 return null;
@@ -43,10 +54,9 @@ public final class AuthSessionUseCase {
     public void logout(String token) {
         log.info("注销退出");
         try {
-            SaTokenHelper helper = SaTokenHelper.getInstance();
-            Long userId = helper.getUserIdByToken(token);
+            Long userId = saTokenHelper.getUserIdByToken(token);
             if (userId != null) {
-                helper.logoutToken(token);
+                saTokenHelper.logoutToken(token);
                 log.info("退出登录成功, userIdPresent={}", userId > 0);
             } else {
                 log.warn("无效的token, 注销失败");

@@ -21,11 +21,10 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.Locale;
 
 /**
- * 验证 ShiYuDefaultExceptionHandler 与 ApiExceptionHandler 重叠异常的响应唯一确定。
+ * 验证 ShiYuDefaultExceptionHandler 对重叠异常的响应唯一确定。
  *
- * <p>用与 shiyu-ai-web 的 ApiExceptionHandler 相同逻辑（消息子串猜状态码）、但不声明
- * 顺序的桩 advice 模拟另一方：即使桩先注册，带 {@code @Order} 的
- * ShiYuDefaultExceptionHandler 也必须赢，且响应行为与原来正确的一方一致。
+ * <p>用按消息子串猜状态码、但不声明顺序的桩 advice 模拟竞争处理器：即使桩先注册，
+ * 带 {@code @Order} 的 ShiYuDefaultExceptionHandler 也必须赢。
  */
 class ShiYuDefaultExceptionHandlerTest {
 
@@ -37,7 +36,7 @@ class ShiYuDefaultExceptionHandlerTest {
         mockMvc =
                 MockMvcBuilders.standaloneSetup(new ThrowingController())
                         .setControllerAdvice(
-                                new ApiStyleExceptionHandler(),
+                                new CompetingExceptionHandler(),
                                 new ShiYuDefaultExceptionHandler())
                         .setMessageConverters(new MappingJackson2HttpMessageConverter())
                         .build();
@@ -118,11 +117,10 @@ class ShiYuDefaultExceptionHandlerTest {
     }
 
     /**
-     * 与 shiyu-ai-web 的 ApiExceptionHandler 相同逻辑的桩：按异常消息子串猜测 HTTP 状态，
-     * 且不声明顺序。common-web 不能依赖 ai-web 模块，故在此复刻其行为。
+     * 竞争处理器桩：按异常消息子串猜测 HTTP 状态，且不声明顺序。
      */
     @org.springframework.web.bind.annotation.RestControllerAdvice
-    static class ApiStyleExceptionHandler {
+    static class CompetingExceptionHandler {
 
         @org.springframework.web.bind.annotation.ExceptionHandler(
                 IllegalArgumentException.class)

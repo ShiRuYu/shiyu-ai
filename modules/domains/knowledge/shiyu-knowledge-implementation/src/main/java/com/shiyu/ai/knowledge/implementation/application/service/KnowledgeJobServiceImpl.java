@@ -8,6 +8,8 @@ import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeJobService;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeSpaceService;
+import com.shiyu.ai.knowledge.implementation.domain.IngestionJobStage;
+import com.shiyu.ai.knowledge.implementation.domain.IngestionJobStatus;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeIngestionJobBO;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeIndexRebuildRepository;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeIngestionJobRepository;
@@ -52,7 +54,12 @@ public class KnowledgeJobServiceImpl implements KnowledgeJobService {
             spaceService.requireAccess(spaceId, KnowledgeSpaceService.SpaceRole.VIEWER, actor);
         }
         PageData<KnowledgeIngestionJobBO> page =
-                jobRepository.pageJobsByTenant(actor.tenantId(), pageNum, pageSize, spaceId, status);
+                jobRepository.pageJobsByTenant(
+                        actor.tenantId(),
+                        pageNum,
+                        pageSize,
+                        spaceId,
+                        IngestionJobStatus.fromCode(status));
         return new PageData<>(
                 page.getItems().stream()
                         .filter(job -> canView(actor, job.getSpaceId()))
@@ -85,7 +92,8 @@ public class KnowledgeJobServiceImpl implements KnowledgeJobService {
     public void cancel(ActorContext actor, Long id) {
         KnowledgeIngestionJobBO job = requireJob(actor, id);
         spaceService.requireAccess(job.getSpaceId(), KnowledgeSpaceService.SpaceRole.EDITOR, actor);
-        if ("SUCCEEDED".equals(job.getJobStatus()) || "CANCELLED".equals(job.getJobStatus())) {
+        if (job.getJobStatus() == IngestionJobStatus.SUCCEEDED
+                || job.getJobStatus() == IngestionJobStatus.CANCELLED) {
             throw new ServiceException("当前任务不能取消");
         }
         boolean cancelled =
@@ -107,11 +115,12 @@ public class KnowledgeJobServiceImpl implements KnowledgeJobService {
     public void retry(ActorContext actor, Long id) {
         KnowledgeIngestionJobBO job = requireJob(actor, id);
         spaceService.requireAccess(job.getSpaceId(), KnowledgeSpaceService.SpaceRole.EDITOR, actor);
-        if (!"FAILED".equals(job.getJobStatus()) && !"CANCELLED".equals(job.getJobStatus())) {
+        if (job.getJobStatus() != IngestionJobStatus.FAILED
+                && job.getJobStatus() != IngestionJobStatus.CANCELLED) {
             throw new ServiceException("只有失败或已取消的任务可以重试");
         }
-        job.setJobStatus("PENDING");
-        job.setStage("QUEUED");
+        job.setJobStatus(IngestionJobStatus.PENDING);
+        job.setStage(IngestionJobStage.QUEUED);
         job.setProgress(0);
         job.setErrorMessage(null);
         job.setFinishedTime(null);
@@ -147,8 +156,8 @@ public class KnowledgeJobServiceImpl implements KnowledgeJobService {
                 job.getSpaceId(),
                 job.getDocumentId(),
                 job.getVersionId(),
-                job.getJobStatus(),
-                job.getStage(),
+                job.getJobStatus() == null ? null : job.getJobStatus().code(),
+                job.getStage() == null ? null : job.getStage().code(),
                 job.getProgress(),
                 job.getAttempts(),
                 job.getMaxAttempts(),

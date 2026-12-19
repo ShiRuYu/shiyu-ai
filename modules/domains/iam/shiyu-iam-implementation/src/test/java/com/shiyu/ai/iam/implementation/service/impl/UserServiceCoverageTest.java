@@ -12,6 +12,7 @@ import com.shiyu.ai.iam.implementation.port.repository.*;
 import com.shiyu.ai.iam.implementation.request.UserRequest;
 import com.shiyu.ai.iam.implementation.request.UserTenantRoleRequest;
 import com.shiyu.ai.iam.implementation.service.MenuService;
+import com.shiyu.ai.iam.implementation.utils.SaTokenHelper;
 import com.shiyu.ai.iam.implementation.vo.UserVO;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.TenantId;
@@ -37,7 +38,7 @@ class UserServiceCoverageTest {
         UserScopeRoleRepository assignments = mock(UserScopeRoleRepository.class);
         UserServiceImpl service = new UserServiceImpl(
                 users, mock(RoleRepository.class), assignments, mock(TenantRepository.class),
-                mock(TenantRoleRepository.class), mock(MenuService.class));
+                mock(TenantRoleRepository.class), mock(MenuService.class), mock(SaTokenHelper.class));
         UserBO user = user(11L, "member");
         user.setExtInfo("{\"currentRole\":{\"roleId\":31}}");
         RoleBO active = role(30L, 7L, "member");
@@ -75,7 +76,7 @@ class UserServiceCoverageTest {
         TenantRoleRepository tenantRoles = mock(TenantRoleRepository.class);
         UserServiceImpl service = new UserServiceImpl(
                 users, mock(RoleRepository.class), assignments, mock(TenantRepository.class),
-                tenantRoles, mock(MenuService.class));
+                tenantRoles, mock(MenuService.class), mock(SaTokenHelper.class));
         ActorContext actor = new ActorContext(new TenantId(20L), new UserId(31L), false);
         UserBO member = user(31L, "member");
         member.setExtInfo("{\"homeTenantId\":10,\"currentTenantId\":20,"
@@ -107,7 +108,7 @@ class UserServiceCoverageTest {
         TenantRoleRepository tenantRoles = mock(TenantRoleRepository.class);
         MenuService menu = mock(MenuService.class);
         UserServiceImpl service =
-                new UserServiceImpl(users, roles, assignments, tenants, tenantRoles, menu);
+                new UserServiceImpl(users, roles, assignments, tenants, tenantRoles, menu, mock(SaTokenHelper.class));
         UserBO user = user(20L, "alice");
         RoleBO role = role(30L, 7L, "teacher");
         UserScopeRoleBO assignment = assignment(20L, 30L, 7L, 1, 0);
@@ -156,7 +157,7 @@ class UserServiceCoverageTest {
         TenantRoleRepository tenantRoles = mock(TenantRoleRepository.class);
         MenuService menu = mock(MenuService.class);
         UserServiceImpl service =
-                new UserServiceImpl(users, roles, assignments, tenants, tenantRoles, menu);
+                new UserServiceImpl(users, roles, assignments, tenants, tenantRoles, menu, mock(SaTokenHelper.class));
         UserBO user = user(11L, "self");
         user.setPassword(PasswordUtils.encode("old"));
         when(users.isUserInScope(11L, new TenantId(7L))).thenReturn(true);
@@ -195,7 +196,7 @@ class UserServiceCoverageTest {
         TenantRoleRepository tenantRoles = mock(TenantRoleRepository.class);
         MenuService menu = mock(MenuService.class);
         UserServiceImpl service =
-                new UserServiceImpl(users, roles, assignments, tenants, tenantRoles, menu);
+                new UserServiceImpl(users, roles, assignments, tenants, tenantRoles, menu, mock(SaTokenHelper.class));
         ActorContext parent =
                 new ActorContext(
                         new TenantId(7),
@@ -235,7 +236,7 @@ class UserServiceCoverageTest {
         TenantRoleRepository tenantRoles = mock(TenantRoleRepository.class);
         MenuService menu = mock(MenuService.class);
         UserServiceImpl service =
-                new UserServiceImpl(users, roles, assignments, tenants, tenantRoles, menu);
+                new UserServiceImpl(users, roles, assignments, tenants, tenantRoles, menu, mock(SaTokenHelper.class));
         UserBO user = user(11L, "self");
         user.setPassword(PasswordUtils.encode("old"));
         when(users.isUserInScope(11L, new TenantId(7L))).thenReturn(true);
@@ -295,7 +296,7 @@ class UserServiceCoverageTest {
         TenantRoleRepository tenantRoles = mock(TenantRoleRepository.class);
         MenuService menu = mock(MenuService.class);
         UserServiceImpl service =
-                new UserServiceImpl(users, roles, assignments, tenants, tenantRoles, menu);
+                new UserServiceImpl(users, roles, assignments, tenants, tenantRoles, menu, mock(SaTokenHelper.class));
         UserBO existing = user(20L, "existing");
         existing.setPassword(PasswordUtils.encode("old"));
         existing.setNickName("Existing");
@@ -331,7 +332,7 @@ class UserServiceCoverageTest {
         TenantRoleRepository tenantRoles = mock(TenantRoleRepository.class);
         UserServiceImpl service =
                 new UserServiceImpl(
-                        users, roles, assignments, tenants, tenantRoles, mock(MenuService.class));
+                        users, roles, assignments, tenants, tenantRoles, mock(MenuService.class), mock(SaTokenHelper.class));
         UserRequest request = new UserRequest();
         assertThrows(NullPointerException.class, () -> service.detailView(null, 1L));
         assertThrows(
@@ -372,7 +373,7 @@ class UserServiceCoverageTest {
         TenantRoleRepository tenantRoles = mock(TenantRoleRepository.class);
         MenuService menu = mock(MenuService.class);
         UserServiceImpl service =
-                new UserServiceImpl(users, roles, assignments, tenants, tenantRoles, menu);
+                new UserServiceImpl(users, roles, assignments, tenants, tenantRoles, menu, mock(SaTokenHelper.class));
 
         assertNull(service.detailView(ACTOR, null));
         UserBO detailed = user(25L, "detailed");
@@ -438,7 +439,7 @@ class UserServiceCoverageTest {
         TenantRoleRepository tenantRoles = mock(TenantRoleRepository.class);
         UserServiceImpl service =
                 new UserServiceImpl(
-                        users, roles, assignments, tenants, tenantRoles, mock(MenuService.class));
+                        users, roles, assignments, tenants, tenantRoles, mock(MenuService.class), mock(SaTokenHelper.class));
         ActorContext delegatedActor =
                 new ActorContext(
                         new TenantId(7),
@@ -506,7 +507,7 @@ class UserServiceCoverageTest {
         TenantRoleRepository tenantRoles = mock(TenantRoleRepository.class);
         UserServiceImpl service =
                 new UserServiceImpl(
-                        users, roles, assignments, tenants, tenantRoles, mock(MenuService.class));
+                        users, roles, assignments, tenants, tenantRoles, mock(MenuService.class), mock(SaTokenHelper.class));
 
         ActorContext delegated =
                 new ActorContext(
@@ -559,7 +560,7 @@ class UserServiceCoverageTest {
         TenantRoleRepository tenantRoles = mock(TenantRoleRepository.class);
         UserServiceImpl service =
                 new UserServiceImpl(
-                        users, roles, assignments, tenants, tenantRoles, mock(MenuService.class));
+                        users, roles, assignments, tenants, tenantRoles, mock(MenuService.class), mock(SaTokenHelper.class));
         UserBO existing = user(40L, "existing");
         UserBO patch = user(null, "new-name");
         patch.setPassword("NewPass123");
@@ -632,7 +633,7 @@ class UserServiceCoverageTest {
         TenantRoleRepository tenantRoles = mock(TenantRoleRepository.class);
         UserServiceImpl service =
                 new UserServiceImpl(
-                        users, roles, assignments, tenants, tenantRoles, mock(MenuService.class));
+                        users, roles, assignments, tenants, tenantRoles, mock(MenuService.class), mock(SaTokenHelper.class));
         UserBO first = user(50L, "first");
         UserBO noId = user(null, "ignored");
         when(users.selectPage(eq(ACTOR.tenantId()), any(), any(), isNull()))
@@ -679,7 +680,7 @@ class UserServiceCoverageTest {
         TenantRoleRepository tenantRoles = mock(TenantRoleRepository.class);
         MenuService menu = mock(MenuService.class);
         UserServiceImpl service =
-                new UserServiceImpl(users, roles, assignments, tenants, tenantRoles, menu);
+                new UserServiceImpl(users, roles, assignments, tenants, tenantRoles, menu, mock(SaTokenHelper.class));
 
         UserBO selectedRoleUser = user(60L, "selected");
         selectedRoleUser.setExtInfo("{\"currentRole\":{\"roleId\":999,\"roleKey\":\"teacher\"}}");
@@ -824,7 +825,7 @@ class UserServiceCoverageTest {
         TenantRoleRepository tenantRoles = mock(TenantRoleRepository.class);
         UserServiceImpl service = new UserServiceImpl(
                 users, mock(RoleRepository.class), assignments, tenants, tenantRoles,
-                mock(MenuService.class));
+                mock(MenuService.class), mock(SaTokenHelper.class));
         when(users.isUserInScope(80L, new TenantId(7L))).thenReturn(true);
         when(tenants.selectDescendantIds(new TenantId(7L))).thenReturn(List.of(7L, 8L, 9L));
         java.util.ArrayList<UserScopeRoleBO> grants = new java.util.ArrayList<>();

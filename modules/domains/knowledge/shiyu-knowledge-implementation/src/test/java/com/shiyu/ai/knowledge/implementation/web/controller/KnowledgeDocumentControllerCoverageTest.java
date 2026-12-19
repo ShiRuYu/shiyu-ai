@@ -17,6 +17,7 @@ import com.shiyu.ai.common.storage.metadata.*;
 import com.shiyu.ai.common.storage.rate.*;
 import com.shiyu.ai.common.storage.security.*;
 import com.shiyu.ai.knowledge.implementation.application.EnterpriseDocumentService;
+import com.shiyu.ai.knowledge.implementation.application.EnterpriseDocumentIngestionService;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeDocumentUploadService;
 
 import org.junit.jupiter.api.AfterEach;
@@ -55,8 +56,8 @@ class KnowledgeDocumentControllerCoverageTest {
                     "sum",
                     LocalDateTime.now(),
                     LocalDateTime.now());
-    private final EnterpriseDocumentService.UploadResult uploadResult =
-            new EnterpriseDocumentService.UploadResult(document, 21L, 31L, false);
+    private final EnterpriseDocumentIngestionService.UploadResult uploadResult =
+            new EnterpriseDocumentIngestionService.UploadResult(document, 21L, 31L, false);
 
     @BeforeEach
     void actor() {

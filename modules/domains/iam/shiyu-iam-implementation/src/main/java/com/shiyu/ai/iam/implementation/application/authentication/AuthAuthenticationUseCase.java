@@ -62,16 +62,19 @@ public final class AuthAuthenticationUseCase {
      * contextSupport 属性，保存当前对象中的业务数据或协作依赖。
      */
     private final AuthTenantContextSupport contextSupport;
+    /** 登录签发与 session 上下文清理的会话入口。 */
+    private final SaTokenHelper saTokenHelper;
 
     /**
-     * 执行 认证 Authentication 相关业务操作，并维护必要的状态和协作关系。
+     * 组装登录、注册与验证码登录用例的全部协作依赖。
      *
-     * @param userRepository 用于完成本次业务处理的 userRepository 参数。
-     * @param userScopeRoleRepository 用于完成本次业务处理的 userScopeRoleRepository 参数。
-     * @param tenantRoleRepository 用于完成本次业务处理的 tenantRoleRepository 参数。
+     * @param userRepository 用户账号仓储。
+     * @param userScopeRoleRepository 用户在各租户下的角色分配仓储。
+     * @param tenantRoleRepository 租户与角色仓储。
      * @param captchaService 图形验证码服务，注册时做人机校验。
-     * @param verificationCodeService 短信验证码服务。
-     * @param contextSupport 用于完成本次业务处理的 contextSupport 参数。
+     * @param verificationCodeService 邮箱 / 短信验证码服务。
+     * @param contextSupport 租户上下文解析与 ext_info 编解码支持。
+     * @param saTokenHelper 登录签发与 session 上下文清理的会话入口。
      */
     public AuthAuthenticationUseCase(
             UserRepository userRepository,
@@ -79,13 +82,15 @@ public final class AuthAuthenticationUseCase {
             TenantRoleRepository tenantRoleRepository,
             CaptchaService captchaService,
             VerificationCodeService verificationCodeService,
-            AuthTenantContextSupport contextSupport) {
+            AuthTenantContextSupport contextSupport,
+            SaTokenHelper saTokenHelper) {
         this.userRepository = userRepository;
         this.userScopeRoleRepository = userScopeRoleRepository;
         this.tenantRoleRepository = tenantRoleRepository;
         this.captchaService = captchaService;
         this.verificationCodeService = verificationCodeService;
         this.contextSupport = contextSupport;
+        this.saTokenHelper = saTokenHelper;
     }
 
     /**
@@ -228,10 +233,9 @@ public final class AuthAuthenticationUseCase {
                 log.warn("登录失败，最后登录信息持久化被拒绝, userIdPresent={}", user.getId() != null);
                 return null;
             }
-            SaTokenHelper helper = SaTokenHelper.getInstance();
-            String accessToken = helper.loginWithKickout(user.getId());
-            SaTokenHelper.clearUserContextSession();
-            long timeout = helper.getTokenTimeout();
+            String accessToken = saTokenHelper.loginWithKickout(user.getId());
+            saTokenHelper.clearUserContextSession();
+            long timeout = saTokenHelper.getTokenTimeout();
             List<TenantContextVO> subTenants =
                     contextSupport.buildSubTenantList(assignments, currentTenantId);
             List<TenantInfoVO> tenantList = contextSupport.buildTenantList(assignments);

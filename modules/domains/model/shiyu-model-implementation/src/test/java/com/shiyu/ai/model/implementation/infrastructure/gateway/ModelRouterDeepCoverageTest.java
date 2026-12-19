@@ -25,6 +25,9 @@ class ModelRouterDeepCoverageTest {
     @Test
     void validatesPolicyOwnershipAndCapabilityFilters() {
         ModelRouter router = new ModelRouter();
+        router.register(
+                new ModelProviderCapabilities(
+                        "default", "configured", Set.of("chat", "structured"), 128000));
         assertThrows(IllegalArgumentException.class, () -> router.savePolicy(null));
         router.savePolicy(
                 new ModelRoutePolicy(

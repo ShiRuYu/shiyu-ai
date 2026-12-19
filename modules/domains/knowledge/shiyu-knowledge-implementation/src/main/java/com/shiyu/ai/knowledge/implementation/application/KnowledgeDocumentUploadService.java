@@ -8,17 +8,17 @@ import com.shiyu.ai.kernel.context.ActorContext;
 public interface KnowledgeDocumentUploadService {
 
     /**
-     * 执行 知识 文档 Upload 相关业务数据，并返回处理结果。
+     * 将文件内容上传到指定知识空间并登记为文档，触发后续摄取（解析/分块/建索引）。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param spaceId 用于定位space的标识。
-     * @param title 用于完成本次业务处理的 title 参数。
-     * @param originalName 用于完成本次业务处理的 originalName 参数。
-     * @param contentType 用于完成本次业务处理的 contentType 参数。
-     * @param content 用于完成本次业务处理的 content 参数。
-     * @return 返回 知识 文档 Upload 相关操作生成的结果数据。
+     * @param actor 当前操作主体，须对目标空间有编辑权限。
+     * @param spaceId 目标知识空间标识。
+     * @param title 文档标题，为空时以原始文件名作为标题。
+     * @param originalName 原始文件名，用于格式判定与存储命名。
+     * @param contentType 文件 MIME 类型。
+     * @param content 文件字节内容。
+     * @return 登记结果，含文档视图、版本与摄取任务标识；内容与已有文档重复时 duplicate 为真。
      */
-    EnterpriseDocumentService.UploadResult upload(
+    EnterpriseDocumentIngestionService.UploadResult upload(
             ActorContext actor,
             Long spaceId,
             String title,
@@ -27,14 +27,14 @@ public interface KnowledgeDocumentUploadService {
             byte[] content);
 
     /**
-     * 执行 知识 文档 Upload 相关业务数据，并返回处理结果。
+     * 从外部 URL 抓取内容并作为文档导入指定知识空间，后续流程与文件上传一致。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param spaceId 用于定位space的标识。
-     * @param title 用于完成本次业务处理的 title 参数。
-     * @param url 用于完成本次业务处理的 url 参数。
-     * @return 返回 知识 文档 Upload 相关操作生成的结果数据。
+     * @param actor 当前操作主体，须对目标空间有编辑权限。
+     * @param spaceId 目标知识空间标识。
+     * @param title 文档标题，为空时以 URL 推导的文件名作为标题。
+     * @param url 待抓取的 http/https 地址，内网与回环地址会被拒绝。
+     * @return 登记结果，含文档视图、版本与摄取任务标识；内容重复时 duplicate 为真。
      */
-    EnterpriseDocumentService.UploadResult importUrl(
+    EnterpriseDocumentIngestionService.UploadResult importUrl(
             ActorContext actor, Long spaceId, String title, String url);
 }

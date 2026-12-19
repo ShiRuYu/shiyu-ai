@@ -4,6 +4,8 @@ import com.mybatisflex.core.query.QueryWrapper;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.common.mybatis.tenant.TenantQueryExecutor;
 import com.shiyu.ai.kernel.context.TenantId;
+import com.shiyu.ai.knowledge.implementation.domain.IngestionJobStage;
+import com.shiyu.ai.knowledge.implementation.domain.IngestionJobStatus;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeIngestionJobBO;
 import com.shiyu.ai.knowledge.implementation.persistence.dataobject.KnowledgeIngestionJobDO;
 import com.shiyu.ai.knowledge.implementation.persistence.mapper.KnowledgeIngestionJobMapper;
@@ -63,8 +65,8 @@ final class EnterpriseIndexRebuildStore extends KnowledgeEnterpriseRepositorySup
             created.setJobType("INDEX_REBUILD_LEASE");
             created.setTenantId(tenantId.value());
             created.setSpaceId(spaceId);
-            created.setJobStatus("SUCCEEDED");
-            created.setStage("IDLE");
+            created.setJobStatus(IngestionJobStatus.SUCCEEDED.code());
+            created.setStage(IngestionJobStage.IDLE.code());
             created.setProgress(100);
             created.setAttempts(0);
             created.setMaxAttempts(Integer.MAX_VALUE);
@@ -76,7 +78,7 @@ final class EnterpriseIndexRebuildStore extends KnowledgeEnterpriseRepositorySup
         lease.setTenantId(tenantId.value());
         if (jobId != null) lease.setCheckpointData(jobId.toString());
         long oldVersion = lease.getLockVersion() == null ? 0 : lease.getLockVersion();
-        if ("RUNNING".equals(lease.getJobStatus())
+        if (IngestionJobStatus.RUNNING.code().equals(lease.getJobStatus())
                 && lease.getHeartbeatTime() != null
                 && !lease.getHeartbeatTime().isBefore(staleBefore)) return null;
         long newVersion = Math.max(oldVersion, activeVersion) + 1;
@@ -199,7 +201,7 @@ final class EnterpriseIndexRebuildStore extends KnowledgeEnterpriseRepositorySup
         requireTenant(tenantId);
         if (job == null || job.getId() == null) return false;
         long lockVersion = job.getLockVersion() == null ? 0L : job.getLockVersion();
-        if ("RUNNING".equals(job.getJobStatus())
+        if (job.getJobStatus() == IngestionJobStatus.RUNNING
                 && jobMapper.lockCurrentIndexRebuildJob(
                                 tenantId.value(), job.getId(), lockVersion)
                         == null) {
@@ -208,7 +210,7 @@ final class EnterpriseIndexRebuildStore extends KnowledgeEnterpriseRepositorySup
         int changed = jobMapper.cancelIndexRebuildJob(
                 tenantId.value(), job.getId(), lockVersion, LocalDateTime.now());
         if (changed != 1) return false;
-        if ("RUNNING".equals(job.getJobStatus()) && job.getSpaceId() != null) {
+        if (job.getJobStatus() == IngestionJobStatus.RUNNING && job.getSpaceId() != null) {
             jobMapper.fenceRunningIndexRebuildLease(
                     tenantId.value(),
                     job.getSpaceId(),
@@ -231,7 +233,7 @@ final class EnterpriseIndexRebuildStore extends KnowledgeEnterpriseRepositorySup
                                                         "INDEX_REBUILD")
                                                 .eq(
                                                         KnowledgeIngestionJobDO::getJobStatus,
-                                                        "PENDING")
+                                                        IngestionJobStatus.PENDING.code())
                                                 .eq(KnowledgeIngestionJobDO::getDelFlag, 0)
                                                 .orderBy(
                                                         KnowledgeIngestionJobDO::getCreateTime,
@@ -244,13 +246,13 @@ final class EnterpriseIndexRebuildStore extends KnowledgeEnterpriseRepositorySup
         requireTenant(tenantId);
         KnowledgeIngestionJobBO job = jobStore.findJob(tenantId, jobId);
         if (job == null || !"INDEX_REBUILD".equals(job.getJobType())
-                || !"PENDING".equals(job.getJobStatus())) return null;
+                || job.getJobStatus() != IngestionJobStatus.PENDING) return null;
         long currentVersion = job.getLockVersion() == null ? 0L : job.getLockVersion();
         long nextVersion = currentVersion + 1;
         LocalDateTime now = LocalDateTime.now();
         KnowledgeIngestionJobDO update = new KnowledgeIngestionJobDO();
-        update.setJobStatus("RUNNING");
-        update.setStage("BUILDING");
+        update.setJobStatus(IngestionJobStatus.RUNNING.code());
+        update.setStage(IngestionJobStage.BUILDING.code());
         update.setProgress(1);
         update.setErrorMessage(null);
         update.setStartedTime(now);
@@ -264,12 +266,12 @@ final class EnterpriseIndexRebuildStore extends KnowledgeEnterpriseRepositorySup
                                 .eq(KnowledgeIngestionJobDO::getTenantId, tenantId.value())
                                 .eq(KnowledgeIngestionJobDO::getId, jobId)
                                 .eq(KnowledgeIngestionJobDO::getJobType, "INDEX_REBUILD")
-                                .eq(KnowledgeIngestionJobDO::getJobStatus, "PENDING")
+                                .eq(KnowledgeIngestionJobDO::getJobStatus, IngestionJobStatus.PENDING.code())
                                 .eq(KnowledgeIngestionJobDO::getLockVersion, currentVersion)
                                 .eq(KnowledgeIngestionJobDO::getDelFlag, 0));
         if (affected != 1) return null;
-        job.setJobStatus("RUNNING");
-        job.setStage("BUILDING");
+        job.setJobStatus(IngestionJobStatus.RUNNING);
+        job.setStage(IngestionJobStage.BUILDING);
         job.setProgress(1);
         job.setErrorMessage(null);
         job.setStartedTime(now);
@@ -291,7 +293,7 @@ final class EnterpriseIndexRebuildStore extends KnowledgeEnterpriseRepositorySup
                                                         "INDEX_REBUILD")
                                                 .eq(
                                                         KnowledgeIngestionJobDO::getJobStatus,
-                                                        "RUNNING")
+                                                        IngestionJobStatus.RUNNING.code())
                                                 .lt(
                                                         KnowledgeIngestionJobDO::getHeartbeatTime,
                                                         heartbeatBefore)
@@ -309,8 +311,10 @@ final class EnterpriseIndexRebuildStore extends KnowledgeEnterpriseRepositorySup
         boolean retry = attempts < maxAttempts;
         LocalDateTime now = LocalDateTime.now();
         KnowledgeIngestionJobDO update = new KnowledgeIngestionJobDO();
-        update.setJobStatus(retry ? "PENDING" : "FAILED");
-        update.setStage(retry ? "RECOVERED" : "FAILED");
+        update.setJobStatus(
+                (retry ? IngestionJobStatus.PENDING : IngestionJobStatus.FAILED).code());
+        update.setStage(
+                (retry ? IngestionJobStage.RECOVERED : IngestionJobStage.FAILED).code());
         update.setErrorMessage("索引任务租约超时，等待恢复");
         update.setHeartbeatTime(now);
         update.setFinishedTime(retry ? null : now);
@@ -322,7 +326,7 @@ final class EnterpriseIndexRebuildStore extends KnowledgeEnterpriseRepositorySup
                                 .eq(KnowledgeIngestionJobDO::getTenantId, tenantId.value())
                                 .eq(KnowledgeIngestionJobDO::getId, job.getId())
                                 .eq(KnowledgeIngestionJobDO::getJobType, "INDEX_REBUILD")
-                                .eq(KnowledgeIngestionJobDO::getJobStatus, "RUNNING")
+                                .eq(KnowledgeIngestionJobDO::getJobStatus, IngestionJobStatus.RUNNING.code())
                                 .eq(KnowledgeIngestionJobDO::getLockVersion, currentVersion)
                                 .lt(KnowledgeIngestionJobDO::getHeartbeatTime, heartbeatBefore)
                                 .eq(KnowledgeIngestionJobDO::getDelFlag, 0));
@@ -349,7 +353,7 @@ final class EnterpriseIndexRebuildStore extends KnowledgeEnterpriseRepositorySup
                                 .eq(KnowledgeIngestionJobDO::getTenantId, tenantId.value())
                                 .eq(KnowledgeIngestionJobDO::getId, jobId)
                                 .eq(KnowledgeIngestionJobDO::getJobType, "INDEX_REBUILD")
-                                .eq(KnowledgeIngestionJobDO::getJobStatus, "RUNNING")
+                                .eq(KnowledgeIngestionJobDO::getJobStatus, IngestionJobStatus.RUNNING.code())
                                 .eq(KnowledgeIngestionJobDO::getLockVersion, lockVersion)
                                 .eq(KnowledgeIngestionJobDO::getDelFlag, 0))
                 == 1;
@@ -365,7 +369,7 @@ final class EnterpriseIndexRebuildStore extends KnowledgeEnterpriseRepositorySup
                                 .eq(KnowledgeIngestionJobDO::getTenantId, tenantId.value())
                                 .eq(KnowledgeIngestionJobDO::getId, job.getId())
                                 .eq(KnowledgeIngestionJobDO::getJobType, "INDEX_REBUILD")
-                                .eq(KnowledgeIngestionJobDO::getJobStatus, "RUNNING")
+                                .eq(KnowledgeIngestionJobDO::getJobStatus, IngestionJobStatus.RUNNING.code())
                                 .eq(KnowledgeIngestionJobDO::getLockVersion, job.getLockVersion())
                                 .eq(KnowledgeIngestionJobDO::getDelFlag, 0))
                 == 1;

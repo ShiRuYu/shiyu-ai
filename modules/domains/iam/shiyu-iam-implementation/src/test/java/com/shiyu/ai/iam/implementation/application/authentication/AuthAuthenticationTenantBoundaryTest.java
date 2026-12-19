@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -37,6 +36,7 @@ import org.junit.jupiter.api.Test;
 
 /** 验证格式错误的历史角色分配不会扩大登录时可访问的租户范围。 */
 class AuthAuthenticationTenantBoundaryTest {
+    private final SaTokenHelper helper = mock(SaTokenHelper.class);
     @Test
     void loginRejectsDisabledOrDeletedCurrentTenantBeforeIssuingToken() {
         UserRepository users = mock(UserRepository.class);
@@ -44,7 +44,7 @@ class AuthAuthenticationTenantBoundaryTest {
         TenantRoleRepository tenantRoles = mock(TenantRoleRepository.class);
         AuthTenantContextSupport contexts = mock(AuthTenantContextSupport.class);
         AuthAuthenticationUseCase authentication = new AuthAuthenticationUseCase(
-                users, assignments, tenantRoles, mock(CaptchaService.class), mock(VerificationCodeService.class), contexts);
+                users, assignments, tenantRoles, mock(CaptchaService.class), mock(VerificationCodeService.class), contexts, helper);
         UserBO user = new UserBO();
         user.setId(20L);
         user.setExtInfo("{\"currentTenantId\":10}");
@@ -75,7 +75,7 @@ class AuthAuthenticationTenantBoundaryTest {
         TenantRoleRepository tenantRoles = mock(TenantRoleRepository.class);
         AuthAuthenticationUseCase authentication = new AuthAuthenticationUseCase(
                 users, assignments, tenantRoles, mock(CaptchaService.class), mock(VerificationCodeService.class),
-                mock(AuthTenantContextSupport.class));
+                mock(AuthTenantContextSupport.class), helper);
         UserBO user = new UserBO();
         user.setId(20L);
         when(users.selectById(20L)).thenReturn(user);
@@ -107,7 +107,7 @@ class AuthAuthenticationTenantBoundaryTest {
         TenantRoleRepository tenantRoles = mock(TenantRoleRepository.class);
         AuthTenantContextSupport contexts = mock(AuthTenantContextSupport.class);
         AuthAuthenticationUseCase authentication = new AuthAuthenticationUseCase(
-                users, assignments, tenantRoles, mock(CaptchaService.class), mock(VerificationCodeService.class), contexts);
+                users, assignments, tenantRoles, mock(CaptchaService.class), mock(VerificationCodeService.class), contexts, helper);
         UserBO user = new UserBO();
         user.setId(20L);
         user.setExtInfo("{\"homeTenantId\":10,\"currentTenantId\":20,"
@@ -136,7 +136,7 @@ class AuthAuthenticationTenantBoundaryTest {
         TenantRoleRepository tenantRoles = mock(TenantRoleRepository.class);
         AuthTenantContextSupport contexts = mock(AuthTenantContextSupport.class);
         AuthAuthenticationUseCase authentication = new AuthAuthenticationUseCase(
-                users, assignments, tenantRoles, mock(CaptchaService.class), mock(VerificationCodeService.class), contexts);
+                users, assignments, tenantRoles, mock(CaptchaService.class), mock(VerificationCodeService.class), contexts, helper);
         UserBO user = new UserBO();
         user.setId(20L);
         user.setUsername("member");
@@ -160,15 +160,11 @@ class AuthAuthenticationTenantBoundaryTest {
         when(contexts.buildTenantList(grants)).thenReturn(List.of());
         when(contexts.buildSubTenantList(grants, 10L)).thenReturn(List.of());
         when(users.update(user)).thenReturn(true);
-        SaTokenHelper helper = mock(SaTokenHelper.class);
         when(helper.loginWithKickout(20L)).thenReturn("token");
         when(helper.getTokenTimeout()).thenReturn(7200L);
 
-        try (var mocked = mockStatic(SaTokenHelper.class)) {
-            mocked.when(SaTokenHelper::getInstance).thenReturn(helper);
-            assertEquals(List.of("member"),
-                    authentication.completeLogin(user, null, null).getRoles());
-        }
+        assertEquals(List.of("member"),
+                authentication.completeLogin(user, null, null).getRoles());
     }
 
     @Test
@@ -178,7 +174,7 @@ class AuthAuthenticationTenantBoundaryTest {
         TenantRoleRepository tenantRoles = mock(TenantRoleRepository.class);
         AuthTenantContextSupport contexts = mock(AuthTenantContextSupport.class);
         AuthAuthenticationUseCase authentication = new AuthAuthenticationUseCase(
-                users, assignments, tenantRoles, mock(CaptchaService.class), mock(VerificationCodeService.class), contexts);
+                users, assignments, tenantRoles, mock(CaptchaService.class), mock(VerificationCodeService.class), contexts, helper);
         UserBO user = new UserBO();
         user.setId(20L);
         user.setUsername("member");
@@ -215,14 +211,10 @@ class AuthAuthenticationTenantBoundaryTest {
         when(tenantRoles.selectRoleById(7L)).thenReturn(homeSuper);
         when(contexts.isTenantSuperRole(homeSuper)).thenReturn(true);
         when(users.update(user)).thenReturn(true);
-        SaTokenHelper helper = mock(SaTokenHelper.class);
         when(helper.loginWithKickout(20L)).thenReturn("token");
         when(helper.getTokenTimeout()).thenReturn(7200L);
 
-        try (var mocked = mockStatic(SaTokenHelper.class)) {
-            mocked.when(SaTokenHelper::getInstance).thenReturn(helper);
-            assertNotNull(authentication.completeLogin(user, null, null));
-        }
+        assertNotNull(authentication.completeLogin(user, null, null));
         verify(contexts, never()).buildScopedTenantList(any(), any());
     }
 
@@ -233,7 +225,7 @@ class AuthAuthenticationTenantBoundaryTest {
         TenantRoleRepository tenantRoles = mock(TenantRoleRepository.class);
         AuthTenantContextSupport contexts = mock(AuthTenantContextSupport.class);
         AuthAuthenticationUseCase authentication = new AuthAuthenticationUseCase(
-                users, assignments, tenantRoles, mock(CaptchaService.class), mock(VerificationCodeService.class), contexts);
+                users, assignments, tenantRoles, mock(CaptchaService.class), mock(VerificationCodeService.class), contexts, helper);
         UserBO user = new UserBO();
         user.setId(20L);
         user.setUsername("member");
@@ -259,14 +251,10 @@ class AuthAuthenticationTenantBoundaryTest {
         when(contexts.buildTenantList(grants)).thenReturn(List.<TenantInfoVO>of());
         when(contexts.buildSubTenantList(grants, 20L)).thenReturn(List.<TenantContextVO>of());
         when(users.update(user)).thenReturn(true);
-        SaTokenHelper helper = mock(SaTokenHelper.class);
         when(helper.loginWithKickout(20L)).thenReturn("token");
         when(helper.getTokenTimeout()).thenReturn(7200L);
 
-        try (var mocked = mockStatic(SaTokenHelper.class)) {
-            mocked.when(SaTokenHelper::getInstance).thenReturn(helper);
-            assertEquals("NORMAL", authentication.completeLogin(user, null, null).getSwitchMode());
-        }
+        assertEquals("NORMAL", authentication.completeLogin(user, null, null).getSwitchMode());
         Map<String, Object> updated = JSONUtils.parseMap(user.getExtInfo());
         assertEquals("NORMAL", updated.get("switchMode"));
         assertFalse(updated.containsKey("switchFromTenantId"));
@@ -281,7 +269,7 @@ class AuthAuthenticationTenantBoundaryTest {
         TenantRoleRepository tenantRoles = mock(TenantRoleRepository.class);
         AuthTenantContextSupport contexts = mock(AuthTenantContextSupport.class);
         AuthAuthenticationUseCase authentication = new AuthAuthenticationUseCase(
-                users, assignments, tenantRoles, mock(CaptchaService.class), mock(VerificationCodeService.class), contexts);
+                users, assignments, tenantRoles, mock(CaptchaService.class), mock(VerificationCodeService.class), contexts, helper);
         UserBO user = new UserBO();
         user.setId(20L);
         user.setUsername("member");
@@ -318,14 +306,10 @@ class AuthAuthenticationTenantBoundaryTest {
         when(tenantRoles.selectRoleById(7L)).thenReturn(foreignSuper);
         when(contexts.isTenantSuperRole(foreignSuper)).thenReturn(true);
         when(users.update(user)).thenReturn(true);
-        SaTokenHelper helper = mock(SaTokenHelper.class);
         when(helper.loginWithKickout(20L)).thenReturn("token");
         when(helper.getTokenTimeout()).thenReturn(7200L);
 
-        try (var mocked = mockStatic(SaTokenHelper.class)) {
-            mocked.when(SaTokenHelper::getInstance).thenReturn(helper);
-            assertNotNull(authentication.completeLogin(user, null, null));
-        }
+        assertNotNull(authentication.completeLogin(user, null, null));
         verify(contexts, never()).buildScopedTenantList(any(), any());
     }
 

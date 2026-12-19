@@ -19,6 +19,7 @@ import com.shiyu.ai.iam.implementation.service.CaptchaService;
 import com.shiyu.ai.iam.implementation.service.MenuService;
 import com.shiyu.ai.iam.implementation.service.VerificationCodeService;
 import com.shiyu.ai.iam.implementation.service.impl.AuthServiceImpl;
+import com.shiyu.ai.iam.implementation.utils.SaTokenHelper;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.TenantScope;
 
@@ -50,7 +51,8 @@ class AuthServiceDefaultRoleTest {
                         tenantRepository,
                         menuService,
                         captchaService,
-                        verificationCodeService);
+                        verificationCodeService,
+                        mock(SaTokenHelper.class));
 
         UserBO user = new UserBO();
         user.setId(42L);
@@ -104,7 +106,8 @@ class AuthServiceDefaultRoleTest {
                         tenantRepository,
                         menuService,
                         captchaService,
-                        verificationCodeService);
+                        verificationCodeService,
+                        mock(SaTokenHelper.class));
 
         UserBO user = new UserBO();
         user.setId(43L);

@@ -1,6 +1,8 @@
 package com.shiyu.ai.knowledge.implementation.domain.model;
 
 import com.shiyu.ai.common.foundation.domain.TenantModel;
+import com.shiyu.ai.knowledge.implementation.domain.DocumentLifecycleStatus;
+import com.shiyu.ai.knowledge.implementation.domain.DocumentParseStatus;
 
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -48,11 +50,11 @@ public class KnowledgeDocumentBO extends TenantModel {
     /**
      * lifecycleStatus 属性，保存当前对象中的业务数据或协作依赖。
      */
-    private String lifecycleStatus;
+    private DocumentLifecycleStatus lifecycleStatus;
     /**
      * parseStatus 属性，保存当前对象中的业务数据或协作依赖。
      */
-    private String parseStatus;
+    private DocumentParseStatus parseStatus;
     /**
      * storageProvider 属性，保存当前对象中的业务数据或协作依赖。
      */

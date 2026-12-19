@@ -1,8 +1,8 @@
 package com.shiyu.ai.agent.implementation.runtime.service;
 
 import com.shiyu.ai.agent.contract.runtime.*;
+import com.shiyu.ai.agent.implementation.execution.AgentExecutionStatusMapper;
 import com.shiyu.ai.agent.implementation.execution.Execution;
-import com.shiyu.ai.agent.implementation.execution.ExecutionStatus;
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.TenantId;
@@ -103,13 +103,7 @@ final class AgentRuntimeEventBridge {
     AiRun finish(AiRun run, Execution execution) {
         if (run == null || runtime == null) return null;
         AiRunStatus status =
-                execution.getStatus() == ExecutionStatus.COMPLETED
-                        ? AiRunStatus.COMPLETED
-                        : execution.getStatus() == ExecutionStatus.CANCELLED
-                                ? AiRunStatus.CANCELLED
-                                : execution.getStatus() == ExecutionStatus.FAILED
-                                        ? AiRunStatus.FAILED
-                                        : null;
+                AgentExecutionStatusMapper.toTerminalRuntimeStatus(execution.getStatus());
         if (status == null) {
             throw new IllegalStateException("agent execution is not terminal");
         }

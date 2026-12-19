@@ -9,6 +9,8 @@ import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.TenantScope;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeIngestionJobBO;
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeIndexRebuildRepository;
+import com.shiyu.ai.knowledge.implementation.domain.IngestionJobStage;
+import com.shiyu.ai.knowledge.implementation.domain.IngestionJobStatus;
 import com.shiyu.ai.knowledge.implementation.infrastructure.index.service.KnowledgeIndexService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -76,8 +78,8 @@ class KnowledgeIndexRebuildWorkerLifecycleTest {
         when(repository.claimIndexRebuildJob(TENANT,7L)).thenReturn(job);
         KnowledgeIndexRebuildWorker worker = worker(repository,index,mock(ScheduledExecutorService.class));
         worker.processIndexRebuild(TENANT,7L);
-        assertEquals("PENDING",job.getJobStatus());
-        assertEquals("WAITING_FOR_SPACE_LEASE",job.getStage());
+        assertEquals(IngestionJobStatus.PENDING, job.getJobStatus());
+        assertEquals(IngestionJobStage.WAITING_FOR_SPACE_LEASE, job.getStage());
         assertEquals(0,job.getAttempts());
         verifyNoInteractions(index);
         verify(repository,never()).beginIndexRebuildAttempt(any(),any(),any());
@@ -106,7 +108,7 @@ class KnowledgeIndexRebuildWorkerLifecycleTest {
                         throw new IllegalStateException("lease lost during build");
                     });
             worker(repository,index,scheduler).processIndexRebuild(TENANT,7L);
-            assertNotEquals("SUCCEEDED",job.getJobStatus());
+            assertNotEquals(IngestionJobStatus.SUCCEEDED, job.getJobStatus());
             verify(repository).releaseIndexRebuildLease(TENANT,5L,8L,false);
         }
     }
@@ -124,7 +126,7 @@ class KnowledgeIndexRebuildWorkerLifecycleTest {
         when(repository.updateIndexRebuildJob(any(),any())).thenThrow(new IllegalStateException("update unavailable"));
         assertDoesNotThrow(() -> worker(repository,index,mock(ScheduledExecutorService.class))
                 .processIndexRebuild(TENANT,7L));
-        assertEquals("FAILED",job.getJobStatus());
+        assertEquals(IngestionJobStatus.FAILED, job.getJobStatus());
         assertNotNull(job.getFinishedTime());
         assertEquals(3,job.getAttempts());
     }
@@ -154,7 +156,7 @@ class KnowledgeIndexRebuildWorkerLifecycleTest {
     private static KnowledgeIngestionJobBO job() {
         KnowledgeIngestionJobBO job = new KnowledgeIngestionJobBO();
         job.setId(7L);job.setTenantId(31L);job.setSpaceId(5L);job.setLockVersion(1L);
-        job.setJobStatus("RUNNING");job.setAttempts(0);job.setMaxAttempts(3);
+        job.setJobStatus(IngestionJobStatus.RUNNING);job.setAttempts(0);job.setMaxAttempts(3);
         return job;
     }
 }

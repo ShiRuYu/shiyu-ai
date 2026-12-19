@@ -8,16 +8,23 @@ import com.shiyu.ai.model.implementation.infrastructure.gateway.model.ProviderHe
 import com.shiyu.ai.model.implementation.infrastructure.gateway.model.ModelProviderCapabilities;
 
 import com.shiyu.ai.kernel.context.TenantId;
+import com.shiyu.ai.kernel.context.TenantScope;
+import com.shiyu.ai.model.contract.api.ModelRoutingPort.ModelDescriptor;
+import com.shiyu.ai.model.implementation.infrastructure.service.ModelManager;
 import com.shiyu.ai.model.implementation.persistence.repository.ModelRoutePolicyStore;
+
+import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
@@ -26,26 +33,58 @@ import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 
 /**
- * 根据请求上下文解析或路由 模型 相关的处理能力。
+ * 模型路由：按租户路由策略在候选模型间选择、熔断与 fallback。
+ *
+ * <p>候选目录不再硬编码：生产装配时从 {@link ModelManager} 的平台/模型注册表按租户派生
+ * （新平台或新模型加配置与数据行即可进路由），{@link #register} 手工注册的条目叠加其上
+ * 并覆盖同键派生条目。派生条目的能力画像：已知模型沿用原硬编码画像，未知模型取
+ * OpenAI 兼容基线（Ollama 只声明 chat/stream）。
  */
+@Slf4j
 @SuppressWarnings("this-escape")
 @Service
 public class ModelRouter {
     private static final int FAILURE_THRESHOLD = 3;
+    /** 手工注册的能力条目，叠加在派生目录之上并覆盖同键条目。 */
     private final Map<String, ModelProviderCapabilities> capabilities = new ConcurrentHashMap<>();
+    /** 按租户派生目录的数据源；为 {@code null} 时目录仅含手工注册条目。 */
+    private Function<TenantId, List<ModelDescriptor>> catalogSource;
     private final Map<String, ModelRoutePolicy> policies = new ConcurrentHashMap<>();
     private final Map<String, ProviderHealth> health = new ConcurrentHashMap<>();
     private final Map<RouteHealthKey, RouteHealth> routeHealth = new ConcurrentHashMap<>();
     private ModelRoutePolicyStore policyStore;
 
     /**
-     * 使用持久仓储装配生产路由器。
+     * 使用持久仓储与模型注册表装配生产路由器，目录按租户从注册表派生。
+     *
      * @param store 路由策略仓储
+     * @param modelManager 平台/模型注册表，提供租户可路由模型目录
      */
     @org.springframework.beans.factory.annotation.Autowired
+    public ModelRouter(ModelRoutePolicyStore store, ModelManager modelManager) {
+        this();
+        this.policyStore = store;
+        this.catalogSource = modelManager::routableModels;
+    }
+
+    /**
+     * 使用持久仓储装配路由器，目录仅含手工注册条目。
+     *
+     * @param store 路由策略仓储
+     */
     public ModelRouter(ModelRoutePolicyStore store) {
         this();
         this.policyStore = store;
+    }
+
+    /**
+     * 使用指定目录数据源装配路由器，供测试注入派生目录。
+     *
+     * @param catalogSource 按租户返回可路由模型描述的数据源
+     */
+    public ModelRouter(Function<TenantId, List<ModelDescriptor>> catalogSource) {
+        this();
+        this.catalogSource = catalogSource;
     }
     private final Clock clock;
     private final Duration healthCooldown;
@@ -60,69 +99,144 @@ public class ModelRouter {
     public ModelRouter(Clock clock, Duration healthCooldown) {
         this.clock = java.util.Objects.requireNonNull(clock, "clock");
         this.healthCooldown = java.util.Objects.requireNonNull(healthCooldown, "healthCooldown");
-        ModelProviderCapabilities configured =
-                new ModelProviderCapabilities(
-                        "default",
-                        "configured",
-                        java.util.Set.of("chat", "stream", "tool_calls", "structured"),
-                        128000);
-        register(configured);
-        ModelProviderCapabilities deepSeekFlash =
-                new ModelProviderCapabilities(
-                        PlatformCode.DEEPSEEK.code(),
-                        "deepseek-flash",
-                        java.util.Set.of(
-                                "chat",
-                                "stream",
-                                "tool_calls",
-                                "parallel_tool_calls",
-                                "structured",
-                                "multimodal",
-                                "reasoning",
-                                "json_schema"),
-                        128000,
-                        true,
-                        true,
-                        true,
-                        true,
-                        true,
-                        List.of("low", "medium", "high"),
-                        8192,
-                        true,
-                        true,
-                        true);
-        register(deepSeekFlash);
-        // 保留使用历史模型名称保存的路由。
-        register(new ModelProviderCapabilities(
-                deepSeekFlash.provider(), "deepseek-v4-flash", deepSeekFlash.features(),
-                deepSeekFlash.contextWindow(), deepSeekFlash.streaming(), deepSeekFlash.tools(),
-                deepSeekFlash.parallelTools(), deepSeekFlash.multimodal(),
-                deepSeekFlash.jsonSchema(), deepSeekFlash.reasoningLevels(),
-                deepSeekFlash.maxOutputTokens(), deepSeekFlash.streamUsage(),
-                deepSeekFlash.cacheUsage(), deepSeekFlash.cancellation()));
-        register(
-                new ModelProviderCapabilities(
-                        PlatformCode.OPENAI.code(),
-                        "gpt-4o",
-                        java.util.Set.of(
-                                "chat",
-                                "stream",
-                                "tool_calls",
-                                "parallel_tool_calls",
-                                "structured",
-                                "multimodal",
-                                "json_schema"),
-                        128000,
-                        true,
-                        true,
-                        true,
-                        true,
-                        true,
-                        List.of(),
-                        16384,
-                        true,
-                        true,
-                        true));
+    }
+
+    /**
+     * 合并派生目录与手工注册条目，手工条目覆盖同键派生条目。
+     *
+     * <p>派生数据源异常时降级为仅手工条目并记录告警，不让目录查询打断路由调用方；
+     * 此时保存策略会因模型不在目录而被拒绝，属 fail-closed。
+     */
+    private Map<String, ModelProviderCapabilities> catalog(TenantId tenantId) {
+        Map<String, ModelProviderCapabilities> merged = new LinkedHashMap<>();
+        if (catalogSource != null) {
+            try {
+                List<ModelDescriptor> derived = catalogSource.apply(tenantId);
+                if (derived != null) {
+                    for (ModelDescriptor descriptor : derived) {
+                        if (descriptor == null
+                                || descriptor.platform() == null
+                                || descriptor.platform().isBlank()
+                                || descriptor.id() == null
+                                || descriptor.id().isBlank()) {
+                            continue;
+                        }
+                        ModelProviderCapabilities entry =
+                                derivedCapabilities(descriptor.platform(), descriptor.id());
+                        merged.put(key(entry.provider(), entry.model()), entry);
+                    }
+                }
+            } catch (RuntimeException ex) {
+                log.warn(
+                        "派生路由目录失败，降级为手工注册条目: errorType={}, errorMessageLength={}",
+                        ex.getClass().getSimpleName(),
+                        ex.getMessage() == null ? 0 : ex.getMessage().length());
+            }
+        }
+        merged.putAll(capabilities);
+        return merged;
+    }
+
+    /**
+     * 为派生目录条目赋能力画像：已知模型沿用原硬编码画像，其余取基线画像。
+     *
+     * <p>基线按 OpenAI 兼容平台声明 chat/stream/tool_calls/structured；
+     * Ollama 本地模型不保证工具调用，只声明 chat/stream，避免工具路由误选。
+     */
+    private ModelProviderCapabilities derivedCapabilities(String provider, String model) {
+        if (PlatformCode.DEEPSEEK.matches(provider)
+                && ("deepseek-flash".equals(model) || "deepseek-v4-flash".equals(model))) {
+            return new ModelProviderCapabilities(
+                    provider,
+                    model,
+                    Set.of(
+                            "chat",
+                            "stream",
+                            "tool_calls",
+                            "parallel_tool_calls",
+                            "structured",
+                            "multimodal",
+                            "reasoning",
+                            "json_schema"),
+                    128000,
+                    true,
+                    true,
+                    true,
+                    true,
+                    true,
+                    List.of("low", "medium", "high"),
+                    8192,
+                    true,
+                    true,
+                    true);
+        }
+        if (PlatformCode.OPENAI.matches(provider) && "gpt-4o".equals(model)) {
+            return new ModelProviderCapabilities(
+                    provider,
+                    model,
+                    Set.of(
+                            "chat",
+                            "stream",
+                            "tool_calls",
+                            "parallel_tool_calls",
+                            "structured",
+                            "multimodal",
+                            "json_schema"),
+                    128000,
+                    true,
+                    true,
+                    true,
+                    true,
+                    true,
+                    List.of(),
+                    16384,
+                    true,
+                    true,
+                    true);
+        }
+        if (PlatformCode.OLLAMA.matches(provider)) {
+            return new ModelProviderCapabilities(
+                    provider, model, Set.of("chat", "stream"), 128000);
+        }
+        return new ModelProviderCapabilities(
+                provider,
+                model,
+                Set.of("chat", "stream", "tool_calls", "structured"),
+                128000,
+                true,
+                true,
+                false,
+                false,
+                true,
+                List.of(),
+                8192,
+                true,
+                false,
+                true);
+    }
+
+    /**
+     * 在目录中解析策略里的模型引用。
+     *
+     * <p>{@code provider:model} 按键精确匹配；裸模型名先按历史写法匹配
+     * {@code default:<model>}，再按模型名唯一匹配（同名模型跨平台时不猜测，视为未知）。
+     */
+    private ModelProviderCapabilities lookup(
+            Map<String, ModelProviderCapabilities> catalog, String orderedModel) {
+        ModelProviderCapabilities exact = catalog.get(parse(orderedModel));
+        if (exact != null || orderedModel.contains(":")) {
+            return exact;
+        }
+        ModelProviderCapabilities matched = null;
+        for (ModelProviderCapabilities entry : catalog.values()) {
+            if (entry.model().equals(orderedModel)) {
+                if (matched != null) {
+                    return null;
+                }
+                matched = entry;
+            }
+        }
+        return matched;
     }
 
     /**
@@ -145,7 +259,7 @@ public class ModelRouter {
      * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
      */
     public List<ModelProviderCapabilities> models() {
-        return capabilities.values().stream().toList();
+        return catalog(TenantScope.current().orElse(null)).values().stream().toList();
     }
 
     /**
@@ -155,9 +269,10 @@ public class ModelRouter {
      */
     public void savePolicy(ModelRoutePolicy policy) {
         if (policy == null) throw new IllegalArgumentException("route is required");
+        Map<String, ModelProviderCapabilities> catalog =
+                catalog(new TenantId(policy.tenantId()));
         if (policy.orderedModels().stream()
-                .map(this::parse)
-                .anyMatch(model -> !capabilities.containsKey(model))) {
+                .anyMatch(model -> lookup(catalog, model) == null)) {
             throw new IllegalArgumentException("route contains unknown model");
         }
         if (policyStore != null) policyStore.save(policy);
@@ -220,12 +335,12 @@ public class ModelRouter {
     public List<ModelProviderCapabilities> candidates(
             String policyId, TenantId tenantId, java.util.Set<String> requiredFeatures) {
         ModelRoutePolicy policy = requirePolicy(policyId, tenantId);
+        Map<String, ModelProviderCapabilities> catalog = catalog(tenantId);
         return policy.orderedModels().stream()
-                .map(this::parse)
-                .map(capabilities::get)
+                .map(model -> lookup(catalog, model))
                 .filter(java.util.Objects::nonNull)
                 .filter(c -> requiredFeatures == null || c.features().containsAll(requiredFeatures))
-                .filter(c -> routeHealth(c.provider(), c.model(), tenantId).healthy())
+                .filter(c -> routeHealth(c.provider(), c.model(), tenantId, true).healthy())
                 .toList();
     }
 
@@ -298,9 +413,15 @@ public class ModelRouter {
      * @return 返回 模型 相关操作生成的结果数据。
      */
     public ProviderHealth health(String provider, String model) {
-        return health.getOrDefault(
-                key(provider, model),
-                new ProviderHealth(provider, model, false, 0, clock.instant(), "unknown model"));
+        ProviderHealth known = health.get(key(provider, model));
+        if (known != null) {
+            return known;
+        }
+        boolean registered =
+                catalog(TenantScope.current().orElse(null)).containsKey(key(provider, model));
+        return new ProviderHealth(
+                provider, model, registered, 0, clock.instant(),
+                registered ? "registered" : "unknown model");
     }
 
     public ProviderHealth health(String provider, String model, TenantId tenantId) {
@@ -375,10 +496,16 @@ public class ModelRouter {
     }
 
     private ProviderHealth routeHealth(String provider, String model, TenantId tenantId) {
+        boolean registered =
+                catalog(tenantId).containsKey(key(provider, model));
+        return routeHealth(provider, model, tenantId, registered);
+    }
+
+    private ProviderHealth routeHealth(
+            String provider, String model, TenantId tenantId, boolean registered) {
         if (tenantId == null) return health(provider, model);
         RouteHealth state = routeHealth.get(routeKey(tenantId, provider, model));
         if (state != null) return state.toProviderHealth(provider, model, clock.instant());
-        boolean registered = capabilities.containsKey(key(provider, model));
         return new ProviderHealth(
                 provider, model, registered, 0, clock.instant(), registered ? "registered" : "unknown model");
     }

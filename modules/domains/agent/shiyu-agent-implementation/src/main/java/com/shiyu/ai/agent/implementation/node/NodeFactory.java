@@ -3,10 +3,12 @@ package com.shiyu.ai.agent.implementation.node;
 import com.shiyu.ai.agent.contract.ExecutionHistoryService;
 import com.shiyu.ai.agent.contract.node.BaseNode;
 import com.shiyu.ai.agent.contract.node.NodeConfig;
+import com.shiyu.ai.agent.contract.node.NodeExecutionPolicy;
 import com.shiyu.ai.agent.contract.node.NodeType;
 
 import lombok.extern.slf4j.Slf4j;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -43,9 +45,25 @@ public class NodeFactory {
     public NodeFactory(
             List<com.shiyu.ai.agent.contract.node.creator.NodeCreator> beanNodeCreators,
             ExecutionHistoryService executionHistoryService) {
+        this(beanNodeCreators, executionHistoryService, null);
+    }
+
+    /**
+     * 创建节点工厂并注入节点重试/超时策略，创建出的每个节点共用同一策略组件。
+     *
+     * @param beanNodeCreators 容器管理的节点创建器
+     * @param executionHistoryService 节点执行历史记录服务
+     * @param executionPolicy 节点重试/超时策略，与图执行共用同一 Bean
+     */
+    @Autowired
+    public NodeFactory(
+            List<com.shiyu.ai.agent.contract.node.creator.NodeCreator> beanNodeCreators,
+            ExecutionHistoryService executionHistoryService,
+            NodeExecutionPolicy executionPolicy) {
         this.registry = new NodeTypeRegistry();
         this.instanceFactory =
-                new NodeInstanceFactory(registry, beanNodeCreators, executionHistoryService);
+                new NodeInstanceFactory(
+                        registry, beanNodeCreators, executionHistoryService, executionPolicy);
         this.nodeStore = new RegisteredNodeStore();
     }
 

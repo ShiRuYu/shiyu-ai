@@ -8,6 +8,7 @@ import com.shiyu.ai.agent.implementation.request.EdgeRequest;
 import com.shiyu.ai.agent.implementation.request.GraphConfigRequest;
 import com.shiyu.ai.agent.implementation.request.NodeConfigRequest;
 import com.shiyu.ai.agent.implementation.request.VersionRequest;
+import com.shiyu.ai.agent.implementation.service.AgentGraphEditService;
 import com.shiyu.ai.agent.implementation.service.AgentVersionService;
 import com.shiyu.ai.agent.implementation.vo.AgentVersionDetailVO;
 import com.shiyu.ai.agent.implementation.vo.AgentVersionVO;
@@ -26,14 +27,15 @@ class AgentVersionControllerCoverageTest {
     @Test
     void coversVersionLifecycleGraphNodesEdgesAndCanvas() {
         AgentVersionService service = mock(AgentVersionService.class);
-        AgentVersionController controller = new AgentVersionController(service);
+        AgentGraphEditService graphService = mock(AgentGraphEditService.class);
+        AgentVersionController controller = new AgentVersionController(service, graphService);
         ActorContext actor = new ActorContext(new TenantId(7L), new UserId(9L), false);
         AgentVersionDetailVO detail = new AgentVersionDetailVO();
         when(service.copyVersion(eq(actor), eq("a1"), any())).thenReturn(new AgentVersionVO());
-        when(service.getGraphConfig(actor, "a1", 1L)).thenReturn(detail);
-        when(service.updateGraphConfig(eq(actor), eq("a1"), eq(1L), any())).thenReturn(detail);
-        when(service.validateGraphConfig(any())).thenReturn(new GraphValidationVO());
-        when(service.getCanvasConfig(actor, "a1", 1L)).thenReturn("{}");
+        when(graphService.getGraphConfig(actor, "a1", 1L)).thenReturn(detail);
+        when(graphService.updateGraphConfig(eq(actor), eq("a1"), eq(1L), any())).thenReturn(detail);
+        when(graphService.validateGraphConfig(any())).thenReturn(new GraphValidationVO());
+        when(graphService.getCanvasConfig(actor, "a1", 1L)).thenReturn("{}");
         VersionRequest version = new VersionRequest();
         GraphConfigRequest graph = new GraphConfigRequest();
         NodeConfigRequest node = new NodeConfigRequest();
@@ -60,9 +62,10 @@ class AgentVersionControllerCoverageTest {
     @Test
     void mapsMissingVersionsAndMutationFailures() {
         AgentVersionService service = mock(AgentVersionService.class);
-        AgentVersionController controller = new AgentVersionController(service);
+        AgentGraphEditService graphService = mock(AgentGraphEditService.class);
+        AgentVersionController controller = new AgentVersionController(service, graphService);
         ActorContext actor = new ActorContext(new TenantId(7L), new UserId(9L), false);
-        when(service.getGraphConfig(any(), anyString(), anyLong())).thenReturn(null);
+        when(graphService.getGraphConfig(any(), anyString(), anyLong())).thenReturn(null);
         doThrow(new IllegalStateException())
                 .when(service)
                 .publishVersion(any(), anyString(), anyLong());
@@ -73,25 +76,25 @@ class AgentVersionControllerCoverageTest {
                 .when(service)
                 .activateVersion(any(), anyString(), anyLong());
         when(service.copyVersion(any(), anyString(), any())).thenThrow(new IllegalStateException());
-        when(service.updateGraphConfig(any(), anyString(), anyLong(), any()))
+        when(graphService.updateGraphConfig(any(), anyString(), anyLong(), any()))
                 .thenThrow(new IllegalStateException());
         doThrow(new IllegalStateException())
-                .when(service)
+                .when(graphService)
                 .addNode(any(), anyString(), anyLong(), any());
         doThrow(new IllegalStateException())
-                .when(service)
+                .when(graphService)
                 .updateNode(any(), anyString(), anyLong(), anyString(), any());
         doThrow(new IllegalStateException())
-                .when(service)
+                .when(graphService)
                 .deleteNode(any(), anyString(), anyLong(), anyString());
         doThrow(new IllegalStateException())
-                .when(service)
+                .when(graphService)
                 .addEdge(any(), anyString(), anyLong(), any());
         doThrow(new IllegalStateException())
-                .when(service)
+                .when(graphService)
                 .deleteEdge(any(), anyString(), anyLong(), anyString(), anyString());
         doThrow(new IllegalStateException())
-                .when(service)
+                .when(graphService)
                 .updateCanvasConfig(any(), anyString(), anyLong(), anyString());
         try (var ignored = mockStatic(ActorContextHttpAdapter.class)) {
             ignored.when(ActorContextHttpAdapter::currentActor).thenReturn(actor);

@@ -127,11 +127,11 @@ public class MagmaMemoryService
         repository.insertEvent(event);
         if (previous != null && !previous.id().equals(event.id())) {
             insertTemporalEdgeIfMissing(
-                    tenantId, previous.id(), event.id(), "after", event.sourceId(), now);
+                    tenantId, previous.id(), event.id(), MemoryRelationType.after, event.sourceId(), now);
         }
         if (next != null && !next.id().equals(event.id())) {
             insertTemporalEdgeIfMissing(
-                    tenantId, event.id(), next.id(), "before", event.sourceId(), now);
+                    tenantId, event.id(), next.id(), MemoryRelationType.before, event.sourceId(), now);
         }
         try {
             semanticIndex.upsert(event);
@@ -152,7 +152,7 @@ public class MagmaMemoryService
             TenantId tenantId,
             String sourceId,
             String targetId,
-            String relation,
+            MemoryRelationType relation,
             String evidence,
             Instant createdAt) {
         boolean exists =
@@ -161,7 +161,7 @@ public class MagmaMemoryService
                                 edge ->
                                         sourceId.equals(edge.sourceNodeId())
                                                 && targetId.equals(edge.targetNodeId())
-                                                && relation.equals(edge.relationType()));
+                                                && relation == edge.relationType());
         if (!exists)
             repository.insertEdge(
                     new MemoryEdge(
@@ -366,7 +366,7 @@ public class MagmaMemoryService
                                                         edge ->
                                                                 edge.graphType().name()
                                                                         + ":"
-                                                                        + edge.relationType()
+                                                                        + edge.relationType().code()
                                                                         + ":"
                                                                         + edge.sourceNodeId()
                                                                         + "->"

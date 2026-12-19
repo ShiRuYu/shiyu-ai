@@ -6,7 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.shiyu.ai.web.common.ApiExceptionHandler;
+import com.shiyu.ai.common.web.exception.ShiYuDefaultExceptionHandler;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mybatis.spring.MyBatisSystemException;
@@ -53,9 +53,10 @@ class MybatisExceptionHandlerTest {
     }
 
     @Test
-    void usesDatabaseAdviceBeforeCatchAllApiAdvice() throws Exception {
+    void usesDatabaseAdviceBeforeCatchAllDefaultAdvice() throws Exception {
         MockMvcBuilders.standaloneSetup(new DuplicateKeyController())
-                .setControllerAdvice(new ApiExceptionHandler(), new MybatisExceptionHandler())
+                .setControllerAdvice(
+                        new ShiYuDefaultExceptionHandler(), new MybatisExceptionHandler())
                 .build()
                 .perform(get("/duplicate-key-test"))
                 .andExpect(status().isOk())

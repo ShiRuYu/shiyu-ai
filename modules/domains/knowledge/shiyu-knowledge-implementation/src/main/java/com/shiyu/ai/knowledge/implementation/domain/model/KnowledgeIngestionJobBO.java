@@ -1,6 +1,8 @@
 package com.shiyu.ai.knowledge.implementation.domain.model;
 
 import com.shiyu.ai.common.foundation.domain.TenantModel;
+import com.shiyu.ai.knowledge.implementation.domain.IngestionJobStage;
+import com.shiyu.ai.knowledge.implementation.domain.IngestionJobStatus;
 
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -45,11 +47,11 @@ public class KnowledgeIngestionJobBO extends TenantModel {
     /**
      * jobStatus 属性，保存当前对象中的业务数据或协作依赖。
      */
-    private String jobStatus;
+    private IngestionJobStatus jobStatus;
     /**
      * stage 属性，保存当前对象中的业务数据或协作依赖。
      */
-    private String stage;
+    private IngestionJobStage stage;
     /**
      * progress 属性，保存当前对象中的业务数据或协作依赖。
      */
