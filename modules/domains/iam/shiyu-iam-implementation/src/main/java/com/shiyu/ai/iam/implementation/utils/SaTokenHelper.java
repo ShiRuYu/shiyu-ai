@@ -1,12 +1,14 @@
 package com.shiyu.ai.iam.implementation.utils;
 
 import cn.dev33.satoken.SaManager;
+import cn.dev33.satoken.exception.NotLoginException;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.dev33.satoken.stp.parameter.SaLoginParameter;
 
 import com.shiyu.ai.iam.implementation.infrastructure.auth.AtomicTokenConsumer;
 
 import com.shiyu.ai.common.foundation.auth.LoginHelper;
+import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.common.foundation.context.model.UserContext;
 
 import lombok.extern.slf4j.Slf4j;
@@ -77,8 +79,8 @@ public class SaTokenHelper extends LoginHelper {
      * 由 Token 反查其所属用户标识，不校验当前请求上下文。
      *
      * @param token 待反查的 Token
-     * @return Token 所属用户标识；Token 无效、已过期或解析失败时
-     *         返回 {@code null}
+     * @return Token 所属用户标识；Token 无效或已过期时返回 {@code null}；
+     *         存储等系统异常抛 ServiceException 保留根因，不伪装成 token 无效
      */
     @Override
     public Long getUserIdByToken(String token) {
@@ -87,11 +89,12 @@ public class SaTokenHelper extends LoginHelper {
             if (loginId != null) {
                 return Long.parseLong(loginId.toString());
             }
-        } catch (Exception e) {
-            log.warn(
-                    "从 Token 中获取用户 ID 失败: errorType={}, errorMessageLength={}",
-                    e.getClass().getSimpleName(),
-                    e.getMessage() == null ? 0 : e.getMessage().length());
+        } catch (NotLoginException | NumberFormatException e) {
+            // token 无效/过期或 loginId 非数字属业务拒绝，按无登录态处理。
+            log.warn("从 Token 中获取用户 ID 失败: {}", e.getMessage());
+        } catch (RuntimeException e) {
+            log.error("从 Token 中获取用户 ID 异常", e);
+            throw new ServiceException("Token 反查失败，请稍后重试", e);
         }
         return null;
     }
@@ -105,7 +108,12 @@ public class SaTokenHelper extends LoginHelper {
     @Override
     public String refreshToken(String token) {
         Long userId = getUserIdByToken(token);
-        if (userId == null || !(SaManager.getSaTokenDao() instanceof AtomicTokenConsumer)) return null;
+        if (userId == null) return null;
+        if (!(SaManager.getSaTokenDao() instanceof AtomicTokenConsumer)) {
+            // DAO 未实现原子消费属配置问题：刷新不可用须可见，不能伪装成 token 无效。
+            log.warn("Token 刷新不可用：SaTokenDao 未实现原子消费, userId={}", userId);
+            return null;
+        }
         StpUtil.login(
                 userId,
                 SaLoginParameter.create()
@@ -115,10 +123,12 @@ public class SaTokenHelper extends LoginHelper {
         try {
             if (consumePersistedToken(token, userId)) return replacement;
         } catch (RuntimeException failure) {
-            revokeIssuedToken(replacement);
+            revokeIssuedToken(replacement, userId);
             throw failure;
         }
-        revokeIssuedToken(replacement);
+        // 原 token 已被消费/撤销（并发刷新或重放），新 token 撤销后按刷新失败处理。
+        log.warn("Token 刷新失败：原 token 已失效或已被消费, userId={}", userId);
+        revokeIssuedToken(replacement, userId);
         return null;
     }
 
@@ -128,13 +138,14 @@ public class SaTokenHelper extends LoginHelper {
         return expectedUserId.equals(consumer.consumeToken(token));
     }
 
-    private void revokeIssuedToken(String token) {
+    private void revokeIssuedToken(String token, Long userId) {
         try {
             StpUtil.logoutByTokenValue(token);
         } catch (RuntimeException failure) {
-            log.warn(
-                    "刷新失败后无法撤销新签发的 Token: errorType={}",
-                    failure.getClass().getSimpleName());
+            log.error(
+                    "刷新失败后无法撤销新签发的 Token，新 Token 可能仍有效: userId={}",
+                    userId,
+                    failure);
         }
     }
 
@@ -188,7 +199,13 @@ public class SaTokenHelper extends LoginHelper {
     public Long currentLoginUserIdOrNull() {
         try {
             return StpUtil.isLogin() ? StpUtil.getLoginIdAsLong() : null;
+        } catch (NotLoginException e) {
+            // 无登录态是内部调用的正常情形，按 null 处理即可。
+            log.debug("当前无登录态: {}", e.getMessage());
+            return null;
         } catch (Exception e) {
+            // 存储等系统故障同样按无登录态 fail-closed，但须 warn 留痕与无登录态区分。
+            log.warn("取当前会话登录用户标识异常，按无登录态处理", e);
             return null;
         }
     }
@@ -207,7 +224,13 @@ public class SaTokenHelper extends LoginHelper {
     public UserContext getUserContextFromSession() {
         try {
             return (UserContext) StpUtil.getSession().get(SESSION_KEY_LOGIN_USER);
+        } catch (NotLoginException e) {
+            // 无会话时无缓存可读，调用方回源加载，属正常路径。
+            log.debug("无会话，UserContext 无缓存: {}", e.getMessage());
+            return null;
         } catch (Exception e) {
+            // 存储故障或缓存类型不符：按无缓存回源（fail-safe），warn 留痕区分。
+            log.warn("读取 session 中的 UserContext 异常，按无缓存处理", e);
             return null;
         }
     }
@@ -216,8 +239,12 @@ public class SaTokenHelper extends LoginHelper {
     public void clearUserContextSession() {
         try {
             StpUtil.getSession().delete(SESSION_KEY_LOGIN_USER);
+        } catch (NotLoginException e) {
+            // session 已不存在则无旧上下文可残留，属正常情形。
+            log.debug("无会话，无需清除 UserContext: {}", e.getMessage());
         } catch (Exception e) {
-            // session 可能已过期，忽略
+            // session 存在但清理失败：旧租户/角色上下文可能残留到下次请求，必须留痕。
+            log.warn("清除 session 中的 UserContext 失败，旧上下文可能残留", e);
         }
     }
 }

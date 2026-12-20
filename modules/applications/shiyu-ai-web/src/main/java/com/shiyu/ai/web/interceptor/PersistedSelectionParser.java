@@ -31,6 +31,7 @@ public final class PersistedSelectionParser {
                             user.getExtInfo(), new TypeReference<Map<String, Object>>() {});
             return parsed == null ? Map.of() : parsed;
         } catch (Exception e) {
+            log.debug("extInfo 严格解析失败，按缓存失效处理", e);
             return null;
         }
     }
@@ -46,15 +47,9 @@ public final class PersistedSelectionParser {
                             user.getExtInfo(), new TypeReference<Map<String, Object>>() {});
             return parsed == null ? Map.of() : parsed;
         } catch (Exception e) {
-            log.warn(
-                    "extInfo 解析失败: errorType={}, errorMessageLength={}",
-                    e.getClass().getSimpleName(),
-                    valueLength(e.getMessage()));
+            log.warn("extInfo 解析失败，按空选择回退", e);
             return Map.of();
         }
     }
 
-    private static int valueLength(String value) {
-        return value == null ? 0 : value.length();
-    }
 }

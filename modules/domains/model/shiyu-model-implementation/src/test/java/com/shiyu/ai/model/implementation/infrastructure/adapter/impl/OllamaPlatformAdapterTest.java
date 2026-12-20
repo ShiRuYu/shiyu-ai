@@ -2,7 +2,6 @@ package com.shiyu.ai.model.implementation.infrastructure.adapter.impl;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -44,8 +43,11 @@ class OllamaPlatformAdapterTest {
                                         "OPENAI", "http://localhost", "key", "gpt", 0.2, 10, 1),
                                 "gpt"));
         PlatformConfig emptyUrl = new PlatformConfig("OLLAMA", " ", null, "llama3", 0.3, 1024, 1);
-        assertNull(adapter.createChatModel(emptyUrl, "llama3"));
-        assertNull(adapter.createStreamingChatModel(emptyUrl, "llama3"));
+        assertThrows(
+                IllegalStateException.class, () -> adapter.createChatModel(emptyUrl, "llama3"));
+        assertThrows(
+                IllegalStateException.class,
+                () -> adapter.createStreamingChatModel(emptyUrl, "llama3"));
     }
 
     @Test
@@ -53,7 +55,11 @@ class OllamaPlatformAdapterTest {
         OllamaPlatformAdapter adapter = new OllamaPlatformAdapter("  ", null, null, null);
 
         assertTrue(!adapter.isAvailable());
-        assertNull(adapter.getChatModel("llama3"));
-        assertNull(adapter.getStreamingChatModel("llama3"));
+        IllegalStateException failure =
+                assertThrows(IllegalStateException.class, () -> adapter.getChatModel("llama3"));
+        assertTrue(failure.getMessage().contains("OLLAMA"));
+        assertTrue(failure.getMessage().contains("llama3"));
+        assertTrue(failure.getMessage().contains("not configured"));
+        assertThrows(IllegalStateException.class, () -> adapter.getStreamingChatModel("llama3"));
     }
 }

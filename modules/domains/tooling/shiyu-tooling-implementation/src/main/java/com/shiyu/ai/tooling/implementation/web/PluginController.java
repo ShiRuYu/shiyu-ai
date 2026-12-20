@@ -149,17 +149,8 @@ public class PluginController {
     }
 
     private Result<Void> lifecycleFailure(String operation, String pluginId, Exception exception) {
-        log.warn(
-                "插件{}失败: pluginIdLength={}, errorType={}, errorMessageLength={}",
-                operation,
-                pluginId == null ? 0 : pluginId.length(),
-                exception.getClass().getSimpleName(),
-                messageLength(exception));
+        log.error("插件{}失败: pluginId={}", operation, pluginId, exception);
         return Result.fail(operation + "失败，请稍后重试");
-    }
-
-    private int messageLength(Throwable exception) {
-        return exception.getMessage() == null ? 0 : exception.getMessage().length();
     }
 
     /**

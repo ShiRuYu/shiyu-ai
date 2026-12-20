@@ -361,6 +361,7 @@ public final class AgentRuntimeStateStore {
             try {
                 return Long.parseLong(String.valueOf(value));
             } catch (NumberFormatException ignored) {
+                // 历史/外部数据非数字时按 0 处理，属预期容错。
             }
         }
         return 0;

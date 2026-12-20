@@ -81,11 +81,7 @@ public class ExecutionController {
 
             return Result.success(result);
         } catch (Exception e) {
-            log.error(
-                    "Agent 执行失败: agentIdPresent={}, errorType={}, errorMessageLength={}",
-                    agentId != null,
-                    e.getClass().getSimpleName(),
-                    e.getMessage() == null ? 0 : e.getMessage().length());
+            log.error("Agent 执行失败: agentId={}", agentId, e);
             return failure("执行", agentId, e);
         }
     }
@@ -120,12 +116,7 @@ public class ExecutionController {
                         })
                 .onErrorResume(
                         e -> {
-                            log.error(
-                                    "Agent 流式执行失败: agentIdPresent={}, errorType={},"
-                                            + " errorMessageLength={}",
-                                    agentId != null,
-                                    e.getClass().getSimpleName(),
-                                    e.getMessage() == null ? 0 : e.getMessage().length());
+                            log.error("Agent 流式执行失败: agentId={}", agentId, e);
                             return Flux.just(failure("流式执行", agentId, e));
                         });
     }
@@ -273,12 +264,7 @@ public class ExecutionController {
     }
 
     private <T> Result<T> failure(String operation, String resourceId, Throwable exception) {
-        log.error(
-                "Agent{}失败: resourceIdPresent={}, errorType={}, errorMessageLength={}",
-                operation,
-                resourceId != null,
-                exception.getClass().getSimpleName(),
-                exception.getMessage() == null ? 0 : exception.getMessage().length());
+        log.error("Agent{}失败: resourceId={}", operation, resourceId, exception);
         return Result.fail(operation + "失败，请稍后重试");
     }
 }

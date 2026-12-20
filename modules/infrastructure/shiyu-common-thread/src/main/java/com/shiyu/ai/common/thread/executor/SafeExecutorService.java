@@ -1,7 +1,6 @@
 package com.shiyu.ai.common.thread.executor;
 
 import com.shiyu.ai.common.thread.api.TaskDecorator;
-import com.shiyu.ai.common.thread.context.ContextAwareCallable;
 import com.shiyu.ai.common.thread.context.ContextAwareRunnable;
 import com.shiyu.ai.common.thread.context.ContextTaskDecorator;
 
@@ -178,7 +177,10 @@ public class SafeExecutorService extends AbstractExecutorService {
         }
 
         Callable<T> decoratedTask = taskDecorator.decorate(task);
-        return delegate.submit(decoratedTask);
+        // 走 SafeFutureTask：提交方不取 Future 结果时，done() 兜底记根因日志。
+        RunnableFuture<T> future = newTaskFor(decoratedTask);
+        delegate.execute(future);
+        return future;
     }
 
     /**
@@ -196,8 +198,9 @@ public class SafeExecutorService extends AbstractExecutorService {
             throw new IllegalStateException("执行器已关闭，无法提交新任务");
         }
 
-        Runnable decoratedTask = taskDecorator.decorate(task);
-        return delegate.submit(decoratedTask, result);
+        RunnableFuture<T> future = newTaskFor(decorateForFuture(task), result);
+        delegate.execute(future);
+        return future;
     }
 
     /**
@@ -213,8 +216,20 @@ public class SafeExecutorService extends AbstractExecutorService {
             throw new IllegalStateException("执行器已关闭，无法提交新任务");
         }
 
-        Runnable decoratedTask = taskDecorator.decorate(task);
-        return delegate.submit(decoratedTask);
+        RunnableFuture<?> future = newTaskFor(decorateForFuture(task), null);
+        delegate.execute(future);
+        return future;
+    }
+
+    /**
+     * 为 submit 路径装饰 Runnable：默认上下文装饰器改用不记日志的包装，异常由
+     * SafeFutureTask.done() 统一兜底，避免同一堆栈打两遍；自定义装饰器原样套用。
+     */
+    private Runnable decorateForFuture(Runnable task) {
+        if (taskDecorator instanceof ContextTaskDecorator) {
+            return new ContextAwareRunnable(task, false);
+        }
+        return taskDecorator.decorate(task);
     }
 
     /**
@@ -232,7 +247,8 @@ public class SafeExecutorService extends AbstractExecutorService {
          * @param result 任务成功后 {@code get()} 返回的预设结果
          */
         public SafeFutureTask(Runnable runnable, T result) {
-            super(new ContextAwareRunnable(runnable), result);
+            // 身份透传由 submit 的装饰或 invokeAll 的 execute 装饰完成，这里不再叠一层。
+            super(runnable, result);
         }
 
         /**
@@ -241,7 +257,7 @@ public class SafeExecutorService extends AbstractExecutorService {
          * @param callable 原始任务
          */
         public SafeFutureTask(Callable<T> callable) {
-            super(new ContextAwareCallable<>(callable));
+            super(callable);
         }
 
         /**
@@ -255,8 +271,19 @@ public class SafeExecutorService extends AbstractExecutorService {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 logger.warn("任务执行被中断", e);
-            } catch (Exception e) {
-                logger.error("任务执行异常", e);
+            } catch (CancellationException e) {
+                // 主动取消不是故障，不记 error。
+                logger.debug("任务已取消");
+            } catch (ExecutionException e) {
+                // 解包到根因再记，提交方不取结果时失败也有完整堆栈；
+                // Future 本身仍保留异常，调用方 get() 照常拿到 ExecutionException。
+                Throwable root = e.getCause() == null ? e : e.getCause();
+                while ((root instanceof ExecutionException
+                                || root instanceof CompletionException)
+                        && root.getCause() != null) {
+                    root = root.getCause();
+                }
+                logger.error("任务执行异常", root);
             }
         }
     }

@@ -227,12 +227,15 @@ public class PlatformExecutorFactory implements ExecutorFactory {
                         ? ThreadingProperties.RejectionPolicy.CALLER_RUNS
                         : pool.getRejectionPolicy();
         if (policy == null) policy = ThreadingProperties.RejectionPolicy.CALLER_RUNS;
-        return switch (policy) {
-            case ABORT -> new ThreadPoolExecutor.AbortPolicy();
-            case DISCARD -> new ThreadPoolExecutor.DiscardPolicy();
-            case DISCARD_OLDEST -> new ThreadPoolExecutor.DiscardOldestPolicy();
-            case CALLER_RUNS -> new ThreadPoolExecutor.CallerRunsPolicy();
-        };
+        java.util.concurrent.RejectedExecutionHandler delegate =
+                switch (policy) {
+                    case ABORT -> new ThreadPoolExecutor.AbortPolicy();
+                    case DISCARD -> new ThreadPoolExecutor.DiscardPolicy();
+                    case DISCARD_OLDEST -> new ThreadPoolExecutor.DiscardOldestPolicy();
+                    case CALLER_RUNS -> new ThreadPoolExecutor.CallerRunsPolicy();
+                };
+        // 饱和先记日志（池名/队列深度）再按原策略处理，DISCARD 类不再静默丢任务。
+        return new LoggingRejectedExecutionHandler(name, delegate);
     }
 
     /**

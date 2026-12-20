@@ -213,7 +213,9 @@ class MagmaConsolidationWorkerTest {
         worker.processBatch();
 
         assertTrue(updateArgs.size() >= 2);
-        assertEquals("记忆整理失败，请稍后重试", updateArgs.get(updateArgs.size() - 1)[0]);
+        assertEquals(
+                "记忆整理失败，请稍后重试 [stage=CONSOLIDATE, error=IllegalStateException: db unavailable]",
+                updateArgs.get(updateArgs.size() - 1)[0]);
     }
 
     @Test

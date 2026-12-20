@@ -1,6 +1,7 @@
 package com.shiyu.ai.web.auth;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -23,7 +24,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 /**
- * 验证 Sa-Token 权限提供者：缺失认证上下文拒绝查询、按显式租户与当前角色查权限、loginId 与认证 actor 不一致被拒。
+ * 验证 Sa-Token 权限提供者：缺失认证上下文拒绝查询、按显式租户与当前角色查权限、loginId 与认证 actor 不一致被拒、仓储系统故障上抛不伪装无权限。
  */
 @Tag("dev")
 class SaPermissionProviderTest {
@@ -83,5 +84,33 @@ class SaPermissionProviderTest {
         assertTrue(provider.getPermissionList(99L, "login").isEmpty());
         assertTrue(provider.getRoleList(99L, "login").isEmpty());
         verifyNoInteractions(repository);
+    }
+
+    @Test
+    void repositoryFailurePropagatesInsteadOfPretendingNoPermission() {
+        UserContext context = new UserContext();
+        context.setUserId(12L);
+        context.setCurrentTenantId(11L);
+        context.setCurrentRoleCode("member");
+        UserContextHolder.setContext(context);
+
+        AuthRepository repository = mock(AuthRepository.class);
+        RuntimeException dbFailure = new RuntimeException("db down");
+        when(repository.selectCodesByUserIdAndRoleCode(
+                        new UserId(12L), new TenantId(11L), "member"))
+                .thenThrow(dbFailure);
+        when(repository.selectRoleCodesByUserId(new UserId(12L), new TenantId(11L)))
+                .thenThrow(dbFailure);
+        SaPermissionProvider provider = new SaPermissionProvider(repository);
+
+        IllegalStateException permissionFailure =
+                assertThrows(
+                        IllegalStateException.class,
+                        () -> provider.getPermissionList(12L, "login"));
+        assertEquals(dbFailure, permissionFailure.getCause());
+        IllegalStateException roleFailure =
+                assertThrows(
+                        IllegalStateException.class, () -> provider.getRoleList(12L, "login"));
+        assertEquals(dbFailure, roleFailure.getCause());
     }
 }

@@ -12,6 +12,8 @@ import cn.dev33.satoken.session.SaTerminalInfo;
 
 import jakarta.annotation.Resource;
 
+import lombok.extern.slf4j.Slf4j;
+
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
@@ -23,6 +25,7 @@ import java.util.Objects;
  * SaToken 会话持久化的用户侧仓储实现：经 UserMapper 按 ID 读用户、按 token 值在 extInfo 中反查归属用户、
  * 以旧 extInfo 为条件乐观更新 extInfo（冲突时由调用方重试），并支持原子消费 token（校验过期后移除并返回用户 ID）。
  */
+@Slf4j
 @Component
 public class SaTokenUserRepositoryImpl
         implements com.shiyu.ai.iam.implementation.port.repository.SaTokenUserRepository {
@@ -52,8 +55,15 @@ public class SaTokenUserRepositoryImpl
                         && tokens.containsKey(tokenValue)) {
                     return user.getId();
                 }
-            } catch (RuntimeException ignored) {
-                // 损坏的旧版 extInfo 不能用于令牌认证。
+            } catch (RuntimeException e) {
+                // 损坏的旧版 extInfo 不能用于令牌认证（fail-closed），但损坏规模须可见。
+                log.warn(
+                        "用户 extInfo 解析失败，该用户不参与 token 反查: userId={},"
+                                + " extInfoLength={}, errorType={}, errorMessage={}",
+                        user.getId(),
+                        user.getExtInfo().length(),
+                        e.getClass().getSimpleName(),
+                        e.getMessage());
             }
         }
         return null;
@@ -97,7 +107,15 @@ public class SaTokenUserRepositoryImpl
                 Map<String, Object> ext;
                 try {
                     ext = JSONUtils.parseMap(expectedExtInfo);
-                } catch (RuntimeException ignored) {
+                } catch (RuntimeException e) {
+                    // extInfo 损坏时 token 无法原子消费，按无效处理（fail-closed）并留痕。
+                    log.warn(
+                            "用户 extInfo 解析失败，token 无法消费: userId={},"
+                                    + " extInfoLength={}, errorType={}, errorMessage={}",
+                            userId,
+                            expectedExtInfo.length(),
+                            e.getClass().getSimpleName(),
+                            e.getMessage());
                     break;
                 }
                 if (ext == null || !(ext.get("tokens") instanceof Map<?, ?> rawTokens)) break;
@@ -135,6 +153,7 @@ public class SaTokenUserRepositoryImpl
             try {
                 return Long.valueOf(text);
             } catch (NumberFormatException ignored) {
+                // 过期时间非数字按 token 无效处理（fail-closed）；调用方已记消费失败上下文。
                 return null;
             }
         }
@@ -150,7 +169,15 @@ public class SaTokenUserRepositoryImpl
         SaSession session;
         try {
             session = JSONUtils.parseObject(sessionData, SaSession.class);
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException e) {
+            // session 数据损坏时不消费 token（fail-closed），记 userId 供定位损坏账号。
+            log.warn(
+                    "用户 session 数据解析失败，token 不消费: userId={}, sessionDataLength={},"
+                            + " errorType={}, errorMessage={}",
+                    userId,
+                    sessionData.length(),
+                    e.getClass().getSimpleName(),
+                    e.getMessage());
             return false;
         }
         if (session == null) return false;

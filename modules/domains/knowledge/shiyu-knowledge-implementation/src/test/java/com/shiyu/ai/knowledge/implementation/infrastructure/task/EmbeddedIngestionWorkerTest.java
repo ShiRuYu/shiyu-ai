@@ -282,14 +282,17 @@ class EmbeddedIngestionWorkerTest {
         invokeExecute(worker, new TenantId(10L), 3L);
         assertEquals(IngestionJobStatus.PENDING, retry.getJobStatus());
         assertEquals(IngestionJobStage.RETRY_WAIT, retry.getStage());
-        assertEquals("文档处理失败，请稍后重试", retry.getErrorMessage());
-        assertFalse(retry.getErrorMessage().contains("gone"));
+        assertEquals(
+                "文档处理失败，请稍后重试 [stage=READING, error=IOException: gone]",
+                retry.getErrorMessage());
         retry.setAttempts(3);
         retry.setJobStatus(IngestionJobStatus.PENDING);
         invokeExecute(worker, new TenantId(10L), 3L);
         assertEquals(IngestionJobStatus.FAILED, retry.getJobStatus());
         assertEquals(IngestionJobStage.FAILED, retry.getStage());
-        assertEquals("文档处理失败，请稍后重试", retry.getErrorMessage());
+        assertEquals(
+                "文档处理失败，请稍后重试 [stage=READING, error=IOException: gone]",
+                retry.getErrorMessage());
         verify(enterprise).failClaimedIngestion(eq(new TenantId(10L)), eq(retry), eq(DocumentParseStatus.PENDING));
         verify(enterprise).failClaimedIngestion(eq(new TenantId(10L)), eq(retry), eq(DocumentParseStatus.FAILED));
 
@@ -370,6 +373,7 @@ class EmbeddedIngestionWorkerTest {
                         mock(ScheduledExecutorService.class),
                         mock(ThreadPoolManager.class));
         invokeExecute(worker, new TenantId(10L), 102L);
+        assertTrue(blank.getErrorMessage().contains("空文档"));
         assertEquals(IngestionJobStatus.FAILED, blank.getJobStatus());
         assertEquals(IngestionJobStage.FAILED, blank.getStage());
         verify(enterprise)

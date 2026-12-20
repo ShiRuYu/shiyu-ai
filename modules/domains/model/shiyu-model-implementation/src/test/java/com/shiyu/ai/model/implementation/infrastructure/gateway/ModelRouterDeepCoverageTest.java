@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 深覆盖 ModelRouter：策略归属与能力过滤校验、空结果 fallback 与失败策略 honoring。
+ * 深覆盖 ModelRouter：策略归属与能力过滤校验、空结果 fallback、失败策略 honoring 与全部失败时前序异常 suppressed 汇总。
  */
 class ModelRouterDeepCoverageTest {
     @Test
@@ -114,6 +114,38 @@ class ModelRouterDeepCoverageTest {
                 () ->
                         router.executeWithFallback(
                                 "fallback", tenant(1L), Set.of("chat"), ignored -> null));
+    }
+
+    @Test
+    void allCandidatesFailingThrowsLastWithEarlierFailuresSuppressed() {
+        ModelRouter router = new ModelRouter();
+        router.register(new ModelProviderCapabilities("custom", "first", Set.of("chat"), 1024));
+        router.register(new ModelProviderCapabilities("custom", "second", Set.of("chat"), 1024));
+        router.savePolicy(
+                new ModelRoutePolicy(
+                        "all-fail",
+                        1L,
+                        "All fail",
+                        List.of("custom:first", "custom:second"),
+                        100,
+                        true,
+                        100));
+
+        IllegalStateException failure =
+                assertThrows(
+                        IllegalStateException.class,
+                        () ->
+                                router.executeWithFallback(
+                                        "all-fail",
+                                        tenant(1L),
+                                        Set.of("chat"),
+                                        candidate -> {
+                                            throw new IllegalStateException(
+                                                    candidate.model() + " down");
+                                        }));
+        assertEquals("second down", failure.getMessage());
+        assertEquals(1, failure.getSuppressed().length);
+        assertEquals("first down", failure.getSuppressed()[0].getMessage());
     }
 
     private static TenantId tenant(long value) {

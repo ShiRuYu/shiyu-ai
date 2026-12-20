@@ -86,9 +86,9 @@ public class PluginSandbox {
         for (String blocked : blockedPackages) {
             if (targetPackage.startsWith(blocked)) {
                 log.warn(
-                        "插件尝试访问被禁止的包: pluginIdLength={}, packageNameLength={}",
-                        valueLength(pluginId),
-                        valueLength(targetPackage));
+                        "插件尝试访问被禁止的包: pluginId={}, packageName={}",
+                        pluginId,
+                        targetPackage);
                 throw new SecurityException("插件 [" + pluginId + "] 不允许访问: " + targetPackage);
             }
         }
@@ -121,18 +121,15 @@ public class PluginSandbox {
         } catch (TimeoutException e) {
             future.cancel(true);
             log.warn(
-                    "插件执行超时: pluginIdLength={}, timeoutMillis={}",
-                    valueLength(pluginId),
-                    effectiveTimeout.toMillis());
+                    "插件执行超时: pluginId={}, timeoutMillis={}",
+                    pluginId,
+                    effectiveTimeout.toMillis(),
+                    e);
             throw new RuntimeException("插件执行超时，请稍后重试", e);
         } catch (ExecutionException e) {
             Throwable cause = e.getCause();
             if (cause instanceof SecurityException securityException) {
-                log.error(
-                        "插件沙箱拦截: pluginIdLength={}, errorType={}, errorMessageLength={}",
-                        valueLength(pluginId),
-                        securityException.getClass().getSimpleName(),
-                        valueLength(securityException.getMessage()));
+                log.error("插件沙箱拦截: pluginId={}", pluginId, securityException);
                 throw securityException;
             }
             if (cause instanceof RuntimeException runtimeException) {
@@ -149,9 +146,6 @@ public class PluginSandbox {
         }
     }
 
-    private int valueLength(String value) {
-        return value == null ? 0 : value.length();
-    }
 
     /**
      * 在沙箱守护线程中执行的插件回调。

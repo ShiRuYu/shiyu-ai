@@ -22,6 +22,7 @@ import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeRep
 import com.shiyu.ai.knowledge.implementation.infrastructure.index.service.KnowledgeIndexService;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.stereotype.Service;
 
@@ -38,6 +39,7 @@ import java.util.Map;
  * 去重，以重排分、RRF 分、向量/BM25 分的优先序排序截断，并生成带 {@code [cN]} 编号的
  * 引用清单与拼接上下文。
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class EmbeddedKnowledgeRetrievalService implements KnowledgeRetrievalService {
@@ -266,7 +268,15 @@ public class EmbeddedKnowledgeRetrievalService implements KnowledgeRetrievalServ
                         .replaceAll(".*\\\"knowledgeId\\\"\\s*:\\s*\\\"?([0-9]+).*", "$1");
         try {
             return value.equals(chunk.getMetadata()) ? null : Long.valueOf(value);
-        } catch (NumberFormatException ignored) {
+        } catch (NumberFormatException invalidKnowledgeId) {
+            // 正则已限定为数字串，此处只剩溢出等脏数据；留痕便于定位坏 metadata。
+            log.warn(
+                    "切片 metadata 中 knowledgeId 无法解析: chunkId={}, documentId={},"
+                            + " spaceId={}, value={}",
+                    chunk.getId(),
+                    chunk.getDocumentId(),
+                    chunk.getSpaceId(),
+                    value);
             return null;
         }
     }

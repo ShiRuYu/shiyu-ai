@@ -162,7 +162,7 @@ public class AuthController {
             // 这些信息不含他人隐私；用户名已存在时不带用户名，避免反推注册状态。
             return Result.fail(e.getMessage());
         } catch (IllegalStateException e) {
-            log.warn("注册失败：验证码通道未配置");
+            log.warn("注册失败：验证码通道未配置", e);
             return Result.fail("验证码通道未配置，请联系管理员");
         }
     }
@@ -213,7 +213,7 @@ public class AuthController {
             return Result.fail("发送验证码失败，请检查输入");
         } catch (IllegalStateException e) {
             // 未接通邮件 / 短信投递器：明确告诉调用方，而不是静默失败。
-            log.warn("验证码通道未配置: errorType={}", e.getClass().getSimpleName());
+            log.warn("验证码通道未配置: channel={}", request.getChannel(), e);
             return Result.fail("验证码通道未配置，请联系管理员");
         }
     }
@@ -242,7 +242,7 @@ public class AuthController {
         log.info("收到获取权限码请求");
         try {
             UserId userId = new UserId(ActorContextHttpAdapter.userId());
-            log.debug("当前登录用户上下文已解析: userIdPresent={}", userId.value() > 0);
+            log.debug("当前登录用户上下文已解析: userId={}", userId.value());
             List<String> codes =
                     authService.getAuthCodesByUserId(
                             ActorContextHttpAdapter.currentActor(), userId);
@@ -306,14 +306,24 @@ public class AuthController {
         return Result.success(buildSwitchContext(userId));
     }
 
-    /** 构建切换后的完整上下文响应（消除 N+1 请求） */
+    /**
+     * 构建切换后的完整上下文响应（消除 N+1 请求）。租户列表只查一次并复用；
+     * 切换本身已提交，上下文组装失败时降级为空租户列表并 warn 留痕，
+     * 不再把已成功的切换报成整体失败。
+     */
     private SwitchContextResponse buildSwitchContext(Long userId) {
         UserVO userVO = userService.detailView(ActorContextHttpAdapter.currentActor(), userId);
+        List<TenantInfoVO> tenants;
+        try {
+            tenants = authService.getUserTenants(ActorContextHttpAdapter.currentActor(), userId);
+        } catch (Exception e) {
+            log.warn("获取用户租户信息失败，切换上下文降级为空租户列表: userId={}", userId, e);
+            tenants = List.of();
+        }
         if (userVO != null) {
-            try {
-                userVO.setTenants(
-                        authService.getUserTenants(ActorContextHttpAdapter.currentActor(), userId));
-                if (userVO.getExtInfo() != null) {
+            userVO.setTenants(tenants);
+            if (userVO.getExtInfo() != null) {
+                try {
                     LoginContext savedContext = LoginContextCodec.decode(userVO.getExtInfo());
                     if (savedContext.currentTenantId() != null)
                         userVO.setCurrentTenantId(savedContext.currentTenantId());
@@ -321,23 +331,19 @@ public class AuthController {
                         userVO.setHomeTenantId(savedContext.homeTenantId());
                     if (savedContext.switchMode() != null)
                         userVO.setSwitchMode(savedContext.switchMode().name());
+                } catch (RuntimeException e) {
+                    log.warn(
+                            "用户 extInfo 解析失败，切换上下文不回填租户字段: userId={},"
+                                    + " errorType={}, errorMessage={}",
+                            userId,
+                            e.getClass().getSimpleName(),
+                            e.getMessage());
                 }
-            } catch (Exception e) {
-                log.warn(
-                        "获取用户租户信息失败: errorType={}, errorMessageLength={}",
-                        e.getClass().getSimpleName(),
-                        valueLength(e.getMessage()));
             }
         }
-        return SwitchContextResponse.builder()
-                .userInfo(userVO)
-                .tenants(authService.getUserTenants(ActorContextHttpAdapter.currentActor(), userId))
-                .build();
+        return SwitchContextResponse.builder().userInfo(userVO).tenants(tenants).build();
     }
 
-    private int valueLength(String value) {
-        return value == null ? 0 : value.length();
-    }
 
     /** 获取用户租户列表 GET /api/iam/auth/tenants */
     @Operation(summary = "Get User Tenants")

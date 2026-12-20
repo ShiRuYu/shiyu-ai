@@ -80,7 +80,7 @@ public final class AuthRecoveryUseCase {
             saTokenHelper.logout(user.getId());
             saTokenHelper.clearUserContextSession();
         }
-        log.info("密码重置成功: userIdPresent={}", user.getId() != null);
+        log.info("密码重置成功: userId={}", user.getId());
         return updated;
     }
 }

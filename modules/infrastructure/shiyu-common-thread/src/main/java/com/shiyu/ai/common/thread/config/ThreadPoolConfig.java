@@ -1,6 +1,7 @@
 package com.shiyu.ai.common.thread.config;
 
 import com.shiyu.ai.common.foundation.utils.Threads;
+import com.shiyu.ai.common.thread.executor.LoggingRejectedExecutionHandler;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -49,7 +50,9 @@ public class ThreadPoolConfig {
                         : (cores + 1) * 2);
         executor.setQueueCapacity(threadPoolProperties.getQueueCapacity());
         executor.setKeepAliveSeconds(threadPoolProperties.getKeepAliveSeconds());
-        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
+        executor.setRejectedExecutionHandler(
+                new LoggingRejectedExecutionHandler(
+                        "threadPoolTaskExecutor", new ThreadPoolExecutor.CallerRunsPolicy()));
         return executor;
     }
 
@@ -69,7 +72,10 @@ public class ThreadPoolConfig {
         CustomizableThreadFactory threadFactory = new CustomizableThreadFactory("schedule-pool-");
         threadFactory.setDaemon(true);
         return new ScheduledThreadPoolExecutor(
-                scheduledCoreSize, threadFactory, new ThreadPoolExecutor.CallerRunsPolicy()) {
+                scheduledCoreSize,
+                threadFactory,
+                new LoggingRejectedExecutionHandler(
+                        "scheduledExecutorService", new ThreadPoolExecutor.CallerRunsPolicy())) {
             /**
              * 任务执行后钩子：把任务抛出的异常（或 Future 中包装的异常）打印到日志，
              * 否则提交后无人取结果的调度任务失败了也无迹可查。

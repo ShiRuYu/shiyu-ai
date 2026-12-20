@@ -118,10 +118,7 @@ public class McpToolController {
         if (result.success()) {
             return Result.success(result.result());
         }
-        log.warn(
-                "MCP 工具执行失败: tool={}, errorMessageLength={}",
-                name,
-                result.errorMessage() == null ? 0 : result.errorMessage().length());
+        log.warn("MCP 工具执行失败: tool={}, errorMessage={}", name, result.errorMessage());
         return Result.fail("工具执行失败，请稍后重试");
     }
 

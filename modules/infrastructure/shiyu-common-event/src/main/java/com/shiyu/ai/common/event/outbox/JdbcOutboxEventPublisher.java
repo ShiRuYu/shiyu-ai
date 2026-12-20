@@ -14,6 +14,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
 
 /**
  * outbox 发布基类：{@code publish} 把信封 JSON 写入 {@code shiyu_event_outbox} 表，
@@ -93,7 +95,7 @@ public class JdbcOutboxEventPublisher implements DomainEventPublisher {
         return jdbc.queryForList(
                 """
                 SELECT event_id, event_type, tenant_id, user_id, correlation_id,
-                       occurred_at, payload, attempts
+                       occurred_at, payload, attempts, last_error
                 FROM shiyu_event_outbox
                 WHERE published_at IS NULL AND dead_lettered_at IS NULL
                   AND (next_attempt_at IS NULL OR next_attempt_at <= ?)
@@ -149,27 +151,76 @@ public class JdbcOutboxEventPublisher implements DomainEventPublisher {
 
     /**
      * 投递失败：记错、写下次重试时间（指数退避）、释放认领。
+     *
+     * @param eventId 事件标识
+     * @param errorSummary 异常类名与截断消息组成的摘要，见 {@link #errorSummary(Throwable)}
+     * @param nextAttemptAt 下次重试时间
      */
-    protected void markRetry(String eventId, String errorName, Instant nextAttemptAt) {
+    protected void markRetry(String eventId, String errorSummary, Instant nextAttemptAt) {
         jdbc.update(
                 "UPDATE shiyu_event_outbox SET last_error = ?, next_attempt_at = ?,"
                         + " claimed_by = NULL, claimed_until = NULL WHERE event_id = ?",
-                errorName,
+                errorSummary,
                 Timestamp.from(nextAttemptAt),
                 eventId);
     }
 
     /**
      * 进入死信终态：置 dead_lettered_at 并释放认领，payload 仍保留在行内供人工恢复。
-     * errorName 为 null 时同时清空上一次的 last_error（死信投递成功时用）。
+     *
+     * @param eventId 事件标识
+     * @param errorSummary 落入 last_error 的摘要；传上一次的 last_error 可保留根因，
+     *     传 null 则清空
+     * @param now 死信终态时间
      */
-    protected void markDeadLettered(String eventId, String errorName, Instant now) {
+    protected void markDeadLettered(String eventId, String errorSummary, Instant now) {
         jdbc.update(
                 "UPDATE shiyu_event_outbox SET last_error = ?, dead_lettered_at = ?,"
                         + " claimed_by = NULL, claimed_until = NULL WHERE event_id = ?",
-                errorName,
+                errorSummary,
                 Timestamp.from(now),
                 eventId);
+    }
+
+    /**
+     * 解包异步包装异常：{@link ExecutionException}/{@link CompletionException} 只承载
+     * 真实失败，逐层剥到根因；无 cause 时保留包装本身。
+     *
+     * @param error 原始异常，可为 null
+     * @return 根因异常，入参为 null 时返回 null
+     */
+    protected static Throwable unwrap(Throwable error) {
+        Throwable current = error;
+        while ((current instanceof ExecutionException
+                        || current instanceof CompletionException)
+                && current.getCause() != null) {
+            current = current.getCause();
+        }
+        return current;
+    }
+
+    /**
+     * 生成落入 last_error 的错误摘要：解包后的异常类名加截断消息（上限 500 字符），
+     * 只存类名看不出订阅者/broker 为什么失败；消息为空时只存类名。
+     *
+     * @param error 原始异常，可为 null
+     * @return 类名或「类名: 消息」摘要，入参为 null 时返回 null
+     */
+    protected static String errorSummary(Throwable error) {
+        Throwable root = unwrap(error);
+        if (root == null) {
+            return null;
+        }
+        String type = root.getClass().getSimpleName();
+        String message = root.getMessage();
+        if (message == null || message.isBlank()) {
+            return type;
+        }
+        String trimmed = message.strip();
+        if (trimmed.length() > 500) {
+            trimmed = trimmed.substring(0, 500) + "...";
+        }
+        return type + ": " + trimmed;
     }
 
     private void initializeSchema() {

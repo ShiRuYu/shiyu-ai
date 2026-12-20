@@ -134,6 +134,8 @@ class PostgresOutboxEventPublisherTest {
         assertThat(((Number) row.get("ATTEMPTS")).intValue()).isEqualTo(1);
         assertThat(row.get("NEXT_ATTEMPT_AT")).isNotNull();
         assertThat(row.get("PUBLISHED_AT")).isNull();
+        // last_error 存类名+消息，不再只有类名。
+        assertThat(row.get("LAST_ERROR")).isEqualTo("RuntimeException: listener down");
 
         // 未到重试时间：relay 不再投递。
         fixture.first.relayPending();
@@ -151,6 +153,8 @@ class PostgresOutboxEventPublisherTest {
         assertThat(((Number) row.get("ATTEMPTS")).intValue()).isEqualTo(3);
         assertThat(row.get("DEAD_LETTERED_AT")).isNotNull();
         assertThat(row.get("PUBLISHED_AT")).isNull();
+        // 进死信终态保留上一次失败根因，不被固定文案覆盖。
+        assertThat(row.get("LAST_ERROR")).isEqualTo("RuntimeException: listener down");
 
         // 终态行不再参与 relay。
         fixture.first.relayPending();

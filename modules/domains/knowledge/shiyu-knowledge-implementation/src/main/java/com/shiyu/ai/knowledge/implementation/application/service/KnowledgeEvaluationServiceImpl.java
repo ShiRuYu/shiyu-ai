@@ -20,11 +20,11 @@ import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeRec
 import com.shiyu.ai.knowledge.implementation.infrastructure.index.service.KnowledgeIndexService;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -33,6 +33,7 @@ import java.util.Set;
  * 检索评测实现：维护空间评测用例，运行时逐条对问题做混合检索，按期望文档集计算 Recall@K、MRR 与引用
  * 准确率并取均值。
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class KnowledgeEvaluationServiceImpl implements KnowledgeEvaluationService {
@@ -143,22 +144,34 @@ public class KnowledgeEvaluationServiceImpl implements KnowledgeEvaluationServic
     }
 
     private CaseResult evaluateCase(KnowledgeEvaluationCaseBO value, ActorContext actor, int topK) {
-        Set<Long> expected = parseDocumentIds(value.getExpectedDocIds());
-        List<Long> returned =
-                indexService
-                        .hybridSearch(
-                                actor,
-                                value.getSpaceId(),
-                                value.getQuestion(),
-                                RetrievalMode.HYBRID,
-                                topK,
-                                0D,
-                                true)
-                        .stream()
-                        .map(KnowledgeIndexService.HybridHit::documentId)
-                        .filter(java.util.Objects::nonNull)
-                        .distinct()
-                        .toList();
+        Set<Long> expected = parseDocumentIds(value);
+        List<Long> returned;
+        try {
+            returned =
+                    indexService
+                            .hybridSearch(
+                                    actor,
+                                    value.getSpaceId(),
+                                    value.getQuestion(),
+                                    RetrievalMode.HYBRID,
+                                    topK,
+                                    0D,
+                                    true)
+                            .stream()
+                            .map(KnowledgeIndexService.HybridHit::documentId)
+                            .filter(java.util.Objects::nonNull)
+                            .distinct()
+                            .toList();
+        } catch (RuntimeException exception) {
+            // 单条用例检索失败不吞成零分：记用例上下文后原样上抛，避免指标被故障悄悄拉低。
+            log.error(
+                    "评测用例检索失败: caseId={}, spaceId={}, topK={}",
+                    value.getId(),
+                    value.getSpaceId(),
+                    topK,
+                    exception);
+            throw exception;
+        }
         long relevant = returned.stream().filter(expected::contains).count();
         double recall = expected.isEmpty() ? 0D : (double) relevant / expected.size();
         double reciprocalRank = 0D;
@@ -179,22 +192,33 @@ public class KnowledgeEvaluationServiceImpl implements KnowledgeEvaluationServic
                 returned);
     }
 
-    private Set<Long> parseDocumentIds(String raw) {
+    /**
+     * 解析期望文档标识串；非数字片段跳过但打 warn——静默丢弃会缩小 Recall 分母、
+     * 虚高指标，且无从发现用例数据写错。
+     */
+    private Set<Long> parseDocumentIds(KnowledgeEvaluationCaseBO evaluation) {
+        String raw = evaluation.getExpectedDocIds();
         if (raw == null || raw.isBlank()) return Set.of();
-        return Arrays.stream(
-                        raw.replace('[', ' ').replace(']', ' ').replace('"', ' ').split("[,;\\s]+"))
-                .map(String::trim)
-                .filter(value -> !value.isBlank())
-                .map(
-                        value -> {
-                            try {
-                                return Long.valueOf(value);
-                            } catch (NumberFormatException ignored) {
-                                return null;
-                            }
-                        })
-                .filter(java.util.Objects::nonNull)
-                .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
+        Set<Long> ids = new LinkedHashSet<>();
+        List<String> invalid = new java.util.ArrayList<>();
+        for (String token :
+                raw.replace('[', ' ').replace(']', ' ').replace('"', ' ').split("[,;\\s]+")) {
+            String value = token.trim();
+            if (value.isBlank()) continue;
+            try {
+                ids.add(Long.valueOf(value));
+            } catch (NumberFormatException invalidId) {
+                invalid.add(value);
+            }
+        }
+        if (!invalid.isEmpty()) {
+            log.warn(
+                    "评测用例期望文档标识含非数字片段，已跳过: caseId={}, spaceId={}, invalid={}",
+                    evaluation.getId(),
+                    evaluation.getSpaceId(),
+                    invalid);
+        }
+        return ids;
     }
 
     private CaseView toView(KnowledgeEvaluationCaseBO value) {

@@ -1,6 +1,7 @@
 package com.shiyu.ai.common.vector.implementation;
 
 import com.shiyu.ai.common.vector.api.VectorStore;
+import com.shiyu.ai.common.vector.api.VectorStoreException;
 import com.shiyu.ai.common.vector.config.VectorStoreProperties;
 import com.shiyu.ai.common.vector.model.VectorRecord;
 import com.shiyu.ai.common.vector.model.VectorSearchRequest;
@@ -34,7 +35,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  * {@code hnsw.index}（维度、id-序号映射与向量）与 {@code metadata.dat}，构造时自动加载（维度不符则跳过）。
  *
  * <p>写入/删除只使图索引失效，下次检索或 flush 时懒重建；ANN 走图检索、EXACT 逐条算余弦，
- * 分数写入结果元数据 {@code _score}。写操作与检索均同步串行执行。
+ * 分数写入结果元数据 {@code _score}。写操作与检索均同步串行执行。检索/建图/落盘故障抛
+ * {@link VectorStoreException}，不以空列表或静默成功伪装（构造期加载失败除外：记 error
+ * 后以空库启动，见 loadFromDisk）。
  */
 @Slf4j
 public class JVectorStore implements VectorStore {
@@ -80,7 +83,8 @@ public class JVectorStore implements VectorStore {
     }
 
     /**
-     * 按配置创建存储：确保数据目录存在（创建失败只记 WARN），并从目录加载已有向量与元数据。
+     * 按配置创建存储：确保数据目录存在（创建失败记 error，后续 flush 会上抛），
+     * 并从目录加载已有向量与元数据（加载失败记 error 并以空库启动）。
      *
      * @param properties 提供向量维度与数据目录（已展开 {@code ${app.home}}）。
      */
@@ -90,10 +94,7 @@ public class JVectorStore implements VectorStore {
         try {
             Files.createDirectories(Path.of(resolvedDir));
         } catch (IOException e) {
-            log.warn(
-                    "无法创建向量数据目录: errorType={}, errorMessageLength={}",
-                    e.getClass().getSimpleName(),
-                    e.getMessage() == null ? 0 : e.getMessage().length());
+            log.error("无法创建向量数据目录: dataDir={}", resolvedDir, e);
         }
         this.indexPath = Path.of(resolvedDir, "hnsw.index");
         this.metadataPath = Path.of(resolvedDir, "metadata.dat");
@@ -141,7 +142,8 @@ public class JVectorStore implements VectorStore {
      *
      * @param queryVector 查询向量，长度须等于维度。
      * @param topK 最多返回条数；不大于 0 或库为空时返回空列表。
-     * @return 检索结果，分数写入元数据 {@code _score}；图检索异常时记日志并返回空列表。
+     * @return 检索结果，分数写入元数据 {@code _score}；空列表表示无命中
+     * @throws VectorStoreException 图索引构建或检索故障时抛出
      */
     @Override
     public List<VectorRecord> search(float[] queryVector, int topK) {
@@ -153,7 +155,8 @@ public class JVectorStore implements VectorStore {
      * 两者都按 minScore 过滤，数字型元数据按数值相等比较。
      *
      * @param request 检索请求，不可为 null。
-     * @return 结果列表，分数写入元数据 {@code _score}；ANN 图检索异常时返回空列表。
+     * @return 结果列表，分数写入元数据 {@code _score}；空列表表示无命中
+     * @throws VectorStoreException ANN 图索引构建或检索故障时抛出
      */
     @Override
     public List<VectorRecord> search(VectorSearchRequest request) {
@@ -243,12 +246,20 @@ public class JVectorStore implements VectorStore {
                 results.add(toScoredRecord(id, node.node, score));
             }
             return results;
+        } catch (VectorStoreException e) {
+            throw e;
         } catch (Exception e) {
+            // 故障与无命中严格区分：上抛由调用方决定降级（HYBRID 回退全文）或报错，
+            // 不再以空列表伪装。日志带命名空间（数据目录）与堆栈。
             log.error(
-                    "向量搜索失败: errorType={}, errorMessageLength={}",
-                    e.getClass().getSimpleName(),
-                    e.getMessage() == null ? 0 : e.getMessage().length());
-            return List.of();
+                    "向量搜索失败: namespace={}, size={}, topK={}, filterKeys={}",
+                    indexPath.getParent(),
+                    size(),
+                    topK,
+                    filter == null ? List.of() : filter.keySet(),
+                    e);
+            throw new VectorStoreException(
+                    "向量搜索失败: namespace=" + indexPath.getParent(), e);
         }
     }
 
@@ -341,8 +352,8 @@ public class JVectorStore implements VectorStore {
     // ========================
 
     /**
-     * 把向量、id-序号映射与元数据落盘到数据目录；库为空时删除两个数据文件，
-     * 图索引构建失败时跳过保存。写文件失败只记日志不抛异常。
+     * 把向量、id-序号映射与元数据落盘到数据目录；库为空时删除两个数据文件。
+     * 图索引构建或写文件失败抛 {@link VectorStoreException}，调用方不得以为已持久化。
      */
     @Override
     public synchronized void flush() {
@@ -351,18 +362,26 @@ public class JVectorStore implements VectorStore {
                 Files.deleteIfExists(indexPath);
                 Files.deleteIfExists(metadataPath);
             } catch (IOException exception) {
-                log.warn(
-                        "清理空向量索引失败: errorType={}, errorMessageLength={}",
-                        exception.getClass().getSimpleName(),
-                        exception.getMessage() == null ? 0 : exception.getMessage().length());
+                log.error(
+                        "清理空向量索引失败: namespace={}, indexPath={}, metadataPath={}",
+                        indexPath.getParent(),
+                        indexPath,
+                        metadataPath,
+                        exception);
+                throw new VectorStoreException(
+                        "清理空向量索引失败: namespace=" + indexPath.getParent(), exception);
             }
             return;
         }
         // 先构建索引
         ensureIndexBuilt();
         if (graphIndex == null) {
-            log.warn("HNSW 索引未就绪，跳过保存");
-            return;
+            // ensureIndexBuilt 失败已抛 VectorStoreException；走到这里说明向量为空
+            // 与 size()>0 矛盾，按故障上抛而非静默跳过保存。
+            throw new VectorStoreException(
+                    "HNSW 索引未就绪，无法保存: namespace=" + indexPath.getParent()
+                            + ", size=" + size(),
+                    null);
         }
 
         // 保存向量 + ordinal 映射
@@ -383,9 +402,13 @@ public class JVectorStore implements VectorStore {
             log.info("JVector 索引已保存: {} 条记录", size());
         } catch (IOException e) {
             log.error(
-                    "保存 JVector 索引失败: errorType={}, errorMessageLength={}",
-                    e.getClass().getSimpleName(),
-                    e.getMessage() == null ? 0 : e.getMessage().length());
+                    "保存 JVector 索引失败: namespace={}, indexPath={}, size={}",
+                    indexPath.getParent(),
+                    indexPath,
+                    size(),
+                    e);
+            throw new VectorStoreException(
+                    "保存 JVector 索引失败: namespace=" + indexPath.getParent(), e);
         }
 
         // 保存 metadata
@@ -404,19 +427,29 @@ public class JVectorStore implements VectorStore {
             log.info("JVector metadata 已保存: {} 条", metadataCache.size());
         } catch (IOException e) {
             log.error(
-                    "保存 JVector metadata 失败: errorType={}, errorMessageLength={}",
-                    e.getClass().getSimpleName(),
-                    e.getMessage() == null ? 0 : e.getMessage().length());
+                    "保存 JVector metadata 失败: namespace={}, metadataPath={}, size={}",
+                    metadataPath.getParent(),
+                    metadataPath,
+                    metadataCache.size(),
+                    e);
+            throw new VectorStoreException(
+                    "保存 JVector metadata 失败: namespace=" + metadataPath.getParent(), e);
         }
     }
 
     /**
-     * 关闭存储：先 {@link #flush()} 落盘（容器销毁时亦调用）。
+     * 关闭存储：先 {@link #flush()} 落盘（容器销毁时亦调用）。关闭路径不抛异常，
+     * 落盘失败记 error，避免阻断调用方其余资源的关闭；需要确认落盘的调用方应
+     * 显式调用 {@link #flush()} 并处理其 {@link VectorStoreException}。
      */
     @Override
     @PreDestroy
     public void close() {
-        flush();
+        try {
+            flush();
+        } catch (VectorStoreException e) {
+            log.error("关闭向量存储时落盘失败: namespace={}", indexPath.getParent(), e);
+        }
     }
 
     private void loadFromDisk() {
@@ -427,7 +460,7 @@ public class JVectorStore implements VectorStore {
                         new BufferedInputStream(new FileInputStream(indexPath.toFile())))) {
             int fileDim = dis.readInt();
             if (fileDim != dimension) {
-                log.warn(
+                log.error(
                         "维度不匹配: expectedDimension={}, actualDimension={}, 跳过加载",
                         dimension,
                         fileDim);
@@ -449,10 +482,11 @@ public class JVectorStore implements VectorStore {
             }
             log.info("JVector 索引已加载: {} 条记录", count);
         } catch (IOException e) {
-            log.warn(
-                    "加载 JVector 索引失败: errorType={}, errorMessageLength={}",
-                    e.getClass().getSimpleName(),
-                    e.getMessage() == null ? 0 : e.getMessage().length());
+            log.error(
+                    "加载 JVector 索引失败，以空库启动: namespace={}, indexPath={}",
+                    indexPath.getParent(),
+                    indexPath,
+                    e);
         }
 
         // 加载 metadata
@@ -473,10 +507,11 @@ public class JVectorStore implements VectorStore {
             }
             log.info("JVector metadata 已加载: {} 条", count);
         } catch (IOException e) {
-            log.warn(
-                    "加载 JVector metadata 失败: errorType={}, errorMessageLength={}",
-                    e.getClass().getSimpleName(),
-                    e.getMessage() == null ? 0 : e.getMessage().length());
+            log.error(
+                    "加载 JVector metadata 失败: namespace={}, metadataPath={}",
+                    metadataPath.getParent(),
+                    metadataPath,
+                    e);
         }
         metadataCache.keySet().retainAll(ordinalMap.keySet());
     }
@@ -544,7 +579,9 @@ public class JVectorStore implements VectorStore {
                 graphIndex = builder.build(rav);
                 log.debug("HNSW 图索引已重建: {} 节点", vectors.size());
             } catch (Exception e) {
-                log.error("HNSW 图索引重建失败", e);
+                log.error("HNSW 图索引重建失败: namespace={}, size={}", indexPath.getParent(), size(), e);
+                throw new VectorStoreException(
+                        "HNSW 图索引重建失败: namespace=" + indexPath.getParent(), e);
             }
         }
     }

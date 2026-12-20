@@ -181,9 +181,30 @@ public class AgentCallNode extends BaseNode {
                             : agentRuntime.execute(actor, targetAgentId, agentInput);
 
             if (execution == null || execution.getStatus() != ExecutionStatus.COMPLETED) {
+                String childStatus =
+                        execution == null ? "NO_EXECUTION" : execution.getStatus().name();
+                String childExecutionId =
+                        execution == null ? null : execution.getExecutionId();
+                String childError = execution == null ? null : execution.getErrorMessage();
+                log.error(
+                        "目标 Agent 未成功完成: targetAgentId={}, childExecutionId={},"
+                                + " childStatus={}, childErrorMessage={}",
+                        targetAgentId,
+                        childExecutionId,
+                        childStatus,
+                        childError);
                 NodeOutput failed = new NodeOutput();
                 failed.setSuccess(false);
-                failed.setMsg("目标 Agent 未成功完成");
+                failed.setMsg(
+                        "目标 Agent 未成功完成: targetAgentId="
+                                + targetAgentId
+                                + ", childExecutionId="
+                                + childExecutionId
+                                + ", status="
+                                + childStatus);
+                failed.addData(FieldKey.TARGET_AGENT_ID.key(), targetAgentId);
+                failed.addData("childExecutionId", childExecutionId);
+                failed.addData(FieldKey.STATUS.key(), childStatus);
                 return failed;
             }
 
@@ -207,10 +228,7 @@ public class AgentCallNode extends BaseNode {
             return output;
 
         } catch (Exception e) {
-            log.error(
-                    "Agent 调用节点执行失败：errorType={}, errorMessageLength={}",
-                    e.getClass().getSimpleName(),
-                    e.getMessage() == null ? 0 : e.getMessage().length());
+            log.error("Agent 调用节点执行失败", e);
             NodeOutput output = new NodeOutput();
             output.setSuccess(false);
             output.setMsg("Agent 调用节点执行失败，请稍后重试");

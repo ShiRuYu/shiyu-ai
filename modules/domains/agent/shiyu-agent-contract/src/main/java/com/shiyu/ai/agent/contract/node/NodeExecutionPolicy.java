@@ -43,6 +43,12 @@ public interface NodeExecutionPolicy {
         public RetryInterruptedException() {
             super("重试等待被中断");
         }
+
+        /** 以原始中断异常为 cause 创建，保留中断来源链。 */
+        public RetryInterruptedException(Throwable cause) {
+            super("重试等待被中断");
+            initCause(cause);
+        }
     }
 
     /**
@@ -67,8 +73,9 @@ public interface NodeExecutionPolicy {
      * 限时执行一次调用：{@code timeoutMs} 不大于 0 时在调用线程直接执行、不设超时；
      * 否则在共享执行池上运行并限时等待，调用方的租户上下文带到执行线程。
      * 超时取消执行任务并抛 {@code timeoutFailure} 给出的异常；等待线程被中断时
-     * 同样取消任务、恢复中断标记后原样抛出中断异常。任务异常保留
-     * ExecutionException 包装，唯人工审批异常解包原样抛出。
+     * 同样取消任务、恢复中断标记后原样抛出中断异常。任务异常解包
+     * ExecutionException 后抛根因（Exception 原样、Error 原样），
+     * 人工审批异常亦随之原样上抛。
      *
      * @param task 要限时执行的调用
      * @param timeoutMs 超时毫秒数，不大于 0 表示不限时

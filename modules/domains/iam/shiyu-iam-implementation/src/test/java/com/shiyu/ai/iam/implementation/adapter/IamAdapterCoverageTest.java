@@ -139,8 +139,14 @@ class IamAdapterCoverageTest {
             stp.when(() -> StpUtil.getLoginIdByToken("missing")).thenReturn(null);
             assertNull(helper.getUserIdByToken("missing"));
             stp.when(() -> StpUtil.getLoginIdByToken("broken"))
-                    .thenThrow(new IllegalStateException("expired"));
+                    .thenThrow(new cn.dev33.satoken.exception.NotLoginException(
+                            "expired", "login", "expired"));
             assertNull(helper.getUserIdByToken("broken"));
+            stp.when(() -> StpUtil.getLoginIdByToken("db-down"))
+                    .thenThrow(new IllegalStateException("db down"));
+            assertThrows(
+                    com.shiyu.ai.common.foundation.exception.ServiceException.class,
+                    () -> helper.getUserIdByToken("db-down"));
 
             stp.when(StpUtil::getTokenTimeout).thenReturn(30L);
             stp.when(StpUtil::isLogin).thenReturn(true);
@@ -177,6 +183,26 @@ class IamAdapterCoverageTest {
         try (MockedStatic<StpUtil> stp = mockStatic(StpUtil.class)) {
             stp.when(StpUtil::getSession).thenThrow(new IllegalStateException("session expired"));
             SaTokenHelper helper = new SaTokenHelper();
+            assertNull(helper.getUserContextFromSession());
+            assertDoesNotThrow(helper::clearUserContextSession);
+        }
+    }
+
+    @Test
+    void distinguishesNoLoginFromSessionStoreFailureButFailsClosedForBoth() {
+        try (MockedStatic<StpUtil> stp = mockStatic(StpUtil.class)) {
+            SaTokenHelper helper = new SaTokenHelper();
+            stp.when(StpUtil::isLogin)
+                    .thenThrow(
+                            new cn.dev33.satoken.exception.NotLoginException(
+                                    "not login", "login", "not login"));
+            assertNull(helper.currentLoginUserIdOrNull());
+            stp.when(StpUtil::isLogin).thenThrow(new IllegalStateException("store down"));
+            assertNull(helper.currentLoginUserIdOrNull());
+            stp.when(StpUtil::getSession)
+                    .thenThrow(
+                            new cn.dev33.satoken.exception.NotLoginException(
+                                    "not login", "login", "not login"));
             assertNull(helper.getUserContextFromSession());
             assertDoesNotThrow(helper::clearUserContextSession);
         }

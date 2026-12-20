@@ -33,6 +33,7 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 
 /**
  * 验证 Kafka Outbox relay 的认领、退避、死信终态与事务绑定。
@@ -112,6 +113,8 @@ class KafkaOutboxEventPublisherTest {
         assertThat(((Number) row.get("ATTEMPTS")).intValue()).isEqualTo(1);
         assertThat(row.get("NEXT_ATTEMPT_AT")).isNotNull();
         assertThat(row.get("PUBLISHED_AT")).isNull();
+        // last_error 存解包后的类名+消息，不再只有包装类名。
+        assertThat(row.get("LAST_ERROR")).isEqualTo("RuntimeException: broker down");
 
         // 未到重试时间：relay 不再投递。
         fixture.first.relayPending();
@@ -152,6 +155,8 @@ class KafkaOutboxEventPublisherTest {
         Map<String, Object> row = fixture.row();
         assertThat(row.get("DEAD_LETTERED_AT")).isNotNull();
         assertThat(row.get("PUBLISHED_AT")).isNull();
+        // 死信投递成功进终态后仍保留主 topic 失败的根因摘要。
+        assertThat(row.get("LAST_ERROR")).isEqualTo("RuntimeException: broker down");
         verify(kafka, times(1)).send(eq(DEAD_LETTER_TOPIC), anyString(), anyString());
     }
 
@@ -202,7 +207,9 @@ class KafkaOutboxEventPublisherTest {
     }
 
     private static CompletableFuture<SendResult<String, String>> failedFuture() {
-        return CompletableFuture.failedFuture(new RuntimeException("broker down"));
+        // 模拟 Kafka 异步失败的包装形态，验证落库前解包到根因。
+        return CompletableFuture.failedFuture(
+                new CompletionException(new RuntimeException("broker down")));
     }
 
     /** 两个共享同一张 outbox 表的 relay 实例，模拟多实例部署。 */

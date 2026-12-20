@@ -17,9 +17,12 @@ import com.shiyu.ai.kernel.context.TenantScope;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import reactor.core.Disposable;
 import reactor.core.Disposables;
@@ -29,6 +32,7 @@ import com.shiyu.ai.agent.contract.node.NodeFields.FieldKey;
 /** 将已发布 Agent 应用的执行关联到已登录用户的会话。 */
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class AgentConversationService implements AgentConversationCompletionPort {
     private final ConversationRepository repository;
     private final ConversationService conversations;
@@ -73,6 +77,11 @@ public class AgentConversationService implements AgentConversationCompletionPort
                 trace.put("status", status);
                 trace.put("executionId", execution.getExecutionId());
                 trace.put("runtimeRunId", run.id());
+                if (execution.getStatus() == ExecutionStatus.FAILED) {
+                    // 终态 trace 保留根因消息，会话记录里能直接看到为什么失败；
+                    // tool_call 列为 TEXT，消息截断 500 字符防无界膨胀。
+                    trace.put("errorMessage", truncate(execution.getErrorMessage()));
+                }
                 try {
                     if (pending.id().equals(conversation.activeLeafMessageId())) {
                         conversations.appendMessage(conversation, pending.id(),
@@ -170,6 +179,7 @@ public class AgentConversationService implements AgentConversationCompletionPort
         AtomicReference<String> executionId = new AtomicReference<>();
         AtomicReference<String> runId = new AtomicReference<>();
         AtomicBoolean terminalSaved = new AtomicBoolean();
+        AtomicReference<Throwable> streamError = new AtomicReference<>();
         AtomicBoolean cancellationRequested = new AtomicBoolean();
         String agentVersion = config.get("agentVersion") == null
                 ? null : String.valueOf(config.get("agentVersion"));
@@ -178,7 +188,7 @@ public class AgentConversationService implements AgentConversationCompletionPort
             stream = agents.executeStream(actor, agentId, agentVersion, graphInput);
         } catch (RuntimeException setupFailure) {
             saveTerminal(actor, conversationId, input.id(), appId, null, null,
-                    "FAILED", "Agent 执行失败", terminalSaved);
+                    "FAILED", "Agent 执行失败", terminalSaved, setupFailure);
             throw setupFailure;
         }
         return Flux.<Map<String, Object>>create(sink -> {
@@ -190,7 +200,19 @@ public class AgentConversationService implements AgentConversationCompletionPort
             });
             upstream.update(stream
                     .subscribeOn(reactor.core.scheduler.Schedulers.boundedElastic())
-                    .onErrorResume(error -> Flux.just(Map.of("status", "FAILED")))
+                    .onErrorResume(
+                            error -> {
+                                streamError.set(error);
+                                log.error(
+                                        "Agent 流执行失败: conversationId={}, appId={},"
+                                                + " executionId={}, runtimeRunId={}",
+                                        conversationId,
+                                        appId,
+                                        executionId.get(),
+                                        runId.get(),
+                                        error);
+                                return Flux.just(Map.of("status", "FAILED"));
+                            })
                     .concatWith(Flux.defer(() -> terminalSaved.get()
                             ? Flux.empty() : Flux.just(Map.of("status", "FAILED"))))
                     .map(event -> {
@@ -226,7 +248,10 @@ public class AgentConversationService implements AgentConversationCompletionPort
                         } else if ("FAILED".equals(event.get("status"))) {
                             projected.put("assistantMessageId", saveTerminal(actor,
                                     conversationId, input.id(), appId, executionId.get(),
-                                    runId.get(), "FAILED", "Agent 执行失败", terminalSaved));
+                                    runId.get(), "FAILED", "Agent 执行失败", terminalSaved,
+                                    streamError.get(),
+                                    stringValue(event.get("errorType")),
+                                    stringValue(event.get("errorMessage"))));
                         }
                         return projected;
                     })
@@ -267,7 +292,10 @@ public class AgentConversationService implements AgentConversationCompletionPort
                     };
                     if (content != null) {
                         return saveTerminal(actor, conversationId, inputId, appId,
-                                executionId, runtimeRunId, status, content, saved);
+                                executionId, runtimeRunId, status, content, saved, null,
+                                null,
+                                execution.getStatus() == ExecutionStatus.FAILED
+                                        ? execution.getErrorMessage() : null);
                     }
                 }
             } catch (RuntimeException ignored) {
@@ -281,6 +309,26 @@ public class AgentConversationService implements AgentConversationCompletionPort
     private String saveTerminal(ActorContext actor, String conversationId, String inputId,
             String appId, String executionId, String runtimeRunId, String status,
             String content, AtomicBoolean saved) {
+        return saveTerminal(actor, conversationId, inputId, appId, executionId,
+                runtimeRunId, status, content, saved, null, null, null);
+    }
+
+    private String saveTerminal(ActorContext actor, String conversationId, String inputId,
+            String appId, String executionId, String runtimeRunId, String status,
+            String content, AtomicBoolean saved, Throwable error) {
+        return saveTerminal(actor, conversationId, inputId, appId, executionId,
+                runtimeRunId, status, content, saved, error, null, null);
+    }
+
+    /**
+     * 保存终态回复；FAILED 时把根因类型与截断消息一并写进 trace（tool_call TEXT 列），
+     * 会话记录不再只有 FAILED 与笼统文案。error 优先，事件自带 errorType/errorMessage 兜底，
+     * 都没有时（如流无终态事件）记固定说明。
+     */
+    private String saveTerminal(ActorContext actor, String conversationId, String inputId,
+            String appId, String executionId, String runtimeRunId, String status,
+            String content, AtomicBoolean saved, Throwable error, String eventErrorType,
+            String eventErrorMessage) {
         if (!saved.compareAndSet(false, true)) return "";
         try {
             return TenantScope.withTenant(actor.tenantId(), () -> {
@@ -289,6 +337,16 @@ public class AgentConversationService implements AgentConversationCompletionPort
                 trace.put("status", status);
                 if (executionId != null) trace.put("executionId", executionId);
                 if (runtimeRunId != null) trace.put("runtimeRunId", runtimeRunId);
+                if ("FAILED".equals(status)) {
+                    Throwable root = unwrap(error);
+                    trace.put("errorType", root != null
+                            ? root.getClass().getSimpleName()
+                            : eventErrorType != null ? eventErrorType : "UnknownError");
+                    trace.put("errorMessage", truncate(root != null
+                            ? root.getMessage()
+                            : eventErrorMessage != null ? eventErrorMessage
+                                    : "agent stream ended without a terminal event"));
+                }
                 for (int attempt = 0; attempt < 8; attempt++) {
                     Conversation conversation = repository.findConversation(conversationId,
                             actor.tenantId(), actor.userId().value())
@@ -311,5 +369,27 @@ public class AgentConversationService implements AgentConversationCompletionPort
             saved.set(false);
             throw failure;
         }
+    }
+
+    /** 解包异步包装异常到根因，无 cause 时保留包装本身。 */
+    private static Throwable unwrap(Throwable error) {
+        Throwable current = error;
+        while ((current instanceof ExecutionException
+                        || current instanceof CompletionException)
+                && current.getCause() != null) {
+            current = current.getCause();
+        }
+        return current;
+    }
+
+    /** 截断落库消息到 500 字符，null/空白归一为固定说明。 */
+    private static String truncate(String message) {
+        if (message == null || message.isBlank()) return "no error message";
+        String trimmed = message.strip();
+        return trimmed.length() > 500 ? trimmed.substring(0, 500) + "..." : trimmed;
+    }
+
+    private static String stringValue(Object value) {
+        return value instanceof String text && !text.isBlank() ? text : null;
     }
 }

@@ -1,5 +1,6 @@
 package com.shiyu.ai.model.implementation.infrastructure.gateway.service;
 
+import com.shiyu.ai.model.contract.model.ChatErrorCode;
 import com.shiyu.ai.model.contract.model.PlatformCode;
 import com.shiyu.ai.model.implementation.infrastructure.gateway.model.ModelRoutePolicy;
 
@@ -20,6 +21,7 @@ import org.springframework.stereotype.Service;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -127,10 +129,7 @@ public class ModelRouter {
                     }
                 }
             } catch (RuntimeException ex) {
-                log.warn(
-                        "派生路由目录失败，降级为手工注册条目: errorType={}, errorMessageLength={}",
-                        ex.getClass().getSimpleName(),
-                        ex.getMessage() == null ? 0 : ex.getMessage().length());
+                log.warn("派生路由目录失败，降级为手工注册条目: tenantId={}", tenantId, ex);
             }
         }
         merged.putAll(capabilities);
@@ -361,7 +360,8 @@ public class ModelRouter {
      * @param requiredFeatures 候选必须具备的能力集合；为 null 时不限制
      * @param call 对候选模型的实际调用
      * @return 首个成功候选的非 null 结果
-     * @throws IllegalStateException 无健康候选时抛出；全部失败时抛最后一个候选的异常
+     * @throws IllegalStateException 无健康候选时抛出；全部失败时抛最后一个候选的异常，
+     *     前序候选失败以 suppressed 附带
      */
     public <T> T executeWithFallback(
             String policyId,
@@ -370,26 +370,61 @@ public class ModelRouter {
             Function<ModelProviderCapabilities, T> call) {
         ModelRoutePolicy policy = requirePolicy(policyId, tenantId);
         RuntimeException last = null;
+        List<RuntimeException> failures = new ArrayList<>();
         for (ModelProviderCapabilities candidate :
                 candidates(policyId, tenantId, requiredFeatures)) {
-            if (!tryAcquire(tenantId, candidate)) continue;
+            if (!tryAcquire(tenantId, candidate)) {
+                log.warn(
+                        "model route candidate skipped (circuit probe busy) route={}"
+                                + " tenantId={} provider={} model={}",
+                        policyId,
+                        tenantId == null ? null : tenantId.value(),
+                        candidate.provider(),
+                        candidate.model());
+                continue;
+            }
             try {
                 T result = invokeWithTimeout(call, candidate, policy.timeoutMs());
                 markSuccess(tenantId, candidate);
                 if (result != null) return result;
+                log.warn(
+                        "model route candidate returned null route={} tenantId={}"
+                                + " provider={} model={}",
+                        policyId,
+                        tenantId == null ? null : tenantId.value(),
+                        candidate.provider(),
+                        candidate.model());
             } catch (RuntimeException ex) {
                 last = ex;
+                failures.add(ex);
+                log.warn(
+                        "model route candidate failed route={} tenantId={} provider={}"
+                                + " model={} errorCode={}",
+                        policyId,
+                        tenantId == null ? null : tenantId.value(),
+                        candidate.provider(),
+                        candidate.model(),
+                        ChatErrorCode.classify(ex).code(),
+                        ex);
                 markFailure(
                         tenantId,
                         candidate.provider(),
                         candidate.model(),
-                        ex.getClass().getSimpleName());
+                        ChatErrorCode.classify(ex).code());
                 if (!policy.fallbackOnError()) throw ex;
             }
         }
-        throw last == null
-                ? new IllegalStateException("no healthy model matches required capabilities")
-                : last;
+        if (last == null) {
+            throw new IllegalStateException("no healthy model matches required capabilities");
+        }
+        // 全部失败时抛最后一个候选异常，前序失败以 suppressed 汇总，不再丢失。
+        for (RuntimeException failure : failures) {
+            if (failure != last
+                    && !java.util.Arrays.asList(last.getSuppressed()).contains(failure)) {
+                last.addSuppressed(failure);
+            }
+        }
+        throw last;
     }
 
     private <T> T invokeWithTimeout(

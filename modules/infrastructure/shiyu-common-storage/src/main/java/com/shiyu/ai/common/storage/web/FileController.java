@@ -90,14 +90,12 @@ public class FileController {
     @SaCheckPermission("file:list")
     @GetMapping
     public Result<List<FileView>> list() {
+        String namespace = tenantNamespace();
         try {
             return Result.success(
-                    storageManager.list(tenantNamespace()).stream().map(this::toView).toList());
+                    storageManager.list(namespace).stream().map(this::toView).toList());
         } catch (IOException ex) {
-            log.error(
-                    "读取文件列表失败: errorType={}, errorMessageLength={}",
-                    ex.getClass().getSimpleName(),
-                    messageLength(ex));
+            log.error("读取文件列表失败: namespace={}", namespace, ex);
             return Result.fail("读取文件列表失败");
         }
     }
@@ -137,15 +135,22 @@ public class FileController {
             // 扫描拒绝（类型不在白名单、超大、签名不对）：直接把原因返回调用方，
             // 不落盘、不走到存储层。
             log.warn(
-                    "文件上传被安全扫描拒绝: errorType={}, errorMessageLength={}",
-                    ex.getClass().getSimpleName(),
-                    messageLength(ex));
+                    "文件上传被安全扫描拒绝: namespace={}, fileName={}, size={},"
+                            + " contentType={}, reason={}",
+                    tenantNamespace(),
+                    file.getOriginalFilename(),
+                    file.getSize(),
+                    file.getContentType(),
+                    ex.getMessage());
             return Result.fail(ex.getMessage());
         } catch (IOException ex) {
             log.error(
-                    "文件上传失败: errorType={}, errorMessageLength={}",
-                    ex.getClass().getSimpleName(),
-                    messageLength(ex));
+                    "文件上传失败: namespace={}, fileName={}, size={}, contentType={}",
+                    tenantNamespace(),
+                    file.getOriginalFilename(),
+                    file.getSize(),
+                    file.getContentType(),
+                    ex);
             return Result.fail("文件上传失败");
         }
     }
@@ -194,11 +199,7 @@ public class FileController {
             storageManager.delete(key);
             return Result.success(true);
         } catch (IOException ex) {
-            log.error(
-                    "删除文件失败: keyLength={}, errorType={}, errorMessageLength={}",
-                    key == null ? 0 : key.length(),
-                    ex.getClass().getSimpleName(),
-                    messageLength(ex));
+            log.error("删除文件失败: namespace={}, key={}", tenantNamespace(), key, ex);
             return Result.fail("文件删除失败");
         }
     }
@@ -213,10 +214,6 @@ public class FileController {
         if (key == null || !key.startsWith(prefix)) {
             throw new ResponseStatusException(FORBIDDEN, "无权访问该文件");
         }
-    }
-
-    private int messageLength(Throwable exception) {
-        return exception.getMessage() == null ? 0 : exception.getMessage().length();
     }
 
     private FileView toView(StoredFile file) {

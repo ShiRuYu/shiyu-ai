@@ -299,6 +299,7 @@ public class RagEnhancementNode extends BaseNode {
             try {
                 return Double.parseDouble(s);
             } catch (NumberFormatException ignored) {
+                // 配置值非数字时回退默认值，属预期容错，不打日志避免刷屏。
             }
         }
         return def;

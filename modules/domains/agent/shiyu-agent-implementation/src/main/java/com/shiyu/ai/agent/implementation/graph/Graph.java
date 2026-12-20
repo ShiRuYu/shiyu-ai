@@ -402,11 +402,7 @@ public class Graph {
             log.info("Graph 配置验证通过：namePresent={}", this.name != null);
             return true;
         } catch (Exception e) {
-            log.error(
-                    "Graph 配置验证失败：namePresent={}, errorType={}, errorMessageLength={}",
-                    this.name != null,
-                    e.getClass().getSimpleName(),
-                    e.getMessage() == null ? 0 : e.getMessage().length());
+            log.error("Graph 配置验证失败：name={}", this.name, e);
             return false;
         }
     }
@@ -487,14 +483,7 @@ public class Graph {
                 .doOnComplete(() -> log.info("Graph 流式执行完成：namePresent={}", this.name != null))
                 .doOnError(
                         error ->
-                                log.error(
-                                        "Graph 流式执行失败：namePresent={}, errorType={},"
-                                                + " errorMessageLength={}",
-                                        this.name != null,
-                                        error.getClass().getSimpleName(),
-                                        error.getMessage() == null
-                                                ? 0
-                                                : error.getMessage().length()));
+                                log.error("Graph 流式执行失败：name={}", this.name, error));
     }
 
     /**

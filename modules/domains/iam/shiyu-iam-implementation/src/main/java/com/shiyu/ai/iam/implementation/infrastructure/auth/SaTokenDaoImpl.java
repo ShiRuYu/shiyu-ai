@@ -91,8 +91,9 @@ public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
                 () -> {
                     try {
                         localCache.cleanUp();
-                    } catch (Exception ignored) {
-                        // 清理失败不影响主流程
+                    } catch (Exception e) {
+                        // 清理失败不影响主流程，但要留堆栈，否则缓存膨胀无从排查。
+                        log.warn("Sa-Token 本地缓存清理失败", e);
                     }
                 },
                 30,
@@ -549,16 +550,16 @@ public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
         return findUserIdByToken(tokenValue);
     }
 
-    /** 从 token 字符串中解析 userId（缓存未命中时调用）。 token 只走服务端存储反查。 */
+    /**
+     * 从 token 字符串中解析 userId（缓存未命中时调用）。token 只走服务端
+     * 存储反查；查不到返回 null，存储故障原样上抛，不伪装成 token 无效。
+     */
     private Long findUserIdByToken(String tokenValue) {
-        try {
-            return saTokenUserRepository.findUserIdByToken(tokenValue);
-        } catch (Exception ignored) {
-        }
-        return null;
+        return saTokenUserRepository.findUserIdByToken(tokenValue);
     }
 
     private Long extractUserIdFromSessionKey(String sessionId) {
+        if (sessionId == null) return null;
         try {
             String valueKey = extractSessionValueKey(sessionId);
             if (valueKey == null) return null;
@@ -574,7 +575,8 @@ public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
             }
 
             return Long.parseLong(valueKey);
-        } catch (Exception e) {
+        } catch (NumberFormatException e) {
+            // session key 形状畸形属无效 key；token 反查的存储故障不在此吞掉。
             return null;
         }
     }
@@ -602,12 +604,25 @@ public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
 
     private Map<String, Object> getExtInfo(Long userId) {
         UserBO user = saTokenUserRepository.selectById(userId);
-        return parseExtInfo(user == null ? null : user.getExtInfo());
+        return parseExtInfo(userId, user == null ? null : user.getExtInfo());
     }
 
-    private Map<String, Object> parseExtInfo(String extInfo) {
+    private Map<String, Object> parseExtInfo(Long userId, String extInfo) {
         if (extInfo == null || extInfo.isBlank()) return new LinkedHashMap<>();
-        Map<String, Object> map = JSONUtils.parseMap(extInfo);
+        Map<String, Object> map;
+        try {
+            map = JSONUtils.parseMap(extInfo);
+        } catch (RuntimeException e) {
+            // 损坏的 extInfo 不能当空映射继续（会误判无 token/session 或写回抹除），留痕后抛出。
+            log.warn(
+                    "用户 extInfo 解析失败: userId={}, extInfoLength={}, errorType={},"
+                            + " errorMessage={}",
+                    userId,
+                    extInfo.length(),
+                    e.getClass().getSimpleName(),
+                    e.getMessage());
+            throw e;
+        }
         return map != null ? map : new LinkedHashMap<>();
     }
 
@@ -617,7 +632,7 @@ public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
             UserBO user = saTokenUserRepository.selectById(userId);
             if (user == null) return false;
             String expectedExtInfo = user.getExtInfo();
-            Map<String, Object> ext = parseExtInfo(expectedExtInfo);
+            Map<String, Object> ext = parseExtInfo(userId, expectedExtInfo);
             Map<String, Object> before = JSONUtils.parseMap(JSONUtils.toJsonString(ext));
             if (!Boolean.TRUE.equals(mutation.apply(ext))) return false;
             cleanupExpiredEntries(ext);

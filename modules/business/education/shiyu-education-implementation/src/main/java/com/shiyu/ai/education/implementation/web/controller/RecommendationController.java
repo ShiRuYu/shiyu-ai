@@ -165,11 +165,13 @@ public class RecommendationController {
             if (resp.isSuccess() && resp.getContent() != null && !resp.getContent().isBlank()) {
                 return resp.getContent();
             }
-        } catch (Exception e) {
             log.warn(
-                    "生成学习建议失败: errorType={}, errorMessageLength={}",
-                    e.getClass().getSimpleName(),
-                    e.getMessage() == null ? 0 : e.getMessage().length());
+                    "生成学习建议失败: studentId={}, errorCode={}, errorMessage={}",
+                    studentId,
+                    resp.getErrorCode(),
+                    resp.getErrorMessage());
+        } catch (Exception e) {
+            log.warn("生成学习建议失败: studentId={}", studentId, e);
         }
         if (weakCount > 0) {
             return "你有 %d 个薄弱知识点需要加强，建议优先巩固薄弱点，再结合复习任务查漏补缺。加油！".formatted(weakCount);

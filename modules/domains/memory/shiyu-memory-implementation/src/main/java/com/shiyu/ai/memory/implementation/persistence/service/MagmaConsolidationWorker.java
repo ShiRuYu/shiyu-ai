@@ -6,6 +6,8 @@ import com.shiyu.ai.memory.contract.model.*;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.TenantScope;
 
+import lombok.extern.slf4j.Slf4j;
+
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -29,10 +31,12 @@ import javax.sql.DataSource;
  * 为新事件补建实体节点与 ENTITY、SEMANTIC、CAUSAL 边。任务带 60 秒租约防
  * 多实例重复领取；失败按尝试次数退避重试，尝试达 5 次置 FAILED。
  */
+@Slf4j
 @Component
 public class MagmaConsolidationWorker {
     /**
-     * 落库的统一失败原因，不暴露内部异常细节。
+     * 落库失败文案前缀，后附阶段、根因类型与脱敏截断消息（见 {@link #failureMessage}）。
+     * LAST_ERROR 列宽 2000 且不对外透出，总长仍控制在 1000 内。
      */
     private static final String CONSOLIDATION_FAILURE_MESSAGE = "记忆整理失败，请稍后重试";
     /**
@@ -80,16 +84,27 @@ public class MagmaConsolidationWorker {
                             leaseUntil,
                             id);
             if (claimed == 0) continue;
+            Long tenantId = null;
+            String eventId = null;
+            Integer attempts = null;
             try {
-                Long tenantId =
-                        jdbc.queryForObject(
-                                "SELECT TENANT_ID FROM MEMORY_CONSOLIDATION_JOB WHERE ID=?",
-                                Long.class,
+                Map<String, Object> jobRow =
+                        jdbc.queryForMap(
+                                "SELECT TENANT_ID,EVENT_ID,ATTEMPTS FROM"
+                                        + " MEMORY_CONSOLIDATION_JOB WHERE ID=?",
                                 id);
+                tenantId = ((Number) jobRow.get("TENANT_ID")).longValue();
+                Object eventValue = jobRow.get("EVENT_ID");
+                eventId = eventValue == null ? null : String.valueOf(eventValue);
+                Object attemptsValue = jobRow.get("ATTEMPTS");
+                attempts =
+                        attemptsValue instanceof Number number ? number.intValue() : null;
+                long jobTenantId = tenantId;
+                String jobEventId = eventId;
                 TenantScope.withTenant(
-                        new TenantId(tenantId),
+                        new TenantId(jobTenantId),
                         () -> {
-                            consolidate(id);
+                            consolidate(id, jobTenantId, jobEventId);
                             return null;
                         });
                 jdbc.update(
@@ -100,18 +115,71 @@ public class MagmaConsolidationWorker {
                         id,
                         leaseUntil);
             } catch (RuntimeException failure) {
-                jdbc.update(
-                        "UPDATE MEMORY_CONSOLIDATION_JOB SET STATUS=CASE WHEN ATTEMPTS>=5 THEN"
-                                + " 'FAILED' ELSE 'PENDING' END,LEASED_UNTIL=NULL,AVAILABLE_AT="
-                                + dialect.retryTimestampExpression("ATTEMPTS")
-                                + ",LAST_ERROR=?,UPDATED_AT=CURRENT_TIMESTAMP WHERE ID=? AND"
-                                + " STATUS='RUNNING' AND LEASED_UNTIL=? AND"
-                                + " LEASED_UNTIL>=CURRENT_TIMESTAMP",
-                        CONSOLIDATION_FAILURE_MESSAGE,
+                log.error(
+                        "Memory consolidation failed, tenantId={}, eventId={}, jobId={},"
+                                + " attempts={}",
+                        tenantId,
+                        eventId,
                         id,
-                        leaseUntil);
+                        attempts,
+                        failure);
+                try {
+                    jdbc.update(
+                            "UPDATE MEMORY_CONSOLIDATION_JOB SET STATUS=CASE WHEN ATTEMPTS>=5 THEN"
+                                    + " 'FAILED' ELSE 'PENDING' END,LEASED_UNTIL=NULL,AVAILABLE_AT="
+                                    + dialect.retryTimestampExpression("ATTEMPTS")
+                                    + ",LAST_ERROR=?,UPDATED_AT=CURRENT_TIMESTAMP WHERE ID=? AND"
+                                    + " STATUS='RUNNING' AND LEASED_UNTIL=? AND"
+                                    + " LEASED_UNTIL>=CURRENT_TIMESTAMP",
+                            failureMessage(failure),
+                            id,
+                            leaseUntil);
+                } catch (RuntimeException updateFailure) {
+                    log.error(
+                            "Unable to record memory consolidation failure, tenantId={},"
+                                    + " eventId={}, jobId={}, attempts={}",
+                            tenantId,
+                            eventId,
+                            id,
+                            attempts,
+                            updateFailure);
+                }
             }
         }
+    }
+
+    /**
+     * 拼装落库 LAST_ERROR：前缀 + [stage=CONSOLIDATE, error=根因类型: 脱敏截断消息]，
+     * 总长不超过 1000 字符（列宽 2000）；路径与 URL 查询串抹除。
+     *
+     * @param failure 整理失败异常，取其根因
+     * @return 落库失败文案
+     */
+    private static String failureMessage(Throwable failure) {
+        Throwable root = failure;
+        while (root != null && root.getCause() != null && root.getCause() != root) {
+            root = root.getCause();
+        }
+        StringBuilder message =
+                new StringBuilder(CONSOLIDATION_FAILURE_MESSAGE)
+                        .append(" [stage=CONSOLIDATE, error=");
+        if (root == null) {
+            message.append("unknown");
+        } else {
+            message.append(root.getClass().getSimpleName());
+            String cause = root.getMessage();
+            if (cause != null && !cause.isBlank()) {
+                String cleaned =
+                        cause.replaceAll("[\\p{Cntrl}]+", " ")
+                                .replaceAll("(?i)(https?://[^\\s?#]+)\\?[^\\s]*", "$1?<redacted>")
+                                .replaceAll("(?:[A-Za-z]:)?(?:/[^\\s/:]+){2,}", "<path>")
+                                .trim();
+                if (cleaned.length() > 500) cleaned = cleaned.substring(0, 500) + "...";
+                message.append(": ").append(cleaned);
+            }
+        }
+        message.append(']');
+        return message.length() <= 1000 ? message.toString() : message.substring(0, 1000);
     }
 
     /**
@@ -122,14 +190,10 @@ public class MagmaConsolidationWorker {
      * causes 边（旧键 causesEventId 仍兼容读取）。边已存在时不重复建。
      *
      * @param jobId 整理任务标识
+     * @param tenant 任务所属租户
+     * @param eventId 待整理事件标识
      */
-    private void consolidate(long jobId) {
-        Map<String, Object> job =
-                jdbc.queryForMap(
-                        "SELECT TENANT_ID,EVENT_ID FROM MEMORY_CONSOLIDATION_JOB WHERE ID=?",
-                        jobId);
-        long tenant = ((Number) job.get("TENANT_ID")).longValue();
-        String eventId = String.valueOf(job.get("EVENT_ID"));
+    private void consolidate(long jobId, long tenant, String eventId) {
         Map<String, Object> event =
                 jdbc.queryForMap(
                         "SELECT * FROM MEMORY_EVENT WHERE TENANT_ID=? AND ID=?", tenant, eventId);

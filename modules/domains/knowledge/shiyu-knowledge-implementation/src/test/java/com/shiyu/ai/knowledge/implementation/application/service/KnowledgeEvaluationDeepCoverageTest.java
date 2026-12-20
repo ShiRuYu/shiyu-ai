@@ -102,6 +102,33 @@ class KnowledgeEvaluationDeepCoverageTest {
         assertThrows(ServiceException.class, () -> service.delete(actor, 9L));
     }
 
+    @Test
+    void runPropagatesSearchFailureInsteadOfScoringZero() {
+        KnowledgeRecordRepository repository = mock(KnowledgeRecordRepository.class);
+        KnowledgeSpaceService spaces = mock(KnowledgeSpaceService.class);
+        KnowledgeIndexService index = mock(KnowledgeIndexService.class);
+        ActorContext actor = actor();
+        when(repository.pageEvaluations(new TenantId(7L), 1, 1000, 8L))
+                .thenReturn(new PageData<>(List.of(evaluation(1L, 8L, "42")), 1));
+        when(index.hybridSearch(
+                        eq(actor),
+                        eq(8L),
+                        any(String.class),
+                        eq(RetrievalMode.HYBRID),
+                        eq(5),
+                        eq(0D),
+                        eq(true)))
+                .thenThrow(new IllegalStateException("index unavailable"));
+        KnowledgeEvaluationServiceImpl service =
+                new KnowledgeEvaluationServiceImpl(repository, spaces, index);
+
+        IllegalStateException failure =
+                assertThrows(
+                        IllegalStateException.class,
+                        () -> service.run(actor, new KnowledgeEvaluationService.RunRequest(8L, null)));
+        assertEquals("index unavailable", failure.getMessage());
+    }
+
     private KnowledgeEvaluationCaseBO evaluation(Long id, Long spaceId, String expected) {
         KnowledgeEvaluationCaseBO value = new KnowledgeEvaluationCaseBO();
         value.setId(id);

@@ -119,6 +119,53 @@ class BaseNodeExecutorTest {
     }
 
     @Test
+    void unsuccessfulResultExceptionCarriesNodeIdentityAndReason() {
+        BaseNode node =
+                new BaseNode(
+                        NodeConfig.builder()
+                                .nodeId("intent-1")
+                                .nodeName("意图识别")
+                                .build()) {
+                    @Override
+                    protected NodeOutput doExecute(NodeInput input) {
+                        return NodeOutput.builder()
+                                .success(false)
+                                .msg("意图识别失败，请稍后重试（原因：置信度过低）")
+                                .build();
+                    }
+                };
+
+        RuntimeException error = assertThrows(RuntimeException.class, () -> node.apply(Map.of()));
+
+        assertTrue(error.getMessage().contains("nodeId=intent-1"), error.getMessage());
+        assertTrue(error.getMessage().contains("nodeName=意图识别"), error.getMessage());
+        assertTrue(
+                error.getCause() != null
+                        && String.valueOf(error.getCause().getMessage()).contains("置信度过低"),
+                "cause 应带节点失败原因，实际：" + error.getCause());
+    }
+
+    @Test
+    void nullResultExceptionIsDistinctFromUnsuccessfulResult() {
+        BaseNode node =
+                new BaseNode(
+                        NodeConfig.builder().nodeId("empty-1").nodeName("空结果节点").build()) {
+                    @Override
+                    protected NodeOutput doExecute(NodeInput input) {
+                        return null;
+                    }
+                };
+
+        RuntimeException error = assertThrows(RuntimeException.class, () -> node.apply(Map.of()));
+
+        assertTrue(
+                error.getCause() != null
+                        && String.valueOf(error.getCause().getMessage())
+                                .contains("节点返回空结果: nodeId=empty-1"),
+                "null 结果应单独报错，实际：" + error.getCause());
+    }
+
+    @Test
     void concurrentNodesShareSameExecutor() throws Exception {
         int parallelism = 8;
         CountDownLatch started = new CountDownLatch(parallelism);

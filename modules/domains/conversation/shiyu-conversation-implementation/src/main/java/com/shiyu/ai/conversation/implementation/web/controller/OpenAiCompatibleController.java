@@ -16,7 +16,10 @@ import com.shiyu.ai.kernel.context.TenantScope;
 import com.shiyu.ai.model.contract.api.ChatEngine;
 import com.shiyu.ai.model.contract.model.ChatMessage;
 import com.shiyu.ai.model.contract.model.ChatRequest;
+import com.shiyu.ai.model.contract.model.ChatErrorCode;
 import com.shiyu.ai.model.contract.model.ChatResponse;
+
+import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.ServerSentEvent;
@@ -33,6 +36,7 @@ import java.util.Optional;
 /**
  * 提供 OpenAI 兼容的模型列表、Chat Completions 和 Responses 端点，并编排模型调用、运行时记录与会话持久化。
  */
+@Slf4j
 @RestController
 @RequestMapping("/api")
 public class OpenAiCompatibleController {
@@ -344,23 +348,41 @@ public class OpenAiCompatibleController {
      */
     private void requireSuccessful(ChatResponse response, AiRun run) {
         if (response != null && response.isSuccess()) return;
-        failRun(run, new IllegalStateException(adapter.failureMessage(response)));
+        String failureMessage = adapter.failureMessage(response);
+        String errorCode =
+                ChatErrorCode.normalize(
+                        response == null ? null : response.getErrorCode(), failureMessage);
+        log.error(
+                "model call failed runId={} errorCode={} errorMessage={} providerRequestId={}",
+                run == null ? null : run.id(),
+                errorCode,
+                failureMessage,
+                response == null ? null : response.getProviderRequestId());
+        if (run != null) {
+            runtime.finish(
+                    run.id(), run.tenantId(), run.ownerUserId().value(), AiRunStatus.FAILED, errorCode);
+        }
         throw new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.BAD_GATEWAY,
-                OpenAiProtocolAdapter.PUBLIC_MODEL_FAILURE);
+                OpenAiProtocolAdapter.PUBLIC_MODEL_FAILURE,
+                new IllegalStateException(failureMessage));
     }
 
     /**
-     * 把运行时标记为失败，并以异常类型作为失败原因。
+     * 把运行时标记为失败，errorCode 存稳定错误分类，message 只进日志不落码列。
      */
     private void failRun(AiRun run, Throwable error) {
         if (run == null) return;
-        runtime.finish(
+        String errorCode =
+                error == null ? ChatErrorCode.INTERNAL_ERROR.code() : ChatErrorCode.classify(error).code();
+        log.error(
+                "model run failed runId={} errorCode={} errorMessage={}",
                 run.id(),
-                run.tenantId(),
-                run.ownerUserId().value(),
-                AiRunStatus.FAILED,
-                error == null ? "MODEL_ERROR" : error.getClass().getSimpleName());
+                errorCode,
+                error == null ? null : error.getMessage(),
+                error);
+        runtime.finish(
+                run.id(), run.tenantId(), run.ownerUserId().value(), AiRunStatus.FAILED, errorCode);
     }
 
     /**
@@ -427,6 +449,12 @@ public class OpenAiCompatibleController {
             try {
                 role = MessageRole.valueOf(message.role().toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException ex) {
+                log.warn(
+                        "消息角色无法识别，降级为 USER: conversationId={}, role={}",
+                        conversation.id(),
+                        message.role() == null || message.role().length() <= 64
+                                ? message.role()
+                                : message.role().substring(0, 64));
                 role = MessageRole.USER;
             }
             String text =

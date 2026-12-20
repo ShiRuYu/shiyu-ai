@@ -196,7 +196,8 @@ class KnowledgeDocumentUploadServiceImplTest {
                         () ->
                                 service.upload(
                                         ACTOR, 10L, "t", "a.txt", "text/plain", new byte[] {1}));
-        assertEquals("文件存储失败", storageFailure.getMessage());
+        assertEquals("文件存储失败: spaceId=10", storageFailure.getMessage());
+        assertEquals("disk", storageFailure.getCause().getMessage());
 
         ObjectStorage.StoredObject stored =
                 new ObjectStorage.StoredObject("obj/2", "a.txt", "text/plain", 1, "local");
@@ -286,7 +287,8 @@ class KnowledgeDocumentUploadServiceImplTest {
                 assertThrows(
                         ServiceException.class,
                         () -> service.importUrl(ACTOR, 10L, "t", "http://198.51.100.1/io"));
-        assertEquals("网页内容获取失败", importFailure.getMessage());
+        assertEquals("网页内容获取失败: spaceId=10", importFailure.getMessage());
+        assertEquals("network", importFailure.getCause().getMessage());
         doThrow(new InterruptedException("cancelled")).when(client).send(any(), any());
         assertThrows(
                 ServiceException.class,

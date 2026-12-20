@@ -95,7 +95,7 @@ class AgentExecutorCoverageTest {
                 new AgentExecutor(checkpoints)
                         .executeAgent(TENANT, DEFINITION, version(null), Map.of(), missingGraph);
         assertEquals(ExecutionStatus.FAILED, failed.getStatus());
-        assertEquals("执行异常: Agent 版本 graph 为空", failed.getErrorMessage());
+        assertEquals("执行异常: [IllegalStateException] Agent 版本 graph 为空", failed.getErrorMessage());
 
         Graph graph = graph(() -> {}, "ok", true);
         doThrow(new IllegalStateException("storage unavailable"))
@@ -108,7 +108,7 @@ class AgentExecutorCoverageTest {
                         .executeAgent(
                                 TENANT, DEFINITION, version(graph), Map.of(), checkpointFailure);
         assertEquals(ExecutionStatus.FAILED, result.getStatus());
-        assertEquals("执行异常: storage unavailable", result.getErrorMessage());
+        assertEquals("执行异常: [IllegalStateException] storage unavailable", result.getErrorMessage());
     }
 
     @Test

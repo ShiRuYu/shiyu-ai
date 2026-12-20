@@ -211,7 +211,11 @@ public class RoleServiceImpl implements RoleService {
     private boolean updateRole(ActorContext actor, Long id, RoleBO roleBO) {
         log.info("修改角色，roleIdPresent: {}", id != null);
         if (roleBO == null || roleBO.getTenantId() == null) {
-            log.warn("拒绝缺少租户的角色更新，roleIdPresent={}", id != null);
+            log.warn(
+                    "拒绝缺少租户的角色更新，roleId={}, actorUserId={}, actorTenantId={}",
+                    id,
+                    actor.userId().value(),
+                    actor.tenantId().value());
             return false;
         }
 
@@ -336,9 +340,11 @@ public class RoleServiceImpl implements RoleService {
         }
         if (!roleRepository.isRoleOwnedByTenant(roleId, tenantId)) {
             log.warn(
-                    "角色不属于当前租户作用域或已停用，roleIdPresent={}, currentTenantSelected={}",
-                    roleId != null,
-                    actor.tenantId() != null);
+                    "角色不属于当前租户作用域或已停用，roleId={}, tenantId={}, actorUserId={}, actorTenantId={}",
+                    roleId,
+                    tenantId.value(),
+                    actor.userId().value(),
+                    actor.tenantId().value());
             return false;
         }
         if (!isAssignableTenantScope(actor, tenantId)) {
@@ -347,9 +353,12 @@ public class RoleServiceImpl implements RoleService {
         for (Long userId : userIds) {
             if (!userRepository.isUserInScope(userId, actor.tenantId())) {
                 log.warn(
-                        "目标用户不属于当前租户作用域，userIdPresent={}, currentTenantSelected={}",
-                        userId != null,
-                        actor.tenantId() != null);
+                        "目标用户不属于当前租户作用域，userId={}, roleId={}, tenantId={}, actorUserId={}, actorTenantId={}",
+                        userId,
+                        roleId,
+                        tenantId.value(),
+                        actor.userId().value(),
+                        actor.tenantId().value());
                 return false;
             }
         }
@@ -391,9 +400,11 @@ public class RoleServiceImpl implements RoleService {
         }
         if (!roleRepository.isRoleOwnedByTenant(roleId, tenantId)) {
             log.warn(
-                    "角色不属于当前租户作用域或已停用，roleIdPresent={}, currentTenantSelected={}",
-                    roleId != null,
-                    actor.tenantId() != null);
+                    "角色不属于当前租户作用域或已停用，roleId={}, tenantId={}, actorUserId={}, actorTenantId={}",
+                    roleId,
+                    tenantId.value(),
+                    actor.userId().value(),
+                    actor.tenantId().value());
             return false;
         }
         if (!isAssignableTenantScope(actor, tenantId)) {
@@ -402,9 +413,12 @@ public class RoleServiceImpl implements RoleService {
         for (Long userId : userIds) {
             if (!userRepository.isUserInScope(userId, actor.tenantId())) {
                 log.warn(
-                        "目标用户不属于当前租户作用域，userIdPresent={}, currentTenantSelected={}",
-                        userId != null,
-                        actor.tenantId() != null);
+                        "目标用户不属于当前租户作用域，userId={}, roleId={}, tenantId={}, actorUserId={}, actorTenantId={}",
+                        userId,
+                        roleId,
+                        tenantId.value(),
+                        actor.userId().value(),
+                        actor.tenantId().value());
                 return false;
             }
         }

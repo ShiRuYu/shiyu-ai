@@ -4,6 +4,8 @@ import com.shiyu.ai.common.foundation.api.Result;
 import com.shiyu.ai.common.foundation.enums.BizResultCode;
 import com.shiyu.ai.common.foundation.exception.BaseBizException;
 import com.shiyu.ai.common.foundation.exception.base.BaseException;
+import com.shiyu.ai.kernel.error.DomainAccessDeniedException;
+import com.shiyu.ai.kernel.error.DomainException;
 
 import jakarta.validation.ConstraintViolationException;
 
@@ -11,6 +13,8 @@ import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindException;
 import org.springframework.validation.BindingResult;
@@ -29,6 +33,9 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 /**
  * 全局异常兜底处理器：把参数绑定/校验失败、请求格式错误、业务异常与未预期异常
  * 统一转换为 {@code Result} 失败响应，原始异常细节只记日志、不回显给客户端。
+ * 响应体业务码与文案保持不变，HTTP 状态码按错误类型真实返回（参数 400、
+ * 认证 401、权限 403、不存在 404、状态冲突 409、业务拒绝 422、系统故障 500），
+ * 使监控、网关与前端拦截器能按状态码识别失败。
  *
  * <p>异常处理优先级（数字越小越先响应）：{@code MybatisExceptionHandler}
  *（{@link Ordered#HIGHEST_PRECEDENCE}，只处理数据库专属异常）与
@@ -44,7 +51,7 @@ public class ShiYuDefaultExceptionHandler {
     /** SSE 客户端断开后响应已不可用，无法继续写入错误信息。 */
     @ExceptionHandler(AsyncRequestNotUsableException.class)
     public void clientDisconnected(AsyncRequestNotUsableException e) {
-        log.debug("客户端已断开流式响应: errorType={}", e.getClass().getSimpleName());
+        log.debug("客户端已断开流式响应: {}", e.getMessage());
     }
 
     /**
@@ -56,12 +63,10 @@ public class ShiYuDefaultExceptionHandler {
      * @return 业务码 {@code ERR_10006}（10006）的失败响应
      */
     @ExceptionHandler(BindException.class)
-    public Result<String> exception(BindException e, BindingResult bindingResult) {
-        log.warn(
-                "请求参数绑定失败: errorType={}, errorMessageLength={}",
-                e.getClass().getSimpleName(),
-                messageLength(e));
-        return Result.fail(BizResultCode.ERR_10006, getBindingResult(e, bindingResult));
+    public ResponseEntity<Result<String>> exception(BindException e, BindingResult bindingResult) {
+        String detail = getBindingResult(e, bindingResult);
+        log.warn("请求参数绑定失败: code={}, fields={}", BizResultCode.ERR_10006.getCode(), detail);
+        return respond(HttpStatus.BAD_REQUEST, Result.fail(BizResultCode.ERR_10006, detail));
     }
 
     private String getBindingResult(BindException e, BindingResult bindingResult) {
@@ -86,12 +91,14 @@ public class ShiYuDefaultExceptionHandler {
      * @return 业务码 {@code ERR_10007}（10007）的失败响应
      */
     @ExceptionHandler(ConstraintViolationException.class)
-    public Result<String> exception(ConstraintViolationException e) {
+    public ResponseEntity<Result<String>> exception(ConstraintViolationException e) {
         log.warn(
-                "请求参数校验失败: errorType={}, errorMessageLength={}",
-                e.getClass().getSimpleName(),
-                messageLength(e));
-        return Result.fail(BizResultCode.ERR_10007, "请求参数校验失败");
+                "请求参数校验失败: code={}, violations={}",
+                BizResultCode.ERR_10007.getCode(),
+                e.getConstraintViolations().stream()
+                        .map(v -> v.getPropertyPath() + ": " + v.getMessage())
+                        .toList());
+        return respond(HttpStatus.BAD_REQUEST, Result.fail(BizResultCode.ERR_10007, "请求参数校验失败"));
     }
 
     /**
@@ -101,12 +108,13 @@ public class ShiYuDefaultExceptionHandler {
      * @return 业务码 {@code BAD_REQUEST}（400）的失败响应
      */
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    public Result<String> exception(HttpMessageNotReadableException e) {
+    public ResponseEntity<Result<String>> exception(HttpMessageNotReadableException e) {
         log.warn(
-                "请求体格式不正确: errorType={}, errorMessageLength={}",
-                e.getClass().getSimpleName(),
-                messageLength(e));
-        return Result.fail(BizResultCode.BAD_REQUEST, "请求体格式不正确");
+                "请求体格式不正确: code={}, message={}, causeType={}",
+                BizResultCode.BAD_REQUEST.getCode(),
+                e.getMessage(),
+                causeType(e));
+        return respond(HttpStatus.BAD_REQUEST, Result.fail(BizResultCode.BAD_REQUEST, "请求体格式不正确"));
    }
 
    /**
@@ -119,12 +127,13 @@ public class ShiYuDefaultExceptionHandler {
        MissingServletRequestParameterException.class,
        MissingServletRequestPartException.class
    })
-   public Result<String> missingRequestPart(Exception e) {
+   public ResponseEntity<Result<String>> missingRequestPart(Exception e) {
        log.warn(
-                "请求参数缺失: errorType={}, errorMessageLength={}",
-                e.getClass().getSimpleName(),
-                messageLength(e));
-        return Result.fail(BizResultCode.BAD_REQUEST, "请求参数不完整");
+                "请求参数缺失: code={}, parameter={}, errorType={}",
+                BizResultCode.BAD_REQUEST.getCode(),
+                missingParameterName(e),
+                e.getClass().getSimpleName());
+        return respond(HttpStatus.BAD_REQUEST, Result.fail(BizResultCode.BAD_REQUEST, "请求参数不完整"));
    }
 
    /**
@@ -137,12 +146,12 @@ public class ShiYuDefaultExceptionHandler {
        HttpMediaTypeNotSupportedException.class,
        HttpMediaTypeNotAcceptableException.class
    })
-   public Result<String> unsupportedMediaType(Exception e) {
+   public ResponseEntity<Result<String>> unsupportedMediaType(Exception e) {
        log.warn(
-                "请求内容类型不正确: errorType={}, errorMessageLength={}",
-                e.getClass().getSimpleName(),
-                messageLength(e));
-        return Result.fail(BizResultCode.BAD_REQUEST, "请求内容类型不正确");
+                "请求内容类型不正确: code={}, message={}",
+                BizResultCode.BAD_REQUEST.getCode(),
+                e.getMessage());
+        return respond(HttpStatus.BAD_REQUEST, Result.fail(BizResultCode.BAD_REQUEST, "请求内容类型不正确"));
     }
 
     /**
@@ -152,8 +161,15 @@ public class ShiYuDefaultExceptionHandler {
      * @return 业务码 {@code BAD_REQUEST}（400）的失败响应
      */
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    public Result<String> exception(MethodArgumentTypeMismatchException e) {
-        return Result.fail(BizResultCode.BAD_REQUEST, "请求参数格式不正确: " + e.getName());
+    public ResponseEntity<Result<String>> exception(MethodArgumentTypeMismatchException e) {
+        log.warn(
+                "请求参数类型不匹配: code={}, parameter={}, requiredType={}",
+                BizResultCode.BAD_REQUEST.getCode(),
+                e.getName(),
+                e.getRequiredType() == null ? null : e.getRequiredType().getSimpleName());
+        return respond(
+                HttpStatus.BAD_REQUEST,
+                Result.fail(BizResultCode.BAD_REQUEST, "请求参数格式不正确: " + e.getName()));
     }
 
     /**
@@ -164,12 +180,15 @@ public class ShiYuDefaultExceptionHandler {
      * @return 状态码与消息均取自异常的失败响应
      */
     @ExceptionHandler(ResponseStatusException.class)
-    public Result<String> exception(ResponseStatusException e) {
+    public ResponseEntity<Result<String>> exception(ResponseStatusException e) {
         String message =
                 e.getReason() == null || e.getReason().isBlank()
                         ? e.getStatusCode().toString()
                         : e.getReason();
-        return Result.common(null, e.getStatusCode().value(), message, false);
+        log.warn("显式 HTTP 状态异常: status={}, reason={}", e.getStatusCode().value(), message);
+        return respond(
+                HttpStatus.valueOf(e.getStatusCode().value()),
+                Result.common(null, e.getStatusCode().value(), message, false));
     }
 
     /**
@@ -179,8 +198,12 @@ public class ShiYuDefaultExceptionHandler {
      * @return 业务码 {@code NOT_FOUND}（404）的失败响应
      */
     @ExceptionHandler(NoResourceFoundException.class)
-    public Result<String> exception(NoResourceFoundException e) {
-        return Result.fail(BizResultCode.NOT_FOUND, "资源不存在");
+    public ResponseEntity<Result<String>> exception(NoResourceFoundException e) {
+        log.warn(
+                "资源不存在: code={}, resourcePath={}",
+                BizResultCode.NOT_FOUND.getCode(),
+                e.getResourcePath());
+        return respond(HttpStatus.NOT_FOUND, Result.fail(BizResultCode.NOT_FOUND, "资源不存在"));
     }
 
     /**
@@ -190,12 +213,13 @@ public class ShiYuDefaultExceptionHandler {
      * @return 业务码 {@code FORBIDDEN}（403）的失败响应
      */
     @ExceptionHandler(SecurityException.class)
-    public Result<String> exception(SecurityException e) {
+    public ResponseEntity<Result<String>> exception(SecurityException e) {
         log.warn(
-                "安全拦截: errorType={}, errorMessageLength={}",
-                e.getClass().getSimpleName(),
-                messageLength(e));
-        return Result.fail(BizResultCode.FORBIDDEN, "无权限执行该操作");
+                "安全拦截: code={}, message={}, causeType={}",
+                BizResultCode.FORBIDDEN.getCode(),
+                e.getMessage(),
+                causeType(e));
+        return respond(HttpStatus.FORBIDDEN, Result.fail(BizResultCode.FORBIDDEN, "无权限执行该操作"));
     }
 
     /**
@@ -203,11 +227,14 @@ public class ShiYuDefaultExceptionHandler {
      * 异常消息直接作为提示回显。
      *
      * @param e 参数不合法异常
-     * @return 状态码 422 的失败响应
+     * @return 业务码与 HTTP 状态均为 422 的失败响应
      */
     @ExceptionHandler(IllegalArgumentException.class)
-    public Result<String> invalidArgument(IllegalArgumentException e) {
-        return Result.common(null, 422, e.getMessage(), false);
+    public ResponseEntity<Result<String>> invalidArgument(IllegalArgumentException e) {
+        log.warn("参数不合法: code=422, message={}, causeType={}", e.getMessage(), causeType(e));
+        return respond(
+                HttpStatus.UNPROCESSABLE_CONTENT,
+                Result.common(null, 422, e.getMessage(), false));
     }
 
     /**
@@ -215,11 +242,12 @@ public class ShiYuDefaultExceptionHandler {
      * 异常消息直接作为提示回显。
      *
      * @param e 状态冲突异常
-     * @return 状态码 409 的失败响应
+     * @return 业务码与 HTTP 状态均为 409 的失败响应
      */
     @ExceptionHandler(IllegalStateException.class)
-    public Result<String> invalidState(IllegalStateException e) {
-        return Result.common(null, 409, e.getMessage(), false);
+    public ResponseEntity<Result<String>> invalidState(IllegalStateException e) {
+        log.warn("状态冲突: code=409, message={}, causeType={}", e.getMessage(), causeType(e));
+        return respond(HttpStatus.CONFLICT, Result.common(null, 409, e.getMessage(), false));
     }
 
     /**
@@ -229,15 +257,21 @@ public class ShiYuDefaultExceptionHandler {
      * @return 业务码取自异常（缺失时 10009）的失败响应
      */
     @ExceptionHandler(BaseBizException.class)
-    public Result<String> exception(BaseBizException e) {
+    public ResponseEntity<Result<String>> exception(BaseBizException e) {
         log.warn(
-                "业务异常: errorType={}, errorMessageLength={}",
+                "业务异常: code={}, errorType={}, message={}, detail={}, causeType={},"
+                        + " causeMessage={}",
+                e.getCode(),
                 e.getClass().getSimpleName(),
-                messageLength(e));
+                e.getMessage(),
+                e.getDetailMessage(),
+                causeType(e),
+                causeMessage(e));
+        HttpStatus status = bizStatus(e);
         if (e.getCode() != null) {
-            return Result.common(null, e.getCode(), e.getMessage(), false);
+            return respond(status, Result.common(null, e.getCode(), e.getMessage(), false));
         }
-        return Result.fail(BizResultCode.ERR_10009, e.getMessage());
+        return respond(status, Result.fail(BizResultCode.ERR_10009, e.getMessage()));
     }
 
     /**
@@ -247,12 +281,14 @@ public class ShiYuDefaultExceptionHandler {
      * @return 消息取自异常的失败响应
      */
     @ExceptionHandler(BaseException.class)
-    public Result<String> exception(BaseException e) {
+    public ResponseEntity<Result<String>> exception(BaseException e) {
         log.error(
-                "已知异常: errorType={}, errorMessageLength={}",
-                e.getClass().getSimpleName(),
-                messageLength(e));
-        return Result.fail(e.getMessage());
+                "已知异常: module={}, messageCode={}, message={}",
+                e.getModule(),
+                e.getMessageCode(),
+                e.getMessage(),
+                e);
+        return respond(HttpStatus.INTERNAL_SERVER_ERROR, Result.fail(e.getMessage()));
     }
 
     /**
@@ -263,15 +299,80 @@ public class ShiYuDefaultExceptionHandler {
      * @return 业务码 {@code ERROR}（500）的失败响应
      */
     @ExceptionHandler(Exception.class)
-    public Result<String> exception(Exception e) {
-        log.error(
-                "未处理异常: errorType={}, errorMessageLength={}",
-                e.getClass().getSimpleName(),
-                messageLength(e));
-        return Result.fail(BizResultCode.ERROR, "服务器内部错误");
+    public ResponseEntity<Result<String>> exception(Exception e) {
+        log.error("未处理异常: code={}", BizResultCode.ERROR.getCode(), e);
+        return respond(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                Result.fail(BizResultCode.ERROR, "服务器内部错误"));
     }
 
-    private int messageLength(Throwable exception) {
-        return exception.getMessage() == null ? 0 : exception.getMessage().length();
+
+    /**
+     * 领域异常：稳定 code 写入响应体 error 字段供前端/调用方机器识别，message 回显；
+     * 访问拒绝映射 403，其余领域拒绝映射 422，不再落入兜底变 500 通用文案。
+     *
+     * @param e 领域异常
+     * @return 业务码为 HTTP 状态、error 为领域 code 的失败响应
+     */
+    @ExceptionHandler(DomainException.class)
+    public ResponseEntity<Result<String>> exception(DomainException e) {
+        HttpStatus status =
+                e instanceof DomainAccessDeniedException
+                        ? HttpStatus.FORBIDDEN
+                        : HttpStatus.UNPROCESSABLE_CONTENT;
+        log.warn(
+                "领域异常: code={}, status={}, message={}, causeType={}, causeMessage={}",
+                e.code(),
+                status.value(),
+                e.getMessage(),
+                causeType(e),
+                causeMessage(e));
+        return respond(
+                status, Result.common(null, status.value(), e.getMessage(), e.code(), false));
+    }
+
+    /** 以真实 HTTP 状态包装失败响应体，响应体业务码与文案不变。 */
+    private ResponseEntity<Result<String>> respond(HttpStatus status, Result<String> body) {
+        return ResponseEntity.status(status).body(body);
+    }
+
+    /**
+     * 业务异常的 HTTP 状态映射：业务码本身是 HTTP 状态时用其值；权限类业务码
+     * （11003 无权限、11004 越权）映射 403；无业务码但带根因的视为系统故障包装
+     * （如存储/登录系统异常）映射 500；其余业务拒绝映射 422。
+     */
+    private HttpStatus bizStatus(BaseBizException e) {
+        Integer code = e.getCode();
+        if (code != null && code >= 400 && code <= 599) {
+            return HttpStatus.valueOf(code);
+        }
+        if (code != null && (code == 11003 || code == 11004)) {
+            return HttpStatus.FORBIDDEN;
+        }
+        if (code == null && e.getCause() != null) {
+            return HttpStatus.INTERNAL_SERVER_ERROR;
+        }
+        return HttpStatus.UNPROCESSABLE_CONTENT;
+    }
+
+    /** 缺失参数名：普通参数与 multipart 部件分别取各自的名称字段。 */
+    private String missingParameterName(Exception e) {
+        if (e instanceof MissingServletRequestParameterException missing) {
+            return missing.getParameterName();
+        }
+        if (e instanceof MissingServletRequestPartException missing) {
+            return missing.getRequestPartName();
+        }
+        return null;
+    }
+
+    /** 根因异常类型简单名，无根因时为 null，供 warn 日志定位而不打堆栈。 */
+    private String causeType(Throwable e) {
+        return e.getCause() == null ? null : e.getCause().getClass().getSimpleName();
+    }
+
+    /** 根因异常消息，无根因时为 null。 */
+    private String causeMessage(Throwable e) {
+        return e.getCause() == null ? null : e.getCause().getMessage();
     }
 }

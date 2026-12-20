@@ -177,7 +177,8 @@ public class AiPlatformController {
                     com.shiyu.ai.common.foundation.utils.MapstructUtils.convert(
                             created, AiPlatformVO.class));
         } catch (Exception e) {
-            log.error("新增平台失败", e);
+            log.error(
+                    "新增平台失败: code={}, name={}", request.getCode(), request.getName(), e);
             return Result.fail("新增失败");
         }
     }
@@ -203,7 +204,12 @@ public class AiPlatformController {
                     com.shiyu.ai.common.foundation.utils.MapstructUtils.convert(
                             updated, AiPlatformVO.class));
         } catch (Exception e) {
-            log.error("修改平台失败", e);
+            log.error(
+                    "修改平台失败: id={}, code={}, name={}",
+                    id,
+                    request.getCode(),
+                    request.getName(),
+                    e);
             return Result.fail("修改失败");
         }
     }
@@ -223,7 +229,7 @@ public class AiPlatformController {
             modelManager.markDirty();
             return Result.success();
         } catch (Exception e) {
-            log.error("删除平台失败", e);
+            log.error("删除平台失败: id={}", id, e);
             return Result.fail("删除失败");
         }
     }
@@ -247,7 +253,7 @@ public class AiPlatformController {
                     com.shiyu.ai.common.foundation.utils.MapstructUtils.convert(
                             response, AiPlatformVO.class));
         } catch (Exception e) {
-            log.error("设置默认平台失败", e);
+            log.error("设置默认平台失败: id={}", id, e);
             return Result.fail("设置失败");
         }
     }

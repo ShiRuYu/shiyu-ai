@@ -87,11 +87,7 @@ final class AgentVersionSupport {
                                 .conditionalEdges(getMap(graphData, "conditionalEdges"))
                                 .build();
             } catch (Exception ex) {
-                log.warn(
-                        "解析图谱配置失败: versionIdPresent={}, errorType={}, errorMessageLength={}",
-                        v.getId() != null,
-                        ex.getClass().getSimpleName(),
-                        ex.getMessage() == null ? 0 : ex.getMessage().length());
+                log.warn("解析图谱配置失败: versionId={}", v.getId(), ex);
             }
         }
         return AgentVersionDetailVO.builder()

@@ -2,6 +2,7 @@ package com.shiyu.ai.agent.implementation.runtime.service;
 
 import com.shiyu.ai.agent.AgentDefinition;
 import com.shiyu.ai.agent.AgentVersion;
+import com.shiyu.ai.agent.contract.FailureSummary;
 import com.shiyu.ai.agent.contract.runtime.*;
 import com.shiyu.ai.agent.contract.node.NodeActorContext;
 import com.shiyu.ai.agent.contract.node.NodeApprovalRequiredException;
@@ -224,14 +225,12 @@ public class AgentExecutor {
                 }
                 return execution;
             }
-            execution.fail("执行异常: " + e.getMessage());
+            execution.fail("执行异常: " + FailureSummary.summarize(e));
             log.error(
-                    "Agent 执行异常: agentIdPresent={}, executionIdPresent={}, errorType={},"
-                            + " errorMessageLength={}",
-                    definition.getAgentId() != null,
-                    execution.getExecutionId() != null,
-                    e.getClass().getSimpleName(),
-                    e.getMessage() == null ? 0 : e.getMessage().length());
+                    "Agent 执行异常: agentId={}, executionId={}",
+                    definition.getAgentId(),
+                    execution.getExecutionId(),
+                    e);
         }
 
         return execution;
@@ -340,7 +339,12 @@ public class AgentExecutor {
                 }
                 return execution;
             }
-            execution.fail("恢复执行异常: " + e.getMessage());
+            execution.fail("恢复执行异常: " + FailureSummary.summarize(e));
+            log.error(
+                    "Agent 恢复执行异常: agentId={}, executionId={}",
+                    definition.getAgentId(),
+                    execution.getExecutionId(),
+                    e);
         }
 
         return execution;

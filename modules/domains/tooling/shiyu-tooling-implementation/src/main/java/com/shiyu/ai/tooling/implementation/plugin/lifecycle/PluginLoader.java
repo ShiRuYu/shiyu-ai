@@ -117,11 +117,7 @@ public class PluginLoader {
                 }
                 closeQuietly(pluginId, classLoader);
             }
-            log.error(
-                    "插件加载失败: jarPathLength={}, errorType={}, errorMessageLength={}",
-                    valueLength(jarPath),
-                    e.getClass().getSimpleName(),
-                    valueLength(e.getMessage()));
+            log.error("插件加载失败: pluginId={}, jarPath={}", pluginId, jarPath, e);
             if (descriptor != null) {
                 descriptor.setState(PluginState.FAILED);
             }
@@ -160,8 +156,9 @@ public class PluginLoader {
                         // 已安装的插件不重复加载：避免重扫时销毁运行中的旧实例，
                         // 更新插件应先卸载再重新扫描。
                         log.warn(
-                                "插件已安装，跳过重复加载: pluginIdLength={}",
-                                valueLength(descriptor.getId()));
+                                "插件已安装，跳过重复加载: pluginId={}, jar={}",
+                                descriptor.getId(),
+                                jar.getName());
                         continue;
                     }
                     Plugin plugin = loadFromJar(jar.toPath(), descriptor);
@@ -170,15 +167,9 @@ public class PluginLoader {
             } catch (SecurityException e) {
                 // 验签拒绝：原因是不含插件内容固定文案，直接记录，不静默跳过。
                 log.warn(
-                        "拒绝加载未通过校验的插件 JAR: nameLength={}, reason={}",
-                        valueLength(jar.getName()),
-                        e.getMessage());
+                        "拒绝加载未通过校验的插件 JAR: jar={}, reason={}", jar.getName(), e.getMessage());
             } catch (Exception e) {
-                log.warn(
-                        "跳过加载插件 JAR: nameLength={}, errorType={}, errorMessageLength={}",
-                        valueLength(jar.getName()),
-                        e.getClass().getSimpleName(),
-                        valueLength(e.getMessage()));
+                log.warn("跳过加载插件 JAR: jar={}", jar.getName(), e);
             }
         }
     }
@@ -215,12 +206,7 @@ public class PluginLoader {
             classLoader.close();
             log.debug("插件 ClassLoader 已关闭: {}", pluginId);
         } catch (Exception e) {
-            log.warn(
-                    "关闭插件 ClassLoader 失败: pluginIdLength={}, errorType={},"
-                            + " errorMessageLength={}",
-                    valueLength(pluginId),
-                    e.getClass().getSimpleName(),
-                    valueLength(e.getMessage()));
+            log.warn("关闭插件 ClassLoader 失败: pluginId={}", pluginId, e);
         }
     }
 
@@ -234,12 +220,7 @@ public class PluginLoader {
                         return null;
                     });
         } catch (Exception e) {
-            log.warn(
-                    "插件销毁失败（不阻断重载）: pluginIdLength={}, errorType={},"
-                            + " errorMessageLength={}",
-                    valueLength(pluginId),
-                    e.getClass().getSimpleName(),
-                    valueLength(e.getMessage()));
+            log.warn("插件销毁失败（不阻断重载）: pluginId={}", pluginId, e);
         }
     }
 
@@ -345,7 +326,4 @@ public class PluginLoader {
         return manifest.toString();
     }
 
-    private int valueLength(Object value) {
-        return value == null ? 0 : value.toString().length();
-    }
 }

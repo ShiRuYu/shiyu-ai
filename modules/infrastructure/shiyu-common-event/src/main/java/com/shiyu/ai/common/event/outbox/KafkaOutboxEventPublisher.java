@@ -95,6 +95,8 @@ public final class KafkaOutboxEventPublisher extends JdbcOutboxEventPublisher {
                 Timestamp.from(now.plusSeconds(Math.max(1, properties.getRelayLeaseSeconds())));
         for (Map<String, Object> record : fetchPendingRows(batchSize)) {
             String eventId = String.valueOf(record.get("event_id"));
+            String eventType = String.valueOf(record.get("event_type"));
+            Object previousError = record.get("last_error");
             String key = String.valueOf(record.get("tenant_id"));
             String payload = String.valueOf(record.get("payload"));
             int attempts = record.get("attempts") instanceof Number number ? number.intValue() : 0;
@@ -104,10 +106,13 @@ public final class KafkaOutboxEventPublisher extends JdbcOutboxEventPublisher {
                 continue;
             }
             if (nextAttempt <= properties.getMaxAttempts()) {
-                sendToTopic(properties.getTopic(), key, payload, eventId, nextAttempt, false);
+                sendToTopic(
+                        properties.getTopic(), key, payload, eventId, eventType,
+                        previousError, nextAttempt, false);
             } else {
                 sendToTopic(
-                        properties.getDeadLetterTopic(), key, payload, eventId, nextAttempt, true);
+                        properties.getDeadLetterTopic(), key, payload, eventId, eventType,
+                        previousError, nextAttempt, true);
             }
         }
     }
@@ -117,48 +122,78 @@ public final class KafkaOutboxEventPublisher extends JdbcOutboxEventPublisher {
             String key,
             String payload,
             String eventId,
+            String eventType,
+            Object previousError,
             int nextAttempt,
             boolean deadLetter) {
         try {
             kafka.send(topic, key, payload)
                     .whenComplete(
                             (result, error) ->
-                                    handleSendOutcome(eventId, nextAttempt, deadLetter, error));
+                                    handleSendOutcome(
+                                            eventId, eventType, previousError, nextAttempt,
+                                            deadLetter, error));
         } catch (RuntimeException sendError) {
             // send() 同步抛错（如 producer 无法获取）与异步失败同等处理，避免一次抛错打断整批 relay。
-            handleSendOutcome(eventId, nextAttempt, deadLetter, sendError);
+            handleSendOutcome(
+                    eventId, eventType, previousError, nextAttempt, deadLetter, sendError);
         }
     }
 
     private void handleSendOutcome(
-            String eventId, int nextAttempt, boolean deadLetter, Throwable error) {
+            String eventId,
+            String eventType,
+            Object previousError,
+            int nextAttempt,
+            boolean deadLetter,
+            Throwable error) {
         Instant now = Instant.now();
         if (error == null) {
             if (deadLetter) {
-                // 死信投递成功：行进死信终态（同时清空上一次的 last_error）。
-                markDeadLettered(eventId, null, now);
+                // 死信投递成功：行进死信终态，保留上一次的 last_error 根因摘要供排查。
+                markDeadLettered(
+                        eventId,
+                        previousError == null ? null : String.valueOf(previousError),
+                        now);
             } else {
                 markPublished(eventId, now);
             }
             return;
         }
-        String errorName = error.getClass().getSimpleName();
+        // Kafka 异步失败常被 CompletionException 包装，先解包到根因再记日志与落库。
+        Throwable root = unwrap(error);
+        String summary = errorSummary(error);
         if (!deadLetter) {
-            // 主 topic 失败：记错、写下次重试时间（指数退避）、释放认领。
-            markRetry(eventId, errorName, now.plusSeconds(backoffSeconds(nextAttempt)));
+            // 主 topic 失败：记日志、写下次重试时间（指数退避）、释放认领。
+            log.warn(
+                    "outbox event delivery to kafka failed, will retry: eventId={},"
+                            + " eventType={}, attempt={}",
+                    eventId,
+                    eventType,
+                    nextAttempt,
+                    root);
+            markRetry(eventId, summary, now.plusSeconds(backoffSeconds(nextAttempt)));
             return;
         }
         // 死信 topic 也失败：退避重试；耗尽后进死信终态并告警，payload 仍保留在行内供人工恢复。
         if (nextAttempt >= properties.getMaxAttempts() + properties.getDeadLetterMaxAttempts()) {
             log.error(
-                    "outbox event {} dead-letter delivery failed after {} attempts, marking"
-                            + " dead-lettered: {}",
+                    "outbox event dead-letter delivery exhausted attempts, marking"
+                            + " dead-lettered: eventId={}, eventType={}, attempts={}",
                     eventId,
+                    eventType,
                     nextAttempt,
-                    errorName);
-            markDeadLettered(eventId, errorName, now);
+                    root);
+            markDeadLettered(eventId, summary, now);
         } else {
-            markRetry(eventId, errorName, now.plusSeconds(backoffSeconds(nextAttempt)));
+            log.warn(
+                    "outbox event dead-letter delivery failed, will retry: eventId={},"
+                            + " eventType={}, attempt={}",
+                    eventId,
+                    eventType,
+                    nextAttempt,
+                    root);
+            markRetry(eventId, summary, now.plusSeconds(backoffSeconds(nextAttempt)));
         }
     }
 }

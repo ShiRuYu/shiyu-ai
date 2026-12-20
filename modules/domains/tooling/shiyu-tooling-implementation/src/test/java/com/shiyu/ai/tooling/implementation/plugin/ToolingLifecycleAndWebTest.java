@@ -76,8 +76,10 @@ class ToolingLifecycleAndWebTest {
                         throw new IllegalStateException("stop boom");
                     }
                 });
-        manager.stop("stop-broken");
-        assertEquals(PluginDescriptor.PluginState.STOPPING, stopBroken.getState());
+        assertThrows(RuntimeException.class, () -> manager.stop("stop-broken"));
+        assertEquals(PluginDescriptor.PluginState.FAILED, stopBroken.getState());
+        manager.uninstall("stop-broken");
+        assertNull(manager.getDescriptor("stop-broken"));
 
         PluginDescriptor metadata = descriptor("meta");
         assertEquals("meta", metadata.getId());

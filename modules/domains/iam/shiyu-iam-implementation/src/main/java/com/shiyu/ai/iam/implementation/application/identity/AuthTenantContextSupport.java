@@ -10,6 +10,8 @@ import com.shiyu.ai.iam.implementation.vo.TenantContextVO;
 import com.shiyu.ai.iam.implementation.vo.TenantInfoVO;
 import com.shiyu.ai.kernel.context.TenantId;
 
+import lombok.extern.slf4j.Slf4j;
+
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -29,6 +31,7 @@ import java.util.stream.Collectors;
  * 本身不写库；所有有效性判定都以当前仓储数据为准，不信任 ext_info
  * 中保存的旧状态。
  */
+@Slf4j
 public final class AuthTenantContextSupport {
     /**
      * 租户仓储，表示当前对象中的对应属性。
@@ -59,8 +62,33 @@ public final class AuthTenantContextSupport {
      * @return 解析出的映射；文本为空或解析结果为空时返回空的 LinkedHashMap
      */
     public Map<String, Object> parseExtInfo(String extInfo) {
+        return parseExtInfo(null, extInfo);
+    }
+
+    /**
+     * 同 {@link #parseExtInfo(String)}，解析失败时记 warn 带 userId 后原样抛出：
+     * 损坏的 ext_info 不能静默当空映射处理，否则随后写回会抹掉其中的
+     * tokens/sessions；失败由调用方按系统异常口径处理，堆栈在调用方日志。
+     *
+     * @param userId ext_info 所属用户标识，可为 {@code null}（调用方无此上下文时）
+     * @param extInfo ext_info 原始 JSON 文本，可为 {@code null} 或空串
+     * @return 解析出的映射；文本为空或解析结果为空时返回空的 LinkedHashMap
+     */
+    public Map<String, Object> parseExtInfo(Long userId, String extInfo) {
         if (extInfo != null && !extInfo.isEmpty()) {
-            Map<String, Object> map = JSONUtils.parseMap(extInfo);
+            Map<String, Object> map;
+            try {
+                map = JSONUtils.parseMap(extInfo);
+            } catch (RuntimeException e) {
+                log.warn(
+                        "用户 ext_info 解析失败: userId={}, extInfoLength={}, errorType={},"
+                                + " errorMessage={}",
+                        userId,
+                        extInfo.length(),
+                        e.getClass().getSimpleName(),
+                        e.getMessage());
+                throw e;
+            }
             if (map != null) {
                 return map;
             }
@@ -197,9 +225,35 @@ public final class AuthTenantContextSupport {
      * @return 当前租户标识；无任何有效归属时返回 {@code null}
      */
     public Long resolveCurrentTenantId(String extInfo, List<UserScopeRoleBO> assignments) {
+        return resolveCurrentTenantId(null, extInfo, assignments);
+    }
+
+    /**
+     * 同 {@link #resolveCurrentTenantId(String, List)}，ext_info 解析失败时记 warn
+     * 带 userId 并回退到分配推导（只读路径，容错合理）；委派判定中的仓储
+     * 系统故障不再被一并吞掉，原样向上抛由调用方区分。
+     *
+     * @param userId ext_info 所属用户标识，可为 {@code null}
+     * @param extInfo 用户 ext_info 原始 JSON 文本，可为 {@code null}
+     * @param assignments 用户的全部角色分配
+     * @return 当前租户标识；无任何有效归属时返回 {@code null}
+     */
+    public Long resolveCurrentTenantId(
+            Long userId, String extInfo, List<UserScopeRoleBO> assignments) {
         if (extInfo != null && !extInfo.isEmpty()) {
+            LoginContext context = null;
             try {
-                LoginContext context = LoginContextCodec.decode(extInfo);
+                context = LoginContextCodec.decode(extInfo);
+            } catch (RuntimeException e) {
+                log.warn(
+                        "用户 ext_info 解析失败，回退按角色分配推导当前租户: userId={},"
+                                + " extInfoLength={}, errorType={}, errorMessage={}",
+                        userId,
+                        extInfo.length(),
+                        e.getClass().getSimpleName(),
+                        e.getMessage());
+            }
+            if (context != null) {
                 Long currentTenantId = context.currentTenantId();
                 if (currentTenantId != null
                         && (hasTenantAssignment(assignments, currentTenantId)
@@ -207,7 +261,6 @@ public final class AuthTenantContextSupport {
                                         context, assignments, currentTenantId))) {
                     return currentTenantId;
                 }
-            } catch (Exception ignored) {
             }
         }
         if (assignments == null || assignments.isEmpty()) {

@@ -78,20 +78,37 @@ class UsageEventPayloadTest {
     }
 
     @Test
-    void skipsPayloadWithoutUsageShape() {
+    void payloadWithoutEventTypeOrUsageShapeThrowsInsteadOfBeingSkipped() {
         String payload =
                 """
                 {"eventId":"e-1","tenantId":{"value":7},"userId":{"value":11},
                  "correlationId":{"value":"c-1"},"occurredAt":"2026-11-27T00:00:00Z",
                  "event":{"foo":"bar"}}""";
 
-        assertNull(UsageEventPayload.parse(payload));
+        assertThrows(IllegalStateException.class, () -> UsageEventPayload.parse(payload));
     }
 
     @Test
-    void skipsBlankPayload() {
-        assertNull(UsageEventPayload.parse(null));
-        assertNull(UsageEventPayload.parse("  "));
+    void partialUsageShapeThrowsInsteadOfBeingSkipped() {
+        String missingSourceId =
+                """
+                {"eventId":"e-1","event":{"sourceType":"MODEL_INVOCATION"}}""";
+        String declaredUsageMissingSourceType =
+                """
+                {"eventId":"e-2","eventType":"governance.usage.measured",
+                 "event":{"sourceId":"s-1"}}""";
+
+        assertThrows(
+                IllegalStateException.class, () -> UsageEventPayload.parse(missingSourceId));
+        assertThrows(
+                IllegalStateException.class,
+                () -> UsageEventPayload.parse(declaredUsageMissingSourceType));
+    }
+
+    @Test
+    void blankPayloadThrowsInsteadOfBeingSkipped() {
+        assertThrows(IllegalStateException.class, () -> UsageEventPayload.parse(null));
+        assertThrows(IllegalStateException.class, () -> UsageEventPayload.parse("  "));
     }
 
     @Test

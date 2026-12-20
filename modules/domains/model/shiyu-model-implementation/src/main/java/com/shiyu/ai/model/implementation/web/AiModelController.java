@@ -183,7 +183,11 @@ public class AiModelController {
                     com.shiyu.ai.common.foundation.utils.MapstructUtils.convert(
                             created, AiModelVO.class));
         } catch (Exception e) {
-            log.error("新增模型失败", e);
+            log.error(
+                    "新增模型失败: platformId={}, modelName={}",
+                    request.getPlatformId(),
+                    request.getModelName(),
+                    e);
             return Result.fail("新增失败");
         }
     }
@@ -209,7 +213,12 @@ public class AiModelController {
                     com.shiyu.ai.common.foundation.utils.MapstructUtils.convert(
                             updated, AiModelVO.class));
         } catch (Exception e) {
-            log.error("修改模型失败", e);
+            log.error(
+                    "修改模型失败: id={}, platformId={}, modelName={}",
+                    id,
+                    request.getPlatformId(),
+                    request.getModelName(),
+                    e);
             return Result.fail("修改失败");
         }
     }
@@ -229,7 +238,7 @@ public class AiModelController {
             modelManager.markDirty();
             return Result.success();
         } catch (Exception e) {
-            log.error("删除模型失败", e);
+            log.error("删除模型失败: id={}", id, e);
             return Result.fail("删除失败");
         }
     }
@@ -249,7 +258,7 @@ public class AiModelController {
             modelManager.markDirty();
             return Result.success();
         } catch (Exception e) {
-            log.error("批量删除模型失败", e);
+            log.error("批量删除模型失败: ids={}", ids, e);
             return Result.fail("批量删除失败");
         }
     }
@@ -272,7 +281,7 @@ public class AiModelController {
                     com.shiyu.ai.common.foundation.utils.MapstructUtils.convert(
                             response, AiModelVO.class));
         } catch (Exception e) {
-            log.error("设置默认模型失败", e);
+            log.error("设置默认模型失败: id={}", id, e);
             return Result.fail("设置失败");
         }
     }

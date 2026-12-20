@@ -1,6 +1,7 @@
 package com.shiyu.ai.model.implementation.infrastructure.adapter.impl;
 
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
+import com.shiyu.ai.model.contract.model.ChatErrorCode;
 import com.shiyu.ai.model.contract.model.ChatMessage;
 import com.shiyu.ai.model.contract.model.ChatRequest;
 import com.shiyu.ai.model.contract.model.ChatResponse;
@@ -24,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Pattern;
 
 /**
  * DeepSeek 原生 HTTP 执行器：绕过 LangChain4j，直接调用 chat/completions 接口，
@@ -132,6 +134,10 @@ public final class DeepSeekHttpProvider {
                 .eventType(hasAssistantOutput ? "COMPLETED" : "FAILED")
                 .errorMessage(
                         hasAssistantOutput ? null : "DeepSeek returned no visible assistant content")
+                .errorCode(
+                        hasAssistantOutput
+                                ? null
+                                : ChatErrorCode.UPSTREAM_PROTOCOL_ERROR.code())
                 .content(content)
                 .reasoningContent(reasoning)
                 .platform(PlatformCode.DEEPSEEK.code())
@@ -165,6 +171,7 @@ public final class DeepSeekHttpProvider {
                         sink -> {
                             AtomicReference<Thread> worker =
                                     new AtomicReference<>(Thread.currentThread());
+                            AtomicReference<String> providerRequestId = new AtomicReference<>();
                             sink.onCancel(
                                     () -> {
                                         Thread thread = worker.get();
@@ -176,14 +183,15 @@ public final class DeepSeekHttpProvider {
                                         client.send(
                                                 httpRequest,
                                                 HttpResponse.BodyHandlers.ofInputStream());
+                                providerRequestId.set(
+                                        response.headers().firstValue("X-Request-ID").orElse(null));
                                 if (response.statusCode() / 100 != 2)
-                                    throw new DeepSeekProviderException(
-                                            "DeepSeek HTTP "
-                                                    + response.statusCode()
-                                                    + (response.headers()
-                                                            .firstValue("Retry-After")
-                                                            .map(v -> " retry-after=" + v)
-                                                            .orElse("")));
+                                    throw providerError(
+                                            response.statusCode(),
+                                            response.headers()
+                                                    .firstValue("Retry-After")
+                                                    .orElse(null),
+                                            readErrorBody(response.body()));
                                 Map<Integer, String> toolIds = new LinkedHashMap<>();
                                 Map<Integer, String> toolNames = new LinkedHashMap<>();
                                 Map<Integer, StringBuilder> toolArgs = new LinkedHashMap<>();
@@ -197,6 +205,7 @@ public final class DeepSeekHttpProvider {
                                 String model = resolveModel(request);
                                 String requestId =
                                         response.headers().firstValue("X-Request-ID").orElse(null);
+                                providerRequestId.set(requestId);
                                 try (BufferedReader reader =
                                         new BufferedReader(
                                                 new InputStreamReader(
@@ -216,6 +225,7 @@ public final class DeepSeekHttpProvider {
                                         }
                                         model = string(body.get("model"), model);
                                         requestId = string(body.get("id"), requestId);
+                                        providerRequestId.set(requestId);
                                         Map<String, Object> usage = map(body.get("usage"));
                                         if (!usage.isEmpty()) {
                                             prompt = number(usage.get("prompt_tokens"));
@@ -360,8 +370,10 @@ public final class DeepSeekHttpProvider {
                                         ChatResponse.builder()
                                                 .success(false)
                                                 .eventType("CANCELLED")
+                                                .errorCode(ChatErrorCode.CANCELLED.code())
                                                 .platform(PlatformCode.DEEPSEEK.code())
                                                 .model(resolveModel(request))
+                                                .providerRequestId(providerRequestId.get())
                                                 .build());
                                 sink.complete();
                             } catch (Throwable ex) {
@@ -369,9 +381,14 @@ public final class DeepSeekHttpProvider {
                                         ChatResponse.builder()
                                                 .success(false)
                                                 .eventType("FAILED")
-                                                .errorMessage("deepseek provider call failed")
+                                                .errorMessage(
+                                                        ex instanceof DeepSeekProviderException
+                                                                ? ex.getMessage()
+                                                                : "deepseek provider call failed")
+                                                .errorCode(ChatErrorCode.classify(ex).code())
                                                 .platform(PlatformCode.DEEPSEEK.code())
                                                 .model(resolveModel(request))
+                                                .providerRequestId(providerRequestId.get())
                                                 .build());
                                 sink.error(ex);
                             }
@@ -387,7 +404,8 @@ public final class DeepSeekHttpProvider {
             if (response.statusCode() / 100 != 2)
                 throw providerError(
                         response.statusCode(),
-                        response.headers().firstValue("Retry-After").orElse(null));
+                        response.headers().firstValue("Retry-After").orElse(null),
+                        response.body());
             return response;
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
@@ -572,15 +590,90 @@ public final class DeepSeekHttpProvider {
                         .sum());
     }
 
-    private static DeepSeekProviderException providerError(int status, String retryAfter) {
+    private static final int MAX_ERROR_DETAIL_LENGTH = 500;
+    private static final Pattern BEARER_TOKEN =
+            Pattern.compile("(?i)Bearer\\s+[A-Za-z0-9._~+/=-]+");
+    private static final Pattern API_KEY_VALUE =
+            Pattern.compile(
+                    "(?i)(api[_-]?key|authorization|access[_-]?token)"
+                            + "(\\s*[:=]\\s*)[^\\s,;\"}]+");
+    private static final Pattern SK_KEY = Pattern.compile("sk-[A-Za-z0-9_-]{8,}");
+
+    /**
+     * 组装上游非 2xx 异常：保留状态码与 Retry-After，并解析响应体
+     * {@code error.code/error.message}（无结构化错误时用脱敏截断的原文），
+     * 使 401/429/400 的具体原因（余额不足、模型不存在、参数非法）可定位。
+     * 消息以 {@code DeepSeek HTTP <status>} 开头，保持 ChatErrorCode 按状态码分类。
+     */
+    private static DeepSeekProviderException providerError(
+            int status, String retryAfter, String responseBody) {
+        String errorCode = null;
+        String detail = null;
+        if (responseBody != null && !responseBody.isBlank()) {
+            try {
+                Map<String, Object> body = JSONUtils.parseObject(responseBody, Map.class);
+                Object error = body == null ? null : body.get("error");
+                if (error instanceof Map<?, ?> errorMap) {
+                    errorCode = string(errorMap.get("code"));
+                    if (errorCode.isBlank()) errorCode = string(errorMap.get("type"));
+                    detail = string(errorMap.get("message"));
+                } else if (error != null) {
+                    detail = string(error);
+                }
+                if (detail == null || detail.isBlank()) {
+                    detail = string(body == null ? null : body.get("message"));
+                }
+            } catch (RuntimeException ignored) {
+                // 非 JSON 错误体走原文脱敏截断分支。
+            }
+            if (detail == null || detail.isBlank()) detail = responseBody;
+        }
+        StringBuilder message = new StringBuilder("DeepSeek HTTP ").append(status);
+        if (errorCode != null && !errorCode.isBlank()) {
+            message.append(" error.code=").append(sanitize(errorCode));
+        }
+        if (detail != null && !detail.isBlank()) {
+            message.append(" error.message=").append(sanitize(detail));
+        }
+        if (retryAfter != null && !retryAfter.isBlank()) {
+            message.append(" retry-after=").append(sanitize(retryAfter));
+        }
         return new DeepSeekProviderException(
-                "DeepSeek HTTP "
-                        + status
-                        + (retryAfter == null ? "" : " retry-after=" + retryAfter));
+                message.toString(),
+                status,
+                errorCode == null || errorCode.isBlank() ? null : sanitize(errorCode));
+    }
+
+    /** 读取流式错误响应体（上限 8KB）并关闭流；读取失败返回空串，不掩盖 HTTP 状态本身。 */
+    private static String readErrorBody(java.io.InputStream body) {
+        if (body == null) return "";
+        try (body) {
+            return new String(body.readNBytes(8192), StandardCharsets.UTF_8);
+        } catch (java.io.IOException ignored) {
+            return "";
+        }
+    }
+
+    /** 脱敏并截断上游错误详情：抹除 Bearer/sk- 密钥与 api_key 类字段值，去控制字符，上限 500 字符。 */
+    private static String sanitize(String value) {
+        String cleaned =
+                SK_KEY.matcher(
+                                API_KEY_VALUE
+                                        .matcher(
+                                                BEARER_TOKEN.matcher(value)
+                                                        .replaceAll("Bearer ***"))
+                                        .replaceAll("$1$2***"))
+                        .replaceAll("sk-***")
+                        .replaceAll("\\p{Cntrl}", " ")
+                        .trim();
+        return cleaned.length() <= MAX_ERROR_DETAIL_LENGTH
+                ? cleaned
+                : cleaned.substring(0, MAX_ERROR_DETAIL_LENGTH) + "...";
     }
 
     /**
      * DeepSeek 调用失败异常：HTTP 非 2xx、响应/SSE 帧畸形、流提前结束或请求中断时抛出。
+     * HTTP 失败时携带状态码与上游 error.code，消息含脱敏截断的上游 error.message。
      */
     public static final class DeepSeekProviderException extends RuntimeException {
         /**
@@ -588,6 +681,10 @@ public final class DeepSeekHttpProvider {
          */
         @Serial private static final long serialVersionUID = 1L;
 
+        /** 上游 HTTP 状态码；非 HTTP 失败为 0。 */
+        private final int statusCode;
+        /** 上游 error.code（脱敏后）；无结构化错误码时为 null。 */
+        private final String errorCode;
 
         /**
          * 以失败说明创建异常。
@@ -595,17 +692,43 @@ public final class DeepSeekHttpProvider {
          * @param message 失败说明，如 HTTP 状态码或流提前结束原因
          */
         public DeepSeekProviderException(String message) {
-            super(message);
+            this(message, 0, null);
         }
 
         /**
          * 以失败说明与底层原因创建异常。
          *
-         * @param message 失败说明（不含响应正文）
+         * @param message 失败说明
          * @param cause 底层异常，如 IO 或解析异常
          */
         public DeepSeekProviderException(String message, Throwable cause) {
             super(message, cause);
+            this.statusCode = 0;
+            this.errorCode = null;
+        }
+
+        private DeepSeekProviderException(String message, int statusCode, String errorCode) {
+            super(message);
+            this.statusCode = statusCode;
+            this.errorCode = errorCode;
+        }
+
+        /**
+         * 上游 HTTP 状态码，ChatErrorCode 据此分类；非 HTTP 失败为 0。
+         *
+         * @return HTTP 状态码或 0
+         */
+        public int statusCode() {
+            return statusCode;
+        }
+
+        /**
+         * 上游 error.code（脱敏后）。
+         *
+         * @return 上游错误码，无结构化错误码时为 null
+         */
+        public String errorCode() {
+            return errorCode;
         }
     }
 }

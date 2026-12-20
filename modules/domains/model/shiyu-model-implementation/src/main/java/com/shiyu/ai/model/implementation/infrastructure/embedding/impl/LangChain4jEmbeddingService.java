@@ -36,6 +36,11 @@ public class LangChain4jEmbeddingService implements EmbeddingService {
      */
     private final EmbeddingModel embeddingModel;
     /**
+     * 本地 BGE 模型加载失败原因；未尝试本地加载或加载成功时为 null。
+     * 区分「未启用 offline-models」（ClassNotFoundException）与「jar 在但加载失败」。
+     */
+    private final Throwable localModelLoadFailure;
+    /**
      * 用量事件发布器。
      */
     private final ApplicationEventPublisher eventPublisher;
@@ -50,9 +55,15 @@ public class LangChain4jEmbeddingService implements EmbeddingService {
     public LangChain4jEmbeddingService(
             ObjectProvider<EmbeddingModel> embeddingModels,
             ApplicationEventPublisher eventPublisher) {
-        this.embeddingModel =
-                embeddingModels.getIfAvailable(
-                        LangChain4jEmbeddingService::createOptionalLocalModel);
+        EmbeddingModel injected = embeddingModels.getIfAvailable();
+        if (injected != null) {
+            this.embeddingModel = injected;
+            this.localModelLoadFailure = null;
+        } else {
+            LocalModel local = loadLocalModel();
+            this.embeddingModel = local.model();
+            this.localModelLoadFailure = local.failure();
+        }
         this.eventPublisher = eventPublisher;
         log.info("EmbeddingService 初始化完成, 维度={}", modelDimension(this.embeddingModel));
     }
@@ -62,9 +73,14 @@ public class LangChain4jEmbeddingService implements EmbeddingService {
      * 无参构造（手动测试用）：只尝试本地 BGE 模型，事件发布为空操作。
      */
     public LangChain4jEmbeddingService() {
-        this.embeddingModel = createOptionalLocalModel();
+        LocalModel local = loadLocalModel();
+        this.embeddingModel = local.model();
+        this.localModelLoadFailure = local.failure();
         this.eventPublisher = event -> {};
     }
+
+    /** 本地模型加载结果：model 与 failure 至多一个非 null。 */
+    private record LocalModel(EmbeddingModel model, Throwable failure) {}
 
     /**
      * 将单条文本向量化并发布用量事件（不带用户维度）。
@@ -176,20 +192,38 @@ public class LangChain4jEmbeddingService implements EmbeddingService {
     }
 
     private void requireModel() {
-        if (embeddingModel == null) {
+        if (embeddingModel != null) return;
+        if (localModelLoadFailure != null
+                && !(localModelLoadFailure instanceof ClassNotFoundException)) {
             throw new IllegalStateException(
-                    "EmbeddingModel is not configured; enable a cloud provider or offline-models");
+                    "local BGE embedding model failed to load ("
+                            + localModelLoadFailure.getClass().getSimpleName()
+                            + ": "
+                            + localModelLoadFailure.getMessage()
+                            + "); check the offline-models dependency or enable a cloud provider",
+                    localModelLoadFailure);
         }
+        throw new IllegalStateException(
+                "EmbeddingModel is not configured; enable a cloud provider or offline-models");
     }
 
-    private static EmbeddingModel createOptionalLocalModel() {
+    /**
+     * 反射加载本地 BGE-small-zh-v1.5 ONNX 模型；失败不阻断启动，但打 warn 带异常并保留原因，
+     * 避免 jar 缺失/版本不兼容时只剩「not configured」无从定位。
+     */
+    private static LocalModel loadLocalModel() {
         try {
             Class<?> type =
                     Class.forName(
                             "dev.langchain4j.model.embedding.onnx.bgesmallzhv15.BgeSmallZhV15EmbeddingModel");
-            return (EmbeddingModel) type.getDeclaredConstructor().newInstance();
+            return new LocalModel(
+                    (EmbeddingModel) type.getDeclaredConstructor().newInstance(), null);
         } catch (ReflectiveOperationException | LinkageError exception) {
-            return null;
+            log.warn(
+                    "本地 BGE embedding 模型加载失败，embedding 不可用"
+                            + "（未启用 offline-models 时为预期）",
+                    exception);
+            return new LocalModel(null, exception);
         }
     }
 

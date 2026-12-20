@@ -13,6 +13,8 @@ import com.shiyu.ai.conversation.implementation.domain.port.GenerationRepository
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.TenantScope;
 
+import lombok.extern.slf4j.Slf4j;
+
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -34,6 +36,7 @@ import javax.sql.DataSource;
  * 未终结生成在 CHAT_GENERATION_ACTIVE 占位以保证同一输入消息至多一个活动生成；
  * 生成事件不单独建表，映射后写入关联 AI run 的事件流；另负责超时生成的扫描回收。
  */
+@Slf4j
 @Component
 public class JdbcGenerationRepository implements GenerationRepository {
     /**
@@ -356,7 +359,16 @@ public class JdbcGenerationRepository implements GenerationRepository {
                             "{\"errorCode\":\"SERVICE_RESTART\"}",
                             true);
                 }
-            } catch (RuntimeException ignored) {
+            } catch (RuntimeException recoveryFailure) {
+                log.warn(
+                        "服务重启恢复时 runtime 终态更新失败 generationId={} conversationId={}"
+                                + " runtimeRunId={} tenantId={} ownerUserId={}",
+                        failed.id(),
+                        failed.conversationId(),
+                        failed.runtimeRunId(),
+                        abandoned.tenantId(),
+                        abandoned.ownerUserId(),
+                        recoveryFailure);
             }
         }
         return Optional.of(

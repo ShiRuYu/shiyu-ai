@@ -52,7 +52,7 @@ public abstract class AbstractModelAdapter implements ModelAdapter {
      * 取同步聊天模型：模型名为空时回退平台默认模型，实例按模型名缓存复用。
      *
      * @param modelName 模型名；为 null 或空白时用 {@link #getDefaultModelName()}
-     * @return 同步聊天模型；子类未配置凭据时可能为 null
+     * @return 同步聊天模型；子类未配置凭据时抛 IllegalStateException
      * @throws IllegalStateException 模型名与默认模型均为空时抛出
      */
     @Override
@@ -80,7 +80,7 @@ public abstract class AbstractModelAdapter implements ModelAdapter {
      *
      * @param config 动态平台配置，可为 null
      * @param modelName 要创建的模型名
-     * @return 新建的同步聊天模型；子类未配置凭据时可能为 null
+     * @return 新建的同步聊天模型；子类未配置凭据时抛 IllegalStateException
      * @throws IllegalStateException 配置校验不通过时抛出
      */
     public ChatModel createChatModel(PlatformConfig config, String modelName) {
@@ -101,7 +101,7 @@ public abstract class AbstractModelAdapter implements ModelAdapter {
      * 取流式聊天模型：模型名为空或为 {@code default} 时回退平台默认模型，实例按模型名缓存复用。
      *
      * @param modelName 模型名；为 null、空白或 {@code default} 时用 {@link #getDefaultModelName()}
-     * @return 流式聊天模型；子类未配置凭据时可能为 null
+     * @return 流式聊天模型；子类未配置凭据时抛 IllegalStateException
      * @throws IllegalStateException 模型名与默认模型均为空时抛出
      */
     @Override
@@ -129,7 +129,7 @@ public abstract class AbstractModelAdapter implements ModelAdapter {
      *
      * @param config 动态平台配置，可为 null
      * @param modelName 要创建的模型名
-     * @return 新建的流式聊天模型；子类未配置凭据时可能为 null
+     * @return 新建的流式聊天模型；子类未配置凭据时抛 IllegalStateException
      * @throws IllegalStateException 配置校验不通过时抛出
      */
     public StreamingChatModel createStreamingChatModel(PlatformConfig config, String modelName) {
@@ -150,7 +150,7 @@ public abstract class AbstractModelAdapter implements ModelAdapter {
      * 子类按自身配置（Base URL、凭据、默认参数）构建同步聊天模型。
      *
      * @param modelName 已解析的非空模型名
-     * @return 同步聊天模型；凭据或地址未配置时返回 null
+     * @return 同步聊天模型；凭据或地址未配置时抛 IllegalStateException
      */
     protected abstract ChatModel createChatModel(String modelName);
 
@@ -158,7 +158,7 @@ public abstract class AbstractModelAdapter implements ModelAdapter {
      * 子类按自身配置构建流式聊天模型，流式 HTTP 客户端须支持取消。
      *
      * @param modelName 已解析的非空模型名
-     * @return 流式聊天模型；凭据或地址未配置时返回 null
+     * @return 流式聊天模型；凭据或地址未配置时抛 IllegalStateException
      */
     protected abstract StreamingChatModel createStreamingChatModel(String modelName);
 
@@ -167,7 +167,7 @@ public abstract class AbstractModelAdapter implements ModelAdapter {
      *
      * @param config 已通过 {@link #validateConfig(PlatformConfig)} 校验的平台配置
      * @param modelName 要创建的模型名
-     * @return 同步聊天模型；配置缺少凭据或地址时返回 null
+     * @return 同步聊天模型；配置缺少凭据或地址时抛 IllegalStateException
      */
     protected abstract ChatModel createChatModelWithConfig(PlatformConfig config, String modelName);
 
@@ -176,7 +176,7 @@ public abstract class AbstractModelAdapter implements ModelAdapter {
      *
      * @param config 已通过 {@link #validateConfig(PlatformConfig)} 校验的平台配置
      * @param modelName 要创建的模型名
-     * @return 流式聊天模型；配置缺少凭据或地址时返回 null
+     * @return 流式聊天模型；配置缺少凭据或地址时抛 IllegalStateException
      */
     protected abstract StreamingChatModel createStreamingChatModelWithConfig(
             PlatformConfig config, String modelName);

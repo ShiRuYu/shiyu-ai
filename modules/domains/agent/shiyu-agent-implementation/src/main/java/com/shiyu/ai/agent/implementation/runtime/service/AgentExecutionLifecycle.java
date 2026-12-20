@@ -3,6 +3,7 @@ import com.shiyu.ai.agent.implementation.runtime.port.AgentRuntimeStateStore;
 
 import com.shiyu.ai.agent.AgentDefinition;
 import com.shiyu.ai.agent.AgentVersion;
+import com.shiyu.ai.agent.contract.FailureSummary;
 import com.shiyu.ai.agent.contract.runtime.*;
 import com.shiyu.ai.agent.contract.node.NodeActorContext;
 import com.shiyu.ai.agent.implementation.cache.AgentCacheManager;
@@ -141,7 +142,7 @@ final class AgentExecutionLifecycle {
                 } else if (execution.getStatus() == ExecutionStatus.COMPLETED) {
                     result = stateStore.save(actor, execution);
                 } else {
-                    boolean failed = execution.fail(e.getMessage());
+                    boolean failed = execution.fail(FailureSummary.summarize(e));
                     try {
                         result = stateStore.save(actor, execution);
                         stateStore.effective(actor, result);
@@ -331,7 +332,7 @@ final class AgentExecutionLifecycle {
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new IllegalStateException("等待执行线程退出被中断: " + executionId);
+            throw new IllegalStateException("等待执行线程退出被中断: " + executionId, e);
         }
         if (executionWorkers.get(executionId) == worker && worker.isAlive()) {
             throw new IllegalStateException("执行仍在停止中，请稍后重试恢复: " + executionId);
@@ -606,7 +607,7 @@ final class AgentExecutionLifecycle {
             return runtimeRun;
         } catch (RuntimeException failure) {
             execution.refreshState();
-            boolean failed = execution.fail(failure.getMessage());
+            boolean failed = execution.fail(FailureSummary.summarize(failure));
             try {
                 stateStore.save(actor, execution);
             } catch (RuntimeException cleanupFailure) {

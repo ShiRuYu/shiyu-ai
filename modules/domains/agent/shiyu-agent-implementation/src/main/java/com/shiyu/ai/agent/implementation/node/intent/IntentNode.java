@@ -146,7 +146,20 @@ public class IntentNode extends BaseNode {
             // 3. 构建输出结果
             NodeOutput output = new NodeOutput();
             output.setSuccess(result.success());
-            output.setMsg(result.success() ? "意图识别成功" : "意图识别失败，请稍后重试");
+            output.setMsg(
+                    result.success()
+                            ? "意图识别成功"
+                            : failureMessage("意图识别失败，请稍后重试", result.errorMessage()));
+            if (!result.success()) {
+                log.error(
+                        "意图识别失败: agentId={}, category={}, platform={}, model={},"
+                                + " errorMessage={}",
+                        agentId,
+                        category,
+                        platform,
+                        modelName,
+                        result.errorMessage());
+            }
 
             // 4. 添加识别结果到输出（路由由条件边从 IntentDefinitionFactory 驱动）
             output.addData(FieldKey.INTENT_CODE, result.intentCode());

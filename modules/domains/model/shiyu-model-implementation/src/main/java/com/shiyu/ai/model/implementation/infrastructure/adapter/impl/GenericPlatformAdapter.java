@@ -18,7 +18,8 @@ import java.time.Duration;
  * 连接任意兼容端点（OpenAI、OpenRouter、硅基流动等），平台差异只在代码、地址与凭据。
  *
  * <p>固定参数：temperature 0.7、maxTokens 4096、超时 60 秒、返回 thinking、
- * 允许并行工具调用；流式客户端可取消。API Key 未配置时建模型返回 null。
+ * 允许并行工具调用；流式客户端可取消。API Key 未配置时建模型抛
+ * IllegalStateException（带平台与模型名），不再返回 null 让上层猜原因。
  */
 @Slf4j
 public class GenericPlatformAdapter extends AbstractModelAdapter {
@@ -94,13 +95,15 @@ public class GenericPlatformAdapter extends AbstractModelAdapter {
      * 用适配器自身地址与凭据构建同步 OpenAI 兼容模型（温度 0.7、maxTokens 4096、超时 60 秒）。
      *
      * @param modelName 已解析的模型名
-     * @return 同步聊天模型；API Key 未配置时为 null
+     * @return 同步聊天模型
+     * @throws IllegalStateException API Key 未配置时抛出，消息带平台与模型名
      */
     @Override
     protected ChatModel createChatModel(String modelName) {
         if (!isApiKeyConfigured(apiKey)) {
-            log.warn("{} API Key 未配置", platformType);
-            return null;
+            log.warn("{} API Key 未配置，无法创建模型 {}", platformType, modelName);
+            throw new IllegalStateException(
+                    platformType + " API key is not configured for model " + modelName);
         }
         OpenAiChatModel.OpenAiChatModelBuilder builder =
                 OpenAiChatModel.builder()
@@ -120,13 +123,15 @@ public class GenericPlatformAdapter extends AbstractModelAdapter {
      * 用适配器自身地址与凭据构建流式 OpenAI 兼容模型，HTTP 客户端支持取消，工具调用 id 累积拼接。
      *
      * @param modelName 已解析的模型名
-     * @return 流式聊天模型；API Key 未配置时为 null
+     * @return 流式聊天模型
+     * @throws IllegalStateException API Key 未配置时抛出，消息带平台与模型名
      */
     @Override
     protected StreamingChatModel createStreamingChatModel(String modelName) {
         if (!isApiKeyConfigured(apiKey)) {
-            log.warn("{} API Key 未配置", platformType);
-            return null;
+            log.warn("{} API Key 未配置，无法创建模型 {}", platformType, modelName);
+            throw new IllegalStateException(
+                    platformType + " API key is not configured for model " + modelName);
         }
         OpenAiStreamingChatModel.OpenAiStreamingChatModelBuilder builder =
                 OpenAiStreamingChatModel.builder()
@@ -168,13 +173,18 @@ public class GenericPlatformAdapter extends AbstractModelAdapter {
      *
      * @param config 动态平台配置
      * @param modelName 要创建的模型名
-     * @return 同步聊天模型；配置未带 API Key 时为 null
+     * @return 同步聊天模型
+     * @throws IllegalStateException 配置未带 API Key 时抛出，消息带平台与模型名
      */
     @Override
     protected ChatModel createChatModelWithConfig(PlatformConfig config, String modelName) {
         if (!config.isApiKeyConfigured()) {
-            log.warn("{} API Key 未配置", platformType);
-            return null;
+            log.warn(
+                    "{} 动态配置 API Key 未配置，无法创建模型 {}", platformType, modelName);
+            throw new IllegalStateException(
+                    platformType
+                            + " API key is not configured in platform config for model "
+                            + modelName);
         }
         OpenAiChatModel.OpenAiChatModelBuilder builder =
                 OpenAiChatModel.builder()
@@ -198,14 +208,19 @@ public class GenericPlatformAdapter extends AbstractModelAdapter {
      *
      * @param config 动态平台配置
      * @param modelName 要创建的模型名
-     * @return 流式聊天模型；配置未带 API Key 时为 null
+     * @return 流式聊天模型
+     * @throws IllegalStateException 配置未带 API Key 时抛出，消息带平台与模型名
      */
     @Override
     protected StreamingChatModel createStreamingChatModelWithConfig(
             PlatformConfig config, String modelName) {
         if (!config.isApiKeyConfigured()) {
-            log.warn("{} API Key 未配置", platformType);
-            return null;
+            log.warn(
+                    "{} 动态配置 API Key 未配置，无法创建模型 {}", platformType, modelName);
+            throw new IllegalStateException(
+                    platformType
+                            + " API key is not configured in platform config for model "
+                            + modelName);
         }
         OpenAiStreamingChatModel.OpenAiStreamingChatModelBuilder builder =
                 OpenAiStreamingChatModel.builder()

@@ -64,15 +64,20 @@ public class InMemoryVerificationCodeService implements VerificationCodeService 
     public void init() {
         cleanupScheduler.scheduleAtFixedRate(
                 () -> {
-                    long now = System.currentTimeMillis();
-                    codeStore.entrySet().removeIf(e -> e.getValue().isExpired(now));
-                    attemptCount
-                            .keySet()
-                            .removeIf(
-                                    key -> {
-                                        CodeData data = codeStore.get(key);
-                                        return data == null || data.isExpired(now);
-                                    });
+                    try {
+                        long now = System.currentTimeMillis();
+                        codeStore.entrySet().removeIf(e -> e.getValue().isExpired(now));
+                        attemptCount
+                                .keySet()
+                                .removeIf(
+                                        key -> {
+                                            CodeData data = codeStore.get(key);
+                                            return data == null || data.isExpired(now);
+                                        });
+                    } catch (Exception e) {
+                        // 周期任务抛错会让后续执行全部取消，必须在这里兜住并留堆栈。
+                        log.error("过期验证码清理失败", e);
+                    }
                 },
                 5,
                 5,
@@ -124,7 +129,7 @@ public class InMemoryVerificationCodeService implements VerificationCodeService 
             codeStore.remove(key);
             throw e;
         }
-        log.info("验证码已发送: channel={}, recipientPresent={}", channel, true);
+        log.info("验证码已发送: channel={}", channel);
     }
 
     @Override

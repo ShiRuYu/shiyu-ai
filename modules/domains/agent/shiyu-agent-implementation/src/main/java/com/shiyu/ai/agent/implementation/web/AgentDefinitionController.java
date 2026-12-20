@@ -111,10 +111,7 @@ public class AgentDefinitionController {
             AgentVO vo = agentAdminService.create(actor(), request);
             return Result.success(vo);
         } catch (Exception e) {
-            log.error(
-                    "新增Agent失败: errorType={}, errorMessageLength={}",
-                    e.getClass().getSimpleName(),
-                    e.getMessage() == null ? 0 : e.getMessage().length());
+            log.error("新增Agent失败: agentId={}", request.getAgentId(), e);
             return Result.fail("新增失败");
         }
     }
@@ -134,10 +131,7 @@ public class AgentDefinitionController {
             AgentVO vo = agentAdminService.update(actor(), id, request);
             return Result.success(vo);
         } catch (Exception e) {
-            log.error(
-                    "修改Agent失败: errorType={}, errorMessageLength={}",
-                    e.getClass().getSimpleName(),
-                    e.getMessage() == null ? 0 : e.getMessage().length());
+            log.error("修改Agent失败: id={}", id, e);
             return Result.fail("修改失败");
         }
     }
@@ -156,10 +150,7 @@ public class AgentDefinitionController {
             agentAdminService.deleteById(actor(), id);
             return Result.success();
         } catch (Exception e) {
-            log.error(
-                    "删除Agent失败: errorType={}, errorMessageLength={}",
-                    e.getClass().getSimpleName(),
-                    e.getMessage() == null ? 0 : e.getMessage().length());
+            log.error("删除Agent失败: id={}", id, e);
             return Result.fail("删除失败");
         }
     }
@@ -181,10 +172,7 @@ public class AgentDefinitionController {
             agentAdminService.update(actor(), id, request);
             return Result.success();
         } catch (Exception e) {
-            log.error(
-                    "更新Agent状态失败: errorType={}, errorMessageLength={}",
-                    e.getClass().getSimpleName(),
-                    e.getMessage() == null ? 0 : e.getMessage().length());
+            log.error("更新Agent状态失败: id={}, status={}", id, status, e);
             return Result.fail("更新失败");
         }
     }
@@ -245,11 +233,7 @@ public class AgentDefinitionController {
             agentService.registerAgent(actor(), definition);
             return Result.success(Map.of("agentId", request.getAgentId()));
         } catch (Exception e) {
-            log.error(
-                    "Agent 注册失败：agentIdPresent={}, errorType={}, errorMessageLength={}",
-                    request.getAgentId() != null,
-                    e.getClass().getSimpleName(),
-                    e.getMessage() == null ? 0 : e.getMessage().length());
+            log.error("Agent 注册失败：agentId={}", request.getAgentId(), e);
             return Result.fail("Agent 注册失败");
         }
     }

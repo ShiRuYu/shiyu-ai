@@ -6,6 +6,7 @@ import com.shiyu.ai.kernel.context.UserId;
 import com.shiyu.ai.model.contract.api.ChatEngine;
 import com.shiyu.ai.model.contract.model.ChatMessage;
 import com.shiyu.ai.model.contract.model.ChatRequest;
+import com.shiyu.ai.model.contract.model.ChatErrorCode;
 import com.shiyu.ai.model.contract.model.ChatResponse;
 import com.shiyu.ai.model.implementation.domain.event.ModelCallEvent;
 import com.shiyu.ai.model.implementation.infrastructure.chat.cancellation.ProviderRequestCancellation;
@@ -116,7 +117,7 @@ public class ChatEngineImpl implements ChatEngine {
     @Override
     public ChatResponse chat(com.shiyu.ai.model.contract.model.ChatRequest request) {
         String error = validate(request);
-        if (error != null) return error(error, request);
+        if (error != null) return error(error, request, ChatErrorCode.VALIDATION_ERROR);
         return TenantScope.withTenant(new TenantId(request.getTenantId()),
                 () -> chatForTenant(request));
     }
@@ -136,10 +137,15 @@ public class ChatEngineImpl implements ChatEngine {
                 return routedChat(request, started);
             } catch (Exception ex) {
                 log.error(
-                        "model route failed route={} errorCode={}",
+                        "model route failed route={} tenantId={} generationRunId={}"
+                                + " platform={} model={}",
                         request.getModelRouteId(),
-                        ex.getClass().getSimpleName());
-                return error("model call failed", request);
+                        request.getTenantId(),
+                        request.getGenerationRunId(),
+                        request.getPlatform(),
+                        request.getModel(),
+                        ex);
+                return error("model call failed", request, ChatErrorCode.classify(ex));
             }
         }
         try {
@@ -147,11 +153,13 @@ public class ChatEngineImpl implements ChatEngine {
             return executeSync(resolved, started);
         } catch (Exception ex) {
             log.error(
-                    "model chat failed platform={} model={} errorCode={}",
+                    "model chat failed platform={} model={} tenantId={} generationRunId={}",
                     request.getPlatform(),
                     request.getModel(),
-                    ex.getClass().getSimpleName());
-            return error("model call failed", request);
+                    request.getTenantId(),
+                    request.getGenerationRunId(),
+                    ex);
+            return error("model call failed", request, ChatErrorCode.classify(ex));
         }
     }
 
@@ -174,7 +182,12 @@ public class ChatEngineImpl implements ChatEngine {
             return response;
         }
         ChatModel model = adapter.getChatModel(resolved.getModel());
-        if (model == null) throw new IllegalStateException("model is unavailable");
+        if (model == null)
+            throw new IllegalStateException(
+                    "model is unavailable: platform="
+                            + resolved.getPlatform()
+                            + " model="
+                            + resolved.getModel());
         dev.langchain4j.model.chat.response.ChatResponse response =
                 model.chat(nativeRequest(resolved));
         TokenUsage usage = response.tokenUsage();
@@ -268,13 +281,28 @@ public class ChatEngineImpl implements ChatEngine {
                                             event -> {
                                                 if ("USAGE".equals(event.getEventType()))
                                                     publishUsageValues(resolved, event, started);
-                                            });
+                                            })
+                                    .doOnError(
+                                            streamError ->
+                                                    log.error(
+                                                            "model stream failed platform={}"
+                                                                    + " model={} tenantId={}"
+                                                                    + " generationRunId={}",
+                                                            resolved.getPlatform(),
+                                                            resolved.getModel(),
+                                                            request.getTenantId(),
+                                                            request.getGenerationRunId(),
+                                                            streamError));
                         }
                         StreamingChatModel model =
                                 adapter.getStreamingChatModel(resolved.getModel());
                         if (model == null)
                             return Flux.error(
-                                    new IllegalStateException("streaming model is unavailable"));
+                                    new IllegalStateException(
+                                            "streaming model is unavailable: platform="
+                                                    + resolved.getPlatform()
+                                                    + " model="
+                                                    + resolved.getModel()));
                         String actual = resolved.getModel();
                         sink.tryEmitNext(
                                 ChatResponse.builder()
@@ -455,11 +483,22 @@ public class ChatEngineImpl implements ChatEngine {
                                      */
                                     @Override
                                     public void onError(Throwable throwable) {
+                                        log.error(
+                                                "model stream failed platform={} model={}"
+                                                        + " tenantId={} generationRunId={}",
+                                                resolved.getPlatform(),
+                                                actual,
+                                                request.getTenantId(),
+                                                request.getGenerationRunId(),
+                                                throwable);
                                         sink.tryEmitNext(
                                                 ChatResponse.builder()
                                                         .success(false)
                                                         .eventType("FAILED")
                                                         .errorMessage("model call failed")
+                                                        .errorCode(
+                                                                ChatErrorCode.classify(throwable)
+                                                                        .code())
                                                         .platform(request.getPlatform())
                                                         .model(actual)
                                                         .build());
@@ -470,6 +509,14 @@ public class ChatEngineImpl implements ChatEngine {
                             cancellationScope.close();
                         }
                     } catch (Throwable throwable) {
+                        log.error(
+                                "model stream failed platform={} model={} tenantId={}"
+                                        + " generationRunId={}",
+                                request.getPlatform(),
+                                request.getModel(),
+                                request.getTenantId(),
+                                request.getGenerationRunId(),
+                                throwable);
                         sink.tryEmitError(throwable);
                     }
                     return sink.asFlux()
@@ -494,24 +541,36 @@ public class ChatEngineImpl implements ChatEngine {
         ModelRoutePolicy policy = modelRouter.requirePolicy(request.getModelRouteId(), tenantId);
         java.util.concurrent.atomic.AtomicBoolean visibleOutput =
                 new java.util.concurrent.atomic.AtomicBoolean();
-        java.util.function.Function<Integer, Flux<ChatResponse>> attempt =
-                new java.util.function.Function<>() {
+        java.util.function.BiFunction<Integer, List<Throwable>, Flux<ChatResponse>> attempt =
+                new java.util.function.BiFunction<>() {
                     /**
                      * 从第 index 个候选起尝试流式调用：熔断探测名额拿不到或未出可见输出即失败时，
                      * 策略允许 fallback 则递归试下一候选；已发出 DELTA/REASONING_DELTA/TOOL_CALL 后失败不再切换。
+                     * 每候选失败打 warn 并记入 failures，终局异常以 suppressed 汇总前序失败。
                      *
                      * @param index 候选下标
+                     * @param failures 前序候选失败（按尝试顺序）
                      * @return 该候选（或后续 fallback 候选）的流式事件
                      */
                     @Override
-                    public Flux<ChatResponse> apply(Integer index) {
+                    public Flux<ChatResponse> apply(Integer index, List<Throwable> failures) {
                         ModelProviderCapabilities candidate = candidates.get(index);
                         if (!modelRouter.tryAcquire(tenantId, candidate)) {
+                            log.warn(
+                                    "model route stream candidate skipped (circuit probe busy)"
+                                            + " route={} tenantId={} provider={} model={}",
+                                    request.getModelRouteId(),
+                                    request.getTenantId(),
+                                    candidate.provider(),
+                                    candidate.model());
                             if (policy.fallbackOnError() && index + 1 < candidates.size())
-                                return apply(index + 1);
+                                return apply(index + 1, failures);
                             return Flux.error(
-                                    new IllegalStateException(
-                                            "no healthy model matches required capabilities"));
+                                    withSuppressed(
+                                            new IllegalStateException(
+                                                    "no healthy model matches required"
+                                                            + " capabilities"),
+                                            failures));
                         }
                         ChatRequest routedRequest =
                                 routeRequest(request, candidate, policy, true);
@@ -529,24 +588,55 @@ public class ChatEngineImpl implements ChatEngine {
                                                         visibleOutput.set(true);
                                                 })
                                         .doOnError(
-                                                error ->
-                                                        modelRouter.markFailure(
-                                                                tenantId,
-                                                                candidate.provider(),
-                                                                candidate.model(),
-                                                                error.getClass().getSimpleName()))
-                                                        .doOnComplete(
-                                                                () ->
-                                                                        modelRouter.markSuccess(
-                                                                                tenantId, candidate));
+                                                error -> {
+                                                    log.warn(
+                                                            "model route stream candidate failed"
+                                                                    + " route={} tenantId={}"
+                                                                    + " provider={} model={}"
+                                                                    + " errorCode={}",
+                                                            request.getModelRouteId(),
+                                                            request.getTenantId(),
+                                                            candidate.provider(),
+                                                            candidate.model(),
+                                                            ChatErrorCode.classify(error).code(),
+                                                            error);
+                                                    modelRouter.markFailure(
+                                                            tenantId,
+                                                            candidate.provider(),
+                                                            candidate.model(),
+                                                            ChatErrorCode.classify(error).code());
+                                                })
+                                        .doOnComplete(
+                                                () ->
+                                                        modelRouter.markSuccess(
+                                                                tenantId, candidate));
                         if (!policy.fallbackOnError() || index + 1 >= candidates.size())
-                            return current;
+                            return current.onErrorResume(
+                                    error -> Flux.error(withSuppressed(error, failures)));
                         return current.onErrorResume(
-                                error ->
-                                        visibleOutput.get() ? Flux.error(error) : apply(index + 1));
+                                error -> {
+                                    if (visibleOutput.get()) {
+                                        return Flux.error(withSuppressed(error, failures));
+                                    }
+                                    List<Throwable> nextFailures =
+                                            new java.util.ArrayList<>(failures);
+                                    nextFailures.add(error);
+                                    return apply(index + 1, nextFailures);
+                                });
                     }
                 };
-        return attempt.apply(0);
+        return attempt.apply(0, List.of());
+    }
+
+    /** 把前序候选失败以 suppressed 附到终局异常上（跳过自身与重复），返回原异常。 */
+    private static Throwable withSuppressed(Throwable error, List<Throwable> failures) {
+        for (Throwable failure : failures) {
+            if (failure != error
+                    && !java.util.Arrays.asList(error.getSuppressed()).contains(failure)) {
+                error.addSuppressed(failure);
+            }
+        }
+        return error;
     }
 
     private Flux<ChatResponse> routeTimeout(Flux<ChatResponse> source, int timeoutMs) {
@@ -737,11 +827,12 @@ public class ChatEngineImpl implements ChatEngine {
         return null;
     }
 
-    private ChatResponse error(String message, ChatRequest request) {
+    private ChatResponse error(String message, ChatRequest request, ChatErrorCode errorCode) {
         return ChatResponse.builder()
                 .success(false)
                 .eventType("FAILED")
                 .errorMessage(message)
+                .errorCode(errorCode.code())
                 .platform(request == null ? null : request.getPlatform())
                 .model(request == null ? null : request.getModel())
                 .build();

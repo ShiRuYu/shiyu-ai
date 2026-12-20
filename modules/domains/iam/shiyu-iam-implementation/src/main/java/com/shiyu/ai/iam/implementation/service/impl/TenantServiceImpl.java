@@ -175,7 +175,7 @@ public class TenantServiceImpl implements TenantService {
                 tenantBO.getName() != null);
 
         if (tenantRepository.existsByCode(tenantBO.getCode(), null)) {
-            log.warn("租户编码已存在，codePresent={}", tenantBO.getCode() != null);
+            log.warn("租户编码已存在，code={}", tenantBO.getCode());
             return false;
         }
 
@@ -187,7 +187,11 @@ public class TenantServiceImpl implements TenantService {
         if (tenantBO.getParentId() == null) {
             tenantBO.setParentId(currentTenantId);
         } else if (!canAccessTenant(actor, toTenantId(tenantBO.getParentId()))) {
-            log.warn("不能在当前作用域之外创建子租户，parentIdPresent={}", tenantBO.getParentId() != null);
+            log.warn(
+                    "不能在当前作用域之外创建子租户，parentId={}, actorUserId={}, actorTenantId={}",
+                    tenantBO.getParentId(),
+                    actor.userId().value(),
+                    actor.tenantId().value());
             return false;
         }
 
@@ -221,7 +225,7 @@ public class TenantServiceImpl implements TenantService {
 
         if (tenantBO.getCode() != null && !tenantBO.getCode().equals(existing.getCode())) {
             if (tenantRepository.existsByCode(tenantBO.getCode(), id.value())) {
-                log.warn("租户编码已存在，codePresent={}", tenantBO.getCode() != null);
+                log.warn("租户编码已存在，code={}", tenantBO.getCode());
                 return false;
             }
         }

@@ -68,8 +68,9 @@ public class ReportAgent {
 
         if (!resp.isSuccess()) {
             log.error(
-                    "ReportAgent: LLM 报告生成失败: errorMessageLength={}",
-                    resp.getErrorMessage() == null ? 0 : resp.getErrorMessage().length());
+                    "ReportAgent: LLM 报告生成失败: errorCode={}, errorMessage={}",
+                    resp.getErrorCode(),
+                    resp.getErrorMessage());
             return "报告生成失败，请稍后重试。\n统计数据：\n"
                     + "- 学习次数："
                     + totalStudySessions

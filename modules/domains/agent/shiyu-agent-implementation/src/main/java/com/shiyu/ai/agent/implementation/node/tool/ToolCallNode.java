@@ -250,9 +250,11 @@ public class ToolCallNode extends BaseNode {
             }
 
             if (!result.success()) {
+                // 工具错误原文只进日志：异常文案保持固定脱敏形态，避免下游报错内容外泄到图状态。
                 log.error(
-                        "工具调用失败：errorMessageLength={}",
-                        result.errorMessage() == null ? 0 : result.errorMessage().length());
+                        "工具调用失败: toolName={}, errorMessage={}",
+                        toolName,
+                        result.errorMessage());
                 throw new IllegalStateException(
                         "tool execution failed; side effect outcome=UNCERTAIN; automatic replay disabled");
             }

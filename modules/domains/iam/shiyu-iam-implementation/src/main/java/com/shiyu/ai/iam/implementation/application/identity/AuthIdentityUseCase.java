@@ -1,5 +1,6 @@
 package com.shiyu.ai.iam.implementation.application.identity;
 
+import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.iam.implementation.domain.model.RoleBO;
 import com.shiyu.ai.iam.implementation.domain.model.TenantBO;
@@ -95,27 +96,27 @@ public final class AuthIdentityUseCase {
      *              会话用户须与 actor 一致，否则拒绝
      * @param roleId 目标角色标识，须属于当前租户作用域
      * @return 切换并持久化成功返回 {@code true}；主体为空或与会话不一致、
-     *         参数为空、用户或角色不存在、角色不属于当前租户或持久化被拒时
-     *         返回 {@code false}
+     *         参数为空、用户或角色不存在、角色不属于当前租户或持久化被拒等
+     *         业务拒绝返回 {@code false}；系统异常抛 ServiceException 保留根因
      */
     public boolean switchCurrentRole(ActorContext actor, Long roleId) {
         Long userId = requireSelfActor(actor);
         if (userId == null) {
             return false;
         }
-        log.info("切换角色, userIdPresent={}, roleIdPresent={}", userId != null, roleId != null);
+        log.info("切换角色, userId={}, roleId={}", userId, roleId);
         try {
             if (userId == null || roleId == null) {
                 return false;
             }
             UserBO user = userRepository.selectById(userId);
             if (user == null) {
-                log.warn("用户不存在, userIdPresent={}", userId != null);
+                log.warn("切换角色失败，用户不存在, userId={}, roleId={}", userId, roleId);
                 return false;
             }
             List<UserScopeRoleBO> assignments = userScopeRoleRepository.selectByUserId(userId);
             Long currentTenantId =
-                    contextSupport.resolveCurrentTenantId(user.getExtInfo(), assignments);
+                    contextSupport.resolveCurrentTenantId(userId, user.getExtInfo(), assignments);
             if (currentTenantId == null
                     || assignments == null
                     || assignments.stream()
@@ -125,10 +126,10 @@ public final class AuthIdentityUseCase {
                                                     && roleId.equals(item.getRoleId())
                                                     && contextSupport.isActiveAssignment(item))) {
                 log.warn(
-                        "角色不属于当前租户作用域, userIdPresent={}, roleIdPresent={}, tenantSelected={}",
-                        userId != null,
-                        roleId != null,
-                        currentTenantId != null);
+                        "角色不属于当前租户作用域, userId={}, roleId={}, currentTenantId={}",
+                        userId,
+                        roleId,
+                        currentTenantId);
                 return false;
             }
             List<RoleBO> roles = userRepository.selectRolesByUserId(userId);
@@ -148,10 +149,15 @@ public final class AuthIdentityUseCase {
                                     .findFirst()
                                     .orElse(null);
             if (target == null) {
-                log.warn("角色不存在, userIdPresent={}", userId != null);
+                log.warn(
+                        "切换角色失败，角色不存在或已停用, userId={}, roleId={}, currentTenantId={}",
+                        userId,
+                        roleId,
+                        currentTenantId);
                 return false;
             }
-            Map<String, Object> extInfoMap = contextSupport.parseExtInfo(user.getExtInfo());
+            Map<String, Object> extInfoMap =
+                    contextSupport.parseExtInfo(userId, user.getExtInfo());
             LoginContextCodec.applyTo(
                     LoginContextCodec.decode(extInfoMap)
                             .withCurrentRole(
@@ -161,27 +167,23 @@ public final class AuthIdentityUseCase {
             user.setExtInfo(JSONUtils.toJsonString(extInfoMap));
             if (!userRepository.update(user)) {
                 log.warn(
-                        "切换角色失败，租户上下文持久化被拒绝, userIdPresent={}, roleIdPresent={}",
-                        userId != null,
-                        roleId != null);
+                        "切换角色失败，租户上下文持久化被拒绝, userId={}, roleId={}, currentTenantId={}",
+                        userId,
+                        roleId,
+                        currentTenantId);
                 return false;
             }
             log.info(
-                    "切换角色成功, userIdPresent={}, roleNamePresent={}",
-                    userId != null,
-                    target.getName() != null);
+                    "切换角色成功, userId={}, roleId={}, roleName={}",
+                    userId,
+                    target.getId(),
+                    target.getName());
             saTokenHelper.clearUserContextSession();
             menuService.evictRouteMenuCache(userId);
             return true;
         } catch (Exception e) {
-            log.error(
-                    "切换角色异常, userIdPresent={}, roleIdPresent={}, errorType={},"
-                            + " errorMessageLength={}",
-                    userId != null,
-                    roleId != null,
-                    e.getClass().getSimpleName(),
-                    valueLength(e.getMessage()));
-            return false;
+            log.error("切换角色异常, userId={}, roleId={}", userId, roleId, e);
+            throw new ServiceException("切换角色失败，请稍后重试", e);
         }
     }
 
@@ -198,17 +200,18 @@ public final class AuthIdentityUseCase {
      * @param tenantId 目标租户标识
      * @return 切换并持久化成功返回 {@code true}；主体为空或与会话不一致、
      *         目标租户停用、无归属且无委派资格、目标租户缺超级管理员角色
-     *         或持久化被拒时返回 {@code false}
+     *         或持久化被拒等业务拒绝返回 {@code false}；系统异常抛
+     *         ServiceException 保留根因
      */
     public boolean switchCurrentTenant(ActorContext actor, TenantId tenantId) {
         Long userId = requireSelfActor(actor);
         if (userId == null) {
             return false;
         }
-        log.info("切换租户, userIdPresent={}, tenantPresent={}", userId != null, tenantId != null);
+        log.info("切换租户, userId={}, tenantId={}", userId, tenantId);
         try {
             if (tenantId == null) {
-                log.warn("切换租户失败，tenantId 为空, userIdPresent={}", userId != null);
+                log.warn("切换租户失败，tenantId 为空, userId={}", userId);
                 return false;
             }
             UserBO user = userRepository.selectById(userId);
@@ -216,7 +219,8 @@ public final class AuthIdentityUseCase {
                 return false;
             }
             List<UserScopeRoleBO> assignments = userScopeRoleRepository.selectByUserId(userId);
-            Map<String, Object> extInfoMap = contextSupport.parseExtInfo(user.getExtInfo());
+            Map<String, Object> extInfoMap =
+                    contextSupport.parseExtInfo(userId, user.getExtInfo());
             LoginContext savedContext = LoginContextCodec.decode(extInfoMap);
             Long homeTenantId = savedContext.homeTenantId();
             if (homeTenantId == null && assignments != null) {
@@ -321,9 +325,11 @@ public final class AuthIdentityUseCase {
             if (assignedRole == null
                     && !(homeTenantSuper && (returningHome || targetInAllowedSubtree))) {
                 log.warn(
-                        "切换租户失败，缺少租户归属或父租户超级管理员权限, userIdPresent={}, tenantPresent={}",
-                        userId != null,
-                        tenantId != null);
+                        "切换租户失败，缺少租户归属或父租户超级管理员权限, userId={}, targetTenantId={}, homeTenantId={}, currentTenantId={}",
+                        userId,
+                        tenantId.value(),
+                        homeTenantId,
+                        currentTenantId);
                 return false;
             }
 
@@ -341,7 +347,10 @@ public final class AuthIdentityUseCase {
                     && (role == null
                             || !Long.valueOf(targetTenantValue).equals(role.getTenantId())
                             || !contextSupport.isTenantSuperRole(role))) {
-                log.warn("切换租户失败，目标租户缺少可用的超级管理员角色");
+                log.warn(
+                        "切换租户失败，目标租户缺少可用的超级管理员角色, userId={}, targetTenantId={}",
+                        userId,
+                        tenantId.value());
                 return false;
             }
             LoginContext loginContext =
@@ -364,25 +373,23 @@ public final class AuthIdentityUseCase {
             user.setExtInfo(JSONUtils.toJsonString(extInfoMap));
             if (!userRepository.update(user)) {
                 log.warn(
-                        "切换租户失败，租户上下文持久化被拒绝, userIdPresent={}, tenantPresent={}",
-                        userId != null,
-                        tenantId != null);
+                        "切换租户失败，租户上下文持久化被拒绝, userId={}, targetTenantId={}",
+                        userId,
+                        tenantId.value());
                 return false;
             }
             log.info(
-                    "切换租户成功, userIdPresent={}, tenantPresent={}", userId != null, tenantId != null);
+                    "切换租户成功, userId={}, tenantId={}", userId, tenantId);
             saTokenHelper.clearUserContextSession();
             menuService.evictRouteMenuCache(userId);
             return true;
         } catch (Exception e) {
             log.error(
-                    "切换租户异常, userIdPresent={}, tenantPresent={}, errorType={},"
-                            + " errorMessageLength={}",
-                    userId != null,
-                    tenantId != null,
-                    e.getClass().getSimpleName(),
-                    valueLength(e.getMessage()));
-            return false;
+                    "切换租户异常, userId={}, targetTenantId={}",
+                    userId,
+                    tenantId == null ? null : tenantId.value(),
+                    e);
+            throw new ServiceException("切换租户失败，请稍后重试", e);
         }
     }
 
@@ -408,7 +415,8 @@ public final class AuthIdentityUseCase {
             return tenants;
         }
         LoginContext savedContext =
-                LoginContextCodec.decode(contextSupport.parseExtInfo(user.getExtInfo()));
+                LoginContextCodec.decode(
+                        contextSupport.parseExtInfo(userId, user.getExtInfo()));
         Long homeTenantId = savedContext.homeTenantId();
         Long currentTenantId = savedContext.currentTenantId();
         if (currentTenantId == null && actor.tenantId() != null) {
@@ -466,13 +474,14 @@ public final class AuthIdentityUseCase {
         Long sessionUserId = saTokenHelper.currentLoginUserIdOrNull();
         if (sessionUserId != null && sessionUserId > 0
                 && !sessionUserId.equals(actor.userId().value())) {
-            log.warn("切换身份拒绝：操作主体与会话用户不一致");
+            log.warn(
+                    "切换身份拒绝：操作主体与会话用户不一致, actorUserId={}, sessionUserId={}, tenantId={}",
+                    actor.userId().value(),
+                    sessionUserId,
+                    actor.tenantId().value());
             return null;
         }
         return actor.userId().value();
     }
 
-    private static int valueLength(String value) {
-        return value == null ? 0 : value.length();
-    }
 }

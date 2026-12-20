@@ -68,6 +68,16 @@ class SaTokenDaoImplTest {
     }
 
     @Test
+    void tokenLookupStorageFailurePropagatesInsteadOfInvalidToken() {
+        when(users.findUserIdByToken(tokenValue))
+                .thenThrow(new IllegalStateException("db down"));
+
+        IllegalStateException thrown =
+                assertThrows(IllegalStateException.class, () -> dao.get(key));
+        assertEquals("db down", thrown.getMessage());
+    }
+
+    @Test
     void validRandomTokenStillResolvesAfterDaoRestart() {
         String randomTokenKey = "Authorization:login:token:"
                 + "bcf38261-60f9-4790-83bb-a5e33e917d17";

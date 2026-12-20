@@ -6,6 +6,8 @@ import com.shiyu.ai.agent.implementation.evaluation.port.Evaluator;
 
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
 
+import lombok.extern.slf4j.Slf4j;
+
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -21,6 +23,7 @@ import java.util.regex.Pattern;
  * （分数为 {@code null}、不通过、说明以 {@code unavailable:} 开头），不以估算或
  * 文本包含冒充该指标。各指标的实际计算口径见 {@link #evaluate}。
  */
+@Slf4j
 public class DeterministicEvaluator implements Evaluator {
     /** 实际输出中的引用标记，如 {@code [doc-1]}、{@code [^doc-1]}、{@code 【doc-1】}。 */
     private static final Pattern CITATION_MARKER =
@@ -241,6 +244,12 @@ public class DeterministicEvaluator implements Evaluator {
         try {
             return JSONUtils.parseObject(value, Object.class);
         } catch (RuntimeException ex) {
+            // 输出非 JSON 时按无结构数据打分；warn 带原因，区分模型输出不合格与 JSON 工具故障。不记输出原文。
+            log.warn(
+                    "评估输出 JSON 解析失败，按无结构数据处理: metric={}, errorType={}, errorMessage={}",
+                    metric,
+                    ex.getClass().getSimpleName(),
+                    ex.getMessage());
             return null;
         }
     }
@@ -285,6 +294,11 @@ public class DeterministicEvaluator implements Evaluator {
             JSONUtils.getObjectMapper().readTree(value);
             return true;
         } catch (RuntimeException ex) {
+            log.warn(
+                    "评估输出不是合法 JSON: metric={}, errorType={}, errorMessage={}",
+                    metric,
+                    ex.getClass().getSimpleName(),
+                    ex.getMessage());
             return false;
         }
     }

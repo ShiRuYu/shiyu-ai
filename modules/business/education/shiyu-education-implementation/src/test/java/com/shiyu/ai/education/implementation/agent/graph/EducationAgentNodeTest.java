@@ -128,8 +128,7 @@ class EducationAgentNodeTest {
                                         "userId",
                                         2L)));
         assertFalse(failed.isSuccess());
-        assertEquals("AI 出题失败，请稍后重试", failed.getMsg());
-        assertFalse(failed.getMsg().contains("down"));
+        assertEquals("AI 出题失败，请稍后重试（原因：down）", failed.getMsg());
         assertEquals(0, failed.getData(EduFieldKey.QUESTION_COUNT.key(), -1));
         assertEquals(4, failed.getData(EduFieldKey.DIFFICULTY_LEVEL.key(), -1));
 
@@ -320,8 +319,7 @@ class EducationAgentNodeTest {
                         NodeInput.fromMap(
                                 Map.of(EduFieldKey.KNOWLEDGE.key(), KNOWLEDGE, "tenantId", 1L, "userId", 2L)));
         assertFalse(failure.isSuccess());
-        assertEquals("LLM 教学调用失败，请稍后重试", failure.getMsg());
-        assertFalse(failure.getMsg().contains("unavailable"));
+        assertEquals("LLM 教学调用失败，请稍后重试（原因：unavailable）", failure.getMsg());
         assertEquals("AI 教学服务暂时不可用，请稍后重试。", failure.getData(EduFieldKey.TEACH_CONTENT.key(), null));
         assertThrows(
                 IllegalArgumentException.class,

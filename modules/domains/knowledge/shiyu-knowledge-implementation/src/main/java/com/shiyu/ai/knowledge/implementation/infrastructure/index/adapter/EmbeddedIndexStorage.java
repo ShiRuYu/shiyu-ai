@@ -221,7 +221,13 @@ final class EmbeddedIndexStorage {
             return handles.get(key, this::open);
         } catch (RuntimeException exception) {
             throw new com.shiyu.ai.common.foundation.exception.ServiceException(
-                    "索引版本不可用: " + key.version());
+                    "索引版本不可用: tenantId="
+                            + key.tenantId()
+                            + ", spaceId="
+                            + key.spaceId()
+                            + ", version="
+                            + key.version(),
+                    exception);
         }
     }
 
@@ -302,19 +308,34 @@ final class EmbeddedIndexStorage {
                                         }
                                     }
                                 } catch (java.nio.channels.OverlappingFileLockException inUse) {
+                                    // 同 JVM 内已有线程持有该 staging 锁，跳过本轮清理即可。
+                                    log.debug(
+                                            "Abandoned staging index locked in-process, skip"
+                                                    + " cleanup: tenantId={}, spaceId={}, version={}",
+                                            tenantId,
+                                            spaceId,
+                                            fencingVersion);
                                     return;
                                 } catch (IOException exception) {
                                     log.debug("Unable to lock abandoned staging index", exception);
                                 } catch (RuntimeException leaseLost) {
+                                    // 多为租约失效拒绝继续清理；其余运行时故障也不能静默吞掉。
+                                    log.warn(
+                                            "Abandoned staging index cleanup aborted: tenantId={},"
+                                                    + " spaceId={}, version={}",
+                                            tenantId,
+                                            spaceId,
+                                            fencingVersion,
+                                            leaseLost);
                                     return;
                                 }
                             });
         } catch (IOException exception) {
             log.warn(
-                    "Failed to clean abandoned staging indexes: tenantSelected={}, spacePresent={}, errorType={}",
-                    tenantId != null,
-                    spaceId != null,
-                    exception.getClass().getSimpleName());
+                    "Failed to clean abandoned staging indexes: tenantId={}, spaceId={}",
+                    tenantId,
+                    spaceId,
+                    exception);
         }
         try (var remaining = Files.list(stagingRoot)) {
             if (remaining.findAny().isEmpty()) Files.deleteIfExists(stagingRoot);
@@ -360,12 +381,12 @@ final class EmbeddedIndexStorage {
             }
         } catch (IOException exception) {
             log.warn(
-                    "Failed to clean old embedded indexes: tenantSelected={}, spacePresent={},"
-                            + " errorType={}, errorMessageLength={}",
-                    tenantId != null,
-                    spaceId != null,
-                    exception.getClass().getSimpleName(),
-                    exception.getMessage() == null ? 0 : exception.getMessage().length());
+                    "Failed to clean old embedded indexes: tenantId={}, spaceId={},"
+                            + " activeVersion={}",
+                    tenantId,
+                    spaceId,
+                    activeVersion,
+                    exception);
         }
     }
 
@@ -434,12 +455,12 @@ final class EmbeddedIndexStorage {
             return true;
         } catch (IOException | RuntimeException exception) {
             log.warn(
-                    "Unable to drop old index vector namespace: tenantSelected={}, spacePresent={},"
-                            + " versionPresent={}, errorType={}",
-                    tenantId != null,
-                    spaceId != null,
-                    version > 0,
-                    exception.getClass().getSimpleName());
+                    "Unable to drop old index vector namespace: tenantId={}, spaceId={},"
+                            + " version={}",
+                    tenantId,
+                    spaceId,
+                    version,
+                    exception);
             return false;
         }
     }
@@ -456,10 +477,11 @@ final class EmbeddedIndexStorage {
         return vector;
     }
 
+    /** 目录名解析为索引版本号；非数字目录（临时/外部文件）返回 null 跳过，不算故障。 */
     Long parseVersion(String value) {
         try {
             return Long.valueOf(value);
-        } catch (NumberFormatException exception) {
+        } catch (NumberFormatException notAVersionDirectory) {
             return null;
         }
     }

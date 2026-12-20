@@ -312,8 +312,7 @@ class AgentNodeExecutionTest {
         NodeOutput failed =
                 invoke(sync, trustedInput(Map.of("query", "q")));
         assertFalse(failed.isSuccess());
-        assertEquals("LLM 调用失败，请稍后重试", failed.getMsg());
-        assertFalse(failed.getMsg().contains("down"));
+        assertEquals("LLM 调用失败，请稍后重试（原因：down）", failed.getMsg());
 
         LlmCallNode stream =
                 LlmCallNode.builder()
@@ -630,6 +629,15 @@ class AgentNodeExecutionTest {
         assertEquals(1, retrieved.getData(FieldKey.DOCUMENT_COUNT.key(), 0));
         List<?> documentOutput = retrieved.getData(FieldKey.DOCUMENTS.key(), List.of());
         assertEquals("Doc", ((Map<?, ?>) documentOutput.get(0)).get("title"));
+
+        when(retrieval.retrieve(any()))
+                .thenReturn(KnowledgeRetrievalResult.failure("index unavailable"));
+        NodeOutput retrievalFailed =
+                invoke(
+                        retrievalNode,
+                        NodeInput.fromMap(Map.of("query", "q", "__knowledgeAccessContext", actor)));
+        assertFalse(retrievalFailed.isSuccess());
+        assertEquals("知识检索失败，请稍后重试（原因：index unavailable）", retrievalFailed.getMsg());
 
         RagEnhancementNode enhancement =
                 RagEnhancementNode.builder()
@@ -1182,7 +1190,9 @@ class AgentNodeExecutionTest {
                 .thenReturn(
                         new IntentService.IntentRecognitionResult(
                                 false, "UNKNOWN", null, 0.1, Map.of(), "no match"));
-        assertFalse(invoke(intent, NodeInput.fromMap(Map.of("query", "???"))).isSuccess());
+        NodeOutput noMatch = invoke(intent, NodeInput.fromMap(Map.of("query", "???")));
+        assertFalse(noMatch.isSuccess());
+        assertEquals("意图识别失败，请稍后重试（原因：no match）", noMatch.getMsg());
         when(intents.recognize(any(), any(), any(), any(), any()))
                 .thenThrow(new IllegalStateException("recognizer down"));
         NodeOutput recognitionError = invoke(intent, NodeInput.fromMap(Map.of("query", "error")));
@@ -1401,7 +1411,7 @@ class AgentNodeExecutionTest {
                         trustedInput(Map.of()));
         // 流出错时节点现在等流结束再返回失败输出，而不是旧实现那样先报成功、错误随后静默丢掉。
         assertFalse(streamFailure.isSuccess());
-        assertEquals("LLM 调用失败，请稍后重试", streamFailure.getMsg());
+        assertEquals("LLM 调用失败，请稍后重试（原因：stream down）", streamFailure.getMsg());
     }
 
     @Test
@@ -1418,8 +1428,7 @@ class AgentNodeExecutionTest {
                                 .build());
         NodeOutput failure = invoke(node, trustedInput(Map.of()));
         assertFalse(failure.isSuccess());
-        assertEquals("LLM 调用失败，请稍后重试", failure.getMsg());
-        assertFalse(failure.getMsg().contains("provider rejected"));
+        assertEquals("LLM 调用失败，请稍后重试（原因：provider rejected）", failure.getMsg());
         NodeOutput invalidTenant =
                 invoke(node, NodeInput.fromMap(Map.of("tenantId", 0L, "userId", 2L)));
         assertFalse(invalidTenant.isSuccess());

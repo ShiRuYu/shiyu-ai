@@ -160,7 +160,10 @@ public class LlmCallNode extends BaseNode {
 
         NodeOutput output = new NodeOutput();
         output.setSuccess(response.isSuccess());
-        output.setMsg(response.isSuccess() ? "LLM 调用成功" : "LLM 调用失败，请稍后重试");
+        output.setMsg(
+                response.isSuccess()
+                        ? "LLM 调用成功"
+                        : failureMessage("LLM 调用失败，请稍后重试", response.getErrorMessage()));
 
         if (response.isSuccess()) {
             output.addData(FieldKey.CONTENT, response.getContent());
@@ -169,7 +172,11 @@ public class LlmCallNode extends BaseNode {
 
             log.info("LLM 调用成功，平台：{}, 模型：{}", response.getPlatform(), response.getModel());
         } else {
-            log.error("LLM 调用失败：{}", response.getErrorMessage());
+            log.error(
+                    "LLM 调用失败: platform={}, model={}, errorMessage={}",
+                    request.getPlatform(),
+                    request.getModel(),
+                    response.getErrorMessage());
         }
 
         log.info("LLM 同步调用节点执行完成");
@@ -213,7 +220,7 @@ public class LlmCallNode extends BaseNode {
             done.await();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            log.warn("LLM 流式调用被中断");
+            log.warn("LLM 流式调用被中断: nodeId={}", config.getNodeId(), e);
             NodeOutput output = new NodeOutput();
             output.setSuccess(false);
             output.setMsg("LLM 流式调用被中断，请稍后重试");
@@ -223,7 +230,8 @@ public class LlmCallNode extends BaseNode {
             log.error("LLM 流式调用失败", failure.get());
             NodeOutput output = new NodeOutput();
             output.setSuccess(false);
-            output.setMsg("LLM 调用失败，请稍后重试");
+            output.setMsg(
+                    failureMessage("LLM 调用失败，请稍后重试", failure.get().getMessage()));
             return output;
         }
         NodeOutput output = new NodeOutput();

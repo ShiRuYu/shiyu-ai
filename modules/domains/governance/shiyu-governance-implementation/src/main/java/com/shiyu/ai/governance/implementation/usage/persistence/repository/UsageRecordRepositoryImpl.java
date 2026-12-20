@@ -134,6 +134,16 @@ public class UsageRecordRepositoryImpl implements UsageRecordRepository {
             insert(record);
             return true;
         } catch (DuplicateKeyException duplicate) {
+            log.debug(
+                    "Duplicate usage record skipped: tenantId={}, userId={}, usageType={},"
+                            + " sourceType={}, sourceId={}, correlationId={}, constraint={}",
+                    record.getTenantId(),
+                    record.getUserId(),
+                    record.getUsageType(),
+                    record.getSourceType(),
+                    record.getSourceId(),
+                    record.getCorrelationId(),
+                    duplicate.getMessage());
             return false;
         }
     }
@@ -240,7 +250,8 @@ public class UsageRecordRepositoryImpl implements UsageRecordRepository {
         Map<String, Object> llmOverview = llmMetrics.toLlmRow();
 
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("total_calls", longValue(valueIgnoreCase(raw, "total_calls")));
+        result.put(
+                "total_calls", longValue("total_calls", null, valueIgnoreCase(raw, "total_calls")));
         result.put("total_tokens", llmOverview.get("total_tokens"));
         result.put("total_cost", llmOverview.get("total_cost"));
         result.put("unknown_cost_calls", llmOverview.get("unknown_cost_calls"));
@@ -370,8 +381,12 @@ public class UsageRecordRepositoryImpl implements UsageRecordRepository {
                         usageRecordMapper.selectLlmTodayByTenantId(
                                 tenantId.value(), LocalDate.now().atStartOfDay()))
                 .stream()
-                .map(this::parseExtInfo)
-                .mapToLong(extInfo -> longValue(extInfo.get("totalTokens")))
+                .mapToLong(
+                        record ->
+                                longValue(
+                                        "totalTokens",
+                                        record.getId(),
+                                        parseExtInfo(record).get("totalTokens")))
                 .sum();
     }
 
@@ -565,7 +580,7 @@ public class UsageRecordRepositoryImpl implements UsageRecordRepository {
         return text.isBlank() ? fallback : text;
     }
 
-    private static long longValue(Object value) {
+    private static long longValue(String field, String recordId, Object value) {
         if (value instanceof Number number) {
             return number.longValue();
         }
@@ -574,7 +589,13 @@ public class UsageRecordRepositoryImpl implements UsageRecordRepository {
         }
         try {
             return Long.parseLong(String.valueOf(value));
-        } catch (NumberFormatException ignored) {
+        } catch (NumberFormatException malformed) {
+            log.warn(
+                    "Malformed usage numeric field treated as 0: field={}, recordId={}, value={}",
+                    field,
+                    recordId,
+                    abbreviate(value),
+                    malformed);
             return 0L;
         }
     }
@@ -590,15 +611,27 @@ public class UsageRecordRepositoryImpl implements UsageRecordRepository {
                 .orElse(null);
     }
 
-    private static BigDecimal decimalValue(Object value) {
+    private static BigDecimal decimalValue(String field, String recordId, Object value) {
         if (value == null) {
             return null;
         }
         try {
             return new BigDecimal(String.valueOf(value));
-        } catch (NumberFormatException ignored) {
+        } catch (NumberFormatException malformed) {
+            log.warn(
+                    "Malformed usage decimal field treated as unknown: field={}, recordId={},"
+                            + " value={}",
+                    field,
+                    recordId,
+                    abbreviate(value),
+                    malformed);
             return null;
         }
+    }
+
+    private static String abbreviate(Object value) {
+        String text = String.valueOf(value);
+        return text.length() <= 64 ? text : text.substring(0, 64) + "...";
     }
 
     /**
@@ -629,11 +662,14 @@ public class UsageRecordRepositoryImpl implements UsageRecordRepository {
             addLatency(record);
             long recordTokens =
                     extInfo.containsKey("totalTokens")
-                            ? longValue(extInfo.get("totalTokens"))
-                            : longValue(record.getInputTokens())
-                                    + longValue(record.getOutputTokens());
+                            ? longValue("totalTokens", record.getId(), extInfo.get("totalTokens"))
+                            : longValue("inputTokens", record.getId(), record.getInputTokens())
+                                    + longValue(
+                                            "outputTokens",
+                                            record.getId(),
+                                            record.getOutputTokens());
             totalTokens += recordTokens;
-            BigDecimal recordCost = decimalValue(extInfo.get("cost"));
+            BigDecimal recordCost = decimalValue("cost", record.getId(), extInfo.get("cost"));
             boolean legacyFallbackPrice =
                     !extInfo.containsKey("costKnown")
                             && recordTokens > 0
@@ -659,8 +695,9 @@ public class UsageRecordRepositoryImpl implements UsageRecordRepository {
 
         void addEmbedding(UsageRecordDO record, Map<String, Object> extInfo) {
             addLatency(record);
-            totalEstimatedTokens += longValue(extInfo.get("estimatedTokens"));
-            totalVectors += longValue(extInfo.get("vectorCount"));
+            totalEstimatedTokens +=
+                    longValue("estimatedTokens", record.getId(), extInfo.get("estimatedTokens"));
+            totalVectors += longValue("vectorCount", record.getId(), extInfo.get("vectorCount"));
         }
 
         private void addLatency(UsageRecordDO record) {

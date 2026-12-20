@@ -145,14 +145,19 @@ public class UsageRecordService implements UsageGovernance {
             } else if ("EMBEDDING".equalsIgnoreCase(usageType)) {
                 publishEmbeddingEvent(
                         measurement.attributes().getOrDefault("model", "UNKNOWN"),
-                        safeInt(measurement.attributes().get("textLength")),
+                        safeInt("textLength", measurement.sourceId(), measurement.attributes().get("textLength")),
                         safeInt(
+                                "estimatedTokens",
+                                measurement.sourceId(),
                                 measurement
                                         .attributes()
                                         .getOrDefault(
                                                 "estimatedTokens",
                                                 Long.toString(measurement.inputTokens()))),
-                        safeInt(measurement.attributes().get("vectorCount")),
+                        safeInt(
+                                "vectorCount",
+                                measurement.sourceId(),
+                                measurement.attributes().get("vectorCount")),
                         measurement.latencyMs());
             }
         }
@@ -295,9 +300,12 @@ public class UsageRecordService implements UsageGovernance {
                         model, textLength, estimatedTokens, vectorCount, latencyMs);
             } catch (Exception e) {
                 log.warn(
-                        "WebSocket 推送 Embedding 用量失败: errorType={}, errorMessageLength={}",
-                        e.getClass().getSimpleName(),
-                        e.getMessage() == null ? 0 : e.getMessage().length());
+                        "WebSocket 推送 Embedding 用量失败: model={}, tenantId={}, userId={}, sessionId={}",
+                        model,
+                        tenantId == null ? null : tenantId.value(),
+                        userId,
+                        sessionId,
+                        e);
             }
         }
     }
@@ -350,9 +358,7 @@ public class UsageRecordService implements UsageGovernance {
                         platform, model, promptTokens, completionTokens, latencyMs, cost);
             } catch (Exception e) {
                 log.warn(
-                        "WebSocket 推送用量失败: errorType={}, errorMessageLength={}",
-                        e.getClass().getSimpleName(),
-                        e.getMessage() == null ? 0 : e.getMessage().length());
+                        "WebSocket 推送用量失败: platform={}, model={}", platform, model, e);
             }
         }
     }
@@ -364,10 +370,7 @@ public class UsageRecordService implements UsageGovernance {
                 realtimePublisher.publishEmbeddingUsage(
                         model, textLength, estimatedTokens, vectorCount, latencyMs);
             } catch (Exception e) {
-                log.warn(
-                        "WebSocket 推送 Embedding 用量失败: errorType={}, errorMessageLength={}",
-                        e.getClass().getSimpleName(),
-                        e.getMessage() == null ? 0 : e.getMessage().length());
+                log.warn("WebSocket 推送 Embedding 用量失败: model={}", model, e);
             }
         }
     }
@@ -404,11 +407,17 @@ public class UsageRecordService implements UsageGovernance {
     /** 一次用量计算得到的费用和费率版本。 */
     private record PricedCost(BigDecimal amount, String version) {}
 
-    private static int safeInt(String value) {
+    private static int safeInt(String field, String sourceId, String value) {
         if (value == null || value.isBlank()) return 0;
         try {
             return safeInt(Long.parseLong(value));
-        } catch (NumberFormatException ignored) {
+        } catch (NumberFormatException malformed) {
+            log.warn(
+                    "Malformed usage attribute treated as 0: field={}, sourceId={}, value={}",
+                    field,
+                    sourceId,
+                    value.length() <= 64 ? value : value.substring(0, 64) + "...",
+                    malformed);
             return 0;
         }
     }

@@ -24,7 +24,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 /**
- * 验证审计拦截器：无认证 actor 或健康检查跳过审计、记录解析后的客户端 IP、审计存储失败被吞不影响请求。
+ * 验证审计拦截器：无认证 actor 或健康检查跳过审计、记录解析后的客户端 IP、失败 Result（HTTP 200）记 FAILED、审计存储失败被吞不影响请求。
  */
 @Tag("dev")
 class AuditInterceptorTest {
@@ -118,6 +118,40 @@ class AuditInterceptorTest {
 
         assertDoesNotThrow(
                 () -> interceptor.afterCompletion(request, response, new Object(), null));
+    }
+
+    @Test
+    void recordsFailedResultBodyAsFailedDespiteHttp200() throws Exception {
+        bindAuthenticatedActor();
+        AuditService auditService = mock(AuditService.class);
+        ClientIpResolver clientIpResolver = mock(ClientIpResolver.class);
+        when(clientIpResolver.currentClientIp()).thenReturn("192.0.2.11");
+        AuditInterceptor interceptor = new AuditInterceptor(auditService, clientIpResolver);
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/agent/agents");
+        request.setAttribute(
+                com.shiyu.ai.common.web.interceptor.WebInvokeInterceptor.RESULT_FAILURE_CODE,
+                10009);
+        request.setAttribute(
+                com.shiyu.ai.common.web.interceptor.WebInvokeInterceptor.RESULT_FAILURE_MESSAGE,
+                "业务失败");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        response.setStatus(200);
+
+        interceptor.preHandle(request, response, new Object());
+        interceptor.afterCompletion(request, response, new Object(), null);
+
+        verify(auditService)
+                .record(
+                        nullable(com.shiyu.ai.kernel.context.TenantId.class),
+                        nullable(Long.class),
+                        eq("192.0.2.11"),
+                        eq("AGENT_POST"),
+                        eq("agent"),
+                        isNull(),
+                        anyMap(),
+                        eq("FAILED"),
+                        eq("业务失败"),
+                        anyLong());
     }
 
     private static void bindAuthenticatedActor() {

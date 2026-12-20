@@ -40,6 +40,10 @@ public class ChatResponse {
      */
     private String errorMessage;
     /**
+     * 失败的稳定错误分类码（见 {@link ChatErrorCode}），成功时为 null；落库 errorCode 只存此码。
+     */
+    private String errorCode;
+    /**
      * 流式事件类型，同步回复可为 null。
      */
     private String eventType;

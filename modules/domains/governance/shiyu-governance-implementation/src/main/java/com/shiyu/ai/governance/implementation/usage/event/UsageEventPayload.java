@@ -13,8 +13,9 @@ import tools.jackson.databind.JsonNode;
  * <p>投递侧写出的是 {@code JSONUtils.toJsonString(envelope)} 的原始信封 JSON；
  * 同一主题上还有其他领域事件，解析前先探查类型：信封带 {@code eventType} 时以它
  * 为准，否则看 {@code event} 对象是否具备用量事件的形状（{@code sourceType} 与
- * {@code sourceId}）。非用量事件返回 {@code null} 由调用方跳过；形状像用量事件
- * 但转不成信封时抛错，交给消费端重试/死信，而不是静默丢弃。
+ * {@code sourceId}）。明确带其他 {@code eventType} 的非用量事件返回 {@code null}
+ * 由调用方跳过；无 {@code eventType} 且形状残缺、或声明为用量事件但缺字段的
+ * 消息抛错，交给消费端重试/死信，而不是当作非用量事件静默丢弃。
  */
 final class UsageEventPayload {
 
@@ -27,11 +28,12 @@ final class UsageEventPayload {
      * 解析 Kafka 消息载荷为用量事件信封；非用量事件返回 {@code null}。
      *
      * @param payload Kafka 消息体（outbox 写出的信封 JSON）。
-     * @return 用量事件信封；非用量事件返回 {@code null}。
+     * @return 用量事件信封；明确为其他类型的非用量事件返回 {@code null}。
+     * @throws IllegalStateException 载荷为空或形状残缺，无法判定为其他事件时。
      */
     static DomainEventEnvelope<UsageMeasurement> parse(String payload) {
         if (payload == null || payload.isBlank()) {
-            return null;
+            throw new IllegalStateException("Malformed usage event payload: payload is blank");
         }
         JsonNode root = JSONUtils.parseObject(payload, JsonNode.class);
         String eventType = root.path("eventType").asText(null);
@@ -39,10 +41,20 @@ final class UsageEventPayload {
             return null;
         }
         JsonNode event = root.path("event");
-        if (!event.isObject()
-                || !event.hasNonNull("sourceType")
-                || !event.hasNonNull("sourceId")) {
-            return null;
+        boolean hasSourceType = event.isObject() && event.hasNonNull("sourceType");
+        boolean hasSourceId = event.isObject() && event.hasNonNull("sourceId");
+        if (!hasSourceType || !hasSourceId) {
+            throw new IllegalStateException(
+                    "Malformed usage event payload: eventId="
+                            + root.path("eventId").asText(null)
+                            + ", eventType="
+                            + eventType
+                            + ", eventPresent="
+                            + event.isObject()
+                            + ", sourceTypePresent="
+                            + hasSourceType
+                            + ", sourceIdPresent="
+                            + hasSourceId);
         }
         return JSONUtils.parseObject(
                 payload, new TypeReference<DomainEventEnvelope<UsageMeasurement>>() {});

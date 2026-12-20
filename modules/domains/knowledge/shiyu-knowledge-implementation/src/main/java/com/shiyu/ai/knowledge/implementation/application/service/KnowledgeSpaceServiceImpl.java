@@ -26,6 +26,7 @@ import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeRel
 import com.shiyu.ai.knowledge.implementation.domain.port.repository.KnowledgeRepository;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -40,6 +41,7 @@ import java.util.Set;
  * 知识空间实现：空间 CRUD、成员授权与访问校验的落点；编码租户内唯一，创建者自动为 ADMIN，默认空间不
  * 可删、非空空间不可删，成员替换后至少保留一名 ADMIN，变更均写审计。
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class KnowledgeSpaceServiceImpl implements KnowledgeSpaceService {
@@ -500,7 +502,8 @@ public class KnowledgeSpaceServiceImpl implements KnowledgeSpaceService {
     }
 
     /**
-     * 取租户内全部启用空间，逐个试 VIEWER 校验，过滤无权空间后转视图。
+     * 取租户内全部启用空间，逐个试 VIEWER 校验，过滤无权空间后转视图；
+     * 非无权类异常（空间不存在/租户不匹配等配置错误）记 warn 后上抛，不静默过滤。
      *
      * @param context 操作者上下文，含租户与用户身份
      * @return 可访问空间的视图列表
@@ -514,8 +517,18 @@ public class KnowledgeSpaceServiceImpl implements KnowledgeSpaceService {
                             try {
                                 requireAccess(space.getId(), SpaceRole.VIEWER, context);
                                 return true;
-                            } catch (ServiceException ignored) {
-                                return false;
+                            } catch (ServiceException exception) {
+                                if ("无权访问该知识空间".equals(exception.getMessage())) {
+                                    return false;
+                                }
+                                log.warn(
+                                        "accessibleSpaces check failed: tenantId={},"
+                                                + " spaceId={}, userId={}",
+                                        context.tenantId(),
+                                        space.getId(),
+                                        context.userId(),
+                                        exception);
+                                throw exception;
                             }
                         })
                 .map(this::toView)

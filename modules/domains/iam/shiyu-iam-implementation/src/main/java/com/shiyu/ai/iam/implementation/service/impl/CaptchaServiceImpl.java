@@ -171,7 +171,7 @@ public class CaptchaServiceImpl implements CaptchaService, ApplicationRunner {
                                 "DELETE FROM auth_captcha WHERE expire_time < ?",
                                 System.currentTimeMillis());
                     } catch (Exception e) {
-                        log.warn("清理过期验证码失败, errorType={}", e.getClass().getSimpleName());
+                        log.warn("清理过期验证码失败", e);
                     }
                 },
                 5,

@@ -172,9 +172,7 @@ public class ExamAgent {
             }
             return paper;
         } catch (RuntimeException e) {
-            log.error(
-                    "ExamAgent: 无法解析 AI 组卷结果: errorType={}",
-                    e.getClass().getSimpleName());
+            log.error("ExamAgent: 无法解析 AI 组卷结果", e);
             throw new RuntimeException("AI 组卷结果无法解析，请稍后重试", e);
         }
     }

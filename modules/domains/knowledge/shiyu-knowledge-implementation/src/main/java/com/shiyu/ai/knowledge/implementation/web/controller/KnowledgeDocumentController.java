@@ -156,7 +156,7 @@ public class KnowledgeDocumentController {
                             file.getContentType(),
                             file.getBytes()));
         } catch (IOException exception) {
-            throw new ServiceException("读取上传文件失败");
+            throw new ServiceException("读取上传文件失败: spaceId=" + spaceId, exception);
         }
     }
 
@@ -251,7 +251,8 @@ public class KnowledgeDocumentController {
                     resumableUploadService.writeChunk(
                             currentUploadActor(), sessionId, index, totalChunks, chunk.getBytes()));
         } catch (IOException exception) {
-            throw new ServiceException("读取上传分片失败");
+            throw new ServiceException(
+                    "读取上传分片失败: sessionId=" + sessionId + ", index=" + index, exception);
         }
     }
 
@@ -519,7 +520,7 @@ public class KnowledgeDocumentController {
                             "inline; filename*=UTF-8''" + encodedName)
                     .body(object.inputStream().readAllBytes());
         } catch (IOException exception) {
-            throw new ServiceException("文件预览失败");
+            throw new ServiceException("文件预览失败: documentId=" + id, exception);
         }
     }
 

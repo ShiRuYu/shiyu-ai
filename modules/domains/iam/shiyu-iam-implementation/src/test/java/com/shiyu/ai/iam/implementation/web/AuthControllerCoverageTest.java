@@ -234,6 +234,14 @@ class AuthControllerCoverageTest {
             assertTrue(controller.switchCurrentRole(role).isSuccess());
             when(users.detailView(actor, 9L)).thenReturn(null);
             assertTrue(controller.switchCurrentRole(role).isSuccess());
+            // 租户列表每次切换只查一次（此前成功路径查两次）；含上面 getUserTenants 端点一次。
+            verify(auth, times(4)).getUserTenants(actor, 9L);
+            // 切换已提交后租户查询故障降级为空列表，不把成功切换报成失败。
+            when(auth.getUserTenants(actor, 9L))
+                    .thenThrow(new IllegalStateException("db down"));
+            var degraded = controller.switchCurrentRole(role);
+            assertTrue(degraded.isSuccess());
+            assertTrue(degraded.getData().getTenants().isEmpty());
 
             SwitchTenantRequest missingTenant = new SwitchTenantRequest();
             when(auth.switchCurrentTenant(actor, null)).thenReturn(false);

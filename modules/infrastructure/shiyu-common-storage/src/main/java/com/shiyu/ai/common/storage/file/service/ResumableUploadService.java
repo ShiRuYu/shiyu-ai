@@ -162,7 +162,7 @@ public class ResumableUploadService {
             }
             return session(id, state, List.of());
         } catch (IOException exception) {
-            throw new ServiceException("创建上传会话失败");
+            throw new ServiceException("创建上传会话失败", exception);
         }
     }
 
@@ -220,7 +220,7 @@ public class ResumableUploadService {
             }
             return session(id, state, uploadedChunks(id, state));
         } catch (IOException exception) {
-            throw new ServiceException("保存分片失败");
+            throw new ServiceException("保存分片失败", exception);
         }
     }
 
@@ -310,7 +310,7 @@ public class ResumableUploadService {
         } catch (IOException exception) {
             markFailed(id, "合并上传文件失败");
             deleteQuietly(stored);
-            throw new ServiceException("合并上传文件失败");
+            throw new ServiceException("合并上传文件失败", exception);
         }
     }
 
@@ -330,7 +330,7 @@ public class ResumableUploadService {
         try {
             cleanup(id);
         } catch (IOException exception) {
-            throw new ServiceException("取消上传失败");
+            throw new ServiceException("取消上传失败", exception);
         }
     }
 
@@ -393,7 +393,7 @@ public class ResumableUploadService {
                                 });
             }
         } catch (IOException exception) {
-            throw new ServiceException("清理过期断点上传失败");
+            throw new ServiceException("清理过期断点上传失败", exception);
         }
     }
 
@@ -435,7 +435,7 @@ public class ResumableUploadService {
                 if (Files.isRegularFile(part(id, index))) uploaded.add(index);
             }
         } catch (IOException exception) {
-            throw new ServiceException("读取上传进度失败");
+            throw new ServiceException("读取上传进度失败", exception);
         }
         return uploaded;
     }
@@ -483,8 +483,12 @@ public class ResumableUploadService {
                     Integer.parseInt(properties.getProperty("totalChunks")),
                     properties.getProperty("checksum", ""),
                     properties.getProperty("title", ""));
+        } catch (java.nio.file.NoSuchFileException exception) {
+            // 元数据文件确实不存在才是会话不存在；其余 IO/解析故障是系统故障，
+            // 不能伪装成会话不存在，带 cause 上抛供定位。
+            throw new ServiceException("上传会话不存在", exception);
         } catch (IOException | NumberFormatException exception) {
-            throw new ServiceException("上传会话不存在");
+            throw new ServiceException("读取上传会话失败", exception);
         }
     }
 

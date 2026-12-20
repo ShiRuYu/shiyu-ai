@@ -19,7 +19,8 @@ public interface AuthService {
      * 账号密码登录，当前角色自动选择。校验账号启用、密码匹配与邮箱验证门禁
      * （emailVerified 为 FALSE 时抛未验证异常，NULL 的老账号放行），解析当前租户与角色、
      * 持久化登录上下文后签发 token 并踢掉旧会话。
-     * 账号不存在/停用、密码错误或无有效租户上下文时返回 null。
+     * 账号不存在/停用、密码错误或无有效租户上下文等业务拒绝返回 null；
+     * 系统异常抛 ServiceException 保留根因，不伪装成密码错误。
      *
      * @param username 登录用户名
      * @param password 明文密码，仅用于校验匹配
@@ -50,11 +51,12 @@ public interface AuthService {
 
     /**
      * 查询某用户名在 actor 当前租户范围内的全部权限码字符串。
-     * 仅以 actor 的租户限定范围，不校验 username 是否为 actor 本人；查询异常或无结果返回空列表，不抛错。
+     * 仅以 actor 的租户限定范围，不校验 username 是否为 actor 本人；无结果返回空列表，
+     * 系统异常原样上抛，不伪装成无权限。
      *
      * @param actor 操作者上下文，取其当前租户作为查询范围
      * @param username 目标用户名
-     * @return 权限码字符串列表，无结果或异常时为空列表
+     * @return 权限码字符串列表，无结果时为空列表
      */
     List<String> getAuthCodes(ActorContext actor, String username);
 
@@ -62,12 +64,12 @@ public interface AuthService {
      * 按用户 id 查询其在 actor 当前租户、当前角色下的权限码字符串；无当前角色码时
      * 取该用户在当前租户的全部权限码。非平台管理员、非父租户超级管理员委派切换时
      * 只能查自己，查他人返回空列表；委派切换时按当前角色码在目标租户取码。
-     * 查询异常同样返回空列表，不抛错。
+     * 系统异常原样上抛，不伪装成无权限；越权查询仍返回空列表。
      *
      * @param actor 操作者上下文，提供当前租户、当前角色码与管理员/委派标记
      * @param userId 目标用户 id
      *
-     * @return 权限码字符串列表，越权、无权限或异常时为空列表
+     * @return 权限码字符串列表，越权或无权限时为空列表
      */
     List<String> getAuthCodesByUserId(ActorContext actor, UserId userId);
 
@@ -75,12 +77,12 @@ public interface AuthService {
      * 用现有 token 换取新的 access token。
      *
      * @param refreshToken 现有 token
-     * @return 新 access token，token 无效或刷新异常时返回 null
+     * @return 新 access token，token 无效时返回 null，系统异常抛 ServiceException
      */
     String refreshToken(String refreshToken);
 
     /**
-     * 注销给定 token 的会话；token 无效或注销异常时静默返回，不抛错。
+     * 注销给定 token 的会话；token 无效时静默返回，系统异常抛 ServiceException。
      *
      * @param refreshToken 待注销的 token
      */

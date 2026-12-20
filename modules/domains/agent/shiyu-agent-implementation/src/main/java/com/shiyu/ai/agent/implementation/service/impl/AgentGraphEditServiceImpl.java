@@ -407,12 +407,7 @@ public class AgentGraphEditServiceImpl implements AgentGraphEditService {
                                 }
                             }
                         } catch (Exception ex) {
-                            log.warn(
-                                    "获取节点入参定义失败: nodeIdPresent={}, errorType={},"
-                                            + " errorMessageLength={}",
-                                    nodeId != null,
-                                    ex.getClass().getSimpleName(),
-                                    ex.getMessage() == null ? 0 : ex.getMessage().length());
+                            log.warn("获取节点入参定义失败: nodeId={}", nodeId, ex);
                         }
                     }
                 }

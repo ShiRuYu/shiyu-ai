@@ -79,6 +79,18 @@ class ResultTest {
     }
 
     @Test
+    void traceIdComesFromMdc() {
+        org.slf4j.MDC.put("traceId", "trace-123");
+        try {
+            assertThat(Result.success("payload").getTraceId()).isEqualTo("trace-123");
+            assertThat(Result.fail("boom").getTraceId()).isEqualTo("trace-123");
+        } finally {
+            org.slf4j.MDC.remove("traceId");
+        }
+        assertThat(Result.success().getTraceId()).isNull();
+    }
+
+    @Test
     void commonSetsAllFields() {
         Result<String> result = Result.common("d", 200, "ok", "err", true);
 

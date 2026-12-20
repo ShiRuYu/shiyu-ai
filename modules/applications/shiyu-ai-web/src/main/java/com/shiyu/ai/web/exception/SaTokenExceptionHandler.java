@@ -10,13 +10,16 @@ import com.shiyu.ai.common.foundation.enums.BizResultCode;
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.core.Ordered;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.core.annotation.Order;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /**
  * Sa-Token 鉴权异常的统一翻译（优先级仅次于最高）：未登录/令牌失效按原因给出具体文案并
- * 返回 UNAUTHORIZED，权限或角色不足返回 FORBIDDEN；日志只记类型与文案长度，不记令牌内容。
+ * 返回 UNAUTHORIZED（HTTP 401），权限或角色不足返回 FORBIDDEN（HTTP 403）；响应体
+ * 业务码不变。日志记认证失败类型与所缺权限码/角色（不敏感），不记令牌内容。
  */
 @Slf4j
 @Order(Ordered.HIGHEST_PRECEDENCE + 1)
@@ -25,7 +28,7 @@ public class SaTokenExceptionHandler {
 
     /** 未登录或 Token 无效 */
     @ExceptionHandler(NotLoginException.class)
-    public Result<Void> handleNotLoginException(NotLoginException e) {
+    public ResponseEntity<Result<Void>> handleNotLoginException(NotLoginException e) {
         String message =
                 switch (e.getType()) {
                     case NotLoginException.NOT_TOKEN -> "未提供认证令牌";
@@ -36,21 +39,24 @@ public class SaTokenExceptionHandler {
                     default -> "未登录或登录已失效";
                 };
 
-        log.warn("认证失败: type={}, messageLength={}", e.getType(), message.length());
-        return Result.fail(BizResultCode.UNAUTHORIZED, message);
+        log.warn("认证失败: type={}, message={}", e.getType(), message);
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(Result.fail(BizResultCode.UNAUTHORIZED, message));
     }
 
     /** 权限不足 */
     @ExceptionHandler(NotPermissionException.class)
-    public Result<Void> handleNotPermissionException(NotPermissionException e) {
-        log.warn("权限不足: permissionPresent={}", e.getPermission() != null);
-        return Result.fail(BizResultCode.FORBIDDEN, BizResultCode.FORBIDDEN.getMsg());
+    public ResponseEntity<Result<Void>> handleNotPermissionException(NotPermissionException e) {
+        log.warn("权限不足: permission={}", e.getPermission());
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(Result.fail(BizResultCode.FORBIDDEN, BizResultCode.FORBIDDEN.getMsg()));
     }
 
     /** 角色不足 */
     @ExceptionHandler(NotRoleException.class)
-    public Result<Void> handleNotRoleException(NotRoleException e) {
-        log.warn("角色不足: rolePresent={}", e.getRole() != null);
-        return Result.fail(BizResultCode.FORBIDDEN, "角色权限不足，请联系管理员");
+    public ResponseEntity<Result<Void>> handleNotRoleException(NotRoleException e) {
+        log.warn("角色不足: role={}", e.getRole());
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(Result.fail(BizResultCode.FORBIDDEN, "角色权限不足，请联系管理员"));
     }
 }

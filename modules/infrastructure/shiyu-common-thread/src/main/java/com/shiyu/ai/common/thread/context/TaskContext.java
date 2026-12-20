@@ -5,14 +5,18 @@ import com.shiyu.ai.common.foundation.context.model.UserContext;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.TenantScope;
 
+import org.slf4j.MDC;
+
 import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.function.Supplier;
 
 /**
  * 任务上下文：提交线程在任务提交时捕获的强类型身份快照。
  *
- * <p>只携带真实存在的请求身份：租户取自 {@link TenantScope}，用户取自 {@link UserContextHolder}。
+ * <p>只携带真实存在的请求身份：租户取自 {@link TenantScope}，用户取自 {@link UserContextHolder}，
+ * 并携带 MDC 快照（含 traceId），使异步任务日志能与触发请求串联。
  * 不再使用无类型 Map——调用方无法从 Map 里读出类型安全的租户/用户，旧实现里也从没有任何生产代码
  * 往 Map 里写过租户或用户信息。{@code ActorContext} 是按需从 {@code UserContext} 派生的值对象，
  * 本模块不另设持有者，直接复用上述两个已有持有者。
@@ -25,6 +29,7 @@ public final class TaskContext {
 
     private final TenantId tenantId;
     private final UserContext userContext;
+    private final Map<String, String> mdcContext;
 
     /**
      * 创建任务上下文快照。
@@ -33,8 +38,20 @@ public final class TaskContext {
      * @param userContext 用户上下文，可为空（表示提交线程未登录）
      */
     public TaskContext(TenantId tenantId, UserContext userContext) {
+        this(tenantId, userContext, null);
+    }
+
+    /**
+     * 创建任务上下文快照（含 MDC）。
+     *
+     * @param tenantId 租户标识，可为空（表示提交线程未绑定租户）
+     * @param userContext 用户上下文，可为空（表示提交线程未登录）
+     * @param mdcContext MDC 快照，可为空（安装时清空工作线程 MDC 防串扰）
+     */
+    public TaskContext(TenantId tenantId, UserContext userContext, Map<String, String> mdcContext) {
         this.tenantId = tenantId;
         this.userContext = copy(userContext);
+        this.mdcContext = mdcContext == null ? null : new HashMap<>(mdcContext);
     }
 
     /**
@@ -44,7 +61,9 @@ public final class TaskContext {
      */
     public static TaskContext capture() {
         return new TaskContext(
-                TenantScope.current().orElse(null), UserContextHolder.getContext());
+                TenantScope.current().orElse(null),
+                UserContextHolder.getContext(),
+                MDC.getCopyOfContextMap());
     }
 
     /**
@@ -56,10 +75,11 @@ public final class TaskContext {
         return capture();
     }
 
-    /** 清除当前线程的租户与用户身份。 */
+    /** 清除当前线程的租户、用户身份与 MDC。 */
     public static void clear() {
         TenantScope.clear();
         UserContextHolder.clearContext();
+        MDC.clear();
     }
 
     /**
@@ -76,6 +96,11 @@ public final class TaskContext {
             UserContextHolder.clearContext();
         } else {
             UserContextHolder.setContext(copy(userContext));
+        }
+        if (mdcContext == null || mdcContext.isEmpty()) {
+            MDC.clear();
+        } else {
+            MDC.setContextMap(new HashMap<>(mdcContext));
         }
     }
 
@@ -149,6 +174,15 @@ public final class TaskContext {
      */
     public UserContext userContext() {
         return copy(userContext);
+    }
+
+    /**
+     * 快照中的 MDC（含 traceId，防御性拷贝），可为空。
+     *
+     * @return MDC 快照拷贝
+     */
+    public Map<String, String> mdcContext() {
+        return mdcContext == null ? null : new HashMap<>(mdcContext);
     }
 
     private static UserContext copy(UserContext source) {

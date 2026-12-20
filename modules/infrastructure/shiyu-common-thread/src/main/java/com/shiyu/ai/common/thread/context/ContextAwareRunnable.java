@@ -18,6 +18,8 @@ public class ContextAwareRunnable implements Runnable {
     private final Runnable delegate;
     /** 构造时捕获的提交线程身份快照。 */
     private final TaskContext contextSnapshot;
+    /** 是否在异常时记日志；Future 兜底日志已覆盖的路径传 false 避免重复堆栈。 */
+    private final boolean logFailure;
 
     /**
      * 创建上下文感知的Runnable
@@ -25,8 +27,19 @@ public class ContextAwareRunnable implements Runnable {
      * @param delegate 委托的Runnable任务
      */
     public ContextAwareRunnable(Runnable delegate) {
+        this(delegate, true);
+    }
+
+    /**
+     * 创建上下文感知的Runnable，可关闭异常日志（由外层 Future 兜底统一记录时用）。
+     *
+     * @param delegate 委托的Runnable任务
+     * @param logFailure 异常时是否记日志
+     */
+    public ContextAwareRunnable(Runnable delegate, boolean logFailure) {
         this.delegate = delegate;
         this.contextSnapshot = TaskContext.capture();
+        this.logFailure = logFailure;
     }
 
     /** 安装捕获的身份快照后执行委托任务；异常记日志后原样抛出，身份始终还原。 */
@@ -35,7 +48,9 @@ public class ContextAwareRunnable implements Runnable {
         try {
             TaskContext.runWith(contextSnapshot, delegate);
         } catch (Exception e) {
-            logger.error("任务执行异常", e);
+            if (logFailure) {
+                logger.error("任务执行异常", e);
+            }
             throw e;
         }
     }

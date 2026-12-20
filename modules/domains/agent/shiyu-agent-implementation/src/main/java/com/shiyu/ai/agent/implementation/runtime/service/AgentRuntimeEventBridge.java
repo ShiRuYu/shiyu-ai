@@ -75,8 +75,10 @@ final class AgentRuntimeEventBridge {
                             AiRunStatus.FAILED, "RUN_EVENT_WRITE_FAILED");
                 } catch (RuntimeException cleanupFailure) {
                     if (cleanupFailure != failure) failure.addSuppressed(cleanupFailure);
-                    log.warn("运行记录事件失败后终止运行记录失败: runIdPresent={}, errorType={}",
-                            run.id() != null, cleanupFailure.getClass().getSimpleName());
+                    log.warn(
+                            "运行记录事件失败后终止运行记录失败: runId={}",
+                            run.id(),
+                            cleanupFailure);
                 }
             }
             if (startedEventAppended) {
@@ -110,6 +112,17 @@ final class AgentRuntimeEventBridge {
         String errorCode = status == AiRunStatus.FAILED
                 ? "AGENT_EXECUTION_FAILED"
                 : status == AiRunStatus.CANCELLED ? "CLIENT_CANCELLED" : null;
+        if (status == AiRunStatus.FAILED) {
+            // AiRun 只存公开错误码，根因摘要落 execution 表（error_message）；
+            // 这里打关联键，凭 executionId 即可回查，不再给 AiRun 加 errorDetail 列。
+            log.error(
+                    "Agent 执行失败收尾运行记录: runId={}, executionId={}, agentId={},"
+                            + " errorMessage={}",
+                    run.id(),
+                    execution.getExecutionId(),
+                    execution.getAgentId(),
+                    execution.getErrorMessage());
+        }
         try {
             return runtime.finish(
                     run.id(), run.tenantId(), run.ownerUserId().value(), status, errorCode);
@@ -139,6 +152,7 @@ final class AgentRuntimeEventBridge {
             try {
                 return Long.parseLong(String.valueOf(value));
             } catch (NumberFormatException ignored) {
+                // 事件数据非数字时按 0 处理，属预期容错。
             }
         }
         return 0;

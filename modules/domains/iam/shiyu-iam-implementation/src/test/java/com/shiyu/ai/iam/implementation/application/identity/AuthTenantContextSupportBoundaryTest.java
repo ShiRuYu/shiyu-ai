@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -223,6 +224,29 @@ class AuthTenantContextSupportBoundaryTest {
                 saved.replace("99", "20"), List.of(grant)));
         assertEquals(10L, support.resolveCurrentTenantId(
                 "{\"currentTenantId\":10}", List.of(grant)));
+    }
+
+    @Test
+    void corruptExtInfoFallsBackForReadButThrowsForParseAndDelegationFailure() {
+        TenantRepository tenants = mock(TenantRepository.class);
+        TenantRoleRepository roles = mock(TenantRoleRepository.class);
+        AuthTenantContextSupport support = new AuthTenantContextSupport(tenants, roles);
+        UserScopeRoleBO grant = assignment(10L, 30L);
+        when(roles.selectRoleById(30L)).thenReturn(role(30L, 10L, "member"));
+
+        // 只读推导：ext_info 损坏回退到有效分配所在租户。
+        assertEquals(10L, support.resolveCurrentTenantId(7L, "{invalid", List.of(grant)));
+        // 写路径解析：损坏不静默当空映射，避免写回抹掉 tokens/sessions。
+        assertThrows(RuntimeException.class, () -> support.parseExtInfo(7L, "{invalid"));
+
+        // 委派判定中的仓储系统故障不再被 ext_info 容错一并吞掉。
+        String saved = "{\"homeTenantId\":10,\"currentTenantId\":20,"
+                + "\"switchMode\":\"PARENT_SUPER_ADMIN\"}";
+        when(tenants.selectDescendantIds(new TenantId(10L)))
+                .thenThrow(new IllegalStateException("db down"));
+        assertThrows(
+                IllegalStateException.class,
+                () -> support.resolveCurrentTenantId(7L, saved, List.of(grant)));
     }
 
     private static UserScopeRoleBO assignment(Long tenantId, Long roleId) {

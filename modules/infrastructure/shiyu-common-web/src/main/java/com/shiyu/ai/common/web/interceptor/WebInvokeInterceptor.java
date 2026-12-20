@@ -23,9 +23,10 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Web 请求日志拦截器：入口生成/透传 {@code traceId} 并写入 MDC、记录请求开始与
- * 脱敏后的参数，出口按状态码分级记录耗时与结果，最后清理 MDC 与用户全局上下文。
- * 不做鉴权、不拦截请求。
+ * Web 请求日志拦截器：入口生成/透传 {@code traceId}（入站头 {@code X-Trace-Id}
+ * 优先，兼容旧 {@code traceId} 头）并写入 MDC 与响应头、记录请求开始与脱敏后的
+ * 参数，出口按 HTTP 状态与响应体失败标记分级记录耗时与结果，最后清理 MDC 与
+ * 用户全局上下文。不做鉴权、不拦截请求。
  */
 public class WebInvokeInterceptor implements HandlerInterceptor {
 
@@ -33,6 +34,15 @@ public class WebInvokeInterceptor implements HandlerInterceptor {
     public static final String ACTOR_USER_ID = "shiyu.actor.userId";
     /** 请求属性名：上游鉴权环节写入的当前租户标识，供本拦截器打日志时读取。 */
     public static final String ACTOR_TENANT_ID = "shiyu.actor.tenantId";
+    /**
+     * 请求属性名：响应体为失败 {@code Result} 时由响应体增强写入的业务码。
+     * 控制器直返失败 Result 时 HTTP 状态仍为 200，访问日志与审计据此判定真实失败。
+     */
+    public static final String RESULT_FAILURE_CODE = "shiyu.result.failureCode";
+    /** 请求属性名：失败 {@code Result} 的提示消息，供审计 errorMsg 使用。 */
+    public static final String RESULT_FAILURE_MESSAGE = "shiyu.result.failureMessage";
+    /** 链路追踪标识的响应头名，与入站透传头同名。 */
+    public static final String TRACE_ID_HEADER = "X-Trace-Id";
 
     /** 链路追踪标识的请求头名，同时也是 MDC 中的键名。 */
     private static final String TRACE_ID = "traceId";
@@ -63,13 +73,15 @@ public class WebInvokeInterceptor implements HandlerInterceptor {
                             + "(\\\"(?:\\\\.|[^\\\"\\\\])*\\\"|'(?:\\\\.|[^'\\\\])*'|[^,}&\\s]+)");
 
     /**
-     * 请求入口：优先透传请求头中的 {@code traceId}，缺失时生成无连字符 UUID，
-     * 写入 MDC 并记录起始时间；随后记录请求方法、URI、用户/租户标识，以及脱敏后的
+     * 请求入口：优先透传请求头 {@code X-Trace-Id}（兼容旧 {@code traceId} 头，
+     * 只接受字母数字与 {@code -_} 且不超过 64 字符，防日志注入），缺失或非法时
+     * 生成无连字符 UUID，写入 MDC 并回写响应头、记录起始时间；随后记录请求方法、
+     * URI、用户/租户标识，以及脱敏后的
      * 参数（JSON 请求只读 {@link RepeatedlyRequestWrapper} 的可重复读请求体，
      * 其他请求读参数 Map；敏感字段值掩码、超长截断）。
      *
      * @param request 当前请求
-     * @param response 当前响应，未使用
+     * @param response 当前响应，回写 {@code X-Trace-Id} 头
      * @param handler 目标处理器，未使用
      * @return 恒为 {@code true}，不拦截请求
      */
@@ -77,11 +89,15 @@ public class WebInvokeInterceptor implements HandlerInterceptor {
     public boolean preHandle(
             HttpServletRequest request, HttpServletResponse response, Object handler)
             throws Exception {
-        String traceId = request.getHeader(TRACE_ID);
-        if (traceId == null || traceId.isBlank()) {
+        String traceId = sanitizeTraceId(request.getHeader(TRACE_ID_HEADER));
+        if (traceId == null) {
+            traceId = sanitizeTraceId(request.getHeader(TRACE_ID));
+        }
+        if (traceId == null) {
             traceId = UUID.randomUUID().toString().replace("-", "");
         }
         MDC.put(TRACE_ID, traceId);
+        response.setHeader(TRACE_ID_HEADER, traceId);
         request.setAttribute(START_NANOS, System.nanoTime());
 
         LoggerUtil.WEB_LOGGER.info(
@@ -131,7 +147,8 @@ public class WebInvokeInterceptor implements HandlerInterceptor {
 
     /**
      * 请求出口：按入口记录的起始时间算耗时并记录方法、URI、状态码与用户/租户标识；
-     * 有异常或状态码 ≥500 记 error、≥400 记 warn、其余记 info。无论成败，
+     * 有异常、状态码 ≥500 或响应体业务码 ≥500 记 error，状态码 ≥400 或响应体为
+     * 失败 Result（控制器直返、HTTP 仍 200）记 warn，其余记 info。无论成败，
      * {@code finally} 中移除 MDC 的 {@code traceId} 并清理用户全局上下文。
      *
      * @param request 当前请求
@@ -151,22 +168,30 @@ public class WebInvokeInterceptor implements HandlerInterceptor {
                     startNanos instanceof Long
                             ? (System.nanoTime() - (Long) startNanos) / 1_000_000
                             : -1;
+            Object failureCode = request.getAttribute(RESULT_FAILURE_CODE);
             String message =
-                    "request completed method={}, uri={}, status={}, costMs={}, traceId={},"
-                            + " userId={}, tenantId={}, error={}";
+                    "request completed method={}, uri={}, status={}, resultCode={}, costMs={},"
+                            + " traceId={}, userId={}, tenantId={}, error={}";
             Object[] args = {
                 request.getMethod(),
                 request.getRequestURI(),
                 response.getStatus(),
+                failureCode,
                 costMs,
                 MDC.get(TRACE_ID),
                 request.getAttribute(ACTOR_USER_ID),
                 request.getAttribute(ACTOR_TENANT_ID),
-                ex == null ? null : ex.getMessage()
+                ex == null
+                        ? request.getAttribute(RESULT_FAILURE_MESSAGE)
+                        : ex.getMessage()
             };
-            if (ex != null || response.getStatus() >= 500) {
+            boolean serverFailure =
+                    ex != null
+                            || response.getStatus() >= 500
+                            || (failureCode instanceof Number code && code.intValue() >= 500);
+            if (serverFailure) {
                 LoggerUtil.ERROR_LOGGER.error(ex, message, args);
-            } else if (response.getStatus() >= 400) {
+            } else if (response.getStatus() >= 400 || failureCode != null) {
                 LoggerUtil.WEB_LOGGER.warn(message, args);
             } else {
                 LoggerUtil.WEB_LOGGER.info(message, args);
@@ -175,6 +200,21 @@ public class WebInvokeInterceptor implements HandlerInterceptor {
             MDC.remove(TRACE_ID);
             UserGlobalContext.clear();
         }
+    }
+
+
+    /** 入站 traceId 白名单校验：字母数字与 {@code -_}、长度 1-64，否则视为缺失重新生成。 */
+    private static String sanitizeTraceId(String value) {
+        if (value == null || value.isBlank() || value.length() > 64) {
+            return null;
+        }
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (!Character.isLetterOrDigit(c) && c != '-' && c != '_') {
+                return null;
+            }
+        }
+        return value;
     }
 
     /**

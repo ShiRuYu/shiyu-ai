@@ -255,7 +255,55 @@ class AgentConversationServiceTest {
         assertEquals("assistant-1", events.getLast().get("assistantMessageId"));
         verify(conversations).appendMessage(eq(conversation), eq("user-1"),
                 eq(MessageRole.ASSISTANT), eq("Agent 执行失败"), isNull(),
-                argThat(trace -> "FAILED".equals(trace.get("status"))));
+                argThat(trace -> "FAILED".equals(trace.get("status"))
+                        && "UnknownError".equals(trace.get("errorType"))
+                        && String.valueOf(trace.get("errorMessage"))
+                                .contains("without a terminal event")));
+    }
+
+    @Test
+    void streamFailureTraceKeepsRootCauseTypeAndMessage() {
+        ConversationRepository repository = mock(ConversationRepository.class);
+        ConversationService conversations = mock(ConversationService.class);
+        AiAppService apps = mock(AiAppService.class);
+        AgentRuntime agents = mock(AgentRuntime.class);
+        Conversation conversation = mock(Conversation.class);
+        ConversationMessage input = mock(ConversationMessage.class);
+        ConversationMessage assistant = mock(ConversationMessage.class);
+        when(conversation.sceneType()).thenReturn("agent");
+        when(conversation.activeLeafMessageId()).thenReturn("user-1");
+        when(input.id()).thenReturn("user-1");
+        when(assistant.id()).thenReturn("assistant-1");
+        when(repository.findConversation("conversation-1", ACTOR.tenantId(), 9L))
+                .thenReturn(Optional.of(conversation));
+        when(conversations.appendUserMessage(conversation, "hello")).thenReturn(input);
+        when(conversations.appendMessage(eq(conversation), eq("user-1"),
+                eq(MessageRole.ASSISTANT), eq("Agent 执行失败"), isNull(), anyMap()))
+                .thenReturn(assistant);
+        when(apps.requirePublishedVersion("app-1", ACTOR.tenantId(), 9L))
+                .thenReturn(new AiAppVersion("version-1", "app-1", ACTOR.tenantId(),
+                        "1", "{\"agentId\":\"agent-1\"}", "PUBLISHED",
+                        Instant.now(), Instant.now()));
+        when(agents.executeStream(eq(ACTOR), eq("agent-1"), isNull(), anyMap()))
+                .thenReturn(Flux.<Map<String, Object>>just(Map.of("status", "STARTED",
+                        "executionId", "exec-1", "runtimeRunId", "run-1"))
+                        .concatWith(Flux.error(new java.util.concurrent.CompletionException(
+                                new IllegalStateException("node returned an unsuccessful result")))));
+
+        var events = new AgentConversationService(repository, conversations, apps, agents)
+                .execute(ACTOR, "conversation-1", "app-1", null, "hello", null)
+                .collectList().block();
+
+        assertNotNull(events);
+        assertEquals(List.of("STARTED", "FAILED"),
+                events.stream().map(event -> event.get("status")).toList());
+        // trace 存解包后的根因类型与消息，不再只有 FAILED。
+        verify(conversations).appendMessage(eq(conversation), eq("user-1"),
+                eq(MessageRole.ASSISTANT), eq("Agent 执行失败"), isNull(),
+                argThat(trace -> "FAILED".equals(trace.get("status"))
+                        && "IllegalStateException".equals(trace.get("errorType"))
+                        && "node returned an unsuccessful result"
+                                .equals(trace.get("errorMessage"))));
     }
 
     @Test

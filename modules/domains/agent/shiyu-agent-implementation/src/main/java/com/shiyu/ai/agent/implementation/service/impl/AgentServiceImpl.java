@@ -164,7 +164,7 @@ public class AgentServiceImpl implements AgentService {
         }
         AgentDefBO definition = agentAdminRepository.selectByAgentId(actor.tenantId(), agentId);
         if (definition == null) {
-            log.warn("Agent 不存在，切换失败：agentIdPresent={}", agentId != null);
+            log.warn("Agent 不存在，切换失败：agentId={}", agentId);
             return false;
         }
         AgentVersionBO target = agentAdminRepository.selectVersionByAgentIdAndNumber(
@@ -173,9 +173,9 @@ public class AgentServiceImpl implements AgentService {
                 || !AgentVersionStatus.PUBLISHED.getCode().equals(target.getStatus())
                 || !AgentGraphConfigValidator.isValidJson(target.getGraphConfig())) {
             log.warn(
-                    "版本切换失败，版本不存在或未发布：agentIdPresent={}, versionPresent={}",
-                    agentId != null,
-                    version != null);
+                    "版本切换失败，版本不存在或未发布：agentId={}, version={}",
+                    agentId,
+                    version);
             return false;
         }
         definition.setCurrentVersion(version);

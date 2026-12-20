@@ -8,6 +8,8 @@ import com.shiyu.ai.governance.contract.QuotaUsage;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.TenantId;
 
+import lombok.extern.slf4j.Slf4j;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -41,6 +43,7 @@ import javax.sql.DataSource;
  * <p>为保持源码兼容而保留历史类名；运行时状态保存在治理配额表中，
  * 使用同一数据库的所有应用实例共享这些状态。
  */
+@Slf4j
 @Component
 public final class InMemoryQuotaGovernance implements QuotaGovernance {
     private static final String ACTIVE = "ACTIVE";
@@ -169,11 +172,26 @@ public final class InMemoryQuotaGovernance implements QuotaGovernance {
                                     && existing.expiresAtMillis() > nowMillis) {
                                 return new QuotaDecision(true, null, existing.id());
                             }
+                            log.warn(
+                                    "配额预留被拒绝: tenantId={}, code=QUOTA_RESERVATION_CLOSED, reservationId={}, reservationStatus={}, expiresAtMillis={}, nowMillis={}",
+                                    tenantId,
+                                    existing.id(),
+                                    existing.status(),
+                                    existing.expiresAtMillis(),
+                                    nowMillis);
                             return denied("QUOTA_RESERVATION_CLOSED");
                         }
                     }
 
                     if (state.requestsThisMinute() >= limits.requestsPerMinute()) {
+                        log.warn(
+                                "配额预留被拒绝: tenantId={}, code=QUOTA_RPM, requestsThisMinute={}, rpmLimit={}, tokensUsed={}, tokensReserved={}, activeReservations={}",
+                                tenantId,
+                                state.requestsThisMinute(),
+                                limits.requestsPerMinute(),
+                                state.tokensUsed(),
+                                state.tokensReserved(),
+                                state.activeReservations());
                         return denied("QUOTA_RPM");
                     }
                     int concurrentLimit =
@@ -181,6 +199,13 @@ public final class InMemoryQuotaGovernance implements QuotaGovernance {
                                     ? Math.min(request.maxConcurrent(), limits.concurrentLimit())
                                     : limits.concurrentLimit();
                     if (state.activeReservations() >= concurrentLimit) {
+                        log.warn(
+                                "配额预留被拒绝: tenantId={}, code=QUOTA_CONCURRENT, activeReservations={}, concurrentLimit={}, tokensUsed={}, tokensReserved={}",
+                                tenantId,
+                                state.activeReservations(),
+                                concurrentLimit,
+                                state.tokensUsed(),
+                                state.tokensReserved());
                         return denied("QUOTA_CONCURRENT");
                     }
                     if (limits.dailyTokenLimit() > 0
@@ -189,6 +214,14 @@ public final class InMemoryQuotaGovernance implements QuotaGovernance {
                                     .add(BigInteger.valueOf(request.estimatedPromptTokens()))
                                     .compareTo(BigInteger.valueOf(limits.dailyTokenLimit()))
                                     > 0) {
+                        log.warn(
+                                "配额预留被拒绝: tenantId={}, code=QUOTA_TOKENS, dailyTokenLimit={}, tokensUsed={}, tokensReserved={}, estimatedPromptTokens={}, activeReservations={}",
+                                tenantId,
+                                limits.dailyTokenLimit(),
+                                state.tokensUsed(),
+                                state.tokensReserved(),
+                                request.estimatedPromptTokens(),
+                                state.activeReservations());
                         return denied("QUOTA_TOKENS");
                     }
 
@@ -270,9 +303,21 @@ public final class InMemoryQuotaGovernance implements QuotaGovernance {
                             Reservation reservation = findByReference(tenantId, reference, true);
                             if (reservation == null
                                     || !ACTIVE.equals(reservation.status())
-                                    || reservation.expiresAtMillis() <= nowMillis) return false;
+                                    || reservation.expiresAtMillis() <= nowMillis) {
+                                log.warn(
+                                        "配额预留续租无操作: tenantId={}, reservationId={}, reservationStatus={}, expiresAtMillis={}, nowMillis={}",
+                                        tenantId,
+                                        reservation == null ? null : reservation.id(),
+                                        reservation == null ? null : reservation.status(),
+                                        reservation == null
+                                                ? null
+                                                : reservation.expiresAtMillis(),
+                                        nowMillis);
+                                return false;
+                            }
                             long renewedExpiry = Math.addExact(nowMillis, reservationTtlMillis);
-                            return jdbc.update(
+                            boolean renewed =
+                                    jdbc.update(
                                             "UPDATE GOVERNANCE_QUOTA_RESERVATION SET EXPIRES_AT_EPOCH_MILLIS=? "
                                                     + "WHERE TENANT_ID=? AND ID=? AND STATUS=? "
                                                     + "AND EXPIRES_AT_EPOCH_MILLIS>?",
@@ -281,7 +326,15 @@ public final class InMemoryQuotaGovernance implements QuotaGovernance {
                                             reservation.id(),
                                             ACTIVE,
                                             nowMillis)
-                                    == 1;
+                                            == 1;
+                            if (!renewed) {
+                                log.warn(
+                                        "配额预留续租未生效: tenantId={}, reservationId={}, nowMillis={}",
+                                        tenantId,
+                                        reservation.id(),
+                                        nowMillis);
+                            }
+                            return renewed;
                         }));
     }
 
@@ -292,7 +345,13 @@ public final class InMemoryQuotaGovernance implements QuotaGovernance {
         transactions.executeWithoutResult(
                 status -> {
                     Long tenantId = findTenantId(reservationId);
-                    if (tenantId == null) return;
+                    if (tenantId == null) {
+                        log.warn(
+                                "配额结算/释放无操作，预留不存在: reservationId={}, actorTenantId={}",
+                                reservationId,
+                                actor.tenantId().value());
+                        return;
+                    }
                     actor.requireTenant(new TenantId(tenantId));
                     long initialMillis = clock.millis();
                     LocalDate today = LocalDate.now(clock);
@@ -328,7 +387,10 @@ public final class InMemoryQuotaGovernance implements QuotaGovernance {
                                     Math.floorDiv(initialMillis, 60_000L) * 60L);
                     long nowMillis = state.nowMillis();
                     Reservation reservation = findByReference(tenantId, reference, true);
-                    if (reservation == null) return;
+                    if (reservation == null) {
+                        log.warn("配额结算无操作，预留不存在: tenantId={}", tenantId);
+                        return;
+                    }
                     QuotaUsage settledUsage =
                             usage.inputTokens() > 0
                                     ? usage
@@ -343,7 +405,13 @@ public final class InMemoryQuotaGovernance implements QuotaGovernance {
         transactions.executeWithoutResult(
                 status -> {
                     Long tenantId = findTenantId(reservationId);
-                    if (tenantId == null) return;
+                    if (tenantId == null) {
+                        log.warn(
+                                "配额结算/释放无操作，预留不存在: reservationId={}, actorTenantId={}",
+                                reservationId,
+                                actor.tenantId().value());
+                        return;
+                    }
                     actor.requireTenant(new TenantId(tenantId));
                     long initialMillis = clock.millis();
                     TenantState state =
@@ -388,22 +456,33 @@ public final class InMemoryQuotaGovernance implements QuotaGovernance {
             initialDelayString = "${shiyu.usage.quota.expiry-scan-initial-delay-ms:60000}")
     public void recoverExpiredReservations() {
         long nowMillis = clock.millis();
-        List<Long> tenantIds =
-                jdbc.queryForList(
-                        "SELECT DISTINCT TENANT_ID FROM GOVERNANCE_QUOTA_RESERVATION "
-                                + "WHERE STATUS=? AND EXPIRES_AT_EPOCH_MILLIS<=?",
-                        Long.class,
-                        ACTIVE,
-                        nowMillis);
+        List<Long> tenantIds;
+        try {
+            tenantIds =
+                    jdbc.queryForList(
+                            "SELECT DISTINCT TENANT_ID FROM GOVERNANCE_QUOTA_RESERVATION "
+                                    + "WHERE STATUS=? AND EXPIRES_AT_EPOCH_MILLIS<=?",
+                            Long.class,
+                            ACTIVE,
+                            nowMillis);
+        } catch (RuntimeException e) {
+            log.error("配额过期预留回收扫描失败: nowMillis={}", nowMillis, e);
+            throw e;
+        }
         for (Long tenantId : tenantIds) {
-            transactions.executeWithoutResult(
-                    status -> {
-                        long currentMillis = clock.millis();
-                        lockTenant(
-                                tenantId,
-                                LocalDate.now(clock),
-                                Math.floorDiv(currentMillis, 60_000L) * 60L);
-                    });
+            try {
+                transactions.executeWithoutResult(
+                        status -> {
+                            long currentMillis = clock.millis();
+                            lockTenant(
+                                    tenantId,
+                                    LocalDate.now(clock),
+                                    Math.floorDiv(currentMillis, 60_000L) * 60L);
+                        });
+            } catch (RuntimeException e) {
+                // 单租户回收失败不能中断本轮其他租户；失败租户下一轮扫描会重试。
+                log.error("配额过期预留回收失败: tenantId={}", tenantId, e);
+            }
         }
     }
 
@@ -456,6 +535,10 @@ public final class InMemoryQuotaGovernance implements QuotaGovernance {
                         nowMillis);
         int expiredReservations = expiredCount == null ? 0 : expiredCount;
         if (expiredReservations > 0) {
+            log.info(
+                    "配额过期预留回收: tenantId={}, expiredReservations={}",
+                    tenantId,
+                    expiredReservations);
             jdbc.update(
                     "UPDATE GOVERNANCE_QUOTA_RESERVATION SET STATUS=? WHERE TENANT_ID=? "
                             + "AND STATUS=? AND EXPIRES_AT_EPOCH_MILLIS<=?",
@@ -605,13 +688,32 @@ public final class InMemoryQuotaGovernance implements QuotaGovernance {
             TenantState state,
             long nowMillis,
             boolean acceptExpired) {
-        if (reservation == null) return;
+        if (reservation == null) {
+            log.warn("配额结算无操作，预留不存在: tenantId={}", tenantId);
+            return;
+        }
         boolean wasActive = ACTIVE.equals(reservation.status());
         boolean wasExpired = acceptExpired && EXPIRED.equals(reservation.status());
-        if (!wasActive && !wasExpired) return;
+        if (!wasActive && !wasExpired) {
+            log.warn(
+                    "配额结算无操作，预留状态不允许结算: tenantId={}, reservationId={}, reservationStatus={}, acceptExpired={}",
+                    tenantId,
+                    reservation.id(),
+                    reservation.status(),
+                    acceptExpired);
+            return;
+        }
         if (wasActive && reservation.expiresAtMillis() <= nowMillis) {
             expireOne(tenantId, reservation, state);
-            if (!acceptExpired) return;
+            if (!acceptExpired) {
+                log.warn(
+                        "配额结算无操作，预留已过期: tenantId={}, reservationId={}, expiresAtMillis={}, nowMillis={}",
+                        tenantId,
+                        reservation.id(),
+                        reservation.expiresAtMillis(),
+                        nowMillis);
+                return;
+            }
             wasActive = false;
             wasExpired = true;
         }
@@ -622,7 +724,14 @@ public final class InMemoryQuotaGovernance implements QuotaGovernance {
                 tenantId,
                 reservation.id(),
                 wasActive ? ACTIVE : EXPIRED);
-        if (updated != 1) return;
+        if (updated != 1) {
+            log.warn(
+                    "配额结算未生效，预留状态已被并发修改: tenantId={}, reservationId={}, reservationStatus={}",
+                    tenantId,
+                    reservation.id(),
+                    reservation.status());
+            return;
+        }
         if (wasActive) {
             jdbc.update(
                     "UPDATE GOVERNANCE_QUOTA_TENANT SET TOKENS_USED=?, TOKENS_RESERVED=?, "
@@ -641,8 +750,21 @@ public final class InMemoryQuotaGovernance implements QuotaGovernance {
 
     private void releaseLocked(
             long tenantId, Reservation reservation, TenantState state, long nowMillis) {
-        if (reservation == null || !ACTIVE.equals(reservation.status())) return;
+        if (reservation == null || !ACTIVE.equals(reservation.status())) {
+            log.warn(
+                    "配额释放无操作: tenantId={}, reservationId={}, reservationStatus={}",
+                    tenantId,
+                    reservation == null ? null : reservation.id(),
+                    reservation == null ? null : reservation.status());
+            return;
+        }
         if (reservation.expiresAtMillis() <= nowMillis) {
+            log.info(
+                    "配额释放时预留已过期，按过期回收: tenantId={}, reservationId={}, expiresAtMillis={}, nowMillis={}",
+                    tenantId,
+                    reservation.id(),
+                    reservation.expiresAtMillis(),
+                    nowMillis);
             expireOne(tenantId, reservation, state);
             return;
         }

@@ -90,7 +90,9 @@ public final class DefaultNodeExecutionPolicy implements NodeExecutionPolicy {
                 try {
                     Thread.sleep(delayMs);
                 } catch (InterruptedException interrupted) {
-                    throw new RetryInterruptedException();
+                    // 恢复中断标记：sleep 已清除它，不恢复上层取消判定会误以为线程仍在正常运行。
+                    Thread.currentThread().interrupt();
+                    throw new RetryInterruptedException(interrupted);
                 }
                 delayMs = (long) (delayMs * settings.backoffMultiplier());
             }
@@ -122,7 +124,10 @@ public final class DefaultNodeExecutionPolicy implements NodeExecutionPolicy {
         try {
             return future.get(timeoutMs, TimeUnit.MILLISECONDS);
         } catch (ExecutionException e) {
-            if (e.getCause() instanceof NodeApprovalRequiredException required) throw required;
+            // 解包抛根因：保留包装会让重试判定与终局日志看到 ExecutionException 而非真实类型；
+            // 审批异常随之自然原样上抛，无需特判。
+            if (e.getCause() instanceof Exception cause) throw cause;
+            if (e.getCause() instanceof Error error) throw error;
             throw e;
         } catch (TimeoutException e) {
             future.cancel(true);

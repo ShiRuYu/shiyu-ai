@@ -74,13 +74,15 @@ public class OllamaPlatformAdapter extends AbstractModelAdapter {
      * 用适配器自身地址、温度与重试次数构建同步 Ollama 模型。
      *
      * @param modelName 已解析的模型名
-     * @return 同步聊天模型；Base URL 未配置时为 null
+     * @return 同步聊天模型
+     * @throws IllegalStateException Base URL 未配置时抛出，消息带模型名
      */
     @Override
     protected ChatModel createChatModel(String modelName) {
         if (!isBaseUrlConfigured(baseUrl)) {
-            log.warn("Ollama Base URL 未配置");
-            return null;
+            log.warn("Ollama Base URL 未配置，无法创建模型 {}", modelName);
+            throw new IllegalStateException(
+                    "OLLAMA base URL is not configured for model " + modelName);
         }
         return OllamaChatModel.builder()
                 .baseUrl(baseUrl)
@@ -94,13 +96,15 @@ public class OllamaPlatformAdapter extends AbstractModelAdapter {
      * 用适配器自身地址与温度构建流式 Ollama 模型，HTTP 客户端支持取消。
      *
      * @param modelName 已解析的模型名
-     * @return 流式聊天模型；Base URL 未配置时为 null
+     * @return 流式聊天模型
+     * @throws IllegalStateException Base URL 未配置时抛出，消息带模型名
      */
     @Override
     protected StreamingChatModel createStreamingChatModel(String modelName) {
         if (!isBaseUrlConfigured(baseUrl)) {
-            log.warn("Ollama Base URL 未配置");
-            return null;
+            log.warn("Ollama Base URL 未配置，无法创建模型 {}", modelName);
+            throw new IllegalStateException(
+                    "OLLAMA base URL is not configured for model " + modelName);
         }
         return OllamaStreamingChatModel.builder()
                 .httpClientBuilder(new CancellableJdkHttpClientBuilder())
@@ -146,13 +150,17 @@ public class OllamaPlatformAdapter extends AbstractModelAdapter {
      *
      * @param config 动态平台配置
      * @param modelName 要创建的模型名
-     * @return 同步聊天模型；配置未带 Base URL 时为 null
+     * @return 同步聊天模型
+     * @throws IllegalStateException 配置未带 Base URL 时抛出，消息带模型名
      */
     @Override
     protected ChatModel createChatModelWithConfig(PlatformConfig config, String modelName) {
         if (!config.isBaseUrlConfigured()) {
-            log.warn("Ollama Base URL 未配置");
-            return null;
+            log.warn(
+                    "Ollama 动态配置 Base URL 未配置，无法创建模型 {}", modelName);
+            throw new IllegalStateException(
+                    "OLLAMA base URL is not configured in platform config for model "
+                            + modelName);
         }
         return OllamaChatModel.builder()
                 .baseUrl(config.getBaseUrl())
@@ -167,14 +175,18 @@ public class OllamaPlatformAdapter extends AbstractModelAdapter {
      *
      * @param config 动态平台配置
      * @param modelName 要创建的模型名
-     * @return 流式聊天模型；配置未带 Base URL 时为 null
+     * @return 流式聊天模型
+     * @throws IllegalStateException 配置未带 Base URL 时抛出，消息带模型名
      */
     @Override
     protected StreamingChatModel createStreamingChatModelWithConfig(
             PlatformConfig config, String modelName) {
         if (!config.isBaseUrlConfigured()) {
-            log.warn("Ollama Base URL 未配置");
-            return null;
+            log.warn(
+                    "Ollama 动态配置 Base URL 未配置，无法创建模型 {}", modelName);
+            throw new IllegalStateException(
+                    "OLLAMA base URL is not configured in platform config for model "
+                            + modelName);
         }
         return OllamaStreamingChatModel.builder()
                 .httpClientBuilder(new CancellableJdkHttpClientBuilder())

@@ -55,9 +55,9 @@ public class AgentEventListener {
     @Async
     public void onExecutionFailed(AgentExecutionFailedEvent event) {
         log.warn(
-                "Agent 执行失败: agentIdPresent={}, executionIdPresent={}, errorMessageLength={}",
-                event.getAgentId() != null,
-                event.getExecutionId() != null,
-                event.getErrorMessage() == null ? 0 : event.getErrorMessage().length());
+                "Agent 执行失败: agentId={}, executionId={}, errorMessage={}",
+                event.getAgentId(),
+                event.getExecutionId(),
+                event.getErrorMessage());
     }
 }

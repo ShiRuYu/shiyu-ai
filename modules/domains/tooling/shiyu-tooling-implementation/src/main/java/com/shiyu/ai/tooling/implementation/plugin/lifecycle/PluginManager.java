@@ -87,16 +87,17 @@ public class PluginManager {
             log.info("插件已启动: {} v{}", desc.getName(), desc.getVersion());
         } catch (Exception e) {
             desc.setState(PluginState.FAILED);
-            log.error(
-                    "插件启动失败: pluginIdLength={}, errorType={}, errorMessageLength={}",
-                    valueLength(pluginId),
-                    e.getClass().getSimpleName(),
-                    valueLength(e.getMessage()));
+            log.error("插件启动失败: pluginId={}", pluginId, e);
             throw new RuntimeException("插件启动失败: " + pluginId, e);
         }
     }
 
-    /** 停止插件 */
+    /**
+     * 停止插件：成功后状态 STOPPED；插件 stop 抛错或超时时状态置 FAILED 并向上抛
+     * （与 {@link #start} 失败语义一致，调用方不再误以为已停止）；未安装时静默无操作。
+     *
+     * @param pluginId 要停止的插件 id
+     */
     public void stop(String pluginId) {
         PluginDescriptor desc = descriptors.get(pluginId);
         Plugin plugin = instances.get(pluginId);
@@ -113,11 +114,9 @@ public class PluginManager {
             desc.setState(PluginState.STOPPED);
             log.info("插件已停止: {}", pluginId);
         } catch (Exception e) {
-            log.error(
-                    "插件停止失败: pluginIdLength={}, errorType={}, errorMessageLength={}",
-                    valueLength(pluginId),
-                    e.getClass().getSimpleName(),
-                    valueLength(e.getMessage()));
+            desc.setState(PluginState.FAILED);
+            log.error("插件停止失败: pluginId={}", pluginId, e);
+            throw new RuntimeException("插件停止失败: " + pluginId, e);
         }
     }
 
@@ -128,7 +127,12 @@ public class PluginManager {
      */
     public void uninstall(String pluginId) {
         Plugin plugin = instances.get(pluginId);
-        stop(pluginId);
+        try {
+            stop(pluginId);
+        } catch (RuntimeException stopFailure) {
+            // 停止失败已置 FAILED 并记日志；卸载仍继续销毁与移除，避免坏插件无法卸载。
+            log.warn("插件停止失败，继续卸载: pluginId={}", pluginId, stopFailure);
+        }
         if (plugin != null) {
             destroyQuietly(pluginId, plugin);
         }
@@ -147,12 +151,7 @@ public class PluginManager {
                         return null;
                     });
         } catch (Exception e) {
-            log.warn(
-                    "插件销毁失败（不阻断卸载）: pluginIdLength={}, errorType={},"
-                            + " errorMessageLength={}",
-                    valueLength(pluginId),
-                    e.getClass().getSimpleName(),
-                    valueLength(e.getMessage()));
+            log.warn("插件销毁失败（不阻断卸载）: pluginId={}", pluginId, e);
         }
     }
 
@@ -176,7 +175,4 @@ public class PluginManager {
         return descriptors.values().stream().filter(d -> d.getState() == state).toList();
     }
 
-    private int valueLength(String value) {
-        return value == null ? 0 : value.length();
-    }
 }

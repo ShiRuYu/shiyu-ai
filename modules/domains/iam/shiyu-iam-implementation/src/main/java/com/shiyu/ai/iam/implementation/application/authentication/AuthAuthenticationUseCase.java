@@ -1,5 +1,6 @@
 package com.shiyu.ai.iam.implementation.application.authentication;
 
+import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.common.foundation.utils.PasswordUtils;
 import com.shiyu.ai.iam.implementation.application.identity.AuthTenantContextSupport;
@@ -99,14 +100,15 @@ public final class AuthAuthenticationUseCase {
     /**
      * 用户名密码登录：按用户名查账号，校验账号启用状态与密码后转入
      * completeLogin 建租户/角色上下文并签发 Token。用户不存在、已停用、
-     * 密码错误或发生异常时统一返回 {@code null}，不向调用方区分原因；
-     * 邮箱未验证则原样抛出 EmailNotVerifiedException。
+     * 密码错误等业务拒绝统一返回 {@code null}，不向调用方区分原因（防枚举）；
+     * 邮箱未验证原样抛出 EmailNotVerifiedException，系统异常抛
+     * ServiceException 并保留根因，不再伪装成密码错误。
      *
      * @param username 登录用户名
      * @param password 明文密码，与库中编码后的密码比对
      * @param roleId 期望切换到的当前角色标识，可为 {@code null}（自动选当前租户下的有效角色）
      * @param loginIp 本次登录 IP，写入 ext_info 的最后登录信息；为空时记为 unknown
-     * @return 登录响应（Token、当前/主租户、角色码与可切换租户列表）；登录失败返回 {@code null}
+     * @return 登录响应（Token、当前/主租户、角色码与可切换租户列表）；业务拒绝返回 {@code null}
      */
     public LoginResponseVO login(String username, String password, Long roleId, String loginIp) {
         log.info("用户登录开始, usernamePresent={}", username != null);
@@ -125,16 +127,12 @@ public final class AuthAuthenticationUseCase {
                 return null;
             }
             return completeLogin(user, roleId, loginIp);
-        } catch (EmailNotVerifiedException e) {
-            // 邮箱未验证是明确的拒绝原因，必须原样抛给调用方，不能吞成通用登录失败。
+        } catch (EmailNotVerifiedException | ServiceException e) {
+            // 邮箱未验证是明确的拒绝原因，completeLogin 的系统异常已带根因，均原样上抛。
             throw e;
         } catch (Exception e) {
-            log.error(
-                    "用户登录异常, usernamePresent={}, errorType={}, errorMessageLength={}",
-                    username != null,
-                    e.getClass().getSimpleName(),
-                    valueLength(e.getMessage()));
-            return null;
+            log.error("用户登录异常, roleId={}", roleId, e);
+            throw new ServiceException("登录失败，请稍后重试", e);
         }
     }
 
@@ -145,7 +143,8 @@ public final class AuthAuthenticationUseCase {
      * @param user 已通过凭证校验的用户，为空或无 id 时返回 null
      * @param roleId 期望设为当前角色的角色 id，可为 null 表示自动选择
      * @param loginIp 登录来源 IP，记入登录审计，可空
-     * @return 登录响应，含 token 与当前租户/角色上下文；用户无效时为 null
+     * @return 登录响应，含 token 与当前租户/角色上下文；业务拒绝时为 null，
+     *         系统异常抛 ServiceException 并保留根因
      */
     public LoginResponseVO completeLogin(UserBO user, Long roleId, String loginIp) {
         try {
@@ -159,11 +158,12 @@ public final class AuthAuthenticationUseCase {
             List<UserScopeRoleBO> assignments =
                     userScopeRoleRepository.selectByUserId(user.getId());
             LoginContext savedContext =
-                    LoginContextCodec.decode(contextSupport.parseExtInfo(user.getExtInfo()));
+                    LoginContextCodec.decode(
+                            contextSupport.parseExtInfo(user.getId(), user.getExtInfo()));
             Long currentTenantId =
-                    contextSupport.resolveCurrentTenantId(user.getExtInfo(), assignments);
+                    contextSupport.resolveCurrentTenantId(user.getId(), user.getExtInfo(), assignments);
             if (currentTenantId == null || currentTenantId <= 0) {
-                log.warn("登录失败，用户没有有效的租户上下文, userIdPresent={}", user.getId() != null);
+                log.warn("登录失败，用户没有有效的租户上下文, userId={}", user.getId());
                 return null;
             }
             Long homeTenantId = savedContext.homeTenantId();
@@ -236,7 +236,7 @@ public final class AuthAuthenticationUseCase {
             LoginContextCodec.applyTo(loginContext, extInfoMap);
             user.setExtInfo(JSONUtils.toJsonString(extInfoMap));
             if (!userRepository.update(user)) {
-                log.warn("登录失败，最后登录信息持久化被拒绝, userIdPresent={}", user.getId() != null);
+                log.warn("登录失败，最后登录信息持久化被拒绝, userId={}", user.getId());
                 return null;
             }
             String accessToken = saTokenHelper.loginWithKickout(user.getId());
@@ -293,9 +293,9 @@ public final class AuthAuthenticationUseCase {
             response.setTenants(tenantList);
             response.setSubTenants(subTenants);
             log.info(
-                    "用户登录成功, userIdPresent={}, tenantSelected={}, roleCount={}",
-                    user.getId() != null,
-                    currentTenantId != null,
+                    "用户登录成功, userId={}, tenantId={}, roleCount={}",
+                    user.getId(),
+                    currentTenantId,
                     response.getRoles() == null ? 0 : response.getRoles().size());
             return response;
         } catch (EmailNotVerifiedException e) {
@@ -303,11 +303,11 @@ public final class AuthAuthenticationUseCase {
             throw e;
         } catch (Exception e) {
             log.error(
-                    "完成登录上下文构建异常, userIdPresent={}, errorType={}, errorMessageLength={}",
-                    user != null && user.getId() != null,
-                    e.getClass().getSimpleName(),
-                    valueLength(e.getMessage()));
-            return null;
+                    "完成登录上下文构建异常, userId={}, roleId={}",
+                    user == null ? null : user.getId(),
+                    roleId,
+                    e);
+            throw new ServiceException("登录失败，请稍后重试", e);
         }
     }
 
@@ -378,7 +378,7 @@ public final class AuthAuthenticationUseCase {
         user.setStatus(1);
         userRepository.insert(user);
         assignDefaultTenantScopeRole(user.getId());
-        log.info("用户注册成功: userIdPresent={}", user.getId() != null);
+        log.info("用户注册成功: userId={}", user.getId());
         return login(username, password, null, null);
     }
 
@@ -455,29 +455,17 @@ public final class AuthAuthenticationUseCase {
                         "failed to persist default tenant context for user " + userId);
             }
             log.info(
-                    "新用户默认租户/作用域分配成功: userIdPresent={}, tenantAssigned={}, roleAssigned={}",
-                    userId != null,
-                    true,
-                    defaultRole.getId() != null);
+                    "新用户默认租户/作用域分配成功: userId={}, defaultRoleId={}",
+                    userId,
+                    defaultRole.getId());
         } catch (RuntimeException e) {
-            log.error(
-                    "新用户默认租户/作用域分配失败: userIdPresent={}, errorType={}, errorMessageLength={}",
-                    userId != null,
-                    e.getClass().getSimpleName(),
-                    valueLength(e.getMessage()));
+            log.error("新用户默认租户/作用域分配失败: userId={}", userId, e);
             throw e;
         } catch (Exception e) {
-            log.error(
-                    "新用户默认租户/作用域分配失败: userIdPresent={}, errorType={}, errorMessageLength={}",
-                    userId != null,
-                    e.getClass().getSimpleName(),
-                    valueLength(e.getMessage()));
+            log.error("新用户默认租户/作用域分配失败: userId={}", userId, e);
             throw new IllegalStateException(
                     "failed to provision default tenant scope for user " + userId, e);
         }
     }
 
-    private static int valueLength(String value) {
-        return value == null ? 0 : value.length();
-    }
 }

@@ -116,23 +116,40 @@ public final class PostgresOutboxEventPublisher extends JdbcOutboxEventPublisher
                 continue;
             }
             if (nextAttempt > properties.getMaxAttempts()) {
-                // 无第二条死信通道：投递次数耗尽即进死信终态。
+                // 无第二条死信通道：投递次数耗尽即进死信终态；保留上一次的 last_error
+                // 根因摘要，不用固定文案覆盖掉。
+                Object previousError = record.get("last_error");
                 log.error(
-                        "outbox event {} delivery failed after {} attempts, marking"
-                                + " dead-lettered",
+                        "outbox event delivery exhausted attempts, marking dead-lettered:"
+                                + " eventId={}, eventType={}, attempts={}, lastError={}",
                         eventId,
-                        nextAttempt);
-                markDeadLettered(eventId, "max-attempts-exceeded", Instant.now());
+                        record.get("event_type"),
+                        nextAttempt,
+                        previousError);
+                markDeadLettered(
+                        eventId,
+                        previousError == null
+                                ? "max-attempts-exceeded"
+                                : String.valueOf(previousError),
+                        Instant.now());
                 continue;
             }
             try {
                 applicationEvents.publishEvent(toRelayedEvent(record));
                 markPublished(eventId, Instant.now());
             } catch (RuntimeException deliveryError) {
-                // 同步订阅者抛错即本次投递失败：记错、写下次重试时间（指数退避）、释放认领。
+                // 同步订阅者抛错即本次投递失败：记日志、写下次重试时间（指数退避）、释放认领。
+                Throwable root = unwrap(deliveryError);
+                log.warn(
+                        "outbox event delivery failed, will retry: eventId={},"
+                                + " eventType={}, attempt={}",
+                        eventId,
+                        record.get("event_type"),
+                        nextAttempt,
+                        root);
                 markRetry(
                         eventId,
-                        deliveryError.getClass().getSimpleName(),
+                        errorSummary(deliveryError),
                         Instant.now().plusSeconds(backoffSeconds(nextAttempt)));
             }
         }

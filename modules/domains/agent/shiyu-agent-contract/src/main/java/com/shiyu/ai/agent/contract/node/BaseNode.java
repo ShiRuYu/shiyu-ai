@@ -1,6 +1,7 @@
 package com.shiyu.ai.agent.contract.node;
 
 import com.shiyu.ai.agent.contract.ExecutionHistoryService;
+import com.shiyu.ai.agent.contract.FailureSummary;
 import com.shiyu.ai.kernel.context.ActorContext;
 
 import lombok.Getter;
@@ -106,9 +107,24 @@ public abstract class BaseNode {
                                                                     + timeoutMs
                                                                     + "ms): "
                                                                     + config.getNodeName()));
-                            if (output == null || !output.isSuccess()) {
+                            if (output == null) {
                                 throw new IllegalStateException(
-                                        "node returned an unsuccessful result");
+                                        "节点返回空结果: nodeId="
+                                                + config.getNodeId()
+                                                + ", nodeName="
+                                                + config.getNodeName());
+                            }
+                            if (!output.isSuccess()) {
+                                throw new IllegalStateException(
+                                        "节点执行失败: nodeId="
+                                                + config.getNodeId()
+                                                + ", nodeName="
+                                                + config.getNodeName()
+                                                + ", 原因: "
+                                                + (output.getMsg() == null
+                                                                || output.getMsg().isBlank()
+                                                        ? "节点未提供失败原因"
+                                                        : output.getMsg()));
                             }
                             afterExecute(state, output);
                             if (executionHistoryService != null && historyExecutionId != null) {
@@ -123,18 +139,18 @@ public abstract class BaseNode {
                         },
                         NodeExecutionPolicy.RetrySettings.fixedInterval(retries, retryIntervalMs),
                         error -> !(error instanceof NodeApprovalRequiredException),
-                        retryListener());
+                        retryListener(historyExecutionId));
             } catch (NodeApprovalRequiredException | NodeExecutionPolicy.RetryInterruptedException e) {
                 throw e;
             } catch (Exception lastError) {
-                Map<String, Object> fallback = handleException(stateData, lastError);
+                Map<String, Object> fallback = handleException(stateData, lastError, executionId);
                 if (executionHistoryService != null && executionId != null) {
                     executionHistoryService.completeExecution(
                             actor,
                             executionId,
                             String.valueOf(fallback),
                             2,
-                            lastError.getMessage());
+                            FailureSummary.summarize(lastError));
                 }
                 return fallback;
             }
@@ -142,13 +158,14 @@ public abstract class BaseNode {
         } catch (Exception e) {
             if (e instanceof NodeApprovalRequiredException) throw e;
             log.error(
-                    "节点执行失败: nodeNameLength={}, errorType={}, errorMessageLength={}",
-                    valueLength(config.getNodeName()),
-                    e.getClass().getSimpleName(),
-                    valueLength(e.getMessage()));
+                    "节点执行失败: nodeId={}, nodeName={}, executionId={}",
+                    config.getNodeId(),
+                    config.getNodeName(),
+                    executionId,
+                    e);
             if (executionHistoryService != null && executionId != null) {
                 executionHistoryService.completeExecution(
-                        actor, executionId, null, 2, e.getMessage());
+                        actor, executionId, null, 2, FailureSummary.summarize(e));
             }
             throw e;
         } finally {
@@ -162,26 +179,35 @@ public abstract class BaseNode {
         }
     }
 
-    /** 重试过程的日志监听：记录每次失败与重试，不影响重试判定。 */
-    private NodeExecutionPolicy.AttemptListener retryListener() {
+    /**
+     * 重试过程的日志监听：记录每次失败与重试，不影响重试判定。
+     *
+     * @param executionId 执行历史 ID，无历史记录时为 null，仅用于日志关联
+     * @return 重试监听器
+     */
+    private NodeExecutionPolicy.AttemptListener retryListener(String executionId) {
         return new NodeExecutionPolicy.AttemptListener() {
             @Override
             public void onFailure(int attempt, int maxRetries, Exception error) {
                 log.warn(
-                        "节点执行失败: nodeNameLength={}, attempt={}/{}, errorType={},"
-                                + " errorMessageLength={}",
-                        valueLength(config.getNodeName()),
+                        "节点执行失败: nodeId={}, nodeName={}, executionId={}, attempt={}/{},"
+                                + " errorType={}, errorMessage={}",
+                        config.getNodeId(),
+                        config.getNodeName(),
+                        executionId,
                         attempt,
                         maxRetries,
                         error.getClass().getSimpleName(),
-                        valueLength(error.getMessage()));
+                        error.getMessage());
             }
 
             @Override
             public void onRetry(int attempt, int maxRetries, long delayMs) {
                 log.warn(
-                        "节点重试：nodeNamePresent={}, attempt={}/{}",
-                        config.getNodeName() != null,
+                        "节点重试: nodeId={}, nodeName={}, executionId={}, attempt={}/{}",
+                        config.getNodeId(),
+                        config.getNodeName(),
+                        executionId,
                         attempt,
                         maxRetries);
             }
@@ -247,31 +273,63 @@ public abstract class BaseNode {
      * @return 兜底输出
      */
     protected Map<String, Object> handleException(Map<String, Object> stateData, Exception e) {
+        return handleException(stateData, e, null);
+    }
+
+    private Map<String, Object> handleException(
+            Map<String, Object> stateData, Exception e, String executionId) {
         String errorStrategy = config.getErrorStrategy();
 
         switch (errorStrategy) {
             case "IGNORE":
                 log.warn(
-                        "忽略节点异常，继续执行: errorType={}, errorMessageLength={}",
-                        e.getClass().getSimpleName(),
-                        valueLength(e.getMessage()));
+                        "忽略节点异常，继续执行: nodeId={}, nodeName={}, executionId={}",
+                        config.getNodeId(),
+                        config.getNodeName(),
+                        executionId,
+                        e);
                 return Collections.emptyMap();
 
             case "DEFAULT":
                 log.warn(
-                        "使用默认值处理节点异常: errorType={}, errorMessageLength={}",
-                        e.getClass().getSimpleName(),
-                        valueLength(e.getMessage()));
+                        "使用默认值处理节点异常: nodeId={}, nodeName={}, executionId={}",
+                        config.getNodeId(),
+                        config.getNodeName(),
+                        executionId,
+                        e);
                 return createDefaultResult();
 
             case "THROW":
             default:
                 log.error(
-                        "抛出节点异常: errorType={}, errorMessageLength={}",
-                        e.getClass().getSimpleName(),
-                        valueLength(e.getMessage()));
-                throw new RuntimeException("节点执行失败: " + config.getNodeName(), e);
+                        "抛出节点异常: nodeId={}, nodeName={}, executionId={}",
+                        config.getNodeId(),
+                        config.getNodeName(),
+                        executionId,
+                        e);
+                throw new RuntimeException(
+                        "节点执行失败: nodeId="
+                                + config.getNodeId()
+                                + ", nodeName="
+                                + config.getNodeName(),
+                        e);
         }
+    }
+
+    /**
+     * 拼节点失败说明：保留面向调用方的前缀文案，服务层给了具体原因时附在后面，
+     * 使失败结果经骨架上抛与落库后仍能看出根因。原因应为服务层错误信息，
+     * 调用方不得传入密钥、提示词等敏感内容。
+     *
+     * @param prefix 失败文案前缀，如「意图识别失败，请稍后重试」
+     * @param detail 服务层返回的具体失败原因，可为 null 或空白
+     * @return 无具体原因时为前缀本身，否则为「前缀（原因：detail）」
+     */
+    protected static String failureMessage(String prefix, String detail) {
+        if (detail == null || detail.isBlank()) {
+            return prefix;
+        }
+        return prefix + "（原因：" + detail.strip() + "）";
     }
 
     /**
@@ -282,10 +340,6 @@ public abstract class BaseNode {
     protected Map<String, Object> createDefaultResult() {
         return Map.of(NodeFields.FieldKey.ERROR.key(), "使用默认值处理",
                 NodeFields.FieldKey.STATUS.key(), "DEFAULT_APPLIED");
-    }
-
-    private static int valueLength(String value) {
-        return value == null ? 0 : value.length();
     }
 
     /**

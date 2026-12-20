@@ -62,6 +62,23 @@ class TaskContextTest {
     }
 
     @Test
+    void mdcSnapshotPropagatesAndRestores() {
+        org.slf4j.MDC.put("traceId", "trace-abc");
+        TaskContext snapshot = TaskContext.capture();
+        org.slf4j.MDC.clear();
+
+        TaskContext.runWith(
+                snapshot,
+                () -> assertEquals("trace-abc", org.slf4j.MDC.get("traceId")));
+        assertNull(org.slf4j.MDC.get("traceId"));
+
+        // 空快照安装清空工作线程残留 MDC，防池化线程串扰
+        org.slf4j.MDC.put("traceId", "stale");
+        new TaskContext(null, null).install();
+        assertNull(org.slf4j.MDC.get("traceId"));
+    }
+
+    @Test
     void installEmptySnapshotClearsStaleIdentity() {
         bind(7L, 42L);
         TaskContext empty = new TaskContext(null, null);

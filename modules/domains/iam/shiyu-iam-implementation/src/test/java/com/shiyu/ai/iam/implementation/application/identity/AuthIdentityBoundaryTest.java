@@ -1,6 +1,7 @@
 package com.shiyu.ai.iam.implementation.application.identity;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -10,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.iam.implementation.domain.model.RoleBO;
 import com.shiyu.ai.iam.implementation.domain.model.TenantBO;
 import com.shiyu.ai.iam.implementation.domain.model.UserBO;
@@ -326,6 +328,26 @@ class AuthIdentityBoundaryTest {
     }
 
     /** 构造指定用户的操作主体（租户取 10，切换逻辑以 ext_info/分配为准）。 */
+    @Test
+    void switchSystemFailureThrowsInsteadOfReportingRejection() {
+        UserRepository users = mock(UserRepository.class);
+        TenantRepository tenants = mock(TenantRepository.class);
+        TenantRoleRepository tenantRoles = mock(TenantRoleRepository.class);
+        AuthIdentityUseCase identity = new AuthIdentityUseCase(
+                users, mock(UserScopeRoleRepository.class), tenantRoles, tenants,
+                mock(MenuService.class), new AuthTenantContextSupport(tenants, tenantRoles),
+                mock(SaTokenHelper.class));
+        IllegalStateException dbDown = new IllegalStateException("db down");
+        when(users.selectById(11L)).thenThrow(dbDown);
+
+        ServiceException roleFailure = assertThrows(ServiceException.class,
+                () -> identity.switchCurrentRole(actor(11L), 30L));
+        assertEquals(dbDown, roleFailure.getCause());
+        ServiceException tenantFailure = assertThrows(ServiceException.class,
+                () -> identity.switchCurrentTenant(actor(11L), new TenantId(8L)));
+        assertEquals(dbDown, tenantFailure.getCause());
+    }
+
     private static ActorContext actor(long userId) {
         return new ActorContext(new TenantId(10L), new UserId(userId), false);
     }

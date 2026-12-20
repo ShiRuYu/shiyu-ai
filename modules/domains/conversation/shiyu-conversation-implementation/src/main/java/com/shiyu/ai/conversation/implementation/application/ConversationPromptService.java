@@ -9,6 +9,8 @@ import com.shiyu.ai.conversation.implementation.domain.model.ConversationMessage
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.model.contract.model.ChatMessage;
 
+import lombok.extern.slf4j.Slf4j;
+
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -19,10 +21,11 @@ import java.util.Map;
 /**
  * 组装发给模型的会话提示词：取活跃叶路径上的消息转成模型消息，并按场景检索外部上下文注入。
  *
- * <p>仅 rag/knowledge 场景检索知识、memory/magma 场景检索记忆；检索失败或无上下文端口时
- * 静默降级为纯会话消息，不阻断生成。注入的检索内容标注为不可信参考，插在已有 system
- * 消息之后。
+ * <p>仅 rag/knowledge 场景检索知识、memory/magma 场景检索记忆；检索失败时记录日志后
+ * 降级为纯会话消息，无上下文端口时直接降级，均不阻断生成。注入的检索内容标注为
+ * 不可信参考，插在已有 system 消息之后。
  */
+@Slf4j
 @Component
 public final class ConversationPromptService {
     /** 外部上下文检索端口，可为空表示不注入检索内容。 */
@@ -120,7 +123,15 @@ public final class ConversationPromptService {
                                             "subjectId",
                                             String.valueOf(ownerUserId))))
                     .items();
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException retrievalFailure) {
+            log.warn(
+                    "会话上下文检索失败，降级为无上下文 conversationId={} tenantId={}"
+                            + " ownerUserId={} namespace={}",
+                    conversation.id(),
+                    tenantId.value(),
+                    ownerUserId,
+                    namespace,
+                    retrievalFailure);
             return List.of();
         }
     }

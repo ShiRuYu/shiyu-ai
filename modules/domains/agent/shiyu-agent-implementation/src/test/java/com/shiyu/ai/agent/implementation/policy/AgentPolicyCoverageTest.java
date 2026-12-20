@@ -12,7 +12,6 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -150,7 +149,11 @@ class AgentPolicyCoverageTest {
                                         null);
                                 outcome.set(1);
                             } catch (NodeExecutionPolicy.RetryInterruptedException expected) {
-                                outcome.set(2);
+                                // 中断标记须恢复、原始中断异常须作 cause 保留，供上层取消判定与定位。
+                                boolean flagRestored = Thread.currentThread().isInterrupted();
+                                boolean causeKept =
+                                        expected.getCause() instanceof InterruptedException;
+                                outcome.set(flagRestored && causeKept ? 2 : 4);
                             } catch (Exception unexpected) {
                                 outcome.set(3);
                             }
@@ -181,10 +184,10 @@ class AgentPolicyCoverageTest {
                                 },
                                 1,
                                 () -> new TimeoutException("节点执行超时: 1ms")));
-        // 任务异常保留 ExecutionException 包装（节点现行语义），原因链可达原始异常。
-        ExecutionException failure =
+        // 任务异常解包抛根因，不保留 ExecutionException 无信息包装。
+        IllegalStateException failure =
                 assertThrows(
-                        ExecutionException.class,
+                        IllegalStateException.class,
                         () ->
                                 policy.executeWithTimeout(
                                         () -> {
@@ -192,18 +195,16 @@ class AgentPolicyCoverageTest {
                                         },
                                         1000,
                                         () -> new TimeoutException("节点执行超时: 1000ms")));
-        assertTrue(failure.getCause() instanceof IllegalStateException);
-        ExecutionException fatal =
-                assertThrows(
-                        ExecutionException.class,
-                        () ->
-                                policy.executeWithTimeout(
-                                        () -> {
-                                            throw new AssertionError("fatal");
-                                        },
-                                        1000,
-                                        () -> new TimeoutException("节点执行超时: 1000ms")));
-        assertTrue(fatal.getCause() instanceof AssertionError);
+        assertEquals("failed", failure.getMessage());
+        assertThrows(
+                AssertionError.class,
+                () ->
+                        policy.executeWithTimeout(
+                                () -> {
+                                    throw new AssertionError("fatal");
+                                },
+                                1000,
+                                () -> new TimeoutException("节点执行超时: 1000ms")));
     }
 
     @Test

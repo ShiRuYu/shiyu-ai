@@ -7,11 +7,13 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.iam.implementation.application.identity.AuthTenantContextSupport;
 import com.shiyu.ai.iam.implementation.application.identity.LoginContextCodec;
@@ -50,8 +52,8 @@ class AuthAuthenticationTenantBoundaryTest {
         user.setExtInfo("{\"currentTenantId\":10}");
         when(users.selectRolesByUserId(20L)).thenReturn(List.of());
         when(assignments.selectByUserId(20L)).thenReturn(List.of());
-        when(contexts.parseExtInfo(user.getExtInfo())).thenReturn(Map.of("currentTenantId", 10L));
-        when(contexts.resolveCurrentTenantId(user.getExtInfo(), List.of())).thenReturn(10L);
+        when(contexts.parseExtInfo(20L, user.getExtInfo())).thenReturn(Map.of("currentTenantId", 10L));
+        when(contexts.resolveCurrentTenantId(20L, user.getExtInfo(), List.of())).thenReturn(10L);
         TenantBO disabled = tenant(10L);
         disabled.setStatus(0);
         TenantBO unknownStatus = tenant(10L);
@@ -66,6 +68,24 @@ class AuthAuthenticationTenantBoundaryTest {
         assertNull(authentication.completeLogin(user, null, null));
         assertNull(authentication.completeLogin(user, null, null));
         verify(users, never()).update(any());
+    }
+
+    @Test
+    void loginSystemFailureThrowsInsteadOfMasqueradingAsWrongPassword() {
+        UserRepository users = mock(UserRepository.class);
+        AuthAuthenticationUseCase authentication = new AuthAuthenticationUseCase(
+                users, mock(UserScopeRoleRepository.class), mock(TenantRoleRepository.class),
+                mock(CaptchaService.class), mock(VerificationCodeService.class),
+                mock(AuthTenantContextSupport.class), helper);
+        IllegalStateException dbDown = new IllegalStateException("db down");
+        when(users.selectActiveUserByUsername("alice")).thenThrow(dbDown);
+
+        ServiceException thrown = assertThrows(ServiceException.class,
+                () -> authentication.login("alice", "secret", null, null));
+        assertEquals(dbDown, thrown.getCause());
+        // 业务拒绝仍返回 null，不区分用户不存在与密码错误。
+        doReturn(null).when(users).selectActiveUserByUsername("alice");
+        assertNull(authentication.login("alice", "secret", null, null));
     }
 
     @Test
@@ -117,8 +137,8 @@ class AuthAuthenticationTenantBoundaryTest {
         Map<String, Object> saved = Map.of(
                 "homeTenantId", 10L, "currentTenantId", 20L,
                 "switchMode", "PARENT_SUPER_ADMIN");
-        when(contexts.parseExtInfo(user.getExtInfo())).thenReturn(saved);
-        when(contexts.resolveCurrentTenantId(user.getExtInfo(), List.of())).thenReturn(20L);
+        when(contexts.parseExtInfo(20L, user.getExtInfo())).thenReturn(saved);
+        when(contexts.resolveCurrentTenantId(20L, user.getExtInfo(), List.of())).thenReturn(20L);
         when(contexts.isDelegatedTenantContext(LoginContextCodec.decode(saved), List.of(), 20L))
                 .thenReturn(true);
         when(contexts.findTenantSuperRole(20L))
@@ -148,9 +168,9 @@ class AuthAuthenticationTenantBoundaryTest {
                 grant(20L, 10L, 30L), grant(20L, 10L, 31L), grant(20L, 10L, 32L));
         when(users.selectRolesByUserId(20L)).thenReturn(List.of(valid, foreign, disabled));
         when(assignments.selectByUserId(20L)).thenReturn(grants);
-        when(contexts.parseExtInfo(user.getExtInfo()))
+        when(contexts.parseExtInfo(20L, user.getExtInfo()))
                 .thenReturn(Map.of("homeTenantId", 10L, "currentTenantId", 10L));
-        when(contexts.resolveCurrentTenantId(user.getExtInfo(), grants)).thenReturn(10L);
+        when(contexts.resolveCurrentTenantId(20L, user.getExtInfo(), grants)).thenReturn(10L);
         when(tenantRoles.selectTenantById(new TenantId(10L))).thenReturn(tenant(10L));
         for (UserScopeRoleBO grant : grants) {
             when(contexts.isActiveAssignment(grant)).thenReturn(true);
@@ -196,9 +216,9 @@ class AuthAuthenticationTenantBoundaryTest {
         List<UserScopeRoleBO> grants = List.of(homeGrant, currentGrant);
         when(users.selectRolesByUserId(20L)).thenReturn(List.of(homeSuper, currentRole));
         when(assignments.selectByUserId(20L)).thenReturn(grants);
-        when(contexts.parseExtInfo(user.getExtInfo()))
+        when(contexts.parseExtInfo(20L, user.getExtInfo()))
                 .thenReturn(Map.of("homeTenantId", 10L, "currentTenantId", 20L));
-        when(contexts.resolveCurrentTenantId(user.getExtInfo(), grants)).thenReturn(20L);
+        when(contexts.resolveCurrentTenantId(20L, user.getExtInfo(), grants)).thenReturn(20L);
         when(tenantRoles.selectTenantById(new TenantId(20L))).thenReturn(tenant(20L));
         when(contexts.isActiveAssignment(homeGrant)).thenReturn(true);
         when(contexts.isActiveAssignment(currentGrant)).thenReturn(true);
@@ -238,8 +258,8 @@ class AuthAuthenticationTenantBoundaryTest {
                 "switchMode", "PARENT_SUPER_ADMIN");
         when(users.selectRolesByUserId(20L)).thenReturn(List.of());
         when(assignments.selectByUserId(20L)).thenReturn(grants);
-        when(contexts.parseExtInfo(user.getExtInfo())).thenReturn(saved);
-        when(contexts.resolveCurrentTenantId(user.getExtInfo(), grants)).thenReturn(20L);
+        when(contexts.parseExtInfo(20L, user.getExtInfo())).thenReturn(saved);
+        when(contexts.resolveCurrentTenantId(20L, user.getExtInfo(), grants)).thenReturn(20L);
         when(tenantRoles.selectTenantById(new TenantId(20L))).thenReturn(tenant(20L));
         when(contexts.isActiveAssignment(currentGrant)).thenReturn(true);
         when(contexts.findTenantSuperRole(20L)).thenReturn(new RoleBO());
@@ -291,9 +311,9 @@ class AuthAuthenticationTenantBoundaryTest {
         List<UserScopeRoleBO> grants = List.of(homeGrant, currentGrant);
         when(users.selectRolesByUserId(20L)).thenReturn(List.of(foreignSuper, currentRole));
         when(assignments.selectByUserId(20L)).thenReturn(grants);
-        when(contexts.parseExtInfo(user.getExtInfo()))
+        when(contexts.parseExtInfo(20L, user.getExtInfo()))
                 .thenReturn(Map.of("homeTenantId", 10L, "currentTenantId", 20L));
-        when(contexts.resolveCurrentTenantId(user.getExtInfo(), grants)).thenReturn(20L);
+        when(contexts.resolveCurrentTenantId(20L, user.getExtInfo(), grants)).thenReturn(20L);
         when(tenantRoles.selectTenantById(new TenantId(20L))).thenReturn(tenant(20L));
         when(contexts.isActiveAssignment(homeGrant)).thenReturn(true);
         when(contexts.isActiveAssignment(currentGrant)).thenReturn(true);

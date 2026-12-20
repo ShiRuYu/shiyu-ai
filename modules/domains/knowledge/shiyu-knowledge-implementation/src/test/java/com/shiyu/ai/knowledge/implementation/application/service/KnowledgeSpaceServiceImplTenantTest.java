@@ -288,6 +288,26 @@ class KnowledgeSpaceServiceImplTenantTest {
         assertThrows(ServiceException.class, () -> service.update(actor(7L), 50L, invalid));
     }
 
+    @Test
+    void accessibleSpacesFiltersUnauthorizedButPropagatesMissingSpace() {
+        KnowledgeSpaceRepository repository = mock(KnowledgeSpaceRepository.class);
+        KnowledgeSpaceBO unauthorized = new KnowledgeSpaceBO();
+        unauthorized.setId(60L);
+        unauthorized.setTenantId(7L);
+        unauthorized.setAccessMode("PRIVATE");
+        when(repository.findActiveSpacesByTenant(new TenantId(7L)))
+                .thenReturn(List.of(unauthorized));
+        when(repository.findSpaceByTenant(new TenantId(7L), 60L)).thenReturn(unauthorized);
+        assertEquals(0, service(repository).accessibleSpaces(actor(7L)).size());
+
+        KnowledgeSpaceBO missing = new KnowledgeSpaceBO();
+        missing.setId(61L);
+        missing.setTenantId(7L);
+        when(repository.findActiveSpacesByTenant(new TenantId(7L))).thenReturn(List.of(missing));
+        when(repository.findSpaceByTenant(new TenantId(7L), 61L)).thenReturn(null);
+        assertThrows(ServiceException.class, () -> service(repository).accessibleSpaces(actor(7L)));
+    }
+
     private KnowledgeSpaceServiceImpl service(KnowledgeSpaceRepository repository) {
         return service(repository, mock(KnowledgeAuditService.class));
     }

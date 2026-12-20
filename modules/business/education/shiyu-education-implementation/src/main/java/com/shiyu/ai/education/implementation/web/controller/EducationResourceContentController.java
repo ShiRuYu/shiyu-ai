@@ -85,6 +85,7 @@ public class EducationResourceContentController {
             return MediaType.parseMediaType(
                     contentType == null ? MediaType.APPLICATION_OCTET_STREAM_VALUE : contentType);
         } catch (IllegalArgumentException ignored) {
+            // 存储的 contentType 畸形时回退二进制流类型，属预期容错。
             return MediaType.APPLICATION_OCTET_STREAM;
         }
     }

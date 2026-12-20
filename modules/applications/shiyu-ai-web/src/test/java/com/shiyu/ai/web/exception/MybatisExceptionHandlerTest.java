@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 验证数据库异常响应不会向客户端暴露连接信息，并保留数据源缺失提示。
+ * 验证数据库异常响应不会向客户端暴露连接信息、保留数据源缺失提示，且 HTTP 状态真实（冲突 409、系统异常 500）。
  */
 @Tag("dev")
 @Tag("prod")
@@ -35,8 +35,11 @@ class MybatisExceptionHandlerTest {
                                 new IllegalStateException("jdbc password=secret")),
                         request);
 
-        assertEquals("数据库操作失败，请稍后重试", result.getMessage());
-        assertFalse(result.getMessage().contains("password"));
+        assertEquals(
+                org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR,
+                result.getStatusCode());
+        assertEquals("数据库操作失败，请稍后重试", result.getBody().getMessage());
+        assertFalse(result.getBody().getMessage().contains("password"));
     }
 
     @Test
@@ -48,8 +51,11 @@ class MybatisExceptionHandlerTest {
                                 new IllegalStateException("CannotFindDataSourceException: secret")),
                         request);
 
-        assertEquals("未找到数据源，请联系管理员确认", result.getMessage());
-        assertFalse(result.getMessage().contains("secret"));
+        assertEquals(
+                org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR,
+                result.getStatusCode());
+        assertEquals("未找到数据源，请联系管理员确认", result.getBody().getMessage());
+        assertFalse(result.getBody().getMessage().contains("secret"));
     }
 
     @Test
@@ -59,7 +65,7 @@ class MybatisExceptionHandlerTest {
                         new ShiYuDefaultExceptionHandler(), new MybatisExceptionHandler())
                 .build()
                 .perform(get("/duplicate-key-test"))
-                .andExpect(status().isOk())
+                .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("数据库中已存在该记录，请联系管理员确认"));
     }
 

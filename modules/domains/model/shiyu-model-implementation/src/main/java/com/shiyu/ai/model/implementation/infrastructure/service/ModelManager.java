@@ -111,27 +111,29 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
         adapterMap.values().forEach(ModelAdapter::clearCache);
         adapterMap.clear();
 
+        TenantId tenantId = null;
         try {
-            TenantId tenantId = configuredTenant();
-            List<AiPlatformBO> platforms = TenantScope.withTenant(tenantId,
-                    () -> platformRepository.selectAllEnabled(tenantId));
+            tenantId = configuredTenant();
+            TenantId loadTenantId = tenantId;
+            List<AiPlatformBO> platforms = TenantScope.withTenant(loadTenantId,
+                    () -> platformRepository.selectAllEnabled(loadTenantId));
             if (platforms != null && !platforms.isEmpty()) {
                 for (AiPlatformBO platform : platforms) {
                     try {
-                        ModelAdapter adapter = TenantScope.withTenant(tenantId,
-                                () -> createAdapterFromDb(tenantId, platform));
+                        ModelAdapter adapter = TenantScope.withTenant(loadTenantId,
+                                () -> createAdapterFromDb(loadTenantId, platform));
                         if (adapter != null) {
                             adapterMap.put(platform.getCode(), adapter);
                             log.info("从数据库注册适配器: {} ({})", platform.getCode(), platform.getName());
                         }
                     } catch (IllegalArgumentException e) {
                         log.error(
-                                "跳过协议配置无效的平台: codePresent={}, namePresent={}, errorType={},"
-                                        + " errorMessageLength={}",
-                                platform.getCode() != null,
-                                platform.getName() != null,
-                                e.getClass().getSimpleName(),
-                                e.getMessage() == null ? 0 : e.getMessage().length());
+                                "跳过协议配置无效的平台: tenantId={}, platformId={}, code={}, name={}",
+                                tenantId,
+                                platform.getId(),
+                                platform.getCode(),
+                                platform.getName(),
+                                e);
                     }
                 }
                 dbLoaded = true;
@@ -141,10 +143,7 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
                 loadHardcodedDefaults();
             }
         } catch (Exception e) {
-            log.warn(
-                    "从数据库加载平台配置失败，使用硬编码默认值: errorType={}, errorMessageLength={}",
-                    e.getClass().getSimpleName(),
-                    e.getMessage() == null ? 0 : e.getMessage().length());
+            log.warn("从数据库加载平台配置失败，使用硬编码默认值: tenantId={}", tenantId, e);
             loadHardcodedDefaults();
         }
 
@@ -191,11 +190,12 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
                 defaultModelName = defaultModel.getModelName();
             }
         } catch (Exception e) {
-            log.debug(
-                    "查询平台默认模型失败: codePresent={}, errorType={}, errorMessageLength={}",
-                    code != null,
-                    e.getClass().getSimpleName(),
-                    e.getMessage() == null ? 0 : e.getMessage().length());
+            log.warn(
+                    "查询平台默认模型失败: tenantId={}, platformId={}, code={}",
+                    tenantId,
+                    platform.getId(),
+                    code,
+                    e);
         }
 
         PlatformAdapterType adapterType = PlatformAdapterType.parse(platform.getAdapterType());
@@ -300,7 +300,7 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
      *
      * @param platformType 平台代码
      * @param modelName 模型名，可为空
-     * @return 同步聊天模型；平台未配置凭据时可能为 null
+     * @return 同步聊天模型；平台未配置凭据时抛 IllegalStateException
      * @throws IllegalArgumentException 平台适配器不存在或在当前租户不可用时抛出
      */
     public ChatModel getChatModel(String platformType, String modelName) {
@@ -313,7 +313,7 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
      *
      * @param config 动态平台配置，不能为 null
      * @param modelName 模型名；为 null 时用配置中的 modelName
-     * @return 新建的同步聊天模型；配置未带凭据时可能为 null
+     * @return 新建的同步聊天模型；配置未带凭据时抛 IllegalStateException
      * @throws IllegalArgumentException config 为 null 时抛出
      */
     public ChatModel getChatModel(PlatformConfig config, String modelName) {
@@ -329,7 +329,7 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
      * 按动态平台配置新建同步聊天模型，模型名取配置中的 modelName。
      *
      * @param config 动态平台配置，不能为 null
-     * @return 新建的同步聊天模型；配置未带凭据时可能为 null
+     * @return 新建的同步聊天模型；配置未带凭据时抛 IllegalStateException
      */
     public ChatModel getChatModel(PlatformConfig config) {
         return getChatModel(config, null);
@@ -340,7 +340,7 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
      *
      * @param platformType 平台代码
      * @param modelName 模型名，可为空
-     * @return 流式聊天模型；平台未配置凭据时可能为 null
+     * @return 流式聊天模型；平台未配置凭据时抛 IllegalStateException
      * @throws IllegalArgumentException 平台适配器不存在或在当前租户不可用时抛出
      */
     public StreamingChatModel getStreamingChatModel(String platformType, String modelName) {
@@ -352,7 +352,7 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
      *
      * @param config 动态平台配置，不能为 null
      * @param modelName 模型名；为 null 时用配置中的 modelName
-     * @return 新建的流式聊天模型；配置未带凭据时可能为 null
+     * @return 新建的流式聊天模型；配置未带凭据时抛 IllegalStateException
      * @throws IllegalArgumentException config 为 null 时抛出
      */
     public StreamingChatModel getStreamingChatModel(PlatformConfig config, String modelName) {
@@ -368,7 +368,7 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
      * 按动态平台配置新建流式聊天模型，模型名取配置中的 modelName。
      *
      * @param config 动态平台配置，不能为 null
-     * @return 新建的流式聊天模型；配置未带凭据时可能为 null
+     * @return 新建的流式聊天模型；配置未带凭据时抛 IllegalStateException
      */
     public StreamingChatModel getStreamingChatModel(PlatformConfig config) {
         return getStreamingChatModel(config, null);
@@ -402,7 +402,7 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
      * 取指定平台默认模型的同步聊天模型。
      *
      * @param platformType 平台代码
-     * @return 同步聊天模型；平台未配置凭据或默认模型时可能为 null 或抛异常
+     * @return 同步聊天模型；平台未配置凭据或默认模型时抛 IllegalStateException
      */
     public ChatModel getDefaultChatModel(String platformType) {
         return getAdapter(platformType).getChatModel(null);
@@ -412,7 +412,7 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
      * 取指定平台默认模型的流式聊天模型。
      *
      * @param platformType 平台代码
-     * @return 流式聊天模型；平台未配置凭据或默认模型时可能为 null 或抛异常
+     * @return 流式聊天模型；平台未配置凭据或默认模型时抛 IllegalStateException
      */
     public StreamingChatModel getDefaultStreamingChatModel(String platformType) {
         return getAdapter(platformType).getStreamingChatModel(null);
@@ -542,10 +542,7 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
                     TenantScope.withTenant(
                             tenant, () -> platformRepository.selectAllEnabled(tenant));
         } catch (Exception e) {
-            log.debug(
-                    "查询租户平台失败，路由目录回退: errorType={}, errorMessageLength={}",
-                    e.getClass().getSimpleName(),
-                    e.getMessage() == null ? 0 : e.getMessage().length());
+            log.warn("查询租户平台失败，路由目录回退: tenantId={}", tenant, e);
             platforms = null;
         }
         if (platforms == null || platforms.isEmpty()) {
@@ -571,12 +568,15 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
                             .forEach(modelNames::add);
                 }
             } catch (Exception e) {
-                log.debug(
-                        "查询平台模型失败，跳过模型行: errorType={}, errorMessageLength={}",
-                        e.getClass().getSimpleName(),
-                        e.getMessage() == null ? 0 : e.getMessage().length());
+                log.warn(
+                        "查询平台模型失败，跳过模型行: tenantId={}, platformId={}, code={}",
+                        tenant,
+                        platform.getId(),
+                        platform.getCode(),
+                        e);
             }
-            modelNames.addAll(parseAvailableModelNames(platform.getAvailableModels()));
+            modelNames.addAll(
+                    parseAvailableModelNames(platform.getCode(), platform.getAvailableModels()));
             for (String modelName : modelNames) {
                 catalog.putIfAbsent(
                         platform.getCode() + ":" + modelName,
@@ -586,7 +586,7 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
         return List.copyOf(catalog.values());
     }
 
-    private List<String> parseAvailableModelNames(String availableModelsJson) {
+    private List<String> parseAvailableModelNames(String platformCode, String availableModelsJson) {
         if (StringUtils.isBlank(availableModelsJson)) {
             return List.of();
         }
@@ -596,10 +596,7 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
                     ? List.of()
                     : names.stream().filter(StringUtils::isNotBlank).toList();
         } catch (Exception e) {
-            log.debug(
-                    "解析平台可用模型清单失败，忽略清单: errorType={}, errorMessageLength={}",
-                    e.getClass().getSimpleName(),
-                    e.getMessage() == null ? 0 : e.getMessage().length());
+            log.warn("解析平台可用模型清单失败，忽略清单: code={}", platformCode, e);
             return List.of();
         }
     }
@@ -683,18 +680,17 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
      * @return 默认平台代码
      */
     public String getDefaultPlatform() {
+        TenantId tenantId = null;
         try {
-            TenantId tenantId = TenantScope.current().orElseGet(this::configuredTenant);
-            AiPlatformBO defaultPlatform = TenantScope.withTenant(tenantId,
-                    () -> platformRepository.selectDefault(tenantId));
+            tenantId = TenantScope.current().orElseGet(this::configuredTenant);
+            TenantId queryTenantId = tenantId;
+            AiPlatformBO defaultPlatform = TenantScope.withTenant(queryTenantId,
+                    () -> platformRepository.selectDefault(queryTenantId));
             if (defaultPlatform != null && StringUtils.isNotBlank(defaultPlatform.getCode())) {
                 return defaultPlatform.getCode();
             }
         } catch (Exception e) {
-            log.debug(
-                    "查询 DB 默认平台失败: errorType={}, errorMessageLength={}",
-                    e.getClass().getSimpleName(),
-                    e.getMessage() == null ? 0 : e.getMessage().length());
+            log.warn("查询 DB 默认平台失败: tenantId={}", tenantId, e);
         }
 
         Map<String, ModelAdapter> availableAdapters = getAllAdapters();

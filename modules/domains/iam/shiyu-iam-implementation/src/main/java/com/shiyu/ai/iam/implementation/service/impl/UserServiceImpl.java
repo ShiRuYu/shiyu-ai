@@ -164,7 +164,7 @@ public class UserServiceImpl implements UserService {
     }
 
     private UserBO getUserDetail(ActorContext actor, Long userId) {
-        log.info("获取用户详情，userIdPresent={}", userId != null);
+        log.info("获取用户详情，userId={}", userId);
         if (userId == null) {
             return null;
         }
@@ -176,8 +176,23 @@ public class UserServiceImpl implements UserService {
 
         if (userBO != null) {
             // 查询并设置用户角色列表
-            Map<String, Object> parsedExtInfo =
-                    userBO.getExtInfo() == null ? null : JSONUtils.parseMap(userBO.getExtInfo());
+            Map<String, Object> parsedExtInfo;
+            try {
+                parsedExtInfo =
+                        userBO.getExtInfo() == null
+                                ? null
+                                : JSONUtils.parseMap(userBO.getExtInfo());
+            } catch (RuntimeException e) {
+                // extInfo 参与委派上下文授权判定，损坏时 fail-closed 抛出并留痕。
+                log.warn(
+                        "用户 extInfo 解析失败: userId={}, extInfoLength={}, errorType={},"
+                                + " errorMessage={}",
+                        userId,
+                        userBO.getExtInfo().length(),
+                        e.getClass().getSimpleName(),
+                        e.getMessage());
+                throw e;
+            }
             LoginContext savedContext = LoginContextCodec.decode(parsedExtInfo);
             Long currentTenantId = actor.tenantId().value();
             List<UserScopeRoleBO> assignments = userScopeRoleRepository.selectByUserId(userId);
@@ -347,7 +362,7 @@ public class UserServiceImpl implements UserService {
     @Transactional(rollbackFor = Exception.class)
     public boolean deleteUser(ActorContext actor, Long userId) {
         actor = requireActor(actor);
-        log.info("删除用户，userIdPresent={}", userId != null);
+        log.info("删除用户，userId={}", userId);
         Long currentTenantId = actor.tenantId().value();
         if (!userRepository.isUserInScope(userId, actor.tenantId())) {
             return false;
@@ -358,7 +373,7 @@ public class UserServiceImpl implements UserService {
     private boolean updateUser(
             ActorContext actor, Long userId, UserBO userBO, Long[] roleIds, Long targetTenantId) {
         actor = requireActor(actor);
-        log.info("修改用户，userIdPresent={}", userId != null);
+        log.info("修改用户，userId={}", userId);
         Long currentTenantId = actor.tenantId().value();
         if (!userRepository.isUserInScope(userId, actor.tenantId())) {
             return false;
@@ -417,13 +432,14 @@ public class UserServiceImpl implements UserService {
     @Transactional(rollbackFor = Exception.class)
     public String resetUserPassword(ActorContext actor, Long userId, String password) {
         actor = requireActor(actor);
-        log.info("重置用户密码，userIdPresent={}", userId != null);
+        log.info("重置用户密码，userId={}", userId);
         Long currentTenantId = actor.tenantId().value();
         if (!canManageUser(actor, userId, currentTenantId)) {
             log.warn(
-                    "拒绝越权重置用户密码，userIdPresent={}, tenantSelected={}",
-                    userId != null,
-                    currentTenantId != null);
+                    "拒绝越权重置用户密码，targetUserId={}, actorUserId={}, actorTenantId={}",
+                    userId,
+                    actor.userId().value(),
+                    currentTenantId);
             return null;
         }
         UserBO userBO = userRepository.selectById(userId);
@@ -448,7 +464,7 @@ public class UserServiceImpl implements UserService {
             // 🔐 重置密码后踢出用户所有会话，强制重新登录
             saTokenHelper.logout(userId);
             saTokenHelper.clearUserContextSession();
-            log.info("重置密码后已踢出用户会话: userIdPresent={}", userId != null);
+            log.info("重置密码后已踢出用户会话: userId={}", userId);
         }
 
         return success ? newPassword : null;
@@ -682,9 +698,9 @@ public class UserServiceImpl implements UserService {
 
         menuService.evictRouteMenuCache(userId);
         log.info(
-                "用户角色同步成功, userIdPresent={}, tenantSelected={}, roleCount={}",
-                userId != null,
-                targetTenantId != null,
+                "用户角色同步成功, userId={}, tenantId={}, roleCount={}",
+                userId,
+                targetTenantId,
                 targetRoleIds.size());
     }
 
@@ -724,13 +740,13 @@ public class UserServiceImpl implements UserService {
     public boolean changePassword(
             ActorContext actor, Long userId, String oldPassword, String newPassword) {
         actor = requireActor(actor);
-        log.info("修改密码，userIdPresent={}", userId != null);
+        log.info("修改密码，userId={}", userId);
         Long currentUserId = actor.userId().value();
         if (!currentUserId.equals(userId)) {
             log.warn(
-                    "拒绝为其他用户修改密码，requestUserIdPresent={}, currentUserIdPresent={}",
-                    userId != null,
-                    currentUserId != null);
+                    "拒绝为其他用户修改密码，requestUserId={}, currentUserId={}",
+                    userId,
+                    currentUserId);
             return false;
         }
         UserBO userBO = userRepository.selectById(userId);
@@ -738,7 +754,7 @@ public class UserServiceImpl implements UserService {
             return false;
         }
         if (!PasswordUtils.matches(oldPassword, userBO.getPassword())) {
-            log.warn("旧密码错误，userIdPresent={}", userId != null);
+            log.warn("旧密码错误，userId={}", userId);
             return false;
         }
         PasswordStrengthValidator.validate(newPassword);
@@ -749,7 +765,7 @@ public class UserServiceImpl implements UserService {
             // 🔐 修改密码后踢出用户所有会话，强制重新登录
             saTokenHelper.logout(userId);
             saTokenHelper.clearUserContextSession();
-            log.info("修改密码后已踢出用户会话: userIdPresent={}", userId != null);
+            log.info("修改密码后已踢出用户会话: userId={}", userId);
         }
 
         return success;

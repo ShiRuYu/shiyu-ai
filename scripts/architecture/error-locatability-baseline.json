@@ -1,0 +1,47 @@
+{
+  "modules/applications/shiyu-ai-bootstrap/src/main/java/com/shiyu/ai/bootstrap/lock/EmbeddedDataDirectoryLock.java": {
+    "catchDefault": 1
+  },
+  "modules/applications/shiyu-runtime-console/src/main/java/com/shiyu/ai/runtimeconsole/auth/ConsoleAccessFilter.java": {
+    "catchDefault": 1
+  },
+  "modules/applications/shiyu-runtime-console/src/main/java/com/shiyu/ai/runtimeconsole/config/ConfigService.java": {
+    "catchDefault": 1
+  },
+  "modules/applications/shiyu-runtime-console/src/main/java/com/shiyu/ai/runtimeconsole/launcher/RuntimeConsoleLauncher.java": {
+    "catchDefault": 1
+  },
+  "modules/business/education/shiyu-education-implementation/src/main/java/com/shiyu/ai/education/implementation/agent/graph/PracticeNode.java": {
+    "catchDefault": 1
+  },
+  "modules/business/education/shiyu-education-implementation/src/main/java/com/shiyu/ai/education/implementation/application/impl/QuestionServiceImpl.java": {
+    "catchDefault": 1
+  },
+  "modules/domains/agent/shiyu-agent-implementation/src/main/java/com/shiyu/ai/agent/implementation/runtime/service/AgentRuntimeEventBridge.java": {
+    "catchDefault": 1
+  },
+  "modules/domains/conversation/shiyu-conversation-implementation/src/main/java/com/shiyu/ai/conversation/implementation/infrastructure/persistence/repository/JdbcIdempotencyRepository.java": {
+    "catchDefault": 1
+  },
+  "modules/domains/governance/shiyu-governance-implementation/src/main/java/com/shiyu/ai/governance/implementation/quota/InMemoryQuotaGovernance.java": {
+    "catchDefault": 2
+  },
+  "modules/domains/iam/shiyu-iam-implementation/src/main/java/com/shiyu/ai/iam/implementation/service/impl/RoleServiceImpl.java": {
+    "catchDefault": 1
+  },
+  "modules/domains/model/shiyu-model-contract/src/main/java/com/shiyu/ai/model/contract/model/ChatErrorCode.java": {
+    "catchDefault": 1
+  },
+  "modules/domains/model/shiyu-model-implementation/src/main/java/com/shiyu/ai/model/implementation/infrastructure/adapter/impl/DeepSeekHttpProvider.java": {
+    "catchDefault": 1
+  },
+  "modules/infrastructure/shiyu-common-event/src/main/java/com/shiyu/ai/common/event/support/EventConsumptionDeduplicator.java": {
+    "catchDefault": 1
+  },
+  "modules/infrastructure/shiyu-common-thread/src/main/java/com/shiyu/ai/common/thread/executor/VirtualExecutorFactory.java": {
+    "catchDefault": 1
+  },
+  "modules/infrastructure/shiyu-common-web/src/main/java/com/shiyu/ai/common/web/auth/ActorContextHttpAdapter.java": {
+    "catchDefault": 1
+  }
+}

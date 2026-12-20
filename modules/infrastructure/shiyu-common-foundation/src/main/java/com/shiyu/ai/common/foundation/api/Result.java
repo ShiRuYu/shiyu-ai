@@ -6,8 +6,10 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import org.slf4j.MDC;
+
 /**
- * 接口统一响应信封：业务码、数据、提示消息、错误信息与成功标志。
+ * 接口统一响应信封：业务码、数据、提示消息、错误信息、成功标志与链路追踪标识。
  *
  * <p>成功/失败优先用 {@code success}/{@code fail} 工厂方法构造，码与消息取自
  * {@link BizResultCode}；{@code common} 为全字段拼装的底层入口。
@@ -33,6 +35,9 @@ public class Result<T> {
     /** 是否成功 */
     private boolean success;
 
+    /** 链路追踪标识，取自当前线程 MDC 的 traceId；无请求上下文时为 null。 */
+    private String traceId;
+
     /**
      * 全字段拼装响应信封，其余工厂方法最终都汇聚到这里。
      *
@@ -51,6 +56,7 @@ public class Result<T> {
         result.setError(error);
         result.setMessage(message);
         result.setSuccess(success);
+        result.setTraceId(MDC.get("traceId"));
         return result;
     }
 

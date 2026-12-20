@@ -3,6 +3,8 @@ package com.shiyu.ai.agent.implementation.cache;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.doThrow;
@@ -92,7 +94,7 @@ class AgentLoaderDatabaseCoverageTest {
     }
 
     @Test
-    void returnsNullForMalformedGraphAndNodeConstructionFailure() {
+    void throwsForMalformedGraphInsteadOfReportingMissingAgent() {
         AgentAdminRepository repository = mock(AgentAdminRepository.class);
         AgentDefBO definition = new AgentDefBO();
         definition.setStatus(1);
@@ -103,8 +105,14 @@ class AgentLoaderDatabaseCoverageTest {
         when(repository.selectByAgentId(ACTOR.tenantId(), "agent-1")).thenReturn(definition);
         when(repository.selectVersionByAgentIdAndNumber(ACTOR.tenantId(), "agent-1", "v1"))
                 .thenReturn(version);
-        assertNull(
-                new AgentLoader(mock(NodeFactory.class), repository).loadFromDb(ACTOR, "agent-1"));
+        IllegalStateException failure =
+                assertThrows(
+                        IllegalStateException.class,
+                        () ->
+                                new AgentLoader(mock(NodeFactory.class), repository)
+                                        .loadFromDb(ACTOR, "agent-1"));
+        assertTrue(failure.getMessage().contains("agent-1"));
+        assertTrue(failure.getCause() != null);
     }
 
     @Test

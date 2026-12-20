@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * 验证 DeepSeek HTTP provider：仅推理内容的流式响应在完成前被拒、畸形帧或无终态事件使流失败、HTTP 错误状态与不支持的消息片段处理。
+ * 验证 DeepSeek HTTP provider：仅推理内容的流式响应在完成前被拒、畸形帧或无终态事件使流失败、HTTP 错误状态解析上游 error.code/message 并脱敏、与不支持的消息片段处理。
  */
 class DeepSeekHttpProviderTest {
     private HttpServer server;
@@ -133,6 +133,76 @@ class DeepSeekHttpProviderTest {
         assertThrows(IllegalArgumentException.class, () -> provider().chat(unknown));
     }
 
+
+    @Test
+    void syncHttpErrorParsesUpstreamErrorCodeAndMessageWithRedaction() {
+        server.createContext(
+                "/v1/chat/completions",
+                exchange -> {
+                    byte[] bytes =
+                            ("{\"error\":{\"code\":\"invalid_request_error\","
+                                            + "\"message\":\"model deepseek-x not found,"
+                                            + " key sk-secret123456789 rejected\"}}")
+                                    .getBytes(StandardCharsets.UTF_8);
+                    exchange.getResponseHeaders().add("Content-Type", "application/json");
+                    exchange.sendResponseHeaders(400, bytes.length);
+                    exchange.getResponseBody().write(bytes);
+                    exchange.close();
+                });
+
+        DeepSeekHttpProvider.DeepSeekProviderException failure =
+                assertThrows(
+                        DeepSeekHttpProvider.DeepSeekProviderException.class,
+                        () -> provider().chat(request()));
+        assertEquals(400, failure.statusCode());
+        assertEquals("invalid_request_error", failure.errorCode());
+        assertTrue(failure.getMessage().startsWith("DeepSeek HTTP 400"));
+        assertTrue(failure.getMessage().contains("error.code=invalid_request_error"));
+        assertTrue(failure.getMessage().contains("model deepseek-x not found"));
+        assertFalse(failure.getMessage().contains("sk-secret123456789"));
+    }
+
+    @Test
+    void streamingHttpErrorReadsBodyAndFailedEventCarriesUpstreamDetail() {
+        server.createContext(
+                "/v1/chat/completions",
+                exchange -> {
+                    byte[] bytes =
+                            ("{\"error\":{\"code\":\"rate_limit_exceeded\","
+                                            + "\"message\":\"too many requests, slow down\"}}")
+                                    .getBytes(StandardCharsets.UTF_8);
+                    exchange.getResponseHeaders().add("Retry-After", "4");
+                    exchange.getResponseHeaders().add("X-Request-ID", "req-123");
+                    exchange.sendResponseHeaders(429, bytes.length);
+                    exchange.getResponseBody().write(bytes);
+                    exchange.close();
+                });
+
+        List<ChatResponse> events = new java.util.ArrayList<>();
+        Exception failure =
+                assertThrows(
+                        Exception.class,
+                        () ->
+                                provider()
+                                        .stream(request())
+                                        .doOnNext(events::add)
+                                        .collectList()
+                                        .block());
+        assertTrue(failure instanceof DeepSeekHttpProvider.DeepSeekProviderException);
+        DeepSeekHttpProvider.DeepSeekProviderException providerFailure =
+                (DeepSeekHttpProvider.DeepSeekProviderException) failure;
+        assertEquals(429, providerFailure.statusCode());
+        assertEquals("rate_limit_exceeded", providerFailure.errorCode());
+        assertTrue(providerFailure.getMessage().contains("too many requests, slow down"));
+        assertTrue(providerFailure.getMessage().contains("retry-after=4"));
+
+        int failedIndex = indexOf(events, "FAILED");
+        assertTrue(failedIndex >= 0);
+        ChatResponse failed = events.get(failedIndex);
+        assertEquals("UPSTREAM_RATE_LIMIT", failed.getErrorCode());
+        assertEquals("req-123", failed.getProviderRequestId());
+        assertTrue(failed.getErrorMessage().contains("rate_limit_exceeded"));
+    }
 
     private DeepSeekHttpProvider provider() {
         return new DeepSeekHttpProvider(

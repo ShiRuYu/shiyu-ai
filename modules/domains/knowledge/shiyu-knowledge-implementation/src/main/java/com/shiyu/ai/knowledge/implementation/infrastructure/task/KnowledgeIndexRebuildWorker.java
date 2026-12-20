@@ -120,6 +120,13 @@ public class KnowledgeIndexRebuildWorker {
                         processIndexRebuild(tenantId, jobId);
                         return null;
                     });
+        } catch (RuntimeException exception) {
+            log.error(
+                    "Knowledge index rebuild job execution failed before claim handling,"
+                            + " tenantId={}, jobId={}",
+                    tenantId.value(),
+                    jobId,
+                    exception);
         } finally {
             inFlight.remove(jobId);
         }
@@ -233,18 +240,26 @@ public class KnowledgeIndexRebuildWorker {
             buildSucceeded = true;
         } catch (RuntimeException exception) {
             if (!leaseCurrent.get()) return;
+            IngestionJobStage failedStage = job.getStage();
             boolean retry = job.getAttempts() < job.getMaxAttempts();
             job.setJobStatus(retry ? IngestionJobStatus.PENDING : IngestionJobStatus.FAILED);
             job.setStage(retry ? IngestionJobStage.RETRY_WAIT : IngestionJobStage.FAILED);
             job.setProgress(0);
-            job.setErrorMessage("知识空间索引重建失败");
+            job.setErrorMessage(
+                    JobFailureMessage.format("知识空间索引重建失败", failedStage, exception));
             job.setHeartbeatTime(LocalDateTime.now());
             if (!retry) job.setFinishedTime(LocalDateTime.now());
-            log.warn(
-                    "Knowledge index rebuild failed, jobId={}, retry={}, errorType={}",
+            log.error(
+                    "Knowledge index rebuild failed, tenantId={}, spaceId={}, jobId={},"
+                            + " attempts={}/{}, stage={}, retry={}",
+                    tenantId.value(),
+                    job.getSpaceId(),
                     jobId,
+                    job.getAttempts(),
+                    job.getMaxAttempts(),
+                    failedStage,
                     retry,
-                    exception.getClass().getSimpleName());
+                    exception);
         } finally {
             if (jobHeartbeat != null) jobHeartbeat.cancel(false);
             if (leaseHeartbeat != null) leaseHeartbeat.cancel(false);
@@ -253,7 +268,13 @@ public class KnowledgeIndexRebuildWorker {
                     enterpriseRepository.releaseIndexRebuildLease(
                             tenantId, job.getSpaceId(), leaseVersion, buildSucceeded);
                 } catch (RuntimeException releaseFailure) {
-                    log.error("Unable to release knowledge index rebuild lease, jobId={}", jobId, releaseFailure);
+                    log.error(
+                            "Unable to release knowledge index rebuild lease, tenantId={},"
+                                    + " spaceId={}, jobId={}",
+                            tenantId.value(),
+                            job.getSpaceId(),
+                            jobId,
+                            releaseFailure);
                 }
             }
             if (!finalJobUpdateCompleted) {
@@ -262,7 +283,13 @@ public class KnowledgeIndexRebuildWorker {
                         log.warn("Knowledge index rebuild job changed before final update, jobId={}", jobId);
                     }
                 } catch (RuntimeException updateFailure) {
-                    log.error("Unable to update knowledge index rebuild job, jobId={}", jobId, updateFailure);
+                    log.error(
+                            "Unable to update knowledge index rebuild job, tenantId={},"
+                                    + " spaceId={}, jobId={}",
+                            tenantId.value(),
+                            job.getSpaceId(),
+                            jobId,
+                            updateFailure);
                 }
             }
         }
@@ -284,10 +311,10 @@ public class KnowledgeIndexRebuildWorker {
         } catch (RuntimeException exception) {
             leaseCurrent.set(false);
             log.warn(
-                    "Knowledge index rebuild {} heartbeat failed, jobId={}, errorType={}",
+                    "Knowledge index rebuild {} heartbeat failed, jobId={}",
                     resource,
                     jobId,
-                    exception.getClass().getSimpleName());
+                    exception);
         }
     }
 

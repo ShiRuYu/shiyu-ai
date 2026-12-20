@@ -1,13 +1,14 @@
 package com.shiyu.ai.iam.implementation.application.session;
 
+import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.iam.implementation.utils.SaTokenHelper;
 
 import lombok.extern.slf4j.Slf4j;
 
 /**
  * 会话用例：刷新（轮换）单个 Token 与注销单个 Token。两者都只作用于
- * 传入的那一个 Token，不影响同一用户的其他会话；Token 无效或处理
- * 异常时只记录日志、不向调用方抛错。
+ * 传入的那一个 Token，不影响同一用户的其他会话；Token 无效属业务拒绝
+ * （刷新返回 null、注销静默完成），系统异常抛 ServiceException 保留根因。
  */
 @Slf4j
 public final class AuthSessionUseCase {
@@ -27,7 +28,7 @@ public final class AuthSessionUseCase {
      * 轮换 Token：旧 Token 有效时签发新 Token 并使旧 Token 失效。
      *
      * @param oldToken 当前持有的旧 Token
-     * @return 新 Token；旧 Token 无效或刷新异常时返回 {@code null}
+     * @return 新 Token；旧 Token 无效时返回 {@code null}，系统异常抛 ServiceException
      */
     public String refreshToken(String oldToken) {
         log.info("刷新Token");
@@ -39,18 +40,18 @@ public final class AuthSessionUseCase {
             }
             log.info("刷新Token成功");
             return newAccessToken;
+        } catch (ServiceException e) {
+            throw e;
         } catch (Exception e) {
-            log.error(
-                    "刷新Token异常: errorType={}, errorMessageLength={}",
-                    e.getClass().getSimpleName(),
-                    valueLength(e.getMessage()));
-            return null;
+            log.error("刷新Token异常", e);
+            throw new ServiceException("刷新令牌失败，请稍后重试", e);
         }
     }
 
     /**
      * 注销指定 Token 对应的会话，不影响该用户的其他 Token。
-     * Token 无效或注销异常时仅记录日志，不抛错。
+     * Token 无效时静默完成；系统异常抛 ServiceException 保留根因，
+     * 避免 token 仍有效却误报注销成功。
      *
      * @param token 要注销的 Token
      */
@@ -60,19 +61,16 @@ public final class AuthSessionUseCase {
             Long userId = saTokenHelper.getUserIdByToken(token);
             if (userId != null) {
                 saTokenHelper.logoutToken(token);
-                log.info("退出登录成功, userIdPresent={}", userId > 0);
+                log.info("退出登录成功, userId={}", userId);
             } else {
                 log.warn("无效的token, 注销失败");
             }
+        } catch (ServiceException e) {
+            throw e;
         } catch (Exception e) {
-            log.error(
-                    "注销异常: errorType={}, errorMessageLength={}",
-                    e.getClass().getSimpleName(),
-                    valueLength(e.getMessage()));
+            log.error("注销异常", e);
+            throw new ServiceException("登出失败，请稍后重试", e);
         }
     }
 
-    private static int valueLength(String value) {
-        return value == null ? 0 : value.length();
-    }
 }

@@ -1,6 +1,7 @@
 package com.shiyu.ai.iam.implementation.application.authorization;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -70,13 +71,18 @@ class AuthPermissionBoundaryTest {
     @Test
     void missingIdentityOrRepositoryFailureCannotGrantPermissions() {
         ActorContext actor = new ActorContext(tenant, owner, false);
-        assertThat(permissions.getAuthCodesByUserId(null, owner)).isEmpty();
-        assertThat(permissions.getAuthCodesByUserId(actor, null)).isEmpty();
+        // 身份缺失与仓储故障是系统异常，如实上抛，不伪装成无权限。
+        assertThatThrownBy(() -> permissions.getAuthCodesByUserId(null, owner))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> permissions.getAuthCodesByUserId(actor, null))
+                .isInstanceOf(NullPointerException.class);
         verifyNoInteractions(repository);
 
         when(repository.selectCodesByUserId(owner, tenant))
                 .thenThrow(new IllegalStateException("lookup unavailable"));
-        assertThat(permissions.getAuthCodesByUserId(actor, owner)).isEmpty();
+        assertThatThrownBy(() -> permissions.getAuthCodesByUserId(actor, owner))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("lookup unavailable");
         verify(repository).selectCodesByUserId(owner, tenant);
     }
 
@@ -93,7 +99,8 @@ class AuthPermissionBoundaryTest {
     @Test
     void usernamePermissionLookupStaysWithinActorTenantAndFailsClosed() {
         ActorContext actor = new ActorContext(tenant, owner, false);
-        assertThat(permissions.getAuthCodes(null, "alice")).isEmpty();
+        assertThatThrownBy(() -> permissions.getAuthCodes(null, "alice"))
+                .isInstanceOf(NullPointerException.class);
         verifyNoInteractions(repository);
 
         when(repository.selectCodesByUsername("alice", tenant))
@@ -105,6 +112,8 @@ class AuthPermissionBoundaryTest {
                 .containsExactly("agent:read");
         assertThat(permissions.getAuthCodes(actor, "alice")).isEmpty();
         assertThat(permissions.getAuthCodes(actor, "alice")).isEmpty();
-        assertThat(permissions.getAuthCodes(actor, "alice")).isEmpty();
+        assertThatThrownBy(() -> permissions.getAuthCodes(actor, "alice"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("lookup unavailable");
     }
 }

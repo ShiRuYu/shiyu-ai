@@ -133,6 +133,7 @@ public class AiRuntimeController {
             try {
                 cursor = Math.max(cursor, Long.parseLong(lastEventId));
             } catch (NumberFormatException ignored) {
+                // Last-Event-ID 畸形时忽略该头、沿用 afterSeq 游标，属预期容错。
             }
         AiRun run = runtime.requireGenerationRun(generationId, tenant(), user());
         return eventStream(run, cursor, follow, waitMs, actor());
@@ -162,6 +163,7 @@ public class AiRuntimeController {
             try {
                 cursor = Math.max(cursor, Long.parseLong(lastEventId));
             } catch (NumberFormatException ignored) {
+                // Last-Event-ID 畸形时忽略该头、沿用 afterSeq 游标，属预期容错。
             }
         AiRun run = runtime.requireRun(id, tenant(), user());
         return eventStream(run, cursor, follow, waitMs, limit, actor());
@@ -366,10 +368,10 @@ public class AiRuntimeController {
             });
         } catch (RuntimeException failure) {
             org.slf4j.LoggerFactory.getLogger(AiRuntimeController.class).warn(
-                    "恢复 Agent 运行终态失败: runIdPresent={}, executionIdPresent={}, errorType={}",
-                    run.id() != null,
-                    run.executionId() != null,
-                    failure.getClass().getSimpleName());
+                    "恢复 Agent 运行终态失败: runId={}, executionId={}",
+                    run.id(),
+                    run.executionId(),
+                    failure);
         }
     }
 

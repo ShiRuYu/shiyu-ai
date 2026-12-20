@@ -5,11 +5,14 @@ import com.shiyu.ai.agent.implementation.request.GraphConfigRequest;
 import com.shiyu.ai.agent.implementation.vo.GraphValidationVO;
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
 
+import lombok.extern.slf4j.Slf4j;
+
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /** 校验发布和版本激活共用的图结构。 */
+@Slf4j
 public final class AgentGraphConfigValidator {
     private AgentGraphConfigValidator() {}
 
@@ -22,6 +25,10 @@ public final class AgentGraphConfigValidator {
                     new tools.jackson.core.type.TypeReference<GraphConfigRequest>() {});
             return validate(request).isValid();
         } catch (RuntimeException exception) {
+            log.warn(
+                    "图配置 JSON 无效: errorType={}, errorMessage={}",
+                    exception.getClass().getSimpleName(),
+                    exception.getMessage());
             return false;
         }
     }
@@ -89,7 +96,11 @@ public final class AgentGraphConfigValidator {
                             .toList();
             return GraphValidationVO.success(warnings);
         } catch (Exception exception) {
-            return GraphValidationVO.fail(List.of("图配置校验失败，请检查配置"), List.of());
+            String reason =
+                    exception.getMessage() == null || exception.getMessage().isBlank()
+                            ? exception.getClass().getSimpleName()
+                            : exception.getMessage();
+            return GraphValidationVO.fail(List.of("图配置校验失败: " + reason), List.of());
         }
     }
 }

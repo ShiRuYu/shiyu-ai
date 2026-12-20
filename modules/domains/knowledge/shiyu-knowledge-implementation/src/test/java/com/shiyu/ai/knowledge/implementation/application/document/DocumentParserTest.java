@@ -109,8 +109,11 @@ class DocumentParserTest {
                         .parse(new byte[] {1, 2, 3})
                         .metadata()
                         .startsWith("error:"));
-        assertThrows(
-                RuntimeException.class, () -> new WordDocumentParser().parse(new byte[] {1, 2, 3}));
+        assertTrue(
+                new WordDocumentParser()
+                        .parse(new byte[] {1, 2, 3})
+                        .metadata()
+                        .startsWith("error:"));
     }
 
     @Test
@@ -137,7 +140,11 @@ class DocumentParserTest {
             assertEquals("First Word paragraph", parsed.title());
         }
         DocumentParser.ParseResult malformedPdf = new PdfDocumentParser().parse("%PDF-invalid");
-        assertTrue(malformedPdf.metadata().startsWith("error:"));
+        assertTrue(malformedPdf.metadata().startsWith("error: 文档解析失败 ["));
+        assertTrue(malformedPdf.metadata().contains("Exception"));
+        DocumentParser.ParseResult malformedWord =
+                new WordDocumentParser().parse("PK\u0003\u0004invalid".getBytes());
+        assertTrue(malformedWord.metadata().startsWith("error: 文档解析失败 ["));
     }
 
     @Test

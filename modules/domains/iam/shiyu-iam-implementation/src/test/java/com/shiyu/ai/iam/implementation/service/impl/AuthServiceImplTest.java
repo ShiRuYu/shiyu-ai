@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.iam.implementation.application.identity.LoginContextCodec;
 import com.shiyu.ai.iam.implementation.domain.model.RoleBO;
 import com.shiyu.ai.iam.implementation.domain.model.TenantBO;
@@ -82,8 +83,8 @@ class AuthServiceImplTest {
         assertTrue(service.getAuthCodes(normal, "empty").isEmpty());
         when(auth.selectCodesByUsername("broken", new TenantId(10L)))
                 .thenThrow(new IllegalStateException("db"));
-        assertTrue(service.getAuthCodes(normal, "broken").isEmpty());
-        assertTrue(service.getAuthCodes(null, "alice").isEmpty());
+        assertThrows(IllegalStateException.class, () -> service.getAuthCodes(normal, "broken"));
+        assertThrows(NullPointerException.class, () -> service.getAuthCodes(null, "alice"));
 
         when(auth.selectCodesByUserIdAndRoleCode(new UserId(20L), new TenantId(10L), "editor"))
                 .thenReturn(List.of("write"));
@@ -104,7 +105,8 @@ class AuthServiceImplTest {
         when(auth.selectCodesByUserId(new UserId(20L), new TenantId(10L)))
                 .thenReturn(List.of("read"));
         assertEquals(List.of("read"), service.getAuthCodesByUserId(noRole, new UserId(20L)));
-        assertTrue(service.getAuthCodesByUserId(null, new UserId(20L)).isEmpty());
+        assertThrows(NullPointerException.class,
+                () -> service.getAuthCodesByUserId(null, new UserId(20L)));
         assertTrue(service.getAuthCodesByUserId(noRole, new UserId(21L)).isEmpty());
     }
 
@@ -124,7 +126,7 @@ class AuthServiceImplTest {
     void handlesAuthenticationAndRoleResolutionFailurePaths() {
         when(users.selectActiveUserByUsername("broken"))
                 .thenThrow(new IllegalStateException("database down"));
-        assertNull(service.login("broken", "secret"));
+        assertThrows(ServiceException.class, () -> service.login("broken", "secret"));
 
         UserBO withoutId = user(null, "no-id", "secret", 1);
         when(users.selectActiveUserByUsername("no-id")).thenReturn(withoutId);
@@ -157,7 +159,7 @@ class AuthServiceImplTest {
         when(users.selectRolesByUserId(20L)).thenReturn(List.of(role));
         when(tenantRoles.selectRoleById(3L)).thenReturn(role);
         doThrow(new IllegalStateException("write failed")).when(users).update(user);
-        assertFalse(service.switchCurrentRole(actor(20L), 3L));
+        assertThrows(ServiceException.class, () -> service.switchCurrentRole(actor(20L), 3L));
     }
 
     @Test
@@ -363,8 +365,8 @@ class AuthServiceImplTest {
         verify(helper).logoutToken("old");
         service.logout("bad");
         verify(helper, times(1)).logoutToken("old");
-        when(helper.getUserIdByToken("throws")).thenThrow(new IllegalStateException("expired"));
-        assertNull(service.refreshToken("throws"));
+        when(helper.refreshToken("throws")).thenThrow(new IllegalStateException("db down"));
+        assertThrows(ServiceException.class, () -> service.refreshToken("throws"));
     }
 
     @Test

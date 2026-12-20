@@ -71,12 +71,10 @@ public class AuditEventListener {
                     event.getUserId() != null);
         } catch (Exception e) {
             log.warn(
-                    "写入审计日志失败: actionPresent={}, userIdPresent={}, errorType={},"
-                            + " errorMessageLength={}",
-                    event.getAction() != null,
-                    event.getUserId() != null,
-                    e.getClass().getSimpleName(),
-                    e.getMessage() == null ? 0 : e.getMessage().length());
+                    "写入审计日志失败: action={}, userId={}",
+                    event.getAction(),
+                    event.getUserId(),
+                    e);
         }
     }
 }

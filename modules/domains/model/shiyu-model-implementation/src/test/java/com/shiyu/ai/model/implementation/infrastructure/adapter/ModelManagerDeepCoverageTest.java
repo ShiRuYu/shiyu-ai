@@ -166,8 +166,8 @@ class ModelManagerDeepCoverageTest {
         manager.reloadFromDb();
         PlatformConfig config =
                 new PlatformConfig("OPENAI", null, null, "gpt-4o", null, null, null);
-        assertNull(manager.getChatModel(config));
-        assertNull(manager.getStreamingChatModel(config));
+        assertThrows(IllegalStateException.class, () -> manager.getChatModel(config));
+        assertThrows(IllegalStateException.class, () -> manager.getStreamingChatModel(config));
     }
 
     private AiPlatformBO platform(long id, String code, String url) {

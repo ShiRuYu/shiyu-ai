@@ -214,10 +214,10 @@ public class ToolServiceImpl implements ToolService {
 
         } catch (Exception e) {
             log.error(
-                    "工具执行异常: toolNameLength={}, errorType={}, errorMessageLength={}",
-                    valueLength(toolName),
-                    e.getClass().getSimpleName(),
-                    valueLength(e.getMessage()));
+                    "工具执行异常: toolName={}, paramNames={}",
+                    toolName,
+                    parameters == null ? null : parameters.keySet(),
+                    e);
             return new ToolExecutionResult(false, null, "工具执行失败，请稍后重试");
         }
     }
@@ -279,10 +279,6 @@ public class ToolServiceImpl implements ToolService {
         return merged;
     }
 
-    private int valueLength(String value) {
-        return value == null ? 0 : value.length();
-    }
-
     // ======================== 内置工具 ========================
 
     private void registerBuiltinTools() {
@@ -308,10 +304,13 @@ public class ToolServiceImpl implements ToolService {
                         double result = evaluateSimpleExpression(expr);
                         return Map.of("expression", expr, "result", result);
                     } catch (Exception e) {
+                        // 表达式是用户输入不入日志；长度+类型+消息足以区分语法错/除零。
                         log.warn(
-                                "计算器表达式执行失败: expressionLength={}, errorType={}",
+                                "计算器表达式执行失败: expressionLength={}, errorType={},"
+                                        + " errorMessage={}",
                                 expr.length(),
-                                e.getClass().getSimpleName());
+                                e.getClass().getSimpleName(),
+                                e.getMessage());
                         return Map.of("error", "计算失败，请检查表达式后重试", "expression", expr);
                     }
                 });

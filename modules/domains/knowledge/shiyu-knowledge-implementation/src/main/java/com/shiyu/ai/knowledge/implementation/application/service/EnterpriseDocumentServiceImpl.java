@@ -388,8 +388,11 @@ public class EnterpriseDocumentServiceImpl implements EnterpriseDocumentService 
                 physicalDeleted = true;
             } catch (IOException exception) {
                 log.warn(
-                        "文档记录已删除，但物理对象删除失败，等待存储一致性任务处理，objectKeyLength={}",
-                        deletion.objectKey() == null ? 0 : deletion.objectKey().length(),
+                        "文档记录已删除，但物理对象删除失败，等待存储一致性任务处理，"
+                                + "tenantId={}, spaceId={}, objectKey={}",
+                        deletion.tenantId(),
+                        deletion.spaceId(),
+                        deletion.objectKey(),
                         exception);
             }
             if (physicalDeleted && deletion.tenantId() != null) {

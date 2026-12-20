@@ -3,6 +3,7 @@ package com.shiyu.ai.web.interceptor;
 import com.shiyu.ai.agent.implementation.service.AuditService;
 import com.shiyu.ai.common.web.auth.ActorContextHttpAdapter;
 import com.shiyu.ai.common.web.auth.ClientIpResolver;
+import com.shiyu.ai.common.web.interceptor.WebInvokeInterceptor;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -11,13 +12,16 @@ import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.web.servlet.HandlerInterceptor;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Locale;
 
 /**
  * /api/** 请求审计：preHandle 只记开始时间，afterCompletion 按路径推导动作与目标并写入审计
- * （租户、用户、客户端 IP、状态、耗时、成败）；无登录上下文或命中跳过路径（favicon、
- * api-docs、actuator、uploads 等）不写，审计自身异常只记 warn 不影响响应。
+ * （租户、用户、客户端 IP、状态、耗时、成败）；成败按异常、HTTP 状态与响应体失败
+ * 标记判定，控制器直返失败 Result（HTTP 200）同样记 FAILED。无登录上下文或命中
+ * 跳过路径（favicon、api-docs、actuator、uploads 等）不写，审计自身异常只记
+ * warn 带堆栈，不影响响应。
  */
 @Slf4j
 public class AuditInterceptor implements HandlerInterceptor {
@@ -61,8 +65,9 @@ public class AuditInterceptor implements HandlerInterceptor {
     }
 
     /**
-     * 计算耗时并写入一条审计：跳过路径或无登录上下文时不写；存在异常或状态码不小于 400 记
-     * FAILED，否则记 SUCCESS；无论成败都清理 ThreadLocal。
+     * 计算耗时并写入一条审计：跳过路径或无登录上下文时不写；存在异常、状态码不小于
+     * 400 或响应体为失败 Result 记 FAILED，否则记 SUCCESS；无论成败都清理
+     * ThreadLocal。
      *
      * @param request 当前 HTTP 请求，提供方法与 URI 以推导动作和目标。
      * @param response 当前 HTTP 响应，提供状态码判定成败。
@@ -92,11 +97,23 @@ public class AuditInterceptor implements HandlerInterceptor {
             String action = resolveAction(method, path);
             String targetType = resolveTargetType(path);
             String targetId = resolveTargetId(path);
-            String result = ex == null && response.getStatus() < 400 ? "SUCCESS" : "FAILED";
-            String errorMsg = ex != null ? ex.getMessage() : null;
+            Object failureCode = request.getAttribute(WebInvokeInterceptor.RESULT_FAILURE_CODE);
+            boolean failed = ex != null || response.getStatus() >= 400 || failureCode != null;
+            String result = failed ? "FAILED" : "SUCCESS";
+            String errorMsg =
+                    ex != null
+                            ? ex.getMessage()
+                            : (String)
+                                    request.getAttribute(
+                                            WebInvokeInterceptor.RESULT_FAILURE_MESSAGE);
 
-            Map<String, Object> detail =
-                    Map.of("method", method, "path", path, "status", response.getStatus());
+            Map<String, Object> detail = new HashMap<>();
+            detail.put("method", method);
+            detail.put("path", path);
+            detail.put("status", response.getStatus());
+            if (failureCode != null) {
+                detail.put("resultCode", failureCode);
+            }
 
             auditService.record(
                     actor.tenantId(),
@@ -112,16 +129,13 @@ public class AuditInterceptor implements HandlerInterceptor {
 
         } catch (Exception e) {
             log.warn(
-                    "审计拦截器异常: errorType={}, errorMessageLength={}",
-                    e.getClass().getSimpleName(),
-                    valueLength(e.getMessage()));
+                    "审计拦截器异常: method={}, uri={}",
+                    request.getMethod(),
+                    request.getRequestURI(),
+                    e);
         } finally {
             START_TIME.remove();
         }
-    }
-
-    private int valueLength(String value) {
-        return value == null ? 0 : value.length();
     }
 
     private boolean shouldSkip(String path) {

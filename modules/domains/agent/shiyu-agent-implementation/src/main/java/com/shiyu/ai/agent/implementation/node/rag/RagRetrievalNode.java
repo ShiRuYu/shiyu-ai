@@ -146,8 +146,19 @@ public class RagRetrievalNode extends BaseNode {
         NodeOutput output =
                 NodeOutput.builder()
                         .success(result.success())
-                        .msg(result.success() ? "知识检索完成" : "知识检索失败，请稍后重试")
+                        .msg(
+                                result.success()
+                                        ? "知识检索完成"
+                                        : failureMessage(
+                                                "知识检索失败，请稍后重试", result.errorMessage()))
                         .build();
+        if (!result.success()) {
+            log.error(
+                    "知识检索失败: spaceIds={}, retrievalMode={}, errorMessage={}",
+                    config.getSpaceIds(),
+                    config.getRetrievalMode(),
+                    result.errorMessage());
+        }
         output.addData(FieldKey.CONTEXT, result.context());
         output.addData(FieldKey.RETRIEVAL_HITS, result.hits());
         output.addData(FieldKey.CITATIONS, result.citations());

@@ -93,9 +93,11 @@ public final class RuntimeConsoleController {
         try {
             return logs.read(file, cursor, maxBytes, level, query);
         } catch (IllegalArgumentException exception) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, exception.getMessage(), exception);
         } catch (java.io.IOException exception) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Log file is unavailable");
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE, "Log file is unavailable", exception);
         }
     }
 

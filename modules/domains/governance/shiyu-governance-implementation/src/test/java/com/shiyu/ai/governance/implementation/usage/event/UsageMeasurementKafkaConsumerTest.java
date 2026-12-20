@@ -1,6 +1,7 @@
 package com.shiyu.ai.governance.implementation.usage.event;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -28,7 +29,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * 验证用量 Kafka 消费者：记录用量事件载荷、跳过非用量事件。
+ * 验证用量 Kafka 消费者：记录用量事件载荷、跳过明确的非用量事件、残缺用量消息抛错进重试/死信。
  */
 class UsageMeasurementKafkaConsumerTest {
 
@@ -69,6 +70,15 @@ class UsageMeasurementKafkaConsumerTest {
                  "event":{"name":"something-else"},"eventType":"other.event"}""";
 
         consumer.onUsageEvent(record(payload));
+
+        verifyNoInteractions(usage);
+    }
+
+    @Test
+    void malformedUsagePayloadThrowsForRetryAndDeadLetter() {
+        String payload = "{\"eventId\":\"e-1\",\"event\":{\"sourceType\":\"MODEL_INVOCATION\"}}";
+
+        assertThrows(IllegalStateException.class, () -> consumer.onUsageEvent(record(payload)));
 
         verifyNoInteractions(usage);
     }

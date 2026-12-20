@@ -372,7 +372,8 @@ public class MenuServiceImpl implements MenuService {
                         actor.parentSuperAdminSwitch(),
                         null);
         if (userMenus.isEmpty()) {
-            log.warn("用户没有分配菜单，userIdPresent={}", userId != null);
+            log.warn(
+                    "用户没有分配菜单，userId={}, tenantId={}", userId, actor.tenantId().value());
             return new ArrayList<>();
         }
 

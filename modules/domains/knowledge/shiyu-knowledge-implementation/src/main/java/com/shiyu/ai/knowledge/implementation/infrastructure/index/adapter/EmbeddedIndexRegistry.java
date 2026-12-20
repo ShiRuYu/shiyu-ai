@@ -141,18 +141,22 @@ public class EmbeddedIndexRegistry implements KnowledgeIndexService {
                                 if (!renewed) {
                                     leaseCurrent.set(false);
                                     log.warn(
-                                            "Synchronous knowledge index rebuild lease was lost: tenantSelected={}, spacePresent={}, versionPresent={}",
-                                            tenant.value() > 0,
-                                            spaceId != null,
-                                            fencingVersion > 0);
+                                            "Synchronous knowledge index rebuild lease was lost:"
+                                                    + " tenantId={}, spaceId={}, fencingVersion={}",
+                                            tenant.value(),
+                                            spaceId,
+                                            fencingVersion);
                                 }
                             } catch (RuntimeException heartbeatFailure) {
                                 leaseCurrent.set(false);
                                 log.warn(
-                                        "Unable to refresh synchronous knowledge index rebuild lease: tenantSelected={}, spacePresent={}, errorType={}",
-                                        tenant.value() > 0,
-                                        spaceId != null,
-                                        heartbeatFailure.getClass().getSimpleName());
+                                        "Unable to refresh synchronous knowledge index rebuild"
+                                                + " lease: tenantId={}, spaceId={},"
+                                                + " fencingVersion={}",
+                                        tenant.value(),
+                                        spaceId,
+                                        fencingVersion,
+                                        heartbeatFailure);
                             }
                         },
                         30,
@@ -245,7 +249,7 @@ public class EmbeddedIndexRegistry implements KnowledgeIndexService {
                 }
             }
         } catch (java.io.IOException exception) {
-            throw new ServiceException("无法获取知识索引 staging 锁");
+            throw new ServiceException("无法获取知识索引 staging 锁: " + lockPath.getFileName(), exception);
         }
     }
 
@@ -328,6 +332,13 @@ public class EmbeddedIndexRegistry implements KnowledgeIndexService {
             try {
                 Files.move(versionPath, activePath, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
             } catch (java.nio.file.AtomicMoveNotSupportedException unsupported) {
+                // 文件系统不支持原子移动时退化为普通移动，留 debug 便于排查跨设备部署。
+                log.debug(
+                        "Atomic move unsupported, falling back to plain move: tenantId={},"
+                                + " spaceId={}, version={}",
+                        tenantId,
+                        spaceId,
+                        version);
                 Files.move(versionPath, activePath);
             }
             movedToActivePath = true;
@@ -353,20 +364,18 @@ public class EmbeddedIndexRegistry implements KnowledgeIndexService {
                 cleanupOldVersions(tenantId, spaceId, version);
             } catch (Exception cleanupFailure) {
                 log.warn(
-                        "新嵌入式索引已激活，但旧版本清理失败: tenantSelected={}, spacePresent={},"
-                                + " versionPresent={}, errorType={}, errorMessageLength={}",
-                        tenantId > 0,
-                        spaceId != null,
-                        version > 0,
-                        cleanupFailure.getClass().getSimpleName(),
-                        cleanupFailure.getMessage() == null ? 0 : cleanupFailure.getMessage().length());
+                        "新嵌入式索引已激活，但旧版本清理失败: tenantId={}, spaceId={},"
+                                + " version={}",
+                        tenantId,
+                        spaceId,
+                        version,
+                        cleanupFailure);
             }
             log.info(
-                    "Activated embedded index tenantSelected={}, spacePresent={},"
-                            + " versionPresent={}, chunks={}",
-                    tenantId > 0,
-                    spaceId != null,
-                    version > 0,
+                    "Activated embedded index tenantId={}, spaceId={}, version={}, chunks={}",
+                    tenantId,
+                    spaceId,
+                    version,
                     chunks.size());
             return version;
         } catch (Exception exception) {
@@ -378,14 +387,13 @@ public class EmbeddedIndexRegistry implements KnowledgeIndexService {
                 }
             }
             log.error(
-                    "构建嵌入式索引失败: tenantSelected={}, spacePresent={}, versionPresent={},"
-                            + " errorType={}, errorMessageLength={}",
-                    tenantId > 0,
-                    spaceId != null,
-                    version > 0,
-                    exception.getClass().getSimpleName(),
-                    exception.getMessage() == null ? 0 : exception.getMessage().length());
-            throw new ServiceException("构建嵌入式索引失败");
+                    "构建嵌入式索引失败: tenantId={}, spaceId={}, version={}, jobId={}",
+                    tenantId,
+                    spaceId,
+                    version,
+                    jobId,
+                    exception);
+            throw new ServiceException("构建嵌入式索引失败", exception);
         }
     }
 

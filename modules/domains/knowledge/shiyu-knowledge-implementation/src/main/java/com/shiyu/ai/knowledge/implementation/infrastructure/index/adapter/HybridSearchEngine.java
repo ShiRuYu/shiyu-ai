@@ -103,14 +103,12 @@ final class HybridSearchEngine {
             return hits;
         } catch (Exception exception) {
             log.error(
-                    "全文检索失败: tenantSelected={}, spacePresent={}, versionPresent={}, errorType={},"
-                            + " errorMessageLength={}",
-                    tenantId != null,
-                    spaceId != null,
-                    version != null,
-                    exception.getClass().getSimpleName(),
-                    exception.getMessage() == null ? 0 : exception.getMessage().length());
-            throw new ServiceException("全文检索失败，请稍后重试");
+                    "全文检索失败: tenantId={}, spaceId={}, version={}",
+                    tenantId.value(),
+                    spaceId,
+                    version,
+                    exception);
+            throw new ServiceException("全文检索失败，请稍后重试", exception);
         }
     }
 
@@ -233,12 +231,15 @@ final class HybridSearchEngine {
         } catch (IllegalStateException exception) {
             if (normalizedMode == RetrievalMode.HYBRID) {
                 log.warn(
-                        "向量检索未启用，HYBRID 降级为全文检索: errorType={}, errorMessageLength={}",
-                        exception.getClass().getSimpleName(),
-                        exception.getMessage() == null ? 0 : exception.getMessage().length());
+                        "向量检索不可用，HYBRID 降级为全文检索: tenantId={}, spaceId={}, mode={}",
+                        tenantId.value(),
+                        spaceId,
+                        normalizedMode,
+                        exception);
                 return keywordHits(tenantId, textHits, requestedTopK, minScore);
             }
-            throw new ServiceException("向量检索未启用，请配置 Embedding 模型或使用 KEYWORD/HYBRID 模式");
+            throw new ServiceException(
+                    "向量检索未启用，请配置 Embedding 模型或使用 KEYWORD/HYBRID 模式", exception);
         }
         if (normalizedMode == RetrievalMode.VECTOR) {
             return vectorHits.stream()

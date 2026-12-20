@@ -35,6 +35,12 @@
             <optional>true</optional>
         </dependency>
         <!-- Test -->
+        <!-- 测试期需要真实 MDC 实现验证 traceId 传播；生产日志实现由启动模块选择。 -->
+        <dependency>
+            <groupId>org.apache.logging.log4j</groupId>
+            <artifactId>log4j-slf4j2-impl</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>

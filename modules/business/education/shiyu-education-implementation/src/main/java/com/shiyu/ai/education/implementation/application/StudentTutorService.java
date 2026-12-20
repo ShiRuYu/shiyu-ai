@@ -19,9 +19,11 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /** 将学生辅导限定为四种教育操作，并仅使用已登录学生本人的数据。 */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class StudentTutorService {
@@ -145,7 +147,16 @@ public class StudentTutorService {
                 .tenantId(actor.tenantId().value()).userId(actor.userId().value())
                 .messages(List.of(ChatMessage.text("user", prompt))).build());
         if (response == null || !response.isSuccess() || response.getContent() == null
-                || response.getContent().isBlank()) throw new ServiceException("辅学生成失败，请稍后重试");
+                || response.getContent().isBlank()) {
+            log.error(
+                    "StudentTutor: LLM 生成失败: tenantId={}, userId={}, errorCode={},"
+                            + " errorMessage={}",
+                    actor.tenantId().value(),
+                    actor.userId().value(),
+                    response == null ? null : response.getErrorCode(),
+                    response == null ? null : response.getErrorMessage());
+            throw new ServiceException("辅学生成失败，请稍后重试");
+        }
         return response.getContent();
     }
 

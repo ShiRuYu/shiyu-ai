@@ -110,9 +110,10 @@ public class UsageWebSocketService implements UsageRealtimePublisher {
             handler.broadcast(JSONUtils.toJsonString(payload));
         } catch (RuntimeException exception) {
             log.warn(
-                    "WebSocket 用量推送失败: errorType={}, errorMessageLength={}",
-                    exception.getClass().getSimpleName(),
-                    exception.getMessage() == null ? 0 : exception.getMessage().length());
+                    "WebSocket 用量推送失败: payloadType={}, activeSessions={}",
+                    payload.get("type"),
+                    handler.getActiveSessionCount(),
+                    exception);
         }
     }
 }

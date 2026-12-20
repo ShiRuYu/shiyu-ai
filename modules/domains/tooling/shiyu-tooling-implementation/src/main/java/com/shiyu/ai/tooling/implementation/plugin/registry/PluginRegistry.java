@@ -94,11 +94,7 @@ public class PluginRegistry {
             try {
                 pluginManager.start(desc.getId());
             } catch (Exception e) {
-                log.warn(
-                        "插件自动启动失败: pluginIdLength={}, errorType={}, errorMessageLength={}",
-                        valueLength(desc.getId()),
-                        e.getClass().getSimpleName(),
-                        valueLength(e.getMessage()));
+                log.warn("插件自动启动失败: pluginId={}", desc.getId(), e);
             }
         }
     }
@@ -200,7 +196,4 @@ public class PluginRegistry {
             throw new SecurityException("in-process plugins are disabled");
     }
 
-    private static int valueLength(String value) {
-        return value == null ? 0 : value.length();
-    }
 }

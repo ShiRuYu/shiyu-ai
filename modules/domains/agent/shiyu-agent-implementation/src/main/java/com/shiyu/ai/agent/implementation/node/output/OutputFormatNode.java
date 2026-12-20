@@ -186,7 +186,14 @@ public class OutputFormatNode extends BaseNode {
                 }
                 return JSONUtils.toJsonString(parsed);
             }
-        } catch (Exception ignored) {
+        } catch (Exception parseFailure) {
+            // 内容不是 JSON 属预期输入形态，走转义兜底；debug 留痕区分解析器故障与普通文本，不记内容原文。
+            log.debug(
+                    "JSON 格式化解析失败，走转义兜底: nodeId={}, contentLength={}, errorType={}, errorMessage={}",
+                    config.getNodeId(),
+                    content.length(),
+                    parseFailure.getClass().getSimpleName(),
+                    parseFailure.getMessage());
         }
         String escaped = content.replace("\"", "\\\"");
         return "{\"result\": \"" + escaped + "\"}";

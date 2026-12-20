@@ -103,9 +103,11 @@ public class WordDocumentParser implements DocumentParser {
                     text.length());
             return new ParseResult(title, text, metadata);
 
-        } catch (IOException e) {
-            log.error("Word 文档解析失败", e);
-            return new ParseResult("", "", "error: 文档解析失败");
+        } catch (IOException | RuntimeException e) {
+            log.error("Word 文档解析失败: byteLength={}", docxBytes.length, e);
+            return new ParseResult(
+                    "", "", "error: 文档解析失败 [" + e.getClass().getSimpleName()
+                            + ": " + e.getMessage() + "]");
         }
     }
 }

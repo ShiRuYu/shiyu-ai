@@ -2,6 +2,7 @@ package com.shiyu.ai.agent.implementation.runtime.service;
 
 import com.shiyu.ai.agent.AgentDefinition;
 import com.shiyu.ai.agent.AgentVersion;
+import com.shiyu.ai.agent.contract.FailureSummary;
 import com.shiyu.ai.agent.contract.node.NodeActorContext;
 import com.shiyu.ai.agent.contract.runtime.AiRun;
 import com.shiyu.ai.agent.contract.runtime.AiRunEventType;
@@ -227,9 +228,9 @@ final class AgentExecutionStreamOrchestrator {
                                                     events.finishRun(runtimeRunRef.get(), current);
                                                 } catch (RuntimeException finishFailure) {
                                                     log.warn(
-                                                            "客户端断开后终止运行记录失败: executionIdPresent={}, errorType={}",
-                                                            current.getExecutionId() != null,
-                                                            finishFailure.getClass().getSimpleName());
+                                                            "客户端断开后终止运行记录失败: executionId={}",
+                                                            current.getExecutionId(),
+                                                            finishFailure);
                                                 }
                                                 executionWorkers.computeIfPresent(
                                                         current.getExecutionId(),
@@ -242,9 +243,9 @@ final class AgentExecutionStreamOrchestrator {
                                         }
                                         if (persistenceFailure != null) {
                                             log.warn(
-                                                    "客户端断开后持久化执行取消失败: executionIdPresent={}, errorType={}",
-                                                    current.getExecutionId() != null,
-                                                    persistenceFailure.getClass().getSimpleName());
+                                                    "客户端断开后持久化执行取消失败: executionId={}",
+                                                    current.getExecutionId(),
+                                                    persistenceFailure);
                                         }
                                     });
                             if (cancellationRequested.get() || sink.isCancelled()) return null;
@@ -463,13 +464,11 @@ final class AgentExecutionStreamOrchestrator {
                                     return null;
                                 }
                                 log.error(
-                                        "Agent 流式执行失败: agentIdPresent={}, executionIdPresent={},"
-                                                + " errorType={}, errorMessageLength={}",
-                                        agentId != null,
-                                        execution.getExecutionId() != null,
-                                        e.getClass().getSimpleName(),
-                                        e.getMessage() == null ? 0 : e.getMessage().length());
-                                if (!execution.fail(e.getMessage())) {
+                                        "Agent 流式执行失败: agentId={}, executionId={}",
+                                        agentId,
+                                        execution.getExecutionId(),
+                                        e);
+                                if (!execution.fail(FailureSummary.summarize(e))) {
                                     emitStreamTerminal(
                                             actor, agentId, execution, runtimeRun, sink,
                                             completedEventPublicationAttempted, null, e);
@@ -522,7 +521,7 @@ final class AgentExecutionStreamOrchestrator {
         if (requestedTerminal != null && !execution.getStatus().isTerminal()) {
             switch (requestedTerminal) {
                 case CANCELLED -> execution.cancel();
-                case FAILED -> execution.fail(failure == null ? null : failure.getMessage());
+                case FAILED -> execution.fail(FailureSummary.summarize(failure));
                 default -> throw new IllegalArgumentException("unsupported terminal status");
             }
         }

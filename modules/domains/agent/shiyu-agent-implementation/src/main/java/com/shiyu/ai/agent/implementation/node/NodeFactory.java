@@ -127,11 +127,7 @@ public class NodeFactory {
             try {
                 nodes.put(nodeId, instanceFactory.create(config));
             } catch (Exception exception) {
-                log.error(
-                        "创建节点失败：nodeIdPresent={}, errorType={}, errorMessageLength={}",
-                        nodeId != null,
-                        exception.getClass().getSimpleName(),
-                        messageLength(exception));
+                log.error("创建节点失败：nodeId={}", nodeId, exception);
                 errors.add(nodeId + ": " + exception.getMessage());
             }
         }
@@ -187,12 +183,10 @@ public class NodeFactory {
             return createNode(config);
         } catch (Exception exception) {
             log.error(
-                    "创建节点失败：nodeIdPresent={}, nodeTypePresent={}, errorType={},"
-                            + " errorMessageLength={}",
-                    nodeId != null,
-                    nodeType != null && nodeType.getName() != null,
-                    exception.getClass().getSimpleName(),
-                    messageLength(exception));
+                    "创建节点失败：nodeId={}, nodeType={}",
+                    nodeId,
+                    nodeType == null ? null : nodeType.getName(),
+                    exception);
             throw new RuntimeException("创建节点失败：" + nodeId, exception);
         }
     }
@@ -210,7 +204,4 @@ public class NodeFactory {
         return createNode(nodeType, nodeId, nodeName, null);
     }
 
-    private static int messageLength(Exception exception) {
-        return exception.getMessage() == null ? 0 : exception.getMessage().length();
-    }
 }

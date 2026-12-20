@@ -24,6 +24,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
 import lombok.Data;
+import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
@@ -37,6 +38,7 @@ import java.util.List;
  * <p>所有操作按当前登录租户与用户隔离，他人会话一律按不存在处理；创建支持
  * Idempotency-Key 幂等回放。
  */
+@Slf4j
 @Tag(name = "Conversation Platform")
 @RestController
 @RequestMapping("/api/conversation/conversations")
@@ -509,6 +511,12 @@ public class ConversationController {
             try {
                 role = MessageRole.valueOf(item.role().toUpperCase(java.util.Locale.ROOT));
             } catch (IllegalArgumentException ex) {
+                log.warn(
+                        "导入消息角色无法识别，降级为 USER: conversationId={}, role={}",
+                        conversation.id(),
+                        item.role() == null || item.role().length() <= 64
+                                ? item.role()
+                                : item.role().substring(0, 64));
                 role = MessageRole.USER;
             }
             Conversation current =

@@ -5,6 +5,8 @@ import com.shiyu.ai.conversation.contract.model.GenerationRun;
 import com.shiyu.ai.conversation.contract.model.GenerationStatus;
 import com.shiyu.ai.kernel.context.ActorContext;
 
+import lombok.extern.slf4j.Slf4j;
+
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -17,6 +19,7 @@ import java.util.function.Supplier;
  * <p>启动落库前丢失预留只记标记（调用方随后按终态收尾）；启动落库后丢失预留则取消执行并触发终态收尾。
  * 配额存储瞬时错误不中断心跳，下次续租重试。
  */
+@Slf4j
 final class GenerationReservationHeartbeat {
     private final GenerationAdmission admission;
     private final ActorContext actor;
@@ -51,25 +54,35 @@ final class GenerationReservationHeartbeat {
         if (scheduler == null) return null;
         return scheduler.scheduleWithFixedDelay(
                 () -> {
+                    GenerationRun run = null;
                     try {
-                        if (execution.isCancelled()
-                                || currentRun.get().status() != GenerationStatus.RUNNING) {
+                        run = currentRun.get();
+                        if (execution.isCancelled() || run.status() != GenerationStatus.RUNNING) {
                             execution.stopReservationHeartbeat();
                             return;
                         }
                         if (!startPersisted.get()) {
-                            if (!admission.renew(actor, currentRun.get())) {
+                            if (!admission.renew(actor, run)) {
                                 reservationLostBeforeStart.set(true);
                             }
                             return;
                         }
-                        if (!admission.renew(actor, currentRun.get())) {
+                        if (!admission.renew(actor, run)) {
                             execution.cancel();
                             onReservationExpired.run();
                             execution.stopReservationHeartbeat();
                         }
                     } catch (RuntimeException renewalFailure) {
-                        // 配额存储发生瞬时错误时，在下次心跳重试。
+                        // 配额存储发生瞬时错误时记录后在下次心跳重试，不让异常停摆定时任务。
+                        log.warn(
+                                "生成配额预留心跳续租失败 generationId={} conversationId={}"
+                                        + " tenantId={}",
+                                run == null ? null : run.id(),
+                                run == null ? null : run.conversationId(),
+                                actor == null || actor.tenantId() == null
+                                        ? null
+                                        : actor.tenantId().value(),
+                                renewalFailure);
                     }
                 },
                 0,

@@ -14,7 +14,7 @@ import reactor.core.publisher.Flux;
  * 或以平台原生协议直接执行聊天请求（见 {@link #supportsNativeChat()}）。
  *
  * <p>实现由 ModelManager 按租户平台配置注册与查找；凭据或地址未配置时
- * 建模型方法返回 null、{@link #isAvailable()} 返回 false，而不是抛异常。
+ * 建模型方法抛 IllegalStateException（带平台与模型名），{@link #isAvailable()} 返回 false。
  */
 public interface ModelAdapter {
 
@@ -29,7 +29,7 @@ public interface ModelAdapter {
      * 取同步聊天模型，模型名为空时用平台默认模型；实现可缓存实例。
      *
      * @param modelName 模型名，可为空（用默认模型）
-     * @return 同步聊天模型；未配置凭据或地址时为 null
+     * @return 同步聊天模型；未配置凭据或地址时抛 IllegalStateException
      */
     ChatModel getChatModel(String modelName);
 
@@ -37,7 +37,7 @@ public interface ModelAdapter {
      * 取流式聊天模型，模型名为空时用平台默认模型；实现可缓存实例。
      *
      * @param modelName 模型名，可为空（用默认模型）
-     * @return 流式聊天模型；未配置凭据或地址时为 null
+     * @return 流式聊天模型；未配置凭据或地址时抛 IllegalStateException
      */
     StreamingChatModel getStreamingChatModel(String modelName);
 
@@ -65,7 +65,7 @@ public interface ModelAdapter {
      *
      * @param config 平台连接与生成参数配置；为 null 时按适配器自身配置创建
      * @param modelName 要创建的模型名
-     * @return 新建的同步聊天模型；配置缺少凭据或地址时为 null
+     * @return 新建的同步聊天模型；配置缺少凭据或地址时抛 IllegalStateException
      */
     ChatModel createChatModel(PlatformConfig config, String modelName);
 
@@ -74,7 +74,7 @@ public interface ModelAdapter {
      *
      * @param config 平台连接与生成参数配置；为 null 时按适配器自身配置创建
      * @param modelName 要创建的模型名
-     * @return 新建的流式聊天模型；配置缺少凭据或地址时为 null
+     * @return 新建的流式聊天模型；配置缺少凭据或地址时抛 IllegalStateException
      */
     StreamingChatModel createStreamingChatModel(PlatformConfig config, String modelName);
 

@@ -9,6 +9,8 @@ import com.shiyu.ai.conversation.implementation.domain.model.GenerationEventType
 import com.shiyu.ai.conversation.implementation.domain.port.GenerationRepository;
 import com.shiyu.ai.model.contract.model.ChatResponse;
 
+import lombok.extern.slf4j.Slf4j;
+
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
@@ -19,6 +21,7 @@ import java.util.Objects;
  * <p>DELTA 累积答案；USAGE 事件落库用量并上报 runtime；FAILED/CANCELLED 事件触发终态收尾；
  * 已取消或已终态的运行直接忽略后续事件。
  */
+@Slf4j
 final class GenerationStreamProcessor {
     private final GenerationRepository generations;
     private final AiRuntimePort runtime;
@@ -53,13 +56,19 @@ final class GenerationStreamProcessor {
             finisher.finishProviderTerminal(
                     context,
                     "CANCELLED".equals(type) ? GenerationStatus.CANCELLED : GenerationStatus.FAILED,
-                    value.getErrorMessage());
+                    value.getErrorCode(),
+                    value.getErrorMessage(),
+                    value.getProviderRequestId());
             return;
         }
         GenerationEventType eventType;
         try {
             eventType = GenerationEventType.valueOf(type);
         } catch (IllegalArgumentException ex) {
+            log.warn(
+                    "未知流事件类型，降级为 DELTA: generationId={}, eventType={}",
+                    context.currentRun().id(),
+                    type.length() > 64 ? type.substring(0, 64) : type);
             eventType = GenerationEventType.DELTA;
         }
         if (eventType == GenerationEventType.DELTA && value.getContent() != null)

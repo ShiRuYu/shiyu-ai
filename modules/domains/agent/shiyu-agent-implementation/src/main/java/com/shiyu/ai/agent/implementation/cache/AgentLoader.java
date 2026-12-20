@@ -57,7 +57,9 @@ public class AgentLoader {
      *
      * @param actor 操作者上下文，提供租户标识
      * @param agentId Agent 标识
-     * @return 组装完成的 Agent 定义；不可加载时返回 {@code null}
+     * @return 组装完成的 Agent 定义；不存在/停用/无已发布版本时返回 {@code null}
+     * @throws IllegalStateException 图配置解析或构建失败时抛出，cause 为原始异常，
+     *     与「Agent 不存在」区分，避免加载故障被误报为不存在
      */
     public AgentDefinition loadFromDb(ActorContext actor, String agentId) {
         log.info(
@@ -67,13 +69,13 @@ public class AgentLoader {
 
         AgentDefBO agentDef = agentAdminRepository.selectByAgentId(actor.tenantId(), agentId);
         if (agentDef == null || agentDef.getStatus() == null || agentDef.getStatus() != 1) {
-            log.warn("Agent 不存在或已停用: agentIdPresent={}", agentId != null);
+            log.warn("Agent 不存在或已停用: agentId={}", agentId);
             return null;
         }
 
         String versionNumber = agentDef.getCurrentVersion();
-        if (versionNumber == null || versionNumber.isEmpty()) {
-            log.warn("Agent 没有当前版本: agentIdPresent={}", agentId != null);
+        if (versionNumber == null || versionNumber.isBlank()) {
+            log.warn("Agent 没有当前版本: agentId={}", agentId);
             return null;
         }
 
@@ -82,17 +84,17 @@ public class AgentLoader {
                         actor.tenantId(), agentId, versionNumber);
         if (versionBO == null || !Integer.valueOf(1).equals(versionBO.getStatus())) {
             log.warn(
-                    "Agent 当前版本不存在或未发布: agentIdPresent={}, versionPresent={}",
-                    agentId != null,
-                    versionNumber != null);
+                    "Agent 当前版本不存在或未发布: agentId={}, version={}",
+                    agentId,
+                    versionNumber);
             return null;
         }
 
-        if (versionBO.getGraphConfig() == null || versionBO.getGraphConfig().isEmpty()) {
+        if (versionBO.getGraphConfig() == null || versionBO.getGraphConfig().isBlank()) {
             log.warn(
-                    "Agent 版本无 Graph 配置: agentIdPresent={}, versionPresent={}",
-                    agentId != null,
-                    versionNumber != null);
+                    "Agent 版本无 Graph 配置: agentId={}, version={}",
+                    agentId,
+                    versionNumber);
             return null;
         }
 
@@ -153,11 +155,7 @@ public class AgentLoader {
                     log.info("agent_def.ext_info 已同步: agentIdPresent={}", agentId != null);
                 }
             } catch (Exception e) {
-                log.warn(
-                        "提取节点入参定义失败（不影响执行）: agentIdPresent={}, errorType={}, errorMessageLength={}",
-                        agentId != null,
-                        e.getClass().getSimpleName(),
-                        e.getMessage() == null ? 0 : e.getMessage().length());
+                log.warn("提取节点入参定义失败（不影响执行）: agentId={}", agentId, e);
             }
 
             AgentVersion agentVersion =
@@ -199,12 +197,8 @@ public class AgentLoader {
                     .build();
 
         } catch (Exception e) {
-            log.error(
-                    "从数据库加载 Agent 失败: agentIdPresent={}, errorType={}, errorMessageLength={}",
-                    agentId != null,
-                    e.getClass().getSimpleName(),
-                    e.getMessage() == null ? 0 : e.getMessage().length());
-            return null;
+            log.error("从数据库加载 Agent 失败: agentId={}", agentId, e);
+            throw new IllegalStateException("Agent 加载失败: " + agentId, e);
         }
     }
 
@@ -239,11 +233,7 @@ public class AgentLoader {
                     BaseNode node = nodeFactory.createNode(config);
                     nodes.put(nodeId, node);
                 } catch (Exception e) {
-                    log.error(
-                            "创建节点失败: nodeIdPresent={}, errorType={}, errorMessageLength={}",
-                            nodeId != null,
-                            e.getClass().getSimpleName(),
-                            e.getMessage() == null ? 0 : e.getMessage().length());
+                    log.error("创建节点失败: agentId={}, nodeId={}", agentId, nodeId, e);
                     throw new RuntimeException("创建节点失败: " + nodeId, e);
                 }
             }

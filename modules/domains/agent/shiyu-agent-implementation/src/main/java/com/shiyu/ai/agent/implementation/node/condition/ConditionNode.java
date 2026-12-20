@@ -216,10 +216,10 @@ public class ConditionNode extends BaseNode {
             return Boolean.TRUE.equals(result);
         } catch (Exception e) {
             log.warn(
-                    "脚本条件评估失败: scriptPresent={}, errorType={}, errorMessageLength={}",
-                    script != null,
+                    "脚本条件评估失败: nodeId={}, errorType={}, errorMessage={}",
+                    config.getNodeId(),
                     e.getClass().getSimpleName(),
-                    e.getMessage() == null ? 0 : e.getMessage().length());
+                    e.getMessage());
             return false;
         }
     }

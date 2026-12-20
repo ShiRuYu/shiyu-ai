@@ -77,7 +77,18 @@ public class LoginRateLimiter {
      */
     @PostConstruct
     public void init() {
-        cleanupScheduler.scheduleAtFixedRate(this::cleanupExpiredEntries, 5, 5, TimeUnit.MINUTES);
+        cleanupScheduler.scheduleAtFixedRate(
+                () -> {
+                    try {
+                        cleanupExpiredEntries();
+                    } catch (Exception e) {
+                        // 周期任务抛错会让后续执行全部取消，必须在这里兜住并留堆栈。
+                        log.error("登录限流过期条目清理失败", e);
+                    }
+                },
+                5,
+                5,
+                TimeUnit.MINUTES);
         log.info(
                 "登录限流器已初始化: 滑动窗口={}ms, 最大尝试={}, 封禁={}s±{}s",
                 windowMs,

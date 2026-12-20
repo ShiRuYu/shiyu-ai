@@ -18,6 +18,7 @@ import com.shiyu.ai.knowledge.implementation.application.KnowledgeDocumentUpload
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeSpaceService;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.stereotype.Service;
 
@@ -42,6 +43,7 @@ import java.util.concurrent.Flow;
  * 登记文档与摄取任务；重复内容删除新写对象，失败时清理已写对象。URL 导入限 http/https、拒绝内网地址
  * 且不跟随重定向。
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class KnowledgeDocumentUploadServiceImpl implements KnowledgeDocumentUploadService {
@@ -124,7 +126,7 @@ public class KnowledgeDocumentUploadServiceImpl implements KnowledgeDocumentUplo
             return result;
         } catch (IOException exception) {
             deleteQuietly(stored);
-            throw new ServiceException("文件存储失败");
+            throw new ServiceException("文件存储失败: spaceId=" + spaceId, exception);
         } catch (RuntimeException exception) {
             deleteQuietly(stored);
             throw exception;
@@ -174,12 +176,12 @@ public class KnowledgeDocumentUploadServiceImpl implements KnowledgeDocumentUplo
                             .orElse("text/html");
             return upload(actor, spaceId, title, originalName, contentType, content);
         } catch (IllegalArgumentException exception) {
-            throw new ServiceException("URL 格式不正确");
+            throw new ServiceException("URL 格式不正确", exception);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            throw new ServiceException("网页内容获取被中断");
+            throw new ServiceException("网页内容获取被中断", exception);
         } catch (IOException exception) {
-            throw new ServiceException("网页内容获取失败");
+            throw new ServiceException("网页内容获取失败: spaceId=" + spaceId, exception);
         }
     }
 
@@ -257,7 +259,11 @@ public class KnowledgeDocumentUploadServiceImpl implements KnowledgeDocumentUplo
         if (stored == null) return;
         try {
             objectStorage.delete(stored.objectKey());
-        } catch (IOException ignored) {
+        } catch (IOException cleanupFailure) {
+            log.warn(
+                    "上传失败后清理已写对象失败，产生孤儿对象: objectKey={}",
+                    stored.objectKey(),
+                    cleanupFailure);
         }
     }
 

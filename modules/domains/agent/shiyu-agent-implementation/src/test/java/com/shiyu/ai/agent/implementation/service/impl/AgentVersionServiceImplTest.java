@@ -662,7 +662,7 @@ class AgentVersionServiceImplTest {
                 () -> graphService.addNode(ACTOR, "math", 7L, new NodeConfigRequest()));
         var emptyGraph = graphService.validateGraphConfig(new GraphConfigRequest());
         assertFalse(emptyGraph.isValid());
-        assertEquals(List.of("图配置校验失败，请检查配置"), emptyGraph.getErrors());
+        assertEquals(List.of("图配置校验失败: 起始节点未设置"), emptyGraph.getErrors());
         BaseNode node = mock(BaseNode.class);
         when(node.getRequiredInputs())
                 .thenReturn(List.of(NodeInputParam.apiRequired("question", "string", "q")));
@@ -707,7 +707,7 @@ class AgentVersionServiceImplTest {
         invalid.setEdges(Map.of("start", List.of("missing")));
         var invalidResult = graphService.validateGraphConfig(invalid);
         assertFalse(invalidResult.isValid());
-        assertEquals(List.of("图配置校验失败，请检查配置"), invalidResult.getErrors());
+        assertEquals(List.of("图配置校验失败: 边的目标节点 missing 未定义"), invalidResult.getErrors());
     }
 
     @Test
@@ -738,7 +738,7 @@ class AgentVersionServiceImplTest {
         assertNotNull(graphService.getGraphConfig(ACTOR, "math", 8L));
         var invalidGraph = graphService.validateGraphConfig(null);
         assertFalse(invalidGraph.isValid());
-        assertEquals(List.of("图配置校验失败，请检查配置"), invalidGraph.getErrors());
+        assertEquals(List.of("图配置校验失败: graph config is required"), invalidGraph.getErrors());
 
         v.setGraphConfig("{\"nodes\":{\"n1\":{\"nodeType\":\"DEFAULT\"}},\"edges\":{}}");
         when(nodeFactory.createNode(any())).thenReturn(null);

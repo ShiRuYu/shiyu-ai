@@ -17,6 +17,7 @@ import com.shiyu.ai.conversation.implementation.domain.port.ConversationReposito
 import com.shiyu.ai.conversation.implementation.domain.port.GenerationRepository;
 import com.shiyu.ai.conversation.implementation.domain.port.IdempotencyRepository;
 import com.shiyu.ai.kernel.context.TenantId;
+import com.shiyu.ai.model.contract.model.ChatErrorCode;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -752,10 +753,7 @@ public class ConversationService {
             return completed;
         } catch (RuntimeException failure) {
             GenerationRun failed = running.transition(GenerationStatus.FAILED);
-            String errorCode =
-                    "stored generation completion conflict".equals(failure.getMessage())
-                            ? "conversation_modified"
-                            : failure.getClass().getSimpleName();
+            String errorCode = ChatErrorCode.classify(failure).code();
             GenerationRun terminal =
                     new GenerationRun(
                             failed.id(), failed.conversationId(), failed.inputMessageId(), null,
@@ -771,7 +769,15 @@ public class ConversationService {
                         && runtimeRun == null) {
                     generationRepository.appendEvent(
                             new GenerationEvent(
-                                    created.id(), 3, GenerationEventType.FAILED, errorCode, Instant.now()),
+                                    created.id(),
+                                    3,
+                                    GenerationEventType.FAILED,
+                                    GenerationFinisher.failurePayload(
+                                            errorCode,
+                                            failure.getMessage(),
+                                            null,
+                                            failure.getClass().getSimpleName()),
+                                    Instant.now()),
                             new TenantId(conversation.tenantId()));
                 }
             } catch (RuntimeException compensationFailure) {

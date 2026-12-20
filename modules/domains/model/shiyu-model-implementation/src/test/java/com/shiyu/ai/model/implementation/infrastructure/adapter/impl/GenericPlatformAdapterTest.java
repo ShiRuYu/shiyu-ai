@@ -2,7 +2,6 @@ package com.shiyu.ai.model.implementation.infrastructure.adapter.impl;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -11,7 +10,7 @@ import com.shiyu.ai.model.implementation.infrastructure.adapter.config.PlatformC
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证通用平台适配器：构建 OpenAI 客户端并应用动态重试边界、缺 API key 返回 null、不匹配的动态平台被拒。
+ * 验证通用平台适配器：构建 OpenAI 客户端并应用动态重试边界、缺 API key 抛带平台与模型名的异常、不匹配的动态平台被拒。
  */
 class GenericPlatformAdapterTest {
     @Test
@@ -35,12 +34,16 @@ class GenericPlatformAdapterTest {
     }
 
     @Test
-    void returnsNullWhenApiKeyIsMissingAndRejectsMismatchedDynamicPlatform() {
+    void throwsWithPlatformAndModelWhenApiKeyIsMissingAndRejectsMismatchedDynamicPlatform() {
         GenericPlatformAdapter missing =
                 new GenericPlatformAdapter("OPENAI", "http://localhost", " ", "gpt");
         assertTrue(!missing.isAvailable());
-        assertNull(missing.getChatModel("gpt"));
-        assertNull(missing.getStreamingChatModel("gpt"));
+        IllegalStateException syncFailure =
+                assertThrows(IllegalStateException.class, () -> missing.getChatModel("gpt"));
+        assertTrue(syncFailure.getMessage().contains("OPENAI"));
+        assertTrue(syncFailure.getMessage().contains("gpt"));
+        assertTrue(syncFailure.getMessage().contains("not configured"));
+        assertThrows(IllegalStateException.class, () -> missing.getStreamingChatModel("gpt"));
 
         assertThrows(
                 IllegalStateException.class,
@@ -49,14 +52,20 @@ class GenericPlatformAdapterTest {
                                 new PlatformConfig(
                                         "DEEPSEEK", "http://localhost", "key", "gpt", .2, 10, 1),
                                 "gpt"));
-        assertNull(
-                missing.createChatModel(
-                        new PlatformConfig("OPENAI", "http://localhost", " ", "gpt", .2, 10, 1),
-                        "gpt"));
-        assertNull(
-                missing.createStreamingChatModel(
-                        new PlatformConfig("OPENAI", "http://localhost", " ", "gpt", .2, 10, 1),
-                        "gpt"));
+        assertThrows(
+                IllegalStateException.class,
+                () ->
+                        missing.createChatModel(
+                                new PlatformConfig(
+                                        "OPENAI", "http://localhost", " ", "gpt", .2, 10, 1),
+                                "gpt"));
+        assertThrows(
+                IllegalStateException.class,
+                () ->
+                        missing.createStreamingChatModel(
+                                new PlatformConfig(
+                                        "OPENAI", "http://localhost", " ", "gpt", .2, 10, 1),
+                                "gpt"));
         GenericPlatformAdapter noDefault =
                 new GenericPlatformAdapter("OPENAI", "http://localhost", "key", null);
         assertThrows(IllegalStateException.class, () -> noDefault.getChatModel(null));

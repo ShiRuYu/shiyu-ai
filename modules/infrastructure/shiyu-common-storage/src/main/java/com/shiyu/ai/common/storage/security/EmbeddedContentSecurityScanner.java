@@ -175,7 +175,7 @@ public class EmbeddedContentSecurityScanner implements ContentSecurityScanner {
                 throw new ServiceException("压缩文档结构无效");
             }
         } catch (IOException exception) {
-            throw new ServiceException("压缩文档结构无效");
+            throw new ServiceException("压缩文档结构无效", exception);
         }
     }
 

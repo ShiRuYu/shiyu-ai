@@ -21,7 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.Locale;
 
 /**
- * 验证 ShiYuDefaultExceptionHandler 对重叠异常的响应唯一确定。
+ * 验证 ShiYuDefaultExceptionHandler 对重叠异常的响应唯一确定，且 HTTP 状态按错误类型真实返回、领域异常保留稳定 code。
  *
  * <p>用按消息子串猜状态码、但不声明顺序的桩 advice 模拟竞争处理器：即使桩先注册，
  * 带 {@code @Order} 的 ShiYuDefaultExceptionHandler 也必须赢。
@@ -45,7 +45,7 @@ class ShiYuDefaultExceptionHandlerTest {
     @Test
     void illegalArgumentUsesFixedStatusInsteadOfMessageSniffing() throws Exception {
         mockMvc.perform(get("/iae").param("message", "user not found"))
-                .andExpect(status().isOk())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.code").value(422))
                 .andExpect(jsonPath("$.message").value("user not found"))
                 .andExpect(jsonPath("$.success").value(false));
@@ -54,7 +54,7 @@ class ShiYuDefaultExceptionHandlerTest {
     @Test
     void illegalStateUsesFixedStatusInsteadOfMessageSniffing() throws Exception {
         mockMvc.perform(get("/ise").param("message", "record not found"))
-                .andExpect(status().isOk())
+                .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value(409))
                 .andExpect(jsonPath("$.message").value("record not found"))
                 .andExpect(jsonPath("$.success").value(false));
@@ -63,7 +63,7 @@ class ShiYuDefaultExceptionHandlerTest {
     @Test
     void responseStatusKeepsReasonInsteadOfGenericCodeMessage() throws Exception {
         mockMvc.perform(get("/rse"))
-                .andExpect(status().isOk())
+                .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value(404))
                 .andExpect(jsonPath("$.message").value("custom reason"))
                 .andExpect(jsonPath("$.success").value(false));
@@ -72,7 +72,7 @@ class ShiYuDefaultExceptionHandlerTest {
     @Test
     void runtimeExceptionFallsBackToDefaultHandler() throws Exception {
         mockMvc.perform(get("/rte"))
-                .andExpect(status().isOk())
+                .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.code").value(500))
                 .andExpect(jsonPath("$.message").value("服务器内部错误"))
                 .andExpect(jsonPath("$.success").value(false));
@@ -81,14 +81,46 @@ class ShiYuDefaultExceptionHandlerTest {
     @Test
     void checkedExceptionIsHandledByDefaultHandler() throws Exception {
         mockMvc.perform(get("/ex"))
-                .andExpect(status().isOk())
+                .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.code").value(500))
                 .andExpect(jsonPath("$.message").value("服务器内部错误"))
                 .andExpect(jsonPath("$.success").value(false));
     }
 
+    @Test
+    void domainAccessDeniedMapsToForbiddenWithStableCode() throws Exception {
+        mockMvc.perform(get("/domain-denied"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(403))
+                .andExpect(jsonPath("$.error").value("AGENT_ACCESS_DENIED"))
+                .andExpect(jsonPath("$.message").value("无权访问该智能体"))
+                .andExpect(jsonPath("$.success").value(false));
+    }
+
+    @Test
+    void domainRejectionMapsToUnprocessableWithStableCode() throws Exception {
+        mockMvc.perform(get("/domain-rejected"))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value(422))
+                .andExpect(jsonPath("$.error").value("QUOTA_RULE_VIOLATED"))
+                .andExpect(jsonPath("$.success").value(false));
+    }
+
     @RestController
     static class ThrowingController {
+
+        @GetMapping("/domain-denied")
+        public Result<Void> domainDenied() {
+            throw new com.shiyu.ai.kernel.error.DomainAccessDeniedException(
+                    "AGENT_ACCESS_DENIED", "无权访问该智能体");
+        }
+
+        @GetMapping("/domain-rejected")
+        public Result<Void> domainRejected() {
+            throw new com.shiyu.ai.kernel.error.DomainException(
+                    "QUOTA_RULE_VIOLATED", "配额规则不满足");
+        }
+
 
         @GetMapping("/iae")
         public Result<Void> illegalArgument(String message) {

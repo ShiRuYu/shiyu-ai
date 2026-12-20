@@ -8,6 +8,8 @@ import com.shiyu.ai.common.storage.metadata.*;
 import com.shiyu.ai.common.storage.rate.*;
 import com.shiyu.ai.common.storage.security.*;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -39,6 +41,9 @@ import java.util.zip.ZipOutputStream;
  */
 @Service
 public class EmbeddedBackupService {
+
+    /** 备份调度与文件统计日志。 */
+    private static final Logger log = LoggerFactory.getLogger(EmbeddedBackupService.class);
 
     /**
      * JDBC 模板，备份时导出数据库表数据。
@@ -117,8 +122,7 @@ public class EmbeddedBackupService {
             cleanupBackups();
         } catch (RuntimeException exception) {
             // A failed scheduled backup must not stop Spring's scheduler thread.
-            org.slf4j.LoggerFactory.getLogger(EmbeddedBackupService.class)
-                    .error("Scheduled embedded backup failed", exception);
+            log.error("Scheduled embedded backup failed", exception);
         }
     }
 
@@ -159,7 +163,7 @@ public class EmbeddedBackupService {
                     Files.size(snapshot),
                     OffsetDateTime.now().toString());
         } catch (Exception exception) {
-            throw new ServiceException("创建嵌入式备份失败");
+            throw new ServiceException("创建嵌入式备份失败", exception);
         }
     }
 
@@ -261,7 +265,7 @@ public class EmbeddedBackupService {
                 if (Files.deleteIfExists(backup)) total -= size;
             }
         } catch (IOException exception) {
-            throw new ServiceException("清理备份失败");
+            throw new ServiceException("清理备份失败", exception);
         }
     }
 
@@ -281,7 +285,7 @@ public class EmbeddedBackupService {
                     "singleWriter", true,
                     "database", "H2 File/MVStore");
         } catch (IOException exception) {
-            throw new ServiceException("读取嵌入式运行状态失败");
+            throw new ServiceException("读取嵌入式运行状态失败", exception);
         }
     }
 
@@ -333,6 +337,7 @@ public class EmbeddedBackupService {
         try {
             return Files.size(path);
         } catch (IOException exception) {
+            log.debug("读取备份文件大小失败，按 0 处理: path={}", path, exception);
             return 0L;
         }
     }

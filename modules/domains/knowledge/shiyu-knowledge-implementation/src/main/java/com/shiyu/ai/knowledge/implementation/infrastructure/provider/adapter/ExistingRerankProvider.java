@@ -8,6 +8,8 @@ import com.shiyu.ai.model.contract.model.ChatMessage;
 import com.shiyu.ai.model.contract.model.ChatRequest;
 import com.shiyu.ai.model.contract.model.ChatResponse;
 
+import lombok.extern.slf4j.Slf4j;
+
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -19,6 +21,7 @@ import java.util.Set;
  * 重排提供者适配：没有专用重排模型，改用聊天模型按相关性给候选片段编号排序；
  * 模型调用失败、响应不成功或解析不出有效编号时降级为原始顺序的前 topK 条。
  */
+@Slf4j
 @Component
 public class ExistingRerankProvider implements RerankProvider {
 
@@ -77,20 +80,60 @@ public class ExistingRerankProvider implements RerankProvider {
                                     .tenantId(tenantId == null ? 0L : tenantId.value())
                                     .messages(List.of(ChatMessage.text("user", prompt.toString())))
                                     .build());
-            if (response != null && response.isSuccess() && response.getContent() != null) {
+            if (response == null || !response.isSuccess() || response.getContent() == null) {
+                log.warn(
+                        "Rerank degraded to original order: tenantId={}, candidates={},"
+                                + " topK={}, responseSuccess={}, errorCode={}, errorMessage={}",
+                        tenantId,
+                        candidates.size(),
+                        actualTopK,
+                        response != null && response.isSuccess(),
+                        response == null ? null : response.getErrorCode(),
+                        response == null ? null : response.getErrorMessage());
+            } else {
                 Set<Integer> indexes = new LinkedHashSet<>();
+                int invalidTokens = 0;
                 for (String value : response.getContent().split("[,\\s\\[\\]]+")) {
+                    if (value.isBlank()) continue;
                     try {
                         int index = Integer.parseInt(value.trim());
-                        if (index >= 0 && index < candidates.size()) indexes.add(index);
-                    } catch (NumberFormatException ignored) {
+                        if (index >= 0 && index < candidates.size()) {
+                            indexes.add(index);
+                        } else {
+                            invalidTokens++;
+                        }
+                    } catch (NumberFormatException invalidIndex) {
+                        // 模型输出混入非数字片段是预期容错，计数后随降级/部分有效日志留痕。
+                        invalidTokens++;
                     }
+                }
+                if (invalidTokens > 0 && !indexes.isEmpty()) {
+                    log.debug(
+                            "Rerank response contained invalid indexes: tenantId={},"
+                                    + " candidates={}, validIndexes={}, invalidTokens={}",
+                            tenantId,
+                            candidates.size(),
+                            indexes.size(),
+                            invalidTokens);
                 }
                 if (!indexes.isEmpty())
                     return new ArrayList<>(indexes)
                             .subList(0, Math.min(actualTopK, indexes.size()));
+                log.warn(
+                        "Rerank degraded to original order, no valid indexes: tenantId={},"
+                                + " candidates={}, topK={}, invalidTokens={}",
+                        tenantId,
+                        candidates.size(),
+                        actualTopK,
+                        invalidTokens);
             }
-        } catch (Exception ignored) {
+        } catch (Exception exception) {
+            log.warn(
+                    "Rerank degraded to original order: tenantId={}, candidates={}, topK={}",
+                    tenantId,
+                    candidates.size(),
+                    actualTopK,
+                    exception);
         }
         return java.util.stream.IntStream.range(0, actualTopK).boxed().toList();
     }

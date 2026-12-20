@@ -30,7 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 /**
- * 验证用户上下文拦截器：委托子角色须有自有 home 超级角色、过期委托标记不授权、缓存与重载路径解析一致、请求内去重、异步交接与请求结束清理 TenantScope、未认证返回 401。
+ * 验证用户上下文拦截器：委托子角色须有自有 home 超级角色、过期委托标记不授权、缓存与重载路径解析一致、请求内去重、异步交接与请求结束清理 TenantScope、未认证返回 401、系统故障返回 500。
  */
 @Tag("dev")
 class UserContextInterceptorTest {
@@ -436,5 +436,53 @@ class UserContextInterceptorTest {
         assertEquals("203.0.113.7", cachedContext.getIpaddr());
         verify(clientIpResolver).currentClientIp();
         interceptor.afterCompletion(request, response, new Object(), null);
+    }
+
+    @Test
+    void systemFailureDuringContextLoadReturns500Not401() throws Exception {
+        AuthContextService authContextService = mock(AuthContextService.class);
+        when(authContextService.user(42L)).thenThrow(new RuntimeException("db down"));
+        UserContextInterceptor interceptor =
+                new UserContextInterceptor(authContextService, mock(ClientIpResolver.class), helper);
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        when(request.getMethod()).thenReturn("GET");
+        when(request.getDispatcherType()).thenReturn(DispatcherType.REQUEST);
+        when(request.getRequestURI()).thenReturn("/api/agent/agents/definitions");
+        when(helper.isFrameworkLogin()).thenReturn(true);
+        when(helper.getCurrentUserId()).thenReturn(42L);
+        when(helper.getCurrentToken()).thenReturn("token");
+        try {
+            assertFalse(interceptor.preHandle(request, response, new Object()));
+            assertEquals(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, response.getStatus());
+            assertTrue(TenantScope.current().isEmpty());
+        } finally {
+            interceptor.afterCompletion(request, response, new Object(), null);
+        }
+    }
+
+    @Test
+    void invalidTokenDuringContextLoadReturns401() throws Exception {
+        UserContextInterceptor interceptor =
+                new UserContextInterceptor(
+                        mock(AuthContextService.class), mock(ClientIpResolver.class), helper);
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        when(request.getMethod()).thenReturn("GET");
+        when(request.getDispatcherType()).thenReturn(DispatcherType.REQUEST);
+        when(request.getRequestURI()).thenReturn("/api/agent/agents/definitions");
+        when(helper.isFrameworkLogin()).thenReturn(true);
+        when(helper.getCurrentUserId())
+                .thenThrow(
+                        new cn.dev33.satoken.exception.NotLoginException(
+                                "invalid token",
+                                "login",
+                                cn.dev33.satoken.exception.NotLoginException.INVALID_TOKEN));
+        try {
+            assertFalse(interceptor.preHandle(request, response, new Object()));
+            assertEquals(HttpServletResponse.SC_UNAUTHORIZED, response.getStatus());
+        } finally {
+            interceptor.afterCompletion(request, response, new Object(), null);
+        }
     }
 }

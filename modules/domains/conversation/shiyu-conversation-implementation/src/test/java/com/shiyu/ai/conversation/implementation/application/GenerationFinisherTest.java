@@ -1,6 +1,7 @@
 package com.shiyu.ai.conversation.implementation.application;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
@@ -61,6 +62,7 @@ class GenerationFinisherTest {
                         argThat(event -> event.type() == GenerationEventType.FAILED),
                         eq(new TenantId(1L)));
         assertEquals(GenerationStatus.FAILED, context.currentRun().status());
+        assertEquals("INTERNAL_ERROR", context.currentRun().errorCode());
     }
 
     @Test
@@ -165,7 +167,12 @@ class GenerationFinisherTest {
                 new GenerationExecutionContext(generations, null, running, 1, 2);
 
         new GenerationFinisher(generations, conversations, usageSink, admission, null)
-                .finishProviderTerminal(context, GenerationStatus.FAILED, "provider_failed");
+                .finishProviderTerminal(
+                        context,
+                        GenerationStatus.FAILED,
+                        "UPSTREAM_RATE_LIMIT",
+                        "model call failed",
+                        "req-123");
 
         verify(admission)
                 .release(
@@ -173,7 +180,18 @@ class GenerationFinisherTest {
                         argThat(run -> run.status() == GenerationStatus.FAILED));
         verify(usageSink)
                 .failed(argThat(run -> run.status() == GenerationStatus.FAILED));
+        verify(generations)
+                .appendEvent(
+                        argThat(
+                                event ->
+                                        event.type() == GenerationEventType.FAILED
+                                                && event.payload().contains("UPSTREAM_RATE_LIMIT")
+                                                && event.payload().contains("model call failed")
+                                                && event.payload().contains("req-123")),
+                        eq(new TenantId(1L)));
         assertEquals(GenerationStatus.FAILED, context.currentRun().status());
+        assertEquals("UPSTREAM_RATE_LIMIT", context.currentRun().errorCode());
+        assertTrue(context.currentRun().errorCode().indexOf(' ') < 0);
     }
 
     @Test

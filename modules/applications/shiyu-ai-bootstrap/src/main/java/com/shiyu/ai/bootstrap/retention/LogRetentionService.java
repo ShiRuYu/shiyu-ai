@@ -102,6 +102,7 @@ public class LogRetentionService {
         try {
             return Files.size(file);
         } catch (IOException exception) {
+            log.debug("读取日志文件大小失败，按 0 处理: file={}", file, exception);
             return 0L;
         }
     }

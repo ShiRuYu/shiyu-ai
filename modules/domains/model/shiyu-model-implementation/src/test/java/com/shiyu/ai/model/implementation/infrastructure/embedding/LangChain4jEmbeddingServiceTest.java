@@ -59,7 +59,7 @@ class LangChain4jEmbeddingServiceTest {
         EmbeddingModel model = mock(EmbeddingModel.class);
         ObjectProvider<EmbeddingModel> models = mock(ObjectProvider.class);
         ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
-        doReturn(model).when(models).getIfAvailable(any());
+        doReturn(model).when(models).getIfAvailable();
         doReturn(3).when(model).dimension();
         doReturn(Response.from(Embedding.from(new float[] {1, 2, 3})))
                 .when(model)

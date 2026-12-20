@@ -13,12 +13,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
  * 管理 AI Run 的创建、终态、事件、查询和用量记录；应用版本准入由 AiAppService 校验。
  */
+@Slf4j
 @Service
 public class AiRuntimeService implements AiRuntimePort {
     private final AiRunRepository runs;
@@ -114,7 +116,14 @@ public class AiRuntimeService implements AiRuntimePort {
                         running.ownerUserId().value(),
                         AiRunStatus.FAILED,
                         "RUN_EVENT_WRITE_FAILED");
-            } catch (RuntimeException ignored) {
+            } catch (RuntimeException finishFailure) {
+                // 终态写入再失败不能掩盖事件写入的主异常：挂 suppressed 并留痕，Run 可能停在 RUNNING 需人工核查。
+                eventFailure.addSuppressed(finishFailure);
+                log.warn(
+                        "RUN_STARTED 事件写入失败后终态写入亦失败: runId={}, tenantId={}",
+                        running.id(),
+                        running.tenantId(),
+                        finishFailure);
             }
             throw eventFailure;
         }

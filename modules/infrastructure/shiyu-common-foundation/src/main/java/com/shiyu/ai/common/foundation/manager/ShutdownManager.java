@@ -43,10 +43,7 @@ public class ShutdownManager {
                 log.info("====关闭后台任务线程池: {}====", executor);
                 Threads.shutdownAndAwaitTermination(executor);
             } catch (Exception e) {
-                log.error(
-                        "Shutdown hook failed: errorType={}, errorMessageLength={}",
-                        e.getClass().getSimpleName(),
-                        e.getMessage() == null ? 0 : e.getMessage().length());
+                log.error("Shutdown hook failed: executor={}", executor, e);
             }
         }
     }

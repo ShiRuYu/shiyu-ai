@@ -92,8 +92,13 @@ public class TeachNode extends BaseNode {
 
         NodeOutput output = new NodeOutput();
         if (!resp.isSuccess()) {
+            log.error(
+                    "LLM 教学调用失败: tenantId={}, userId={}, errorMessage={}",
+                    tenantId,
+                    userId,
+                    resp.getErrorMessage());
             output.setSuccess(false);
-            output.setMsg("LLM 教学调用失败，请稍后重试");
+            output.setMsg(failureMessage("LLM 教学调用失败，请稍后重试", resp.getErrorMessage()));
             output.addData(EduFieldKey.TEACH_CONTENT.key(), "AI 教学服务暂时不可用，请稍后重试。");
         } else {
             output.setSuccess(true);

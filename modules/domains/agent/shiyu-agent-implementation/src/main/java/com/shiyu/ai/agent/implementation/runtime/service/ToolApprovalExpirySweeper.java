@@ -56,7 +56,7 @@ public final class ToolApprovalExpirySweeper {
                     return null;
                 });
             } catch (RuntimeException failure) {
-                log.warn("Could not close an expired tool approval: {}", failure.getClass().getSimpleName());
+                log.warn("Could not close an expired tool approval", failure);
             }
         }
     }

@@ -220,6 +220,21 @@ public class EmbeddedIngestionWorker {
                                             if (claimed != null) executeClaimed(tenantId, claimed);
                                             return null;
                                         });
+                            } catch (RuntimeException exception) {
+                                log.error(
+                                        "Knowledge ingestion job execution failed outside claim"
+                                                + " handling, tenantId={}, spaceId={},"
+                                                + " documentId={}, versionId={}, jobId={},"
+                                                + " attempts={}/{}, stage={}",
+                                        tenantId.value(),
+                                        job.getSpaceId(),
+                                        job.getDocumentId(),
+                                        job.getVersionId(),
+                                        job.getId(),
+                                        job.getAttempts(),
+                                        job.getMaxAttempts(),
+                                        job.getStage(),
+                                        exception);
                             } finally {
                                 inFlight.remove(job.getId());
                             }
@@ -251,7 +266,8 @@ public class EmbeddedIngestionWorker {
         try {
             heartbeat =
                     scheduler.scheduleWithFixedDelay(
-                            () ->
+                            () -> {
+                                try {
                                     TenantScope.withTenant(
                                             tenantId,
                                             () -> {
@@ -261,7 +277,22 @@ public class EmbeddedIngestionWorker {
                                                         job.getLockVersion(),
                                                         LocalDateTime.now());
                                                 return null;
-                                            }),
+                                            });
+                                } catch (RuntimeException exception) {
+                                    log.warn(
+                                            "Knowledge ingestion heartbeat failed, tenantId={},"
+                                                    + " spaceId={}, documentId={}, jobId={},"
+                                                    + " attempts={}/{}, stage={}",
+                                            tenantId.value(),
+                                            job.getSpaceId(),
+                                            job.getDocumentId(),
+                                            job.getId(),
+                                            job.getAttempts(),
+                                            job.getMaxAttempts(),
+                                            job.getStage(),
+                                            exception);
+                                }
+                            },
                             30,
                             30,
                             TimeUnit.SECONDS);
@@ -310,13 +341,29 @@ public class EmbeddedIngestionWorker {
             }
             log.warn(
                     "Source object missing, reusing stored document content, jobId={},"
-                            + " objectKeyLength={}",
+                            + " documentId={}, versionId={}, objectKey={}",
                     job.getId(),
-                    version.getObjectKey() == null ? 0 : version.getObjectKey().length());
+                    job.getDocumentId(),
+                    job.getVersionId(),
+                    version.getObjectKey());
             parsed = new DocumentParser.ParseResult(version.getTitle(), version.getContent(), "");
         }
         if (parsed.text() == null || parsed.text().isBlank()) {
-            throw new IllegalStateException("文档未解析出有效文本");
+            String metadata = parsed.metadata();
+            if (metadata != null && metadata.startsWith("error:")) {
+                log.warn(
+                        "Document parse failed, jobId={}, documentId={}, versionId={},"
+                                + " docType={}, metadata={}",
+                        job.getId(),
+                        job.getDocumentId(),
+                        job.getVersionId(),
+                        document.getDocType(),
+                        metadata);
+                throw new IllegalStateException(
+                        "文档解析失败（docType=" + document.getDocType() + "）: " + metadata);
+            }
+            throw new IllegalStateException(
+                    "文档未解析出有效文本（空文档，docType=" + document.getDocType() + "）");
         }
 
         update(job, IngestionJobStage.EMBEDDING, 55);
@@ -365,11 +412,24 @@ public class EmbeddedIngestionWorker {
     }
 
     private void fail(TenantId tenantId, KnowledgeIngestionJobBO job, Exception exception) {
-        log.error("Knowledge ingestion failed, jobId={}", job.getId(), exception);
+        log.error(
+                "Knowledge ingestion failed, tenantId={}, spaceId={}, documentId={},"
+                        + " versionId={}, jobId={}, attempts={}/{}, stage={}",
+                tenantId.value(),
+                job.getSpaceId(),
+                job.getDocumentId(),
+                job.getVersionId(),
+                job.getId(),
+                job.getAttempts(),
+                job.getMaxAttempts(),
+                job.getStage(),
+                exception);
+        IngestionJobStage failedStage = job.getStage();
         boolean retry = job.getAttempts() < job.getMaxAttempts();
         job.setJobStatus(retry ? IngestionJobStatus.PENDING : IngestionJobStatus.FAILED);
         job.setStage(retry ? IngestionJobStage.RETRY_WAIT : IngestionJobStage.FAILED);
-        job.setErrorMessage("文档处理失败，请稍后重试");
+        job.setErrorMessage(
+                JobFailureMessage.format("文档处理失败，请稍后重试", failedStage, exception));
         job.setHeartbeatTime(LocalDateTime.now());
         if (!retry) job.setFinishedTime(LocalDateTime.now());
         jobRepository.failClaimedIngestion(

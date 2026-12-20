@@ -145,8 +145,13 @@ public class PracticeNode extends BaseNode {
 
         NodeOutput output = new NodeOutput();
         if (!resp.isSuccess()) {
+            log.error(
+                    "AI 出题失败: tenantId={}, userId={}, errorMessage={}",
+                    tenantId,
+                    userId,
+                    resp.getErrorMessage());
             output.setSuccess(false);
-            output.setMsg("AI 出题失败，请稍后重试");
+            output.setMsg(failureMessage("AI 出题失败，请稍后重试", resp.getErrorMessage()));
             output.addData(EduFieldKey.PRACTICE_QUESTIONS.key(), new ArrayList<QuestionBO>());
             output.addData(EduFieldKey.QUESTION_COUNT.key(), 0);
         } else {
@@ -230,10 +235,7 @@ public class PracticeNode extends BaseNode {
                 questionRepository.insert(new TenantId(tenantId), question);
                 persisted.add(question);
             } catch (RuntimeException e) {
-                log.warn(
-                        "PracticeNode: 练习题落库失败，已丢弃: title={}, errorType={}",
-                        question.getTitle(),
-                        e.getClass().getSimpleName());
+                log.warn("PracticeNode: 练习题落库失败，已丢弃: title={}", question.getTitle(), e);
             }
         }
         return persisted;
@@ -243,8 +245,9 @@ public class PracticeNode extends BaseNode {
             String content, KnowledgeResponse knowledge, DifficultyLevel difficulty, int grade) {
         List<QuestionBO> questions = new ArrayList<>();
         if (content == null || content.isBlank()) return questions;
-        for (String line : content.split("\n")) {
-            line = line.trim();
+        String[] lines = content.split("\n");
+        for (int index = 0; index < lines.length; index++) {
+            String line = lines[index].trim();
             if (line.isEmpty() || line.startsWith("```")) continue;
             try {
                 GeneratedPracticeQuestion parsed =
@@ -252,9 +255,7 @@ public class PracticeNode extends BaseNode {
                 QuestionBO question = toQuestion(parsed, knowledge, difficulty, grade);
                 if (question != null) questions.add(question);
             } catch (RuntimeException e) {
-                log.warn(
-                        "解析题目行失败: errorType={}",
-                        e.getClass().getSimpleName());
+                log.warn("解析题目行失败: lineIndex={}", index, e);
             }
         }
         return questions;

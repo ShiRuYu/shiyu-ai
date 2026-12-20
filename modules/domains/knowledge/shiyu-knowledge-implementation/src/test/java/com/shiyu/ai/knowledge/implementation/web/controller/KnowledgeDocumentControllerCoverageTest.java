@@ -164,11 +164,13 @@ class KnowledgeDocumentControllerCoverageTest {
         ServiceException uploadFailure =
                 assertThrows(
                         ServiceException.class, () -> controller.upload(3L, broken, null, "1"));
-        assertEquals("读取上传文件失败", uploadFailure.getMessage());
+        assertEquals("读取上传文件失败: spaceId=3", uploadFailure.getMessage());
+        assertEquals("read failed", uploadFailure.getCause().getMessage());
         when(documents.get(any(), eq(11L))).thenReturn(document);
         when(storage.open("docs/11")).thenThrow(new java.io.IOException("storage down"));
         ServiceException previewFailure =
                 assertThrows(ServiceException.class, () -> controller.preview(11L, "1"));
-        assertEquals("文件预览失败", previewFailure.getMessage());
+        assertEquals("文件预览失败: documentId=11", previewFailure.getMessage());
+        assertEquals("storage down", previewFailure.getCause().getMessage());
     }
 }

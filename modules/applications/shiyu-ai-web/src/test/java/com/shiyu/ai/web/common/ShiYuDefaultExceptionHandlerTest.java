@@ -23,7 +23,9 @@ class ShiYuDefaultExceptionHandlerTest {
 
     @Test
     void mapsUncodedBusinessExceptionsToBusinessFailure() {
-        Result<String> result = handler.exception(new ServiceException("resource does not exist"));
+        var response = handler.exception(new ServiceException("resource does not exist"));
+        Result<String> result = response.getBody();
+        assertEquals(HttpStatus.UNPROCESSABLE_CONTENT, response.getStatusCode());
 
         assertEquals(BizResultCode.ERR_10009.getCode(), result.getCode());
         assertEquals("resource does not exist", result.getMessage());
@@ -32,7 +34,9 @@ class ShiYuDefaultExceptionHandlerTest {
 
     @Test
     void preservesExplicitBusinessCodes() {
-        Result<String> result = handler.exception(new ServiceException("relation invalid", 2001));
+        var response = handler.exception(new ServiceException("relation invalid", 2001));
+        Result<String> result = response.getBody();
+        assertEquals(HttpStatus.UNPROCESSABLE_CONTENT, response.getStatusCode());
 
         assertEquals(2001, result.getCode());
         assertEquals("relation invalid", result.getMessage());
@@ -41,9 +45,11 @@ class ShiYuDefaultExceptionHandlerTest {
 
     @Test
     void mapsResponseStatusExceptionsWithoutTurningThemIntoInternalErrors() {
-        Result<String> result =
+        var response =
                 handler.exception(
                         new ResponseStatusException(HttpStatus.NOT_FOUND, "resource absent"));
+        Result<String> result = response.getBody();
+        assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
 
         assertEquals(HttpStatus.NOT_FOUND.value(), result.getCode());
         assertEquals("resource absent", result.getMessage());
@@ -52,20 +58,42 @@ class ShiYuDefaultExceptionHandlerTest {
 
     @Test
     void mapsValidationAndStateConflictsToStableHttpCodes() {
-        assertEquals(
-                422,
-                handler.invalidArgument(new IllegalArgumentException("invalid input")).getCode());
-        assertEquals(
-                409, handler.invalidState(new IllegalStateException("version conflict")).getCode());
+        var argument = handler.invalidArgument(new IllegalArgumentException("invalid input"));
+        assertEquals(422, argument.getBody().getCode());
+        assertEquals(HttpStatus.UNPROCESSABLE_CONTENT, argument.getStatusCode());
+        var state = handler.invalidState(new IllegalStateException("version conflict"));
+        assertEquals(409, state.getBody().getCode());
+        assertEquals(HttpStatus.CONFLICT, state.getStatusCode());
     }
 
     @Test
     void hidesSecurityExceptionDetailsFromClients() {
-        Result<String> result = handler.exception(new SecurityException("internal policy detail"));
+        var response = handler.exception(new SecurityException("internal policy detail"));
+        Result<String> result = response.getBody();
+        assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
 
         assertEquals(BizResultCode.FORBIDDEN.getCode(), result.getCode());
         assertEquals("无权限执行该操作", result.getMessage());
         assertFalse(result.getMessage().contains("internal policy detail"));
+    }
+
+    @Test
+    void mapsCauseWrappedBusinessExceptionsToInternalError() {
+        var response =
+                handler.exception(
+                        new ServiceException(
+                                "登录失败，请稍后重试", new IllegalStateException("db down")));
+
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
+        assertEquals(BizResultCode.ERR_10009.getCode(), response.getBody().getCode());
+    }
+
+    @Test
+    void mapsPermissionBusinessCodesToForbidden() {
+        var response = handler.exception(new ServiceException("越权操作", 11004));
+
+        assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
+        assertEquals(11004, response.getBody().getCode());
     }
 
     @Test

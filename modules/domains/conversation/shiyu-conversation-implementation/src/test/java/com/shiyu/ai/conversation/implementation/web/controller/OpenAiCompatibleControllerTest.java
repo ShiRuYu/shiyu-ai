@@ -829,7 +829,7 @@ class OpenAiCompatibleControllerTest {
         assertFalse(failurePayload.contains("provider secret"));
         assertTrue(failurePayload.contains("model call failed"));
         verify(runtime)
-                .finish("run1", new TenantId(7), 8, AiRunStatus.FAILED, "IllegalStateException");
+                .finish("run1", new TenantId(7), 8, AiRunStatus.FAILED, "UPSTREAM_PROTOCOL_ERROR");
     }
 
     private Object invoke(String name, Class<?>[] types, Object... args) throws Exception {

@@ -177,9 +177,10 @@ public class TransformNode extends BaseNode {
             return JSONUtils.parseMap(json);
         } catch (Exception e) {
             log.warn(
-                    "JSON 解析失败，返回空 Map: errorType={}, errorMessageLength={}",
+                    "JSON 解析失败，返回空 Map: nodeId={}, errorType={}, errorMessage={}",
+                    config.getNodeId(),
                     e.getClass().getSimpleName(),
-                    e.getMessage() == null ? 0 : e.getMessage().length());
+                    e.getMessage());
             return Map.of();
         }
     }
@@ -190,9 +191,10 @@ public class TransformNode extends BaseNode {
             return map != null ? JSONUtils.toJsonString(map) : "{}";
         } catch (Exception e) {
             log.warn(
-                    "Map 转换 JSON 失败，尝试视为 Map 字符串: errorType={}, errorMessageLength={}",
+                    "Map 转换 JSON 失败，尝试视为 Map 字符串: nodeId={}, errorType={}, errorMessage={}",
+                    config.getNodeId(),
                     e.getClass().getSimpleName(),
-                    e.getMessage() == null ? 0 : e.getMessage().length());
+                    e.getMessage());
             return "{\"data\": \"" + mapData + "\"}";
         }
     }

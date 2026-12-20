@@ -30,9 +30,7 @@ public class UsageWebSocketHandler extends TextWebSocketHandler {
     public void afterConnectionEstablished(WebSocketSession session) {
         sessions.add(session);
         log.info(
-                "WebSocket 连接已建立: sessionPresent={}, 当前连接数={}",
-                session.getId() != null,
-                sessions.size());
+                "WebSocket 连接已建立: sessionId={}, 当前连接数={}", session.getId(), sessions.size());
     }
 
     /**
@@ -45,9 +43,10 @@ public class UsageWebSocketHandler extends TextWebSocketHandler {
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
         sessions.remove(session);
         log.info(
-                "WebSocket 连接已关闭: sessionPresent={}, statusPresent={}, 当前连接数={}",
-                session.getId() != null,
-                status != null,
+                "WebSocket 连接已关闭: sessionId={}, closeCode={}, closeReason={}, 当前连接数={}",
+                session.getId(),
+                status == null ? null : status.getCode(),
+                status == null ? null : status.getReason(),
                 sessions.size());
     }
 
@@ -61,8 +60,8 @@ public class UsageWebSocketHandler extends TextWebSocketHandler {
     protected void handleTextMessage(WebSocketSession session, TextMessage message) {
         // 目前只做推送，不做接收消息处理
         log.debug(
-                "WebSocket 收到消息: sessionPresent={}, payloadLength={}",
-                session.getId() != null,
+                "WebSocket 收到消息: sessionId={}, payloadLength={}",
+                session.getId(),
                 message.getPayload().length());
     }
 
@@ -74,11 +73,7 @@ public class UsageWebSocketHandler extends TextWebSocketHandler {
      */
     @Override
     public void handleTransportError(WebSocketSession session, Throwable exception) {
-        log.warn(
-                "WebSocket 传输错误: sessionPresent={}, errorType={}, errorMessageLength={}",
-                session.getId() != null,
-                exception.getClass().getSimpleName(),
-                exception.getMessage() == null ? 0 : exception.getMessage().length());
+        log.warn("WebSocket 传输错误: sessionId={}", session.getId(), exception);
         sessions.remove(session);
     }
 
@@ -97,12 +92,7 @@ public class UsageWebSocketHandler extends TextWebSocketHandler {
                 try {
                     session.sendMessage(textMessage);
                 } catch (IOException e) {
-                    log.warn(
-                            "WebSocket 发送消息失败: sessionPresent={}, errorType={},"
-                                    + " errorMessageLength={}",
-                            session.getId() != null,
-                            e.getClass().getSimpleName(),
-                            e.getMessage() == null ? 0 : e.getMessage().length());
+                    log.warn("WebSocket 发送消息失败: sessionId={}", session.getId(), e);
                 }
             }
         }

@@ -89,12 +89,10 @@ final class NodeInstanceFactory {
             return node;
         } catch (Exception e) {
             log.error(
-                    "创建节点失败：nodeIdPresent={}, nodeTypePresent={}, errorType={},"
-                            + " errorMessageLength={}",
-                    sourceConfig.getNodeId() != null,
-                    nodeType.getName() != null,
-                    e.getClass().getSimpleName(),
-                    messageLength(e));
+                    "创建节点失败：nodeId={}, nodeType={}",
+                    sourceConfig.getNodeId(),
+                    nodeType.getName(),
+                    e);
             throw new RuntimeException("创建节点失败：" + sourceConfig.getNodeId(), e);
         }
     }
@@ -114,7 +112,4 @@ final class NodeInstanceFactory {
         }
     }
 
-    private static int messageLength(Exception exception) {
-        return exception.getMessage() == null ? 0 : exception.getMessage().length();
-    }
 }

@@ -9,6 +9,8 @@ import com.shiyu.ai.iam.implementation.service.TimezoneService;
 import com.shiyu.ai.iam.implementation.vo.TimezoneOptionVO;
 import com.shiyu.ai.kernel.context.ActorContext;
 
+import lombok.extern.slf4j.Slf4j;
+
 import org.springframework.stereotype.Service;
 
 import java.util.Arrays;
@@ -20,6 +22,7 @@ import java.util.Map;
  * 用户时区偏好服务：可选时区来自 {@link TimezoneEnum}，个人选择存放在用户 extInfo JSON 的 {@code timezone}
  * 字段，未设置时默认上海时区。
  */
+@Slf4j
 @Service
 public class TimezoneServiceImpl implements TimezoneService {
     /**
@@ -70,7 +73,20 @@ public class TimezoneServiceImpl implements TimezoneService {
         if (user == null || user.getExtInfo() == null) {
             return current;
         }
-        Map<String, Object> extInfo = JSONUtils.parseMap(user.getExtInfo());
+        Map<String, Object> extInfo;
+        try {
+            extInfo = JSONUtils.parseMap(user.getExtInfo());
+        } catch (RuntimeException e) {
+            // 只读偏好：extInfo 损坏时回退默认时区并留痕，不阻断页面。
+            log.warn(
+                    "用户 extInfo 解析失败，时区回退默认值: userId={}, extInfoLength={},"
+                            + " errorType={}, errorMessage={}",
+                    userId,
+                    user.getExtInfo().length(),
+                    e.getClass().getSimpleName(),
+                    e.getMessage());
+            return current;
+        }
         Object configured = extInfo == null ? null : extInfo.get("timezone");
         return configured == null ? current : String.valueOf(configured);
     }
@@ -97,7 +113,20 @@ public class TimezoneServiceImpl implements TimezoneService {
         }
         Map<String, Object> extInfo = new HashMap<>();
         if (user.getExtInfo() != null) {
-            Map<String, Object> existing = JSONUtils.parseMap(user.getExtInfo());
+            Map<String, Object> existing;
+            try {
+                existing = JSONUtils.parseMap(user.getExtInfo());
+            } catch (RuntimeException e) {
+                // 写路径不能把损坏的 extInfo 当空映射覆盖（会抹掉 tokens/sessions），留痕后抛出。
+                log.warn(
+                        "用户 extInfo 解析失败，拒绝覆盖写入时区: userId={}, extInfoLength={},"
+                                + " errorType={}, errorMessage={}",
+                        userId,
+                        user.getExtInfo().length(),
+                        e.getClass().getSimpleName(),
+                        e.getMessage());
+                throw e;
+            }
             if (existing != null) {
                 extInfo.putAll(existing);
             }

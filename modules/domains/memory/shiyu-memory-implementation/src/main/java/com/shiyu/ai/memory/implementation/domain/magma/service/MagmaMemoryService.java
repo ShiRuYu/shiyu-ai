@@ -138,13 +138,22 @@ public class MagmaMemoryService
             semanticIndex.upsert(event);
         } catch (RuntimeException ex) {
             log.warn(
-                    "memory semantic index unavailable; event remains durable: {}",
-                    ex.getMessage());
+                    "memory semantic index unavailable; event remains durable:"
+                            + " tenantId={}, eventId={}, namespace={}",
+                    tenantId,
+                    event.id(),
+                    event.namespace(),
+                    ex);
         }
         try {
             repository.enqueueConsolidation(tenantId, event.id());
         } catch (RuntimeException ex) {
-            log.warn("memory consolidation enqueue failed: {}", ex.getMessage());
+            log.warn(
+                    "memory consolidation enqueue failed: tenantId={}, eventId={}, namespace={}",
+                    tenantId,
+                    event.id(),
+                    event.namespace(),
+                    ex);
         }
         return event;
     }
@@ -183,7 +192,8 @@ public class MagmaMemoryService
 
     public void confirm(
             TenantId tenantId, String eventId, String requesterSubjectType, String requesterSubjectId) {
-        MemoryEvent event = requireEvent(tenantId, eventId, requesterSubjectType, requesterSubjectId);
+        MemoryEvent event =
+                requireEvent(tenantId, eventId, requesterSubjectType, requesterSubjectId);
         repository.updateEventStatus(tenantId, eventId, MemoryEventStatus.ACTIVE);
         if (event.status() != MemoryEventStatus.ACTIVE) {
             try {
@@ -195,20 +205,32 @@ public class MagmaMemoryService
                                 event.importance(), MemoryEventStatus.ACTIVE, event.confirmationPolicy(),
                                 event.createdAt(), Instant.now()));
             } catch (RuntimeException ex) {
-                log.warn("memory semantic confirmation index update failed: {}", ex.getMessage());
+                log.warn(
+                        "memory semantic confirmation index update failed:"
+                                + " tenantId={}, eventId={}, namespace={}",
+                        tenantId,
+                        eventId,
+                        event.namespace(),
+                        ex);
             }
         }
     }
 
     public void revoke(
             TenantId tenantId, String eventId, String requesterSubjectType, String requesterSubjectId) {
-        requireEvent(tenantId, eventId, requesterSubjectType, requesterSubjectId);
+        MemoryEvent event =
+                requireEvent(tenantId, eventId, requesterSubjectType, requesterSubjectId);
         repository.updateEventStatus(tenantId, eventId, MemoryEventStatus.REVOKED);
         repository.deactivateEdgesForNode(tenantId, eventId);
         try {
             semanticIndex.delete(eventId);
         } catch (RuntimeException ex) {
-            log.warn("memory semantic delete failed: {}", ex.getMessage());
+            log.warn(
+                    "memory semantic delete failed: tenantId={}, eventId={}, namespace={}",
+                    tenantId,
+                    eventId,
+                    event.namespace(),
+                    ex);
         }
     }
 
@@ -309,7 +331,13 @@ public class MagmaMemoryService
         } catch (MemorySemanticIndexUnavailableException ex) {
             throw ex;
         } catch (RuntimeException ex) {
-            log.warn("semantic recall failed; using durable anchors: {}", ex.getMessage());
+            log.warn(
+                    "semantic recall failed; using durable anchors:"
+                            + " tenantId={}, namespace={}, maxNodes={}",
+                    tenantId,
+                    query.namespace(),
+                    query.maxNodes(),
+                    ex);
         }
         Map<String, Double> rrf = new HashMap<>();
         Map<String, MemoryEvent> events = new HashMap<>();
@@ -530,8 +558,14 @@ public class MagmaMemoryService
         MemoryEvent next = ingest(replacement);
         try {
             semanticIndex.delete(oldEventId);
-        } catch (RuntimeException ignored) {
-            /*  */
+        } catch (RuntimeException ex) {
+            log.warn(
+                    "memory semantic delete on supersede failed:"
+                            + " tenantId={}, oldEventId={}, namespace={}",
+                    tenantId,
+                    oldEventId,
+                    replacement.namespace(),
+                    ex);
         }
         return next;
     }

@@ -13,11 +13,16 @@ import com.shiyu.ai.conversation.implementation.domain.model.MessageRole;
 import com.shiyu.ai.conversation.implementation.domain.model.MessageStatus;
 import com.shiyu.ai.conversation.implementation.domain.port.ConversationRepository;
 import com.shiyu.ai.conversation.implementation.domain.port.GenerationRepository;
+import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.kernel.context.UserId;
+import com.shiyu.ai.model.contract.model.ChatErrorCode;
+
+import lombok.extern.slf4j.Slf4j;
 
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Objects;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -27,6 +32,7 @@ import java.util.UUID;
  * 终态落库本身是乐观锁条件更新（成功路径走带事务的 {@code completeGeneration}），收尾只对 RUNNING
  * 的运行生效，重复终态调用直接返回。
  */
+@Slf4j
 final class GenerationFinisher {
     private final GenerationRepository generations;
     private final ConversationRepository conversations;
@@ -47,14 +53,38 @@ final class GenerationFinisher {
         this.postProcessing = postProcessing;
     }
 
-    /** provider 侧终态（流事件 FAILED/CANCELLED 或配额预留过期）。 */
+    /** provider 侧终态（配额预留过期等只有稳定码的路径）。 */
     void finishProviderTerminal(
             GenerationExecutionContext context, GenerationStatus terminal, String errorCode) {
-        context.inTenantScope(() -> finishProviderTerminalInTenantScope(context, terminal, errorCode));
+        finishProviderTerminal(context, terminal, errorCode, null, null);
+    }
+
+    /**
+     * provider 侧终态（流事件 FAILED/CANCELLED）：errorCode 归一为稳定分类码落库，
+     * message 与 providerRequestId 进 FAILED 事件 JSON 载荷，不再把 message 当码存。
+     */
+    void finishProviderTerminal(
+            GenerationExecutionContext context,
+            GenerationStatus terminal,
+            String errorCode,
+            String errorMessage,
+            String providerRequestId) {
+        context.inTenantScope(
+                () ->
+                        finishProviderTerminalInTenantScope(
+                                context, terminal, errorCode, errorMessage, providerRequestId));
     }
 
     private void finishProviderTerminalInTenantScope(
-            GenerationExecutionContext context, GenerationStatus terminal, String errorCode) {
+            GenerationExecutionContext context,
+            GenerationStatus terminal,
+            String errorCode,
+            String errorMessage,
+            String providerRequestId) {
+        String stableErrorCode =
+                terminal == GenerationStatus.FAILED
+                        ? ChatErrorCode.normalize(errorCode, errorMessage)
+                        : null;
         GenerationRun current =
                 generations
                         .find(
@@ -77,9 +107,7 @@ final class GenerationFinisher {
                         next.promptTokens(),
                         next.completionTokens(),
                         java.time.Duration.between(current.createdAt(), Instant.now()).toMillis(),
-                        terminal == GenerationStatus.FAILED
-                                ? Objects.toString(errorCode, "provider_failed")
-                                : null,
+                        stableErrorCode,
                         next.lastEventSequence(),
                         terminal == GenerationStatus.CANCELLED,
                         next.version(),
@@ -106,19 +134,34 @@ final class GenerationFinisher {
                         : GenerationEventType.FAILED,
                 terminal == GenerationStatus.CANCELLED
                         ? "{}"
-                        : Objects.toString(errorCode, "provider_failed"));
+                        : failurePayload(stableErrorCode, errorMessage, providerRequestId, null));
         context.setCurrentRun(persistedTerminal);
         dispatchTerminal(
                 persistedTerminal,
                 () -> {
                     try {
                         admission.release(context.actor(), persistedTerminal);
-                    } catch (RuntimeException ignored) {
+                    } catch (RuntimeException releaseFailure) {
+                        log.warn(
+                                "生成终态配额释放失败 generationId={} conversationId={} tenantId={}"
+                                        + " terminal={}",
+                                persistedTerminal.id(),
+                                persistedTerminal.conversationId(),
+                                context.tenantIdValue(),
+                                terminal,
+                                releaseFailure);
                     }
                     if (terminal == GenerationStatus.FAILED) {
                         try {
                             usageSink.failed(persistedTerminal);
-                        } catch (RuntimeException ignored) {
+                        } catch (RuntimeException usageFailure) {
+                            log.warn(
+                                    "生成失败用量上报失败 generationId={} conversationId={}"
+                                            + " tenantId={}",
+                                    persistedTerminal.id(),
+                                    persistedTerminal.conversationId(),
+                                    context.tenantIdValue(),
+                                    usageFailure);
                         }
                     }
                 });
@@ -241,7 +284,14 @@ final class GenerationFinisher {
                                 terminal,
                                 context.tenantId(),
                                 new UserId(context.ownerUserId()));
-                    } catch (RuntimeException ignored) {
+                    } catch (RuntimeException settleFailure) {
+                        log.warn(
+                                "生成成功终态配额结算或用量上报失败 generationId={}"
+                                        + " conversationId={} tenantId={}",
+                                terminal.id(),
+                                terminal.conversationId(),
+                                context.tenantIdValue(),
+                                settleFailure);
                     }
                 });
     }
@@ -259,6 +309,17 @@ final class GenerationFinisher {
                         .find(current.id(), context.tenantId(), context.ownerUserId())
                         .orElse(current);
         if (persisted.status() != GenerationStatus.RUNNING) return;
+        log.error(
+                "生成失败 generationId={} conversationId={} tenantId={} ownerUserId={}"
+                        + " platform={} model={} runtimeRunId={}",
+                persisted.id(),
+                persisted.conversationId(),
+                context.tenantIdValue(),
+                context.ownerUserId(),
+                persisted.platform(),
+                persisted.model(),
+                persisted.runtimeRunId(),
+                error);
         GenerationRun failed = persisted.transition(GenerationStatus.FAILED);
         failed =
                 new GenerationRun(
@@ -273,7 +334,7 @@ final class GenerationFinisher {
                         failed.promptTokens(),
                         failed.completionTokens(),
                         0,
-                        error.getClass().getSimpleName(),
+                        ChatErrorCode.classify(error).code(),
                         failed.lastEventSequence(),
                         false,
                         failed.version(),
@@ -293,26 +354,81 @@ final class GenerationFinisher {
             return;
         }
         context.appendProjection(
-                persistedFailure, terminalSequence, GenerationEventType.FAILED,
-                error.getClass().getSimpleName());
+                persistedFailure,
+                terminalSequence,
+                GenerationEventType.FAILED,
+                failurePayload(
+                        persistedFailure.errorCode(),
+                        rootMessage(error),
+                        null,
+                        rootType(error)));
         context.setCurrentRun(persistedFailure);
         dispatchTerminal(
                 persistedFailure,
                 () -> {
                     try {
                         admission.release(context.actor(), persistedFailure);
-                    } catch (RuntimeException ignored) {
+                    } catch (RuntimeException releaseFailure) {
+                        log.warn(
+                                "生成失败终态配额释放失败 generationId={} conversationId={}"
+                                        + " tenantId={}",
+                                persistedFailure.id(),
+                                persistedFailure.conversationId(),
+                                context.tenantIdValue(),
+                                releaseFailure);
                     }
                     try {
                         usageSink.failed(persistedFailure);
-                    } catch (RuntimeException ignored) {
+                    } catch (RuntimeException usageFailure) {
+                        log.warn(
+                                "生成失败用量上报失败 generationId={} conversationId={}"
+                                        + " tenantId={}",
+                                persistedFailure.id(),
+                                persistedFailure.conversationId(),
+                                context.tenantIdValue(),
+                                usageFailure);
                     }
                 });
     }
 
+    /** FAILED 事件载荷：分类码、截断后的 message、providerRequestId 与根因类型，空值省略。 */
+    static String failurePayload(
+            String errorCode, String errorMessage, String providerRequestId, String errorType) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("errorCode", errorCode);
+        if (errorMessage != null && !errorMessage.isBlank()) {
+            payload.put("errorMessage", truncate(errorMessage));
+        }
+        if (providerRequestId != null && !providerRequestId.isBlank()) {
+            payload.put("providerRequestId", providerRequestId);
+        }
+        if (errorType != null && !errorType.isBlank()) payload.put("errorType", errorType);
+        return JSONUtils.toJsonString(payload);
+    }
+
+    private static String rootMessage(Throwable error) {
+        Throwable root = error;
+        while (root != null && root.getCause() != null && root.getCause() != root) {
+            root = root.getCause();
+        }
+        return root == null ? null : root.getMessage();
+    }
+
+    private static String rootType(Throwable error) {
+        Throwable root = error;
+        while (root != null && root.getCause() != null && root.getCause() != root) {
+            root = root.getCause();
+        }
+        return root == null ? null : root.getClass().getSimpleName();
+    }
+
+    private static String truncate(String message) {
+        return message.length() <= 500 ? message : message.substring(0, 500);
+    }
+
     /**
      * 终态清理分发：配置了后处理服务时由它接管（控制器完成终态转换后也会调它排队处理）；
-     * 否则执行调用方给出的配额结算/释放与用量上报，异常各自吞掉，不让终态收尾失败。
+     * 否则执行调用方给出的配额结算/释放与用量上报，异常各自记录日志后吞掉，不让终态收尾失败。
      */
     private void dispatchTerminal(GenerationRun terminal, Runnable fallback) {
         if (postProcessing != null) {

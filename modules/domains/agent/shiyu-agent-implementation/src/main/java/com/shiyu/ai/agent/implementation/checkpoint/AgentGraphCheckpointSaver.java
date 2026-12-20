@@ -3,6 +3,8 @@ package com.shiyu.ai.agent.implementation.checkpoint;
 import com.shiyu.ai.agent.contract.node.NodeActorContext;
 import com.shiyu.ai.kernel.context.TenantId;
 
+import lombok.extern.slf4j.Slf4j;
+
 import org.bsc.langgraph4j.RunnableConfig;
 import org.bsc.langgraph4j.checkpoint.BaseCheckpointSaver;
 
@@ -19,6 +21,7 @@ import com.shiyu.ai.agent.contract.node.NodeFields;
  * 将 LangGraph4j 的节点检查点持久化到租户范围内的 Agent 检查点仓储。
  * RunnableConfig 的 threadId 必须是已经授权的执行标识。
  */
+@Slf4j
 public final class AgentGraphCheckpointSaver implements BaseCheckpointSaver {
     public static final String APPROVAL_ID_KEY = NodeFields.FieldKey.APPROVAL_ID.key();
     private static final String STARTED_NODE = "__agent_node_started__";
@@ -122,7 +125,12 @@ public final class AgentGraphCheckpointSaver implements BaseCheckpointSaver {
             CheckpointStateCodec.typeHints(publicState);
             resumable = true;
         } catch (IllegalArgumentException unsupportedState) {
+            // 状态含不可无损恢复的类型：改写为 nonresumable 标记，warn 带原因便于事后解释为何不能自动续跑。
             resumable = false;
+            log.warn(
+                    "检查点状态不可无损恢复，标记为不可自动续跑: executionId={}, reason={}",
+                    executionId,
+                    unsupportedState.getMessage());
         }
         saveAndRecord(new Checkpoint(tenantId, executionId,
                 UUID.randomUUID().toString().replace("-", ""),
@@ -185,7 +193,12 @@ public final class AgentGraphCheckpointSaver implements BaseCheckpointSaver {
             CheckpointStateCodec.typeHints(publicState);
             resumable = true;
         } catch (IllegalArgumentException unsupportedState) {
+            // 状态含不可无损恢复的类型：改写为 nonresumable 标记，warn 带原因便于事后解释为何不能自动续跑。
             resumable = false;
+            log.warn(
+                    "检查点状态不可无损恢复，标记为不可自动续跑: executionId={}, reason={}",
+                    executionId,
+                    unsupportedState.getMessage());
         }
         saveAndRecord(new Checkpoint(tenantId, executionId, checkpoint.getId(),
                 resumable ? checkpoint.getNodeId() : NONRESUMABLE_NODE,

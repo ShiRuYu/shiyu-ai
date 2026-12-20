@@ -7,6 +7,8 @@ import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.TenantScope;
 import com.shiyu.ai.kernel.event.DomainEventEnvelope;
 
+import lombok.extern.slf4j.Slf4j;
+
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
@@ -27,6 +29,7 @@ import org.springframework.stereotype.Component;
  * <p>幂等与 kafka 路一致：不依赖消费端 inbox，{@code record()} 底层的唯一约束
  * （租户、sourceType、sourceId）保证至少一次投递下重复到达只记一次。
  */
+@Slf4j
 @Component
 @ConditionalOnProperty(
         prefix = "shiyu.infrastructure.event",
@@ -54,20 +57,40 @@ public class UsageMeasurementOutboxRelayListener {
      */
     @EventListener
     public void onOutboxRelayed(OutboxRelayedEvent relayed) {
-        DomainEventEnvelope<UsageMeasurement> envelope = UsageEventPayload.parse(relayed.payload());
-        if (envelope == null) {
-            throw new IllegalStateException(
-                    "No consumer for outbox event: eventId="
-                            + relayed.eventId()
-                            + ", eventType="
-                            + relayed.eventType());
+        DomainEventEnvelope<UsageMeasurement> envelope = null;
+        try {
+            envelope = UsageEventPayload.parse(relayed.payload());
+            if (envelope == null) {
+                throw new IllegalStateException(
+                        "No consumer for outbox event: eventId="
+                                + relayed.eventId()
+                                + ", eventType="
+                                + relayed.eventType());
+            }
+            ActorContext actor =
+                    new ActorContext(envelope.tenantId(), envelope.userId(), false);
+            DomainEventEnvelope<UsageMeasurement> usageEnvelope = envelope;
+            TenantScope.withTenant(
+                    envelope.tenantId(),
+                    () -> {
+                        usageGovernance.record(actor, usageEnvelope);
+                        return null;
+                    });
+        } catch (RuntimeException failure) {
+            UsageMeasurement event = envelope == null ? null : envelope.event();
+            log.error(
+                    "Outbox usage event recording failed: eventId={}, eventType={},"
+                            + " tenantId={}, userId={}, correlationId={}, sourceType={},"
+                            + " sourceId={}",
+                    relayed.eventId(),
+                    relayed.eventType(),
+                    envelope == null ? null : envelope.tenantId(),
+                    envelope == null ? null : envelope.userId(),
+                    envelope == null ? null : envelope.correlationId(),
+                    event == null ? null : event.sourceType(),
+                    event == null ? null : event.sourceId(),
+                    failure);
+            throw failure;
         }
-        ActorContext actor = new ActorContext(envelope.tenantId(), envelope.userId(), false);
-        TenantScope.withTenant(
-                envelope.tenantId(),
-                () -> {
-                    usageGovernance.record(actor, envelope);
-                    return null;
-                });
     }
 }

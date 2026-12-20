@@ -50,7 +50,8 @@ public class UsageMeasurementKafkaConsumer {
     }
 
     /**
-     * 消费一条 Kafka 用量事件：非用量事件跳过，用量事件解析信封后落库。
+     * 消费一条 Kafka 用量事件：明确为其他类型的非用量事件跳过，用量事件解析
+     * 信封后落库；残缺消息或落库失败带坐标记录 warn 后抛出，进容器重试/死信。
      *
      * @param record Kafka 消息，消息体为 outbox 写出的信封 JSON。
      */
@@ -59,22 +60,43 @@ public class UsageMeasurementKafkaConsumer {
             groupId = "${shiyu.infrastructure.event.usage-consumer-group:shiyu-governance-usage}",
             containerFactory = "usageListenerContainerFactory")
     public void onUsageEvent(ConsumerRecord<String, String> record) {
-        DomainEventEnvelope<UsageMeasurement> envelope =
-                UsageEventPayload.parse(record.value());
-        if (envelope == null) {
-            log.debug(
-                    "Skipping non-usage domain event: topic={}, partition={}, offset={}",
+        DomainEventEnvelope<UsageMeasurement> envelope = null;
+        try {
+            envelope = UsageEventPayload.parse(record.value());
+            if (envelope == null) {
+                log.debug(
+                        "Skipping non-usage domain event: topic={}, partition={}, offset={}",
+                        record.topic(),
+                        record.partition(),
+                        record.offset());
+                return;
+            }
+            ActorContext actor =
+                    new ActorContext(envelope.tenantId(), envelope.userId(), false);
+            DomainEventEnvelope<UsageMeasurement> usageEnvelope = envelope;
+            TenantScope.withTenant(
+                    envelope.tenantId(),
+                    () -> {
+                        usageGovernance.record(actor, usageEnvelope);
+                        return null;
+                    });
+        } catch (RuntimeException failure) {
+            UsageMeasurement event = envelope == null ? null : envelope.event();
+            log.warn(
+                    "Usage event consumption failed, will retry/dead-letter: topic={},"
+                            + " partition={}, offset={}, key={}, eventId={}, tenantId={},"
+                            + " correlationId={}, sourceType={}, sourceId={}",
                     record.topic(),
                     record.partition(),
-                    record.offset());
-            return;
+                    record.offset(),
+                    record.key(),
+                    envelope == null ? null : envelope.eventId(),
+                    envelope == null ? null : envelope.tenantId(),
+                    envelope == null ? null : envelope.correlationId(),
+                    event == null ? null : event.sourceType(),
+                    event == null ? null : event.sourceId(),
+                    failure);
+            throw failure;
         }
-        ActorContext actor = new ActorContext(envelope.tenantId(), envelope.userId(), false);
-        TenantScope.withTenant(
-                envelope.tenantId(),
-                () -> {
-                    usageGovernance.record(actor, envelope);
-                    return null;
-                });
     }
 }

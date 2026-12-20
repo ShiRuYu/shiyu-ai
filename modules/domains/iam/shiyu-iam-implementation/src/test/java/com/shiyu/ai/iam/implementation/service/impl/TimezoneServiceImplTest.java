@@ -60,4 +60,18 @@ class TimezoneServiceImplTest {
         when(repository.selectById(7L)).thenReturn(null);
         assertFalse(service.setTimezone(ACTOR, request));
     }
+
+    @Test
+    void corruptExtInfoDefaultsOnReadAndRefusesOverwriteOnWrite() {
+        UserBO user = new UserBO();
+        user.setExtInfo("{invalid");
+        when(repository.selectById(7L)).thenReturn(user);
+        assertEquals("Asia/Shanghai", service.getTimezone(ACTOR));
+
+        SetTimezoneRequest request = new SetTimezoneRequest();
+        request.setTimezone("Asia/Tokyo");
+        assertThrows(RuntimeException.class, () -> service.setTimezone(ACTOR, request));
+        verify(repository, never()).update(any());
+        assertEquals("{invalid", user.getExtInfo());
+    }
 }

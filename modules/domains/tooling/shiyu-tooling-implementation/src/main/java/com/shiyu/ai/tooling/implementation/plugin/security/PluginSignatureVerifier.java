@@ -6,11 +6,14 @@ import java.security.MessageDigest;
 import java.security.PublicKey;
 import java.security.Signature;
 import java.security.spec.X509EncodedKeySpec;
+import lombok.extern.slf4j.Slf4j;
+
 import java.util.Base64;
 
 /**
  * 插件清单的 Ed25519 签名校验与 SHA-256 摘要工具（无状态静态方法）。
  */
+@Slf4j
 public final class PluginSignatureVerifier {
     private PluginSignatureVerifier() {}
 
@@ -35,6 +38,10 @@ public final class PluginSignatureVerifier {
             verifier.update(manifest.getBytes(StandardCharsets.UTF_8));
             return verifier.verify(Base64.getDecoder().decode(signatureBase64));
         } catch (Exception ex) {
+            log.debug(
+                    "Plugin signature verification failed: errorType={}, errorMessage={}",
+                    ex.getClass().getSimpleName(),
+                    ex.getMessage());
             return false;
         }
     }
@@ -59,11 +66,11 @@ public final class PluginSignatureVerifier {
     }
 
     /**
-     * 计算插件指纹。
+     * 计算公钥指纹：对 Base64 解码后的公钥字节做 SHA-256，用作可信发布者比对标识。
+     * 输入不是合法 Base64 时返回空串并打 debug 日志，不抛异常。
      *
-     * @param publicKeyBase64 publicKeyBase64 参数。
-     *
-     * @return 处理结果。
+     * @param publicKeyBase64 Base64 编码的 X.509 公钥
+     * @return 小写十六进制指纹；解码失败返回空串
      */
     public static String fingerprint(String publicKeyBase64) {
         try {
@@ -73,6 +80,10 @@ public final class PluginSignatureVerifier {
             for (byte b : digest) hex.append(String.format("%02x", b));
             return hex.toString();
         } catch (Exception ex) {
+            log.debug(
+                    "Plugin fingerprint failed: errorType={}, errorMessage={}",
+                    ex.getClass().getSimpleName(),
+                    ex.getMessage());
             return "";
         }
     }
