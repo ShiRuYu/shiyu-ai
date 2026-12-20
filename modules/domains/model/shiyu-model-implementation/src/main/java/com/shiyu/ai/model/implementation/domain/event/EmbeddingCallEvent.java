@@ -7,55 +7,57 @@ import com.shiyu.ai.kernel.context.UserId;
 import java.util.UUID;
 
 /**
- * 表示 嵌入 Call 相关的领域事件或异常信息。
+ * 一次嵌入调用的计量事件：记录模型、输入规模、向量数与耗时，并携带租户、用户、来源与关联标识供用量统计归属。
  */
 public class EmbeddingCallEvent {
 
     /**
-     * model 属性，保存当前对象中的业务数据或协作依赖。
+     * 实际执行嵌入的模型名称。
      */
     private final String model;
     /**
-     * textLength 属性，保存当前对象中的业务数据或协作依赖。
+     * 输入文本总长度（字符数）。
      */
     private final int textLength;
     /**
-     * estimatedTokens 属性，保存当前对象中的业务数据或协作依赖。
+     * 输入估算 token 数。
      */
     private final int estimatedTokens;
     /**
-     * 向量数量，表示当前对象中的对应属性。
+     * 本次生成的向量个数。
      */
     private final int vectorCount;
     /**
-     * latencyMs 属性，保存当前对象中的业务数据或协作依赖。
+     * 调用耗时，毫秒。
      */
     private final long latencyMs;
 
-    /** 来源对象标识。 */
+    /**
+     * 来源对象标识，空缺时生成随机 UUID。
+     */
     private final String sourceId;
 
     /**
-     * 租户标识，表示当前对象中的对应属性。
+     * 调用所属租户，可为 null。
      */
     private final TenantId tenantId;
     /**
-     * 用户标识，表示当前对象中的对应属性。
+     * 发起调用的用户，可为 null。
      */
     private final UserId userId;
     /**
-     * correlationId 属性，保存当前对象中的业务数据或协作依赖。
+     * 链路关联 ID，空缺时随机生成。
      */
     private final CorrelationId correlationId;
 
     /**
-     * 执行 嵌入 Call 相关业务操作，并维护必要的状态和协作关系。
+     * 创建计量事件。无租户/用户信息时使用，来源标识与关联 ID 自动生成。
      *
-     * @param model 用于完成本次业务处理的 model 参数。
-     * @param textLength 用于完成本次业务处理的 textLength 参数。
-     * @param estimatedTokens 用于完成本次业务处理的 estimatedTokens 参数。
-     * @param vectorCount 用于完成本次业务处理的 vectorCount 参数。
-     * @param latencyMs 用于完成本次业务处理的 latencyMs 参数。
+     * @param model 嵌入模型名称
+     * @param textLength 输入文本总长度（字符数）
+     * @param estimatedTokens 输入估算 token 数
+     * @param vectorCount 生成的向量个数
+     * @param latencyMs 调用耗时，毫秒
      */
     public EmbeddingCallEvent(
             String model, int textLength, int estimatedTokens, int vectorCount, long latencyMs) {
@@ -63,14 +65,14 @@ public class EmbeddingCallEvent {
     }
 
     /**
-     * 执行 嵌入 Call 相关业务操作，并维护必要的状态和协作关系。
+     * 创建计量事件。带租户归属，来源标识与关联 ID 自动生成。
      *
-     * @param model 用于完成本次业务处理的 model 参数。
-     * @param textLength 用于完成本次业务处理的 textLength 参数。
-     * @param estimatedTokens 用于完成本次业务处理的 estimatedTokens 参数。
-     * @param vectorCount 用于完成本次业务处理的 vectorCount 参数。
-     * @param latencyMs 用于完成本次业务处理的 latencyMs 参数。
-     * @param tenantId 当前操作涉及的租户标识。
+     * @param model 嵌入模型名称
+     * @param textLength 输入文本总长度（字符数）
+     * @param estimatedTokens 输入估算 token 数
+     * @param vectorCount 生成的向量个数
+     * @param latencyMs 调用耗时，毫秒
+     * @param tenantId 调用所属租户，可为 null
      */
     public EmbeddingCallEvent(
             String model,
@@ -83,15 +85,15 @@ public class EmbeddingCallEvent {
     }
 
     /**
-     * 执行 嵌入 Call 相关业务操作，并维护必要的状态和协作关系。
+     * 创建计量事件。带租户与用户归属，来源标识与关联 ID 自动生成。
      *
-     * @param model 用于完成本次业务处理的 model 参数。
-     * @param textLength 用于完成本次业务处理的 textLength 参数。
-     * @param estimatedTokens 用于完成本次业务处理的 estimatedTokens 参数。
-     * @param vectorCount 用于完成本次业务处理的 vectorCount 参数。
-     * @param latencyMs 用于完成本次业务处理的 latencyMs 参数。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param userId 当前操作涉及的用户标识。
+     * @param model 嵌入模型名称
+     * @param textLength 输入文本总长度（字符数）
+     * @param estimatedTokens 输入估算 token 数
+     * @param vectorCount 生成的向量个数
+     * @param latencyMs 调用耗时，毫秒
+     * @param tenantId 调用所属租户，可为 null
+     * @param userId 发起调用的用户，可为 null
      */
     public EmbeddingCallEvent(
             String model,
@@ -113,16 +115,16 @@ public class EmbeddingCallEvent {
     }
 
     /**
-     * 执行 嵌入 Call 相关业务操作，并维护必要的状态和协作关系。
+     * 创建计量事件。指定来源标识，关联 ID 自动生成。
      *
-     * @param model 用于完成本次业务处理的 model 参数。
-     * @param textLength 用于完成本次业务处理的 textLength 参数。
-     * @param estimatedTokens 用于完成本次业务处理的 estimatedTokens 参数。
-     * @param vectorCount 用于完成本次业务处理的 vectorCount 参数。
-     * @param latencyMs 用于完成本次业务处理的 latencyMs 参数。
-     * @param sourceId 用于定位source的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param userId 当前操作涉及的用户标识。
+     * @param model 嵌入模型名称
+     * @param textLength 输入文本总长度（字符数）
+     * @param estimatedTokens 输入估算 token 数
+     * @param vectorCount 生成的向量个数
+     * @param latencyMs 调用耗时，毫秒
+     * @param sourceId 来源对象标识，空缺时生成随机 UUID
+     * @param tenantId 调用所属租户，可为 null
+     * @param userId 发起调用的用户，可为 null
      */
     public EmbeddingCallEvent(
             String model,
@@ -146,17 +148,17 @@ public class EmbeddingCallEvent {
     }
 
     /**
-     * 执行 嵌入 Call 相关业务操作，并维护必要的状态和协作关系。
+     * 创建计量事件。全字段构造，来源标识或关联 ID 为空时自动生成。
      *
-     * @param model 用于完成本次业务处理的 model 参数。
-     * @param textLength 用于完成本次业务处理的 textLength 参数。
-     * @param estimatedTokens 用于完成本次业务处理的 estimatedTokens 参数。
-     * @param vectorCount 用于完成本次业务处理的 vectorCount 参数。
-     * @param latencyMs 用于完成本次业务处理的 latencyMs 参数。
-     * @param sourceId 用于定位source的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param userId 当前操作涉及的用户标识。
-     * @param correlationId 用于定位correlation的标识。
+     * @param model 嵌入模型名称
+     * @param textLength 输入文本总长度（字符数）
+     * @param estimatedTokens 输入估算 token 数
+     * @param vectorCount 生成的向量个数
+     * @param latencyMs 调用耗时，毫秒
+     * @param sourceId 来源对象标识，空缺时生成随机 UUID
+     * @param tenantId 调用所属租户，可为 null
+     * @param userId 发起调用的用户，可为 null
+     * @param correlationId 链路关联 ID，空缺时随机生成
      */
     public EmbeddingCallEvent(
             String model,
@@ -181,81 +183,81 @@ public class EmbeddingCallEvent {
     }
 
     /**
-     * 查询 嵌入 Call 相关业务数据，并返回处理结果。
+     * 返回嵌入模型名称。
      *
-     * @return 返回 嵌入 Call 相关操作生成的结果数据。
+     * @return 嵌入模型名称
      */
     public String getModel() {
         return model;
     }
 
     /**
-     * 查询 嵌入 Call 相关业务数据，并返回处理结果。
+     * 返回输入文本总长度（字符数）。
      *
-     * @return 返回 嵌入 Call 相关操作生成的结果数据。
+     * @return 输入文本总长度（字符数）
      */
     public int getTextLength() {
         return textLength;
     }
 
     /**
-     * 查询 嵌入 Call 相关业务数据，并返回处理结果。
+     * 返回输入估算 token 数。
      *
-     * @return 返回 嵌入 Call 相关操作生成的结果数据。
+     * @return 输入估算 token 数
      */
     public int getEstimatedTokens() {
         return estimatedTokens;
     }
 
     /**
-     * 查询 嵌入 Call 相关业务数据，并返回处理结果。
+     * 返回生成的向量个数。
      *
-     * @return 返回 嵌入 Call 相关操作生成的结果数据。
+     * @return 生成的向量个数
      */
     public int getVectorCount() {
         return vectorCount;
     }
 
     /**
-     * 查询 嵌入 Call 相关业务数据，并返回处理结果。
+     * 返回调用耗时，毫秒。
      *
-     * @return 返回 嵌入 Call 相关操作生成的结果数据。
+     * @return 调用耗时，毫秒
      */
     public long getLatencyMs() {
         return latencyMs;
     }
 
     /**
-     * 查询 嵌入 Call 相关业务数据，并返回处理结果。
+     * 返回来源对象标识。
      *
-     * @return 返回 嵌入 Call 相关操作生成的结果数据。
+     * @return 来源对象标识
      */
     public String getSourceId() {
         return sourceId;
     }
 
     /**
-     * 查询 嵌入 Call 相关业务数据，并返回处理结果。
+     * 返回调用所属租户。
      *
-     * @return 返回 嵌入 Call 相关操作生成的结果数据。
+     * @return 调用所属租户
      */
     public TenantId getTenantId() {
         return tenantId;
     }
 
     /**
-     * 查询 嵌入 Call 相关业务数据，并返回处理结果。
+     * 返回发起调用的用户。
      *
-     * @return 返回 嵌入 Call 相关操作生成的结果数据。
+     * @return 发起调用的用户
      */
     public UserId getUserId() {
         return userId;
     }
 
     /**
-     * 查询 嵌入 Call 相关业务数据，并返回处理结果。
+     * 返回链路关联 ID。
      *
-     * @return 返回 嵌入 Call 相关操作生成的结果数据。
+     * @return 链路关联 ID
      */
     public CorrelationId getCorrelationId() {
         return correlationId;

@@ -21,26 +21,30 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 
 /**
- * 提供 Lang Chain 4 j 嵌入 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 文本向量化服务：优先用 Spring 注入的 EmbeddingModel（云端），
+ * 无注入时反射加载本地 BGE-small-zh-v1.5 ONNX 模型；两者皆无时调用抛 IllegalStateException。
+ *
+ * <p>每次调用发布 EmbeddingCallEvent（模型名固定记为 BGE-small-zh-v1.5、
+ * 文本长度、估算 token、条数、耗时与租户/用户），供用量统计。
  */
 @Slf4j
 @Service
 public class LangChain4jEmbeddingService implements EmbeddingService {
 
     /**
-     * embeddingModel 属性，保存当前对象中的业务数据或协作依赖。
+     * 实际向量模型；云端与本地均未配置时为 null。
      */
     private final EmbeddingModel embeddingModel;
     /**
-     * eventPublisher 属性，保存当前对象中的业务数据或协作依赖。
+     * 用量事件发布器。
      */
     private final ApplicationEventPublisher eventPublisher;
 
     /**
-     * 执行 Lang Chain 4 j 嵌入 相关业务操作，并维护必要的状态和协作关系。
+     * 装配向量服务：有注入的 EmbeddingModel 用注入的，否则尝试本地 BGE 模型（加载失败为 null，服务仍可启动）。
      *
-     * @param embeddingModels 用于完成本次业务处理的 embeddingModels 参数。
-     * @param eventPublisher 用于完成本次业务处理的 eventPublisher 参数。
+     * @param embeddingModels 注入的向量模型提供者，可无可用 Bean
+     * @param eventPublisher 用量事件发布器
      */
     @Autowired
     public LangChain4jEmbeddingService(
@@ -55,7 +59,7 @@ public class LangChain4jEmbeddingService implements EmbeddingService {
 
     // 保留无参构造用于手动测试场景
     /**
-     * {@code LangChain4jEmbeddingService} 创建并初始化当前类型实例。
+     * 无参构造（手动测试用）：只尝试本地 BGE 模型，事件发布为空操作。
      */
     public LangChain4jEmbeddingService() {
         this.embeddingModel = createOptionalLocalModel();
@@ -63,11 +67,13 @@ public class LangChain4jEmbeddingService implements EmbeddingService {
     }
 
     /**
-     * 执行 Lang Chain 4 j 嵌入 相关业务数据，并返回处理结果。
+     * 将单条文本向量化并发布用量事件（不带用户维度）。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param text 用于完成本次业务处理的 text 参数。
-     * @return 返回 Lang Chain 4 j 嵌入 相关操作生成的结果数据。
+     * @param tenantId 调用租户，不能为 null
+     * @param text 待向量化文本
+     * @return 向量数组，长度为 {@link #dimension()}
+     * @throws IllegalArgumentException tenantId 为 null 时抛出
+     * @throws IllegalStateException 未配置任何向量模型时抛出
      */
     @Override
     public float[] embed(TenantId tenantId, String text) {
@@ -75,11 +81,13 @@ public class LangChain4jEmbeddingService implements EmbeddingService {
     }
 
     /**
-     * 执行 Lang Chain 4 j 嵌入 相关业务数据，并返回处理结果。
+     * 将单条文本向量化并发布用量事件，租户与用户取自操作主体。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param text 用于完成本次业务处理的 text 参数。
-     * @return 返回 Lang Chain 4 j 嵌入 相关操作生成的结果数据。
+     * @param actor 操作主体，不能为 null
+     * @param text 待向量化文本
+     * @return 向量数组，长度为 {@link #dimension()}
+     * @throws IllegalArgumentException actor 为 null 时抛出
+     * @throws IllegalStateException 未配置任何向量模型时抛出
      */
     @Override
     public float[] embed(ActorContext actor, String text) {
@@ -118,11 +126,12 @@ public class LangChain4jEmbeddingService implements EmbeddingService {
     }
 
     /**
-     * 执行 Lang Chain 4 j 嵌入 相关业务数据，并返回处理结果。
+     * 批量向量化：一次 embedAll 调用处理全部文本，只发布一条汇总用量事件。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param texts 用于完成本次业务处理的 texts 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 调用租户（写入用量事件）
+     * @param texts 待向量化文本列表
+     * @return 与输入同序的向量列表
+     * @throws IllegalStateException 未配置任何向量模型时抛出
      */
     @Override
     public List<float[]> embedBatch(TenantId tenantId, List<String> texts) {
@@ -153,9 +162,9 @@ public class LangChain4jEmbeddingService implements EmbeddingService {
     }
 
     /**
-     * 执行 Lang Chain 4 j 嵌入 相关业务数据，并返回处理结果。
+     * 返回向量维度；未配置模型时为 0。
      *
-     * @return 返回 Lang Chain 4 j 嵌入 相关操作生成的结果数据。
+     * @return 向量维度
      */
     @Override
     public int dimension() {

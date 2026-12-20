@@ -19,7 +19,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
 /**
- * 处理 学生 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 学生档案接口（{@code /api/education/students}）：学生档案的增删改查。
+ * {@code /me} 仅需登录，按登录用户查本人档案；其余端点要求
+ * {@code edu:student:list/create/update/delete} 等管理权限。数据限于登录租户。
  */
 @Slf4j
 @RestController
@@ -27,9 +29,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class StudentController {
 
-    /**
-     * 学生服务，表示当前对象中的对应属性。
-     */
+    /** 学生档案服务。 */
     private final StudentService studentService;
 
     /** 返回当前租户内与已认证用户关联的学生信息。 */
@@ -41,10 +41,11 @@ public class StudentController {
     }
 
     /**
-     * 查询 学生 相关业务数据，并返回处理结果。
+     * 分页列出当前租户的学生档案。
      *
-     * @param list 用于完成本次业务处理的 list 参数。
-     * @return 返回 学生 相关操作生成的结果数据。
+     * @param pageNum 页码，从 1 开始，默认 1
+     * @param pageSize 每页条数，默认 10
+     * @return 学生档案分页数据（含总数）
      */
     @SaCheckPermission("edu:student:list")
     @GetMapping
@@ -55,9 +56,10 @@ public class StudentController {
     }
 
     /**
-     * 查询 学生 相关业务操作，并维护必要的状态和协作关系。
+     * 按学生 ID 取档案详情，限当前租户。
      *
-     * @param detail 用于完成本次业务处理的 detail 参数。
+     * @param id 学生 ID
+     * @return 学生档案；不存在时服务层返回空数据
      */
     @SaCheckPermission("edu:student:list")
     @GetMapping("/{id}")
@@ -66,9 +68,11 @@ public class StudentController {
     }
 
     /**
-     * 查询 学生 相关业务操作，并维护必要的状态和协作关系。
+     * 按平台用户 ID 查其关联的学生档案（与 {@code /me} 的区别是可查他人，
+     * 故要求管理权限）。
      *
-     * @param user 当前操作涉及的用户标识。
+     * @param userId 平台用户 ID
+     * @return 该用户关联的学生档案；未关联时服务层返回空数据
      */
     @SaCheckPermission("edu:student:list")
     @GetMapping("/user")
@@ -77,9 +81,11 @@ public class StudentController {
     }
 
     /**
-     * 执行 学生 相关业务操作，并维护必要的状态和协作关系。
+     * 新建学生档案并关联平台用户；姓名、用户 ID 与年级必填，状态为空时默认 1。
+     * 租户取自登录上下文，不接受请求指定。
      *
-     * @param create 用于完成本次业务处理的 create 参数。
+     * @param request 姓名、关联用户、学号、年级、学段、学校与班级等字段
+     * @return 新建的学生档案（含生成的 ID）
      */
     @PostMapping
     @SaCheckPermission("edu:student:create")
@@ -88,9 +94,11 @@ public class StudentController {
     }
 
     /**
-     * 执行 学生 相关业务操作，并维护必要的状态和协作关系。
+     * 修改学生档案；路径 ID 覆盖请求体 id，档案不存在时抛业务异常。
      *
-     * @param update 用于完成本次业务处理的 update 参数。
+     * @param id 学生 ID
+     * @param request 修改后的档案字段，姓名、用户 ID 与年级必填
+     * @return 无业务数据，成功时仅返回成功状态
      */
     @PutMapping("/{id}")
     @SaCheckPermission("edu:student:update")
@@ -101,9 +109,10 @@ public class StudentController {
     }
 
     /**
-     * 执行 学生 相关业务操作，并维护必要的状态和协作关系。
+     * 删除学生档案，限当前租户；档案不存在或已有学习数据时拒绝删除，不删除关联的平台用户账号。
      *
-     * @param delete 用于完成本次业务处理的 delete 参数。
+     * @param id 学生 ID
+     * @return 无业务数据，成功时仅返回成功状态
      */
     @DeleteMapping("/{id}")
     @SaCheckPermission("edu:student:delete")

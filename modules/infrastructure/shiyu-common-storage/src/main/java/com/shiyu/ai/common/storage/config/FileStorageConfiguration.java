@@ -16,7 +16,7 @@ import org.springframework.context.annotation.Configuration;
 import java.io.IOException;
 
 /**
- * 定义 文件 Storage 基础设施或应用能力的配置项及装配规则。
+ * 文件存储装配：绑定 shiyu.storage 等配置，创建 FileStorageManager 单例，容器关闭时调用其 close 释放后端资源。
  */
 @Configuration
 @EnableConfigurationProperties({
@@ -27,9 +27,15 @@ import java.io.IOException;
 public class FileStorageConfiguration {
 
     /**
-     * 执行 文件 Storage 相关业务操作，并维护必要的状态和协作关系。
+     * 创建文件存储管理器：先以新配置 provider 覆盖旧 type，再注入元数据仓储（无实现时用 Noop）。
      *
-     * @param close 用于完成本次业务处理的 close 参数。
+     * @param properties 存储配置（后端类型、本地路径、S3 providers）
+     *
+     * @param infrastructureProperties 文件基础设施配置，提供新 provider
+     * @param metadataStores 元数据仓储提供者，可缺失
+     *
+     * @return 文件存储管理器
+     * @throws IOException 初始化本地目录等失败时抛出
      */
     @Bean(destroyMethod = "close")
     public FileStorageManager fileStorageManager(

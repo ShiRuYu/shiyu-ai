@@ -3,7 +3,8 @@ package com.shiyu.ai.iam.contract;
 import com.shiyu.ai.kernel.context.ActorContext;
 
 /**
- * 定义 平台 用量 Access 相关的协作契约和调用边界。
+ * 平台用量读取的准入契约：供用量统计等跨域调用方判断当前 Actor 能否查看全平台数据。
+ * <p>实现须同时校验默认租户与超级管理员身份，普通租户管理员不得借此跨租户读取用量。
  */
 public interface PlatformUsageAccess {
 

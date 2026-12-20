@@ -10,7 +10,10 @@ import com.mybatisflex.annotation.Column;
 import java.lang.reflect.Field;
 
 /**
- * 处理 租户 Consistency 相关事件或请求，并推进后续业务流程。
+ * insert/update 前校验实体租户与当前租户作用域一致：实体带 tenantId 值时须与当前
+ * 作用域相等；租户值为空但属于租户实体（继承 TenantEntity 或有
+ * {@code @Column(tenantId = true)} 字段）时要求作用域已绑定，值由 Flex 补齐；
+ * 非租户实体放行。不一致抛异常阻止落库，防止跨租户写入。
  */
 public final class TenantConsistencyListener implements InsertListener, UpdateListener {
 

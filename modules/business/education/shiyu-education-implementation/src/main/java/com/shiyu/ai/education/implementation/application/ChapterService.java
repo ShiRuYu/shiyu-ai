@@ -7,88 +7,102 @@ import com.shiyu.ai.kernel.context.ActorContext;
 import java.util.List;
 
 /**
- * 提供 章节 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 教材章节服务：维护章节树（parentId 为 0 表示根章节）及章节与知识点的关联。
+ * 删除章节前必须先删其子章节；替换知识点关联为全量覆盖而非增量追加。
  */
 public interface ChapterService {
 
     /**
-     * 查询 章节 相关业务数据，并返回处理结果。
+     * 按标识读取单个章节。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 章节 相关操作生成的结果数据。
+     * @param actor 调用方上下文，其租户决定数据隔离范围
+     * @param id 章节标识
+     * @return 章节详情；不存在或不在本租户时为 null
      */
     ChapterResponse getById(ActorContext actor, Long id);
 
     /**
-     * 查询 章节 相关业务数据，并返回处理结果。
+     * 列出某教材下的全部章节（各层级平铺，不组装成树）。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param textbookId 用于定位textbook的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 调用方上下文，其租户决定数据隔离范围
+     * @param textbookId 教材标识
+     * @return 该教材的章节列表，无章节时为空列表
      */
     List<ChapterResponse> listByTextbookId(ActorContext actor, Long textbookId);
 
     /**
-     * 查询 章节 相关业务数据，并返回处理结果。
+     * 列出某教材的根章节（parentId 为 0），按章节顺序升序。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param textbookId 用于定位textbook的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 调用方上下文，其租户决定数据隔离范围
+     * @param textbookId 教材标识
+     * @return 根章节列表，无根章节时为空列表
      */
     List<ChapterResponse> listRootChapters(ActorContext actor, Long textbookId);
 
     /**
-     * 查询 章节 相关业务数据，并返回处理结果。
+     * 取某教材的完整章节树：按 parentId 递归组装全部层级，同级按章节顺序升序。
+     * 父章节不在本教材章节集合内（含 parentId 为 0 或为空）的节点作为根节点返回，不丢弃；
+     * parentId 构成环时已访问节点不再重复展开，避免无限递归。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param parentId 用于定位parent的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 调用方上下文，其租户决定数据隔离范围
+     * @param textbookId 教材标识
+     * @return 根章节列表，每个节点含其全部子孙章节（children）
+     */
+    List<ChapterResponse> getChapterTree(ActorContext actor, Long textbookId);
+
+    /**
+     * 列出某章节的直接子章节，不递归展开下级。
+     *
+     * @param actor 调用方上下文，其租户决定数据隔离范围
+     * @param parentId 父章节标识
+     * @return 直接子章节列表，无子章节时为空列表
      */
     List<ChapterResponse> listByParentId(ActorContext actor, Long parentId);
 
     /**
-     * 创建或保存 章节 相关业务数据，并返回处理结果。
+     * 新建章节并落库。parentId、章节顺序、状态未填时分别默认 0（根章节）、0、1。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @return 返回 章节 相关操作生成的结果数据。
+     * @param actor 调用方上下文，其租户决定数据隔离范围
+     * @param request 章节字段，含 textbookId、name、parentId、chapterOrder、status
+     * @return 落库后的章节，含生成的标识
      */
     ChapterResponse create(ActorContext actor, ChapterRequest request);
 
     /**
-     * 更新业务对象及其关联数据。
+     * 覆盖更新章节的教材、名称、父章节、顺序与状态，缺省值规则与新建一致。
+     * 章节不存在时抛业务异常，不会静默跳过。
      *
-     * @param actor 当前操作主体上下文。
-     * @param id 目标对象标识。
-     * @param request 请求参数。
+     * @param actor 调用方上下文，其租户决定数据隔离范围
+     * @param id 待更新的章节标识
+     * @param request 更新后的章节字段
      */
     void update(ActorContext actor, Long id, ChapterRequest request);
 
     /**
-     * 删除指定业务对象或关联数据。
+     * 删除章节，并一并清除其知识点关联。
+     * 章节不存在时抛业务异常；仍有子章节时拒绝删除并抛业务异常，须先逐层删子章节。
      *
-     * @param actor 当前操作主体上下文。
-     * @param id 目标对象标识。
+     * @param actor 调用方上下文，其租户决定数据隔离范围
+     * @param id 待删除的章节标识
      */
     void delete(ActorContext actor, Long id);
 
     /**
-     * 根据条件查询并返回所需数据。
+     * 列出某章节关联的知识点标识，去重且剔除空值。
      *
-     * @param actor 当前操作主体上下文。
-     * @param chapterId 章节标识。
-     *
-     * @return 符合条件的结果集合。
+     * @param actor 调用方上下文，其租户决定数据隔离范围
+     * @param chapterId 章节标识
+     * @return 关联知识点标识列表，未关联时为空列表
      */
     List<Long> listKnowledgeIds(ActorContext actor, Long chapterId);
 
     /**
-     * 执行 章节 相关业务操作，并维护必要的状态和协作关系。
+     * 全量替换某章节的知识点关联：先删旧关联，再按入参逐条重建（状态置 1，教材取章节所属教材）。
+     * 入参为 null 表示只清空不重建；重复与 null 标识会被忽略。章节不存在时抛业务异常。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param chapterId 用于定位chapter的标识。
-     * @param knowledgeIds 待处理的业务对象标识集合。
+     * @param actor 调用方上下文，其租户决定数据隔离范围
+     * @param chapterId 章节标识
+     * @param knowledgeIds 替换后的知识点标识集合，可为 null 或空
      */
     void replaceKnowledgeIds(ActorContext actor, Long chapterId, List<Long> knowledgeIds);
 }

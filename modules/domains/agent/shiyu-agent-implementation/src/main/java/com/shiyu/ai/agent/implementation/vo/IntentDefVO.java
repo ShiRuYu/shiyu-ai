@@ -11,51 +11,51 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 封装 Intent Def 操作向调用方返回的传输数据。
+ * 意图定义响应，用于分页列表与详情回显；由意图定义业务对象映射而来。
  */
 @Data
 @AutoMapper(target = IntentDefBO.class)
 public class IntentDefVO implements Serializable {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 意图定义主键 ID。
      */
     private Long id;
     /**
-     * agentId 属性，保存当前对象中的业务数据或协作依赖。
+     * 所属 Agent 的业务标识。
      */
     private String agentId;
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 意图展示名称。
      */
     private String name;
     /**
-     * 编码，表示当前对象中的对应属性。
+     * 意图编码，识别结果以此编码匹配路由。
      */
     private String code;
     /**
-     * category 属性，保存当前对象中的业务数据或协作依赖。
+     * 意图分类，用于分组筛选。
      */
     private String category;
     /**
-     * 描述，表示当前对象中的对应属性。
+     * 意图含义说明。
      */
     private String description;
     /**
-     * 状态，表示当前对象中的对应属性。
+     * 启停状态的文本表示。
      */
     private String status;
     /**
-     * createTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 创建时间。
      */
     private LocalDateTime createTime;
     /**
-     * updateTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 最近修改时间。
      */
     private LocalDateTime updateTime;
 }

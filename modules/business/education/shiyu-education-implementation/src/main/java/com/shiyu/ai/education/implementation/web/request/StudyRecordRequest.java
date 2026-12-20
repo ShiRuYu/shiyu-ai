@@ -8,54 +8,34 @@ import lombok.Data;
 import java.io.Serial;
 import java.io.Serializable;
 
-/**
- * 封装 Study Record 操作所需的请求条件和输入数据。
- */
+/** 新增学习记录的请求体：学生、知识点、记录类型，及可选题目、分数、正确率与用时。 */
 @Data
 public class StudyRecordRequest implements Serializable {
 
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本号。 */
     @Serial private static final long serialVersionUID = 1L;
 
-    /**
-     * 标识，表示当前对象中的对应属性。
-     */
+    /** 学习记录 ID；新增时不传，由服务端生成。 */
     private Long id;
 
-    /**
-     * 学生标识，表示当前对象中的对应属性。
-     */
+    /** 学生 ID，必填，取自请求体而非登录用户。 */
     @NotNull(message = "学生ID不能为空")
     private Long studentId;
 
-    /**
-     * knowledgeId 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 知识点 ID，必填。 */
     @NotNull(message = "知识点ID不能为空")
     private Long knowledgeId;
 
-    /**
-     * recordType 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 记录类型，必填：LEARN 学习、PRACTICE 练习、REVIEW 复习、EXAM 考试。 */
     @NotBlank(message = "学习记录类型不能为空")
     private String recordType;
 
-    /**
-     * 题目标识，表示当前对象中的对应属性。
-     */
+    /** 关联题目 ID，练习/考试类记录使用，可空。 */
     private Long questionId;
-    /**
-     * 分数，表示当前对象中的对应属性。
-     */
+    /** 本次得分，可空。 */
     private Double score;
-    /**
-     * accuracy 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 正确率（0~1 小数），可空；总览平均正确率按此换算为百分比。 */
     private Double accuracy;
-    /**
-     * durationSec 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 用时（秒），可空；总览学习时长按此累计。 */
     private Integer durationSec;
 }

@@ -16,29 +16,30 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 创建或提供 Existing Rerank 相关的业务组件和运行时能力。
+ * 重排提供者适配：没有专用重排模型，改用聊天模型按相关性给候选片段编号排序；
+ * 模型调用失败、响应不成功或解析不出有效编号时降级为原始顺序的前 topK 条。
  */
 @Component
 public class ExistingRerankProvider implements RerankProvider {
 
     /**
-     * chatEngine 属性，保存当前对象中的业务数据或协作依赖。
+     * 聊天引擎：以默认平台发起排序提示词调用，解析返回的编号序列。
      */
     private final ChatEngine chatEngine;
 
     /**
-     * 执行 Existing Rerank 相关业务操作，并维护必要的状态和协作关系。
+     * 注入聊天引擎作为重排的实际执行者。
      *
-     * @param chatEngine 用于完成本次业务处理的 chatEngine 参数。
+     * @param chatEngine 模型域聊天引擎
      */
     public ExistingRerankProvider(ChatEngine chatEngine) {
         this.chatEngine = chatEngine;
     }
 
     /**
-     * 执行 Existing Rerank 相关业务数据，并返回处理结果。
+     * 返回本提供者的配置档标识。
      *
-     * @return 返回 Existing Rerank 相关操作生成的结果数据。
+     * @return 固定为 {@code "platform"}
      */
     @Override
     public String profile() {

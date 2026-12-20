@@ -9,7 +9,7 @@ import com.shiyu.ai.knowledge.implementation.persistence.dataobject.KnowledgeDoc
 
 
 /**
- * 负责 知识 Doc 关系 的持久化查询、保存和删除，并维护数据访问边界。
+ * knowledge_doc_relation 的映射器（agent 数据源，继承 MyBatis-Plus BaseMapper）；仅用通用增删查，无自定义 SQL。
  */
 @Mapper
 @UseDataSource("agent")

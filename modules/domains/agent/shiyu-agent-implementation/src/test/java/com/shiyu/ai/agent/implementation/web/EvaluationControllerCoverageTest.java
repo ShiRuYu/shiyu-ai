@@ -20,7 +20,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 验证 Evaluation Controller Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 验证评估控制器映射数据集、用例、运行与结果端点，含缺失输出场景。
  */
 class EvaluationControllerCoverageTest {
     @Test

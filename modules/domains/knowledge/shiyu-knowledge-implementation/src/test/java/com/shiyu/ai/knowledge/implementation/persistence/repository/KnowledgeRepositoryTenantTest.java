@@ -21,7 +21,7 @@ import java.lang.reflect.Field;
 import java.util.List;
 
 /**
- * 验证 知识 Repository 租户 相关功能、边界条件、异常路径和协作行为。
+ * 验证知识读写按租户收窄且租户不匹配时拒绝。
  */
 @SuppressWarnings({"rawtypes", "unchecked"})
 class KnowledgeRepositoryTenantTest {

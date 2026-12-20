@@ -12,7 +12,7 @@ import java.util.Map;
 import com.shiyu.ai.agent.contract.node.NodeFields.FieldKey;
 
 /**
- * 验证 Intent Definition Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 验证 IntentDefinition 构建时规范化可变集合，并解析意图类型与工厂路由回退。
  */
 class IntentDefinitionCoverageTest {
     @Test

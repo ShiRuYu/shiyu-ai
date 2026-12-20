@@ -8,14 +8,17 @@ import java.util.Date;
 import java.util.List;
 
 /**
- * 表示 用户 领域对象的业务状态和属性。
+ * 用户领域对象：{@code username} 为登录名、{@code password} 存 BCrypt 散列，昵称/性别/头像/地址/
+ * 邮箱（{@code emailVerified} 标记是否已验证）/手机为账号档案，{@code status} 启停。用户本身不带租户归属，
+ * 其在各租户下的角色由用户-角色关系表达；{@code roles}/{@code roleIds}/{@code currentRole} 为查询时组装的角色视图，
+ * {@code extInfo} 为 JSON 扩展字段，SaToken 的 token 与 session 数据即持久化于此。
  */
 @Data
 @SuppressWarnings("serial")
 public class UserBO implements Serializable {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号，固定为 1L。
      */
     @Serial private static final long serialVersionUID = 1L;
 

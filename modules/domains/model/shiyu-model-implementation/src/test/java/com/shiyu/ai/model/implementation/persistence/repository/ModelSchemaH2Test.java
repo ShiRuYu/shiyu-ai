@@ -14,7 +14,7 @@ import java.sql.Statement;
 import javax.sql.DataSource;
 
 /**
- * 验证 模型 Schema H 2 相关功能、边界条件、异常路径和协作行为。
+ * 验证模型表结构在 H2 上支持 CRUD 与租户过滤。
  */
 class ModelSchemaH2Test {
 

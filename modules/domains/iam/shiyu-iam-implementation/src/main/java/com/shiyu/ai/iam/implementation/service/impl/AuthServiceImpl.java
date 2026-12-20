@@ -35,32 +35,34 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 提供 认证 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 认证门面：登录/注册/验证码登录委托认证用例，权限码查询委托授权用例，
+ * 角色与租户切换委托身份用例，令牌刷新与注销委托会话用例，找回密码委托恢复用例；
+ * 仅邮箱/短信验证码签发在本类先做图形验证码校验。当前租户与当前角色持久化在用户登录上下文中。
  */
 @Service
 public class AuthServiceImpl implements AuthService {
     /**
-     * authentication 属性，保存当前对象中的业务数据或协作依赖。
+     * 认证用例：登录、注册、验证码登录等入口。
      */
     private final AuthAuthenticationUseCase authentication;
     /**
-     * permissions 属性，保存当前对象中的业务数据或协作依赖。
+     * 权限用例：菜单与权限码的授权查询。
      */
     private final AuthPermissionUseCase permissions;
     /**
-     * identity 属性，保存当前对象中的业务数据或协作依赖。
+     * 身份用例：租户/角色切换与当前身份组装。
      */
     private final AuthIdentityUseCase identity;
     /**
-     * sessions 属性，保存当前对象中的业务数据或协作依赖。
+     * 会话用例：登出、踢出与 session 清理。
      */
     private final AuthSessionUseCase sessions;
     /**
-     * recovery 属性，保存当前对象中的业务数据或协作依赖。
+     * 账号恢复用例：找回/重置密码。
      */
     private final AuthRecoveryUseCase recovery;
     /**
-     * contextSupport 属性，保存当前对象中的业务数据或协作依赖。
+     * 租户上下文支持：登录态租户/角色上下文的组装、切换与 session 缓存清理。
      */
     private final AuthTenantContextSupport contextSupport;
     /**
@@ -123,11 +125,11 @@ public class AuthServiceImpl implements AuthService {
     }
 
     /**
-     * 执行 认证 相关业务数据，并返回处理结果。
+     * 用户名密码登录，不指定当前角色与登录 IP，委托四参登录。
      *
-     * @param username 用于完成本次业务处理的 username 参数。
-     * @param password 用于完成本次业务处理的 password 参数。
-     * @return 返回 认证 相关操作生成的结果数据。
+     * @param username 登录用户名
+     * @param password 登录密码明文，仅用于校验不落库
+     * @return 登录响应（含令牌、角色与租户信息），校验失败为 null
      */
     @Override
     public LoginResponseVO login(String username, String password) {
@@ -135,12 +137,12 @@ public class AuthServiceImpl implements AuthService {
     }
 
     /**
-     * 执行 认证 相关业务数据，并返回处理结果。
+     * 用户名密码登录并指定期望的当前角色，委托四参登录。
      *
-     * @param username 用于完成本次业务处理的 username 参数。
-     * @param password 用于完成本次业务处理的 password 参数。
-     * @param roleId 用于定位role的标识。
-     * @return 返回 认证 相关操作生成的结果数据。
+     * @param username 登录用户名
+     * @param password 登录密码明文，仅用于校验不落库
+     * @param roleId 期望切换到的当前角色标识，可为 null 表示按已保存上下文解析
+     * @return 登录响应（含令牌、角色与租户信息），校验失败为 null
      */
     @Override
     public LoginResponseVO login(String username, String password, Long roleId) {
@@ -148,13 +150,16 @@ public class AuthServiceImpl implements AuthService {
     }
 
     /**
-     * 执行 认证 相关业务数据，并返回处理结果。
+     * 用户名密码登录：账号须存在且启用、密码匹配、邮箱未被标记为未验证（历史账号空值放行）；
+     * 按已保存上下文解析当前租户与启用角色，父租户超管委派场景可用目标租户超管角色，当前租户停用则失败。
+     * 成功后持久化登录上下文、踢掉旧会话并签发新令牌。
      *
-     * @param username 用于完成本次业务处理的 username 参数。
-     * @param password 用于完成本次业务处理的 password 参数。
-     * @param roleId 用于定位role的标识。
-     * @param loginIp 用于完成本次业务处理的 loginIp 参数。
-     * @return 返回 认证 相关操作生成的结果数据。
+     * @param username 登录用户名
+     * @param password 登录密码明文，仅用于校验不落库
+     * @param roleId 期望的当前角色标识，可为 null
+     * @param loginIp 登录 IP，可为 null，缺失时上下文记为 unknown
+     * @return 登录响应（含令牌、角色与可切换租户），账号/密码/租户校验失败为 null
+     * @throws com.shiyu.ai.iam.implementation.application.authentication.EmailNotVerifiedException 邮箱明确未验证时
      */
     @Override
     public LoginResponseVO login(String username, String password, Long roleId, String loginIp) {
@@ -162,11 +167,11 @@ public class AuthServiceImpl implements AuthService {
     }
 
     /**
-     * 查询 认证 相关业务数据，并返回处理结果。
+     * 按用户名查询其在当前租户下的权限码。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param username 用于完成本次业务处理的 username 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 当前操作主体，提供租户范围
+     * @param username 目标用户名
+     * @return 权限码集合；无结果或查询异常时为空集合
      */
     @Override
     public List<String> getAuthCodes(ActorContext actor, String username) {
@@ -174,11 +179,12 @@ public class AuthServiceImpl implements AuthService {
     }
 
     /**
-     * 查询 认证 相关业务数据，并返回处理结果。
+     * 按用户标识查询其在当前租户、当前角色下的权限码；非平台管理员且非父租户超管切换时只能查自己，
+     * 超管切换场景按当前角色编码在目标租户查询。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param userId 当前操作涉及的用户标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 当前操作主体，提供租户与当前角色，并决定能否查他人
+     * @param userId 目标用户标识
+     * @return 权限码集合；越权查询他人、无结果或异常时为空集合
      */
     @Override
     public List<String> getAuthCodesByUserId(ActorContext actor, UserId userId) {
@@ -186,10 +192,10 @@ public class AuthServiceImpl implements AuthService {
     }
 
     /**
-     * 执行 认证 相关业务数据，并返回处理结果。
+     * 用旧令牌换取新的访问令牌。
      *
-     * @param oldToken 用于完成本次业务处理的 oldToken 参数。
-     * @return 返回 认证 相关操作生成的结果数据。
+     * @param oldToken 待刷新的旧令牌
+     * @return 新访问令牌；旧令牌无效或刷新异常时为 null
      */
     @Override
     public String refreshToken(String oldToken) {
@@ -197,9 +203,9 @@ public class AuthServiceImpl implements AuthService {
     }
 
     /**
-     * 执行 认证 相关业务操作，并维护必要的状态和协作关系。
+     * 注销指定令牌对应的会话；令牌无效时静默无操作，不抛异常。
      *
-     * @param token 用于完成本次业务处理的 token 参数。
+     * @param token 待注销的会话令牌
      */
     @Override
     public void logout(String token) {
@@ -207,35 +213,38 @@ public class AuthServiceImpl implements AuthService {
     }
 
     /**
-     * 执行 认证 相关业务数据，并返回处理结果。
+     * 在当前租户内切换当前角色：用户须在当前租户有该角色的启用分配，且角色启用、未删除并归属当前租户。
+     * 成功后持久化登录上下文，并清理会话上下文与该用户的路由菜单缓存。
      *
-     * @param userId 当前操作涉及的用户标识。
-     * @param roleId 用于定位role的标识。
-     * @return 返回本次条件判断是否成立。
+     * @param actor 当前操作主体，只能切换自己的角色
+     * @param roleId 目标角色标识
+     * @return 切换成功为 true；主体与会话不一致、用户/角色不存在、分配无效或持久化失败为 false
      */
     @Override
-    public boolean switchCurrentRole(Long userId, Long roleId) {
-        return identity.switchCurrentRole(userId, roleId);
+    public boolean switchCurrentRole(ActorContext actor, Long roleId) {
+        return identity.switchCurrentRole(actor, roleId);
     }
 
     /**
-     * 执行 认证 相关业务数据，并返回处理结果。
+     * 切换当前租户：目标租户须启用；用户在目标租户有启用角色分配，或以本租户超管身份委派进入后代租户/返回本租户。
+     * 成功后持久化登录上下文，并清理会话上下文与该用户的路由菜单缓存。
      *
-     * @param userId 当前操作涉及的用户标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回本次条件判断是否成立。
+     * @param actor 当前操作主体，只能切换自己的租户
+     * @param tenantId 目标租户
+     * @return 切换成功为 true；主体与会话不一致、目标停用、无可用角色或不在可委派范围内为 false
      */
     @Override
-    public boolean switchCurrentTenant(Long userId, TenantId tenantId) {
-        return identity.switchCurrentTenant(userId, tenantId);
+    public boolean switchCurrentTenant(ActorContext actor, TenantId tenantId) {
+        return identity.switchCurrentTenant(actor, tenantId);
     }
 
     /**
-     * 查询 认证 相关业务数据，并返回处理结果。
+     * 查询用户可切换的租户：只能查自己，操作主体与目标用户不一致时返回空集合；
+     * 普通用户返回其有角色分配的租户，本租户超管返回可委派切换的后代租户范围。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param userId 当前操作涉及的用户标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 当前操作主体，须与目标用户为同一人
+     * @param userId 目标用户标识
+     * @return 可切换租户列表，越权查询时为空集合
      */
     @Override
     public List<TenantInfoVO> getUserTenants(ActorContext actor, Long userId) {
@@ -243,15 +252,19 @@ public class AuthServiceImpl implements AuthService {
     }
 
     /**
-     * 创建或保存 认证 相关业务数据，并返回处理结果。
+     * 注册并自动登录：先校验密码强度，再要求邮箱验证码通道已配置（未配置直接报错，不静默放行），
+     * 依次校验图形验证码与邮箱验证码、用户名唯一性；密码加密落库、邮箱标记为已验证，
+     * 并在默认租户分配普通用户角色后走统一登录签发令牌。
      *
-     * @param username 用于完成本次业务处理的 username 参数。
-     * @param password 用于完成本次业务处理的 password 参数。
-     * @param email 用于完成本次业务处理的 email 参数。
-     * @param captchaKey 图形验证码 key。
-     * @param captchaCode 用户输入的图形验证码。
-     * @param emailCode 发到注册邮箱的 6 位验证码。
-     * @return 返回 认证 相关操作生成的结果数据。
+     * @param username 注册用户名，须未被占用
+     * @param password 注册密码明文，须满足强度要求，加密后落库
+     * @param email 注册邮箱，验证码发送目标
+     * @param captchaKey 图形验证码 key
+     * @param captchaCode 用户输入的图形验证码
+     * @param emailCode 发到注册邮箱的 6 位验证码
+     * @return 注册成功后的登录响应
+     * @throws IllegalArgumentException 用户名/邮箱为空、密码过弱、验证码错误或用户名已存在时
+     * @throws IllegalStateException 邮箱验证码通道未配置时
      */
     @Override
     public LoginResponseVO register(
@@ -265,12 +278,14 @@ public class AuthServiceImpl implements AuthService {
     }
 
     /**
-     * 执行 认证 相关业务数据，并返回处理结果。
+     * 短信验证码登录：先校验发到手机号的短信验证码，手机号未注册直接拒绝、不自动创建账号；
+     * 通过后走统一登录门禁（邮箱验证、租户与角色解析）并签发令牌。
      *
-     * @param phone 用于完成本次业务处理的 phone 参数。
-     * @param code 用于定位或筛选目标业务对象的业务值。
-     * @param captchaKey 用于完成本次业务处理的 captchaKey 参数。
-     * @return 返回 认证 相关操作生成的结果数据。
+     * @param phone 已注册的手机号
+     * @param code 发到该手机号的 6 位短信验证码
+     * @param captchaKey 保留参数（兼容旧调用），本流程不使用，图形验证码在签发短信码时校验
+     * @return 登录响应，租户/角色上下文无效时为 null
+     * @throws IllegalArgumentException 短信验证码错误/过期或手机号未注册时
      */
     @Override
     public LoginResponseVO codeLogin(String phone, String code, String captchaKey) {
@@ -300,13 +315,15 @@ public class AuthServiceImpl implements AuthService {
     }
 
     /**
-     * 执行 认证 相关业务数据，并返回处理结果。
+     * 凭邮箱验证码重置密码：先校验新密码强度，再校验邮箱验证码并按邮箱定位账号；
+     * 密码加密更新且邮箱标记为已验证，成功后踢下线该用户全部会话并清理会话上下文。
      *
-     * @param email 用于完成本次业务处理的 email 参数。
-     * @param newPassword 用于完成本次业务处理的 newPassword 参数。
-     * @param code 发到该邮箱的 6 位验证码。
-     * @param captchaKey 保留参数（兼容旧调用），本次流程不再使用。
-     * @return 返回本次条件判断是否成立。
+     * @param email 注册邮箱
+     * @param newPassword 新密码明文，须满足强度要求，加密后落库
+     * @param code 发到该邮箱的 6 位验证码
+     * @param captchaKey 保留参数（兼容旧调用），本流程不使用
+     * @return 密码更新成功为 true
+     * @throws IllegalArgumentException 新密码过弱、验证码错误/过期或邮箱未注册时
      */
     @Override
     public boolean forgetPassword(

@@ -30,7 +30,7 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 验证 生成 Controller Runtime 相关功能、边界条件、异常路径和协作行为。
+ * 验证生成控制器运行时路径：运行时投影流式与终态事件映射、经会话 CAS 取消、缺投影不掩盖失败、心跳跟随并在终态停止、事件类型全映射。
  */
 @SuppressWarnings({"unchecked", "varargs"})
 class GenerationControllerRuntimeTest {
@@ -159,7 +159,7 @@ class GenerationControllerRuntimeTest {
                 IllegalStateException.class,
                 () -> controller.stream("g1", -1, false, 1000, "not-a-number"));
         verify(generations, never())
-                .listEvents(anyString(), any(TenantId.class), anyInt(), anyInt());
+                .listEvents(anyString(), any(TenantId.class), anyLong(), anyInt(), anyInt());
     }
 
     @Test

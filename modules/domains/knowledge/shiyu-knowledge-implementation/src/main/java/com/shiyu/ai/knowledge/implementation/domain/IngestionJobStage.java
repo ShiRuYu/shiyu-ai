@@ -33,7 +33,7 @@ public enum IngestionJobStage {
     INDEXED("已索引");
 
     /**
-     * label 属性，保存当前对象中的业务数据或协作依赖。
+     * 任务阶段的中文展示名。
      */
     private final String label;
 

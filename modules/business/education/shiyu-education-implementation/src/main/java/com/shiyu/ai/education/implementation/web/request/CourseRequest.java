@@ -7,58 +7,34 @@ import lombok.Data;
 import java.io.Serial;
 import java.io.Serializable;
 
-/**
- * 封装 课程 操作所需的请求条件和输入数据。
- */
+/** 新建/修改课程的请求体：名称、学科年级、关联教材与教师、课时与状态。 */
 @Data
 public class CourseRequest implements Serializable {
 
-    /**
-     * 标识，表示当前对象中的对应属性。
-     */
+    /** 课程 ID；新建时不传，修改时以路径 ID 为准。 */
     private Long id;
 
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本号。 */
     @Serial private static final long serialVersionUID = 1L;
 
-    /**
-     * 名称，表示当前对象中的对应属性。
-     */
+    /** 课程名称，必填。 */
     @NotBlank(message = "课程名称不能为空")
     private String name;
 
-    /**
-     * 学科编码，表示当前对象中的对应属性。
-     */
+    /** 学科编码，如 {@code MATH}，与学科字典的 code 对应。 */
     private String subjectCode;
-    /**
-     * grade 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 适用年级数值。 */
     private Integer grade;
-    /**
-     * 描述，表示当前对象中的对应属性。
-     */
+    /** 课程简介。 */
     private String description;
-    /**
-     * coverUrl 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 封面图地址。 */
     private String coverUrl;
-    /**
-     * textbookId 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 关联教材 ID，可空。 */
     private Long textbookId;
-    /**
-     * 教师标识，表示当前对象中的对应属性。
-     */
+    /** 授课教师 ID，可空。 */
     private Long teacherId;
-    /**
-     * totalHours 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 总课时数。 */
     private Integer totalHours;
-    /**
-     * 状态，表示当前对象中的对应属性。
-     */
+    /** 状态编码；新建为空默认 1，修改为空保持原值。 */
     private Integer status;
 }

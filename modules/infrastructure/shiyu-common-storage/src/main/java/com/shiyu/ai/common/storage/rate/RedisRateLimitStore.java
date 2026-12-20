@@ -10,36 +10,37 @@ import java.time.Duration;
 import java.util.List;
 
 /**
- * 管理 Redis Rate Limit 相关的运行时状态、注册信息或临时数据。
+ * Redis 固定窗口限流：key 为 {prefix}:rate:{key}，Lua 脚本先与上限比较、未超限才 incrby 累计并设窗口过期，跨实例共享计数。
  */
 public final class RedisRateLimitStore implements RateLimitStore {
 
     private static final DefaultRedisScript<Long> CONSUME =
             new DefaultRedisScript<>(
                     """
-                    local current = redis.call('incrby', KEYS[1], ARGV[1])
-                    if current == tonumber(ARGV[1]) then
+                    local current = tonumber(redis.call('get', KEYS[1]) or '0')
+                    if current + tonumber(ARGV[1]) > tonumber(ARGV[2]) then return 0 end
+                    redis.call('incrby', KEYS[1], ARGV[1])
+                    if redis.call('pttl', KEYS[1]) == -1 then
                       redis.call('pexpire', KEYS[1], ARGV[3])
                     end
-                    if current <= tonumber(ARGV[2]) then return 1 end
-                    return 0
+                    return 1
                     """,
                     Long.class);
 
     /**
-     * Redis，表示当前对象中的对应属性。
+     * 字符串 Redis 模板。
      */
     private final StringRedisTemplate redis;
     /**
-     * 配置属性，表示当前对象中的对应属性。
+     * Redis 配置，提供 key 前缀。
      */
     private final RedisInfrastructureProperties properties;
 
     /**
-     * 执行 Redis Rate Limit 相关业务操作，并维护必要的状态和协作关系。
+     * 注入 Redis 模板与配置。
      *
-     * @param redis 用于完成本次业务处理的 redis 参数。
-     * @param properties 用于完成本次业务处理的 properties 参数。
+     * @param redis 字符串 Redis 模板
+     * @param properties Redis 配置（key 前缀）
      */
     public RedisRateLimitStore(
             StringRedisTemplate redis, RedisInfrastructureProperties properties) {
@@ -48,13 +49,16 @@ public final class RedisRateLimitStore implements RateLimitStore {
     }
 
     /**
-     * 处理 Redis Rate Limit 相关业务数据，并返回处理结果。
+     * Lua 原子判定并累计 permits：超限不累计、也不开启新窗口，被拒请求不占用后续额度；
+     * 无过期时间的存量 key 在首次放行时补设窗口过期。参数非法（key 空、permits/limit 非正、window 非正）直接返回 false。
      *
-     * @param key 用于定位或筛选目标业务对象的业务值。
-     * @param permits 用于完成本次业务处理的 permits 参数。
-     * @param limit 每页返回的数据数量。
-     * @param window 用于完成本次业务处理的 window 参数。
-     * @return 返回本次条件判断是否成立。
+     * @param key 限流维度键
+     * @param permits 本次消耗许可数
+     *
+     * @param limit 窗口上限
+     * @param window 窗口时长（最少按 1ms）
+     *
+     * @return 累计不超过 limit 返回 true
      */
     @Override
     public boolean consume(String key, long permits, long limit, Duration window) {
@@ -62,6 +66,7 @@ public final class RedisRateLimitStore implements RateLimitStore {
                 || key.isBlank()
                 || permits <= 0
                 || limit <= 0
+                || window == null
                 || window.isZero()
                 || window.isNegative()) {
             return false;

@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * 验证 用户 Lock Manager 相关功能、边界条件、异常路径和协作行为。
+ * 验证带返回值与无返回值的任务都在对应用户锁内执行。
  */
 class UserLockManagerTest {
     @Test

@@ -4,7 +4,9 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 /**
- * 实现 租户 Scope 相关的业务处理、协作逻辑或基础设施能力。
+ * 当前线程的租户作用域（ThreadLocal）：入口层绑定、持久化层读取，租户过滤与
+ * 一致性校验都以它为准。用后须 {@link #clear()} 防线程池复用串租户；
+ * 临时切换用 {@link #withTenant} 自动恢复原绑定。
  */
 public final class TenantScope {
 
@@ -13,9 +15,9 @@ public final class TenantScope {
     private TenantScope() {}
 
     /**
-     * 更新或设置 租户 Scope 相关业务操作，并维护必要的状态和协作关系。
+     * 把租户绑定到当前线程，覆盖已有绑定。
      *
-     * @param tenantId 当前操作涉及的租户标识。
+     * @param tenantId 要绑定的租户，必填，为 null 抛 IllegalArgumentException
      */
     public static void set(TenantId tenantId) {
         if (tenantId == null) {
@@ -25,18 +27,18 @@ public final class TenantScope {
     }
 
     /**
-     * 获取当前 租户 Scope 相关业务数据，并返回处理结果。
+     * 读取当前绑定的租户，不抛错。
      *
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @return 已绑定的租户，未绑定时为空 Optional
      */
     public static Optional<TenantId> current() {
         return Optional.ofNullable(CURRENT.get());
     }
 
     /**
-     * 获取并校验 租户 Scope 相关业务数据，并返回处理结果。
+     * 读取当前租户，作为租户数据访问的前置断言。
      *
-     * @return 返回 租户 Scope 相关操作生成的结果数据。
+     * @return 当前绑定的租户；未绑定抛 IllegalStateException
      */
     public static TenantId require() {
         TenantId tenantId = CURRENT.get();
@@ -84,18 +86,20 @@ public final class TenantScope {
     }
 
     /**
-     * 删除或移除 租户 Scope 相关业务操作，并维护必要的状态和协作关系。
+     * 清除当前线程的租户绑定，请求结束时调用，防止线程复用串租户。
      */
     public static void clear() {
         CURRENT.remove();
     }
 
     /**
-     * 执行 租户 Scope 相关业务数据，并返回处理结果。
+     * 在指定租户作用域内执行 action，结束后恢复原绑定（原无绑定则清除），
+     * action 抛异常也恢复。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param action 用于完成本次业务处理的 action 参数。
-     * @return 返回 租户 Scope 相关操作生成的结果数据。
+     * @param tenantId 临时作用域的租户，必填
+     * @param action 在该作用域内执行的动作，必填
+     * @param <T> action 返回值类型
+     * @return action 的返回值
      */
     public static <T> T withTenant(TenantId tenantId, Supplier<T> action) {
         if (action == null) {

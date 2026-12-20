@@ -13,7 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 Sa Token Dao Impl 相关功能、边界条件、异常路径和协作行为。
+ * 验证 SaTokenDao 令牌的存取改删与租户无关的用户仓储协作、重启后随机令牌仍可解析，对象缓存与畸形键不抛异常。
  */
 class SaTokenDaoImplTest {
     private SaTokenUserRepository users;

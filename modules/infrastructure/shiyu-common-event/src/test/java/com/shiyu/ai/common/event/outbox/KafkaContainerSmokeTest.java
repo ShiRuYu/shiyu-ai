@@ -20,7 +20,7 @@ import java.util.Properties;
 import java.util.UUID;
 
 /**
- * 验证 Kafka Container Smoke 相关功能、边界条件、异常路径和协作行为。
+ * Kafka 容器冒烟测试：真实 broker 上发布并消费一条事件。
  */
 @Testcontainers(disabledWithoutDocker = true)
 class KafkaContainerSmokeTest {

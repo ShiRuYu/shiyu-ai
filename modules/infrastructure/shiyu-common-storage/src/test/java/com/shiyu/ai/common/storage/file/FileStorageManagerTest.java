@@ -20,7 +20,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Path;
 
 /**
- * 验证 文件 Storage Manager 相关功能、边界条件、异常路径和协作行为。
+ * 验证文件存储管理器选型：默认本地、未知类型被拒、选外部 provider 须有配置、三种 S3 兼容 provider 均可创建。
  */
 @Tag("dev")
 @Tag("prod")

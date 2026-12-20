@@ -11,7 +11,9 @@ import lombok.EqualsAndHashCode;
 import java.io.Serial;
 
 /**
- * 表示 Intent Def 对应的持久化数据对象及其数据库字段。
+ * agent_intent_def 表行：一条意图定义，归属某个 agentId，agentId='default' 的行是所有智能体共享的全局意图。
+ * code 为意图编码，category 为分类，priority 决定匹配顺序（升序），confidenceThreshold 为命中置信度门槛，targetNode 为命中后跳转的节点；examples、slots、parameterMapping、slotDefaults 均以 JSON 文本存储，requireSlotFilling 与 enabled 以字符串 '1'/'0' 表示开关。
+ * 租户、审计与状态字段继承自 TenantEntity/BaseEntity；运行时查询只取 enabled='1'、status=1、delFlag=0 的行，删除为物理删除。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -19,71 +21,71 @@ import java.io.Serial;
 public class IntentDefDO extends TenantEntity {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 自增主键。
      */
     @Id(keyType = KeyType.Auto)
     private Long id;
 
     /**
-     * agentId 属性，保存当前对象中的业务数据或协作依赖。
+     * 归属智能体的业务标识，'default' 表示全局共享意图。
      */
     private String agentId;
     /**
-     * 编码，表示当前对象中的对应属性。
+     * 意图编码，管理端分页按此模糊搜索。
      */
     private String code;
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 意图名称。
      */
     private String name;
 
     /**
-     * 描述，表示当前对象中的对应属性。
+     * 意图用途说明。
      */
     private String description;
     /**
-     * category 属性，保存当前对象中的业务数据或协作依赖。
+     * 意图分类，按分类查询时作精确过滤条件。
      */
     private String category;
     /**
-     * priority 属性，保存当前对象中的业务数据或协作依赖。
+     * 匹配优先级，数值越小越先匹配，查询按此升序。
      */
     private Integer priority;
     /**
-     * confidenceThreshold 属性，保存当前对象中的业务数据或协作依赖。
+     * 命中该意图所需的最低置信度。
      */
     private Double confidenceThreshold;
     /**
-     * examples 属性，保存当前对象中的业务数据或协作依赖。
+     * 示例语料的 JSON 数组文本。
      */
     private String examples; // JSON array
     /**
-     * targetNode 属性，保存当前对象中的业务数据或协作依赖。
+     * 命中后跳转的目标节点标识。
      */
     private String targetNode;
     /**
-     * requireSlotFilling 属性，保存当前对象中的业务数据或协作依赖。
+     * 是否需要槽位填充，'1' 是、'0' 否。
      */
     private String requireSlotFilling; // '1' or '0'
     /**
-     * slots 属性，保存当前对象中的业务数据或协作依赖。
+     * 槽位定义的 JSON 对象文本。
      */
     private String slots; // JSON object
     /**
-     * parameterMapping 属性，保存当前对象中的业务数据或协作依赖。
+     * 槽位到节点参数映射的 JSON 对象文本。
      */
     private String parameterMapping; // JSON object
     /**
-     * slotDefaults 属性，保存当前对象中的业务数据或协作依赖。
+     * 槽位默认值的 JSON 对象文本。
      */
     private String slotDefaults; // JSON object
     /**
-     * 启用开关，表示当前对象中的对应属性。
+     * 是否启用，'1' 启用、'0' 停用；运行时查询只取 '1'。
      */
     private String enabled; // '1' or '0'
 }

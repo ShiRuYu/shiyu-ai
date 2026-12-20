@@ -53,7 +53,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /**
- * 处理 知识 文档 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 知识文档端点：空间内文档分页、直传/URL 导入/分片上传、生命周期流转（提交、审核、发布、归档、回滚）、删除与原件预览。
+ * 读操作要求 knowledge:document:list，上传与提交要求 knowledge:document:upload，审核/发布/归档/回滚要求 knowledge:edit，
+ * 删除要求 knowledge:document:delete；服务层另按空间角色 VIEWER/EDITOR/REVIEWER 校验。
  */
 @RestController
 @RequestMapping("/api/knowledge")
@@ -62,27 +64,33 @@ import java.util.List;
 public class KnowledgeDocumentController {
 
     /**
-     * documentService 属性，保存当前对象中的业务数据或协作依赖。
+     * 文档查询与生命周期流转服务。
      */
     private final EnterpriseDocumentService documentService;
     /**
-     * uploadService 属性，保存当前对象中的业务数据或协作依赖。
+     * 文件直传与 URL 导入的登记、摄取触发服务。
      */
     private final KnowledgeDocumentUploadService uploadService;
     /**
-     * objectStorage 属性，保存当前对象中的业务数据或协作依赖。
+     * 原件预览时按 objectKey 打开存储对象。
      */
     private final ObjectStorage objectStorage;
     /**
-     * resumableUploadService 属性，保存当前对象中的业务数据或协作依赖。
+     * 断点续传会话的创建、分片写入、完成与取消服务。
      */
     private final ResumableUploadService resumableUploadService;
 
     /**
-     * 查询 知识 文档 相关业务数据，并返回处理结果。
+     * 按空间分页列出文档，可按关键词、生命周期状态与解析状态过滤；需该空间 VIEWER，pageSize 上限 100。
      *
-     * @param documents 用于完成本次业务处理的 documents 参数。
-     * @return 返回 知识 文档 相关操作生成的结果数据。
+     * @param spaceId 知识空间 ID
+     * @param pageNum 页码，从 1 开始，缺省 1
+     * @param pageSize 每页条数，缺省 20，上限截断为 100
+     * @param keyword 标题等关键词，为空时不过滤
+     * @param lifecycleStatus 生命周期状态编码（如 DRAFT/PUBLISHED），为空时不过滤
+     * @param parseStatus 解析状态编码，为空时不过滤
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 文档视图分页
      */
     @SaCheckPermission("knowledge:document:list")
     @GetMapping("/spaces/{spaceId}/documents")
@@ -110,14 +118,13 @@ public class KnowledgeDocumentController {
    }
 
     /**
-     * {@code upload} 执行当前类型定义的业务操作。
+     * 直传单个文件到指定空间：登记为知识文档并触发摄取；空文件直接拒绝，无原始文件名时按 document.txt 登记。
      *
-     * @param spaceId 参数值，用于执行当前操作。
-     * @param file 参数值，用于执行当前操作。
-     * @param title 参数值，用于执行当前操作。
-     * @param version 参数值，用于执行当前操作。
-     *
-     * @return 返回当前操作产生的结果。
+     * @param spaceId 目标知识空间 ID
+     * @param file 上传的文件内容，不得为空
+     * @param title 文档标题，为空时由服务层按文件名确定
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 登记结果，含文档视图、版本与摄取任务标识；内容重复时 duplicate 为真
      */
    @PostMapping(
            value = "/spaces/{spaceId}/documents",
@@ -176,10 +183,12 @@ public class KnowledgeDocumentController {
     }
 
     /**
-     * 执行 知识 文档 相关业务数据，并返回处理结果。
+     * 为指定空间开启断点续传会话，后续按会话逐片上传、最后 complete 登记为文档。
      *
-     * @param sessions 用于完成本次业务处理的 sessions 参数。
-     * @return 返回 知识 文档 相关操作生成的结果数据。
+     * @param spaceId 目标知识空间 ID
+     * @param request 文件名、内容类型、总大小、校验和与可选标题
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 上传会话，含 sessionId、总分片数、已收分片与分片大小
      */
     @PostMapping("/spaces/{spaceId}/documents/upload-sessions")
     @SaCheckPermission("knowledge:document:upload")
@@ -195,10 +204,11 @@ public class KnowledgeDocumentController {
     }
 
     /**
-     * 执行 知识 文档 相关业务数据，并返回处理结果。
+     * 查询断点续传会话进度，供客户端断线后只补传未收分片。
      *
-     * @param sessionId 用于定位session的标识。
-     * @return 返回 知识 文档 相关操作生成的结果数据。
+     * @param sessionId 创建会话时返回的会话标识
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 上传会话，含已收分片列表与总分片数
      */
     @GetMapping("/documents/upload-sessions/{sessionId}")
     @SaCheckPermission("knowledge:document:upload")
@@ -213,15 +223,14 @@ public class KnowledgeDocumentController {
    }
 
    /**
-    * {@code uploadChunk} 执行当前类型定义的业务操作。
-     *
-     * @param sessionId 参数值，用于执行当前操作。
-     * @param index 参数值，用于执行当前操作。
-     * @param totalChunks 参数值，用于执行当前操作。
-     * @param chunk 参数值，用于执行当前操作。
-     * @param version 参数值，用于执行当前操作。
-     *
-    * @return 返回当前操作产生的结果。
+    * 向断点续传会话写入一片内容；读取分片字节失败时抛 ServiceException。
+    *
+    * @param sessionId 上传会话标识
+    * @param index 分片序号
+    * @param totalChunks 客户端声明的总分片数
+    * @param chunk 本片文件内容
+    * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+    * @return 写入后的上传会话，含已收分片列表
     */
     @PostMapping(
             value = "/documents/upload-sessions/{sessionId}/chunks/{index}",
@@ -272,10 +281,11 @@ public class KnowledgeDocumentController {
     }
 
     /**
-     * 校验或判断 知识 文档 相关业务数据，并返回处理结果。
+     * 取消断点续传会话并丢弃已收分片，不登记文档。
      *
-     * @param sessionId 用于定位session的标识。
-     * @return 返回 知识 文档 相关操作生成的结果数据。
+     * @param sessionId 上传会话标识
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 空结果，成功即表示操作完成
      */
     @DeleteMapping("/documents/upload-sessions/{sessionId}")
     @SaCheckPermission("knowledge:document:upload")
@@ -291,10 +301,11 @@ public class KnowledgeDocumentController {
     }
 
     /**
-     * 查询 知识 文档 相关业务数据，并返回处理结果。
+     * 按 ID 读取文档视图；需文档所在空间 VIEWER。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 知识 文档 相关操作生成的结果数据。
+     * @param id 文档 ID
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 文档视图，含生命周期/解析状态与当前版本信息
      */
     @SaCheckPermission("knowledge:document:list")
     @GetMapping("/documents/{id}")
@@ -309,10 +320,11 @@ public class KnowledgeDocumentController {
     }
 
     /**
-     * 执行 知识 文档 相关业务数据，并返回处理结果。
+     * 列出文档的全部历史版本，供回滚前挑选目标版本；需文档所在空间 VIEWER。
      *
-     * @param versions 用于完成本次业务处理的 versions 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param id 文档 ID
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 版本视图列表，无版本时为空列表
      */
     @SaCheckPermission("knowledge:document:list")
     @GetMapping("/documents/{id}/versions")
@@ -327,10 +339,12 @@ public class KnowledgeDocumentController {
     }
 
     /**
-     * 执行 知识 文档 相关业务数据，并返回处理结果。
+     * 将草稿文档提交审核：DRAFT 转 REVIEWING，需空间 EDITOR。
      *
-     * @param submit 用于完成本次业务处理的 submit 参数。
-     * @return 返回 知识 文档 相关操作生成的结果数据。
+     * @param id 文档 ID
+     * @param comment 提交说明，写入审计记录，可为空
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 流转后的文档视图
      */
     @PostMapping("/documents/{id}/submit")
     @SaCheckPermission("knowledge:document:upload")
@@ -346,10 +360,12 @@ public class KnowledgeDocumentController {
     }
 
     /**
-     * 执行 知识 文档 相关业务数据，并返回处理结果。
+     * 审核通过待审文档并直接发布：REVIEWING 转 PUBLISHED，需空间 REVIEWER，且须先满足空间的文档绑定要求。
      *
-     * @param approve 用于完成本次业务处理的 approve 参数。
-     * @return 返回 知识 文档 相关操作生成的结果数据。
+     * @param id 文档 ID
+     * @param comment 审核意见，写入审计记录，可为空
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 发布后的文档视图
      */
     @PostMapping("/documents/{id}/approve")
     @SaCheckPermission("knowledge:edit")
@@ -365,10 +381,12 @@ public class KnowledgeDocumentController {
     }
 
     /**
-     * 执行 知识 文档 相关业务数据，并返回处理结果。
+     * 驳回待审文档退回草稿：REVIEWING 转 DRAFT，需空间 REVIEWER。
      *
-     * @param reject 用于完成本次业务处理的 reject 参数。
-     * @return 返回 知识 文档 相关操作生成的结果数据。
+     * @param id 文档 ID
+     * @param comment 驳回意见，写入审计记录，可为空
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 退回草稿后的文档视图
      */
     @PostMapping("/documents/{id}/reject")
     @SaCheckPermission("knowledge:edit")
@@ -384,10 +402,13 @@ public class KnowledgeDocumentController {
     }
 
     /**
-     * 发布或发送 知识 文档 相关业务数据，并返回处理结果。
+     * 直接发布文档（转 PUBLISHED，需空间 EDITOR）；空间 reviewMode 为 REQUIRED 时拒绝，须走提交审核，
+     * 且须先满足空间的文档绑定要求。
      *
-     * @param publish 用于完成本次业务处理的 publish 参数。
-     * @return 返回 知识 文档 相关操作生成的结果数据。
+     * @param id 文档 ID
+     * @param comment 发布说明，写入审计记录，可为空
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 发布后的文档视图
      */
     @PostMapping("/documents/{id}/publish")
     @SaCheckPermission("knowledge:edit")
@@ -403,10 +424,12 @@ public class KnowledgeDocumentController {
     }
 
     /**
-     * 执行 知识 文档 相关业务数据，并返回处理结果。
+     * 归档已发布文档：PUBLISHED 转 ARCHIVED，需空间 EDITOR。
      *
-     * @param archive 用于完成本次业务处理的 archive 参数。
-     * @return 返回 知识 文档 相关操作生成的结果数据。
+     * @param id 文档 ID
+     * @param comment 归档说明，写入审计记录，可为空
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 归档后的文档视图
      */
     @PostMapping("/documents/{id}/archive")
     @SaCheckPermission("knowledge:edit")
@@ -422,10 +445,13 @@ public class KnowledgeDocumentController {
     }
 
     /**
-     * 执行 知识 文档 相关业务数据，并返回处理结果。
+     * 以历史版本内容生成新版本并设为当前版本，需空间 EDITOR；目标版本须解析就绪且有切片。
+     * 原文档已发布且空间不强制审核时新版本直接发布并重建索引，否则落为草稿。
      *
-     * @param rollback 用于完成本次业务处理的 rollback 参数。
-     * @return 返回 知识 文档 相关操作生成的结果数据。
+     * @param id 文档 ID
+     * @param versionId 要回滚到的历史版本 ID，须属于该文档
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 回滚后的文档视图，当前版本指向新生成的版本
      */
     @PostMapping("/documents/{id}/versions/{versionId}/rollback")
     @SaCheckPermission("knowledge:edit")
@@ -441,10 +467,11 @@ public class KnowledgeDocumentController {
     }
 
     /**
-     * 删除或移除 知识 文档 相关业务数据，并返回处理结果。
+     * 删除文档及其知识点关联与摄取产物，需空间 EDITOR。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 知识 文档 相关操作生成的结果数据。
+     * @param id 文档 ID
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 空结果，成功即表示操作完成
      */
     @DeleteMapping("/documents/{id}")
     @SaCheckPermission("knowledge:document:delete")
@@ -460,10 +487,12 @@ public class KnowledgeDocumentController {
     }
 
     /**
-     * 执行 知识 文档 相关业务数据，并返回处理结果。
+     * 以内联方式返回文档原件字节供浏览器预览：先按空间 VIEWER 校验，再按 objectKey 打开存储对象，
+     * 文件名经 UTF-8 编码写入 Content-Disposition；读取失败抛 ServiceException。
      *
-     * @param preview 用于完成本次业务处理的 preview 参数。
-     * @return 返回 知识 文档 相关操作生成的结果数据。
+     * @param id 文档 ID
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 原件字节流，内容类型取存储对象记录值，缺失时为 application/octet-stream
      */
     @SaCheckPermission("knowledge:document:list")
     @GetMapping("/documents/{id}/preview")
@@ -495,7 +524,7 @@ public class KnowledgeDocumentController {
     }
 
     /**
-     * 封装 Import Url 相关的不可变数据及其字段约束。
+     * URL 导入请求：url 为必填的 http/https 地址，title 为可选文档标题。
      */
     public record ImportUrlRequest(@NotBlank String url, String title) {}
 

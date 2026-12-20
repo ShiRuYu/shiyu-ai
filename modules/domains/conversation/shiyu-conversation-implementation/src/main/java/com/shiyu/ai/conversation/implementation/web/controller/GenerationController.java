@@ -29,18 +29,18 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * 处理 生成 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 生成 REST 接口（/api/conversation/generations）：以 SSE 推送生成事件流、取消
+ * 运行中的生成。所有操作按当前登录租户与用户隔离。
+ *
+ * <p>装配了 Agent runtime 时事件来自 runtime 运行记录并投影为生成事件，否则读
+ * 生成事件表。
  */
 @RestController
 @RequestMapping("/api/conversation/generations")
 public class GenerationController {
-    /**
-     * generations 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 生成仓储，用于查询生成状态与事件。 */
     private final GenerationRepository generations;
-    /**
-     * runtime 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** Agent runtime 端口，可为空表示事件改读生成事件表。 */
     private final AiRuntimePort runtime;
     private final GenerationRunner runner;
     private final com.shiyu.ai.conversation.implementation.domain.port.ConversationRepository conversations;
@@ -74,15 +74,16 @@ public class GenerationController {
     }
 
     /**
-     * {@code stream} 执行当前类型定义的业务操作。
+     * 以 SSE 推送生成事件（序号为事件 id、类型为事件名）：从游标之后至多 1000 条。
+     * follow 时每 500ms 轮询 runtime 新事件、无事件发心跳注释，遇终态事件结束，
+     * 总时长钳制在 1 到 120 秒；未装配 runtime 时只返回已落库事件、不跟随。
      *
-     * @param id 参数值，用于执行当前操作。
-     * @param afterSeq 参数值，用于执行当前操作。
-     * @param follow 参数值，用于执行当前操作。
-     * @param waitMs 参数值，用于执行当前操作。
-     * @param lastEventId 参数值，用于执行当前操作。
-     *
-     * @return 返回当前操作产生的结果。
+     * @param id 生成标识
+     * @param afterSeq 起始游标，只推送序号大于它的事件，默认 -1
+     * @param follow 是否持续跟随新事件，默认 false
+     * @param waitMs 跟随最长等待毫秒，默认 30000
+     * @param lastEventId 断线重连的 Last-Event-ID，与 afterSeq 取较大者
+     * @return 生成事件 SSE 流
      */
     @GetMapping(value = "/{id}/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     @ApiResponse(responseCode = "200", description = "Each SSE data event is a GenerationEvent",
@@ -112,7 +113,7 @@ public class GenerationController {
         int eventCursor = cursor;
         return Flux.fromIterable(
                         TenantScope.withTenant(
-                                tenantId, () -> generations.listEvents(id, tenantId, eventCursor, 1000)))
+                                tenantId, () -> generations.listEvents(id, tenantId, user(), eventCursor, 1000)))
                 .map(
                         e ->
                                 ServerSentEvent.<GenerationEvent>builder()
@@ -190,9 +191,11 @@ public class GenerationController {
     }
 
     /**
-     * 执行 生成 相关业务操作，并维护必要的状态和协作关系。
+     * 取消运行中的生成：先以乐观锁落 CANCELLED 终态（并发修改返回 409），再停本机
+     * 模型流并触发终态后处理；已是终态时幂等成功，未运行（CREATED）返回 409。
      *
-     * @param cancel 用于完成本次业务处理的 cancel 参数。
+     * @param id 生成标识
+     * @return 空结果
      */
     @PostMapping("/{id}/cancel")
     public Result<Void> cancel(@PathVariable String id) {
@@ -232,7 +235,7 @@ public class GenerationController {
                         cancelled.assistantMessageId(), cancelled.speakerId(), cancelled.platform(),
                         cancelled.model(), cancelled.status(), cancelled.promptTokens(),
                         cancelled.completionTokens(), cancelled.latencyMs(), cancelled.errorCode(),
-                        generations.nextEventSequence(id, tenant()), cancelled.cancelRequested(),
+                        generations.nextEventSequence(id, tenant(), user()), cancelled.cancelRequested(),
                         cancelled.version(), cancelled.createdAt(), cancelled.updatedAt(),
                         cancelled.runtimeRunId());
         if (conversations == null

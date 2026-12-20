@@ -7,26 +7,27 @@ import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeRelationBO;
 import java.util.List;
 
 /**
- * 负责 知识 关系 的持久化查询、保存和删除，并维护数据访问边界。
+ * 知识点关系（图谱边）仓储端口：按源端、目标端或空间查询关系，
+ * 插入关系，删除某知识点参与的全部关系，并做默认空间归位。
  */
 public interface KnowledgeRelationRepository {
     /**
-     * 查询 知识 关系 相关业务数据，并返回处理结果。
+     * 查询指定空间内以某知识点为源端的全部未删除关系（出边，不限类型）。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @param sourceId 用于定位source的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 租户标识，所有查询与写入都限定在该租户内
+     * @param spaceId 知识空间标识
+     * @param sourceId 源知识点标识
+     * @return 关系列表；无出边时返回空列表
      */
     List<KnowledgeRelationBO> findBySourceId(TenantId tenantId, Long spaceId, Long sourceId);
 
     /**
-     * 查询 知识 关系 相关业务数据，并返回处理结果。
+     * 查询指定空间内以某知识点为目标端的全部未删除关系（入边，不限类型）。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @param targetId 用于定位target的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 租户标识，所有查询与写入都限定在该租户内
+     * @param spaceId 知识空间标识
+     * @param targetId 目标知识点标识
+     * @return 关系列表；无入边时返回空列表
      */
     List<KnowledgeRelationBO> findByTargetId(TenantId tenantId, Long spaceId, Long targetId);
 
@@ -55,11 +56,11 @@ public interface KnowledgeRelationRepository {
             TenantId tenantId, Long spaceId, Long targetId, RelationType type);
 
     /**
-     * 创建或保存 知识 关系 相关业务数据，并返回处理结果。
+     * 插入一条知识点关系，租户以 tenantId 为准覆盖 bo 中的租户字段。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param bo 用于完成本次业务处理的 bo 参数。
-     * @return 返回 知识 关系 相关操作生成的结果数据。
+     * @param tenantId 租户标识，所有查询与写入都限定在该租户内
+     * @param bo 待插入的关系，含空间、源/目标知识点、类型与权重
+     * @return 插入行数，成功为 1
      */
     int insert(TenantId tenantId, KnowledgeRelationBO bo);
 
@@ -77,21 +78,21 @@ public interface KnowledgeRelationRepository {
             TenantId tenantId, Long spaceId, Long sourceId, Long targetId, RelationType type);
 
     /**
-     * 删除或移除 知识 关系 相关业务数据，并返回处理结果。
+     * 删除指定空间内某知识点参与的全部关系，包括以其为源端和为目标端的行。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @param knowledgeId 用于定位knowledge的标识。
-     * @return 返回 知识 关系 相关操作生成的结果数据。
+     * @param tenantId 租户标识，所有查询与写入都限定在该租户内
+     * @param spaceId 知识空间标识
+     * @param knowledgeId 知识点标识
+     * @return 实际删除的关系行数；无关系时返回 0
      */
     int deleteBySourceIdOrTargetId(TenantId tenantId, Long spaceId, Long knowledgeId);
 
     /**
-     * 查询 知识 关系 相关业务数据，并返回处理结果。
+     * 读取某空间内全部未删除的知识点关系，供图谱整体加载。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 租户标识，所有查询与写入都限定在该租户内
+     * @param spaceId 知识空间标识
+     * @return 关系列表；空间内无关系时返回空列表
      */
     List<KnowledgeRelationBO> findBySpace(TenantId tenantId, Long spaceId);
 
@@ -108,10 +109,10 @@ public interface KnowledgeRelationRepository {
     boolean exists(TenantId tenantId, Long spaceId, Long sourceId, Long targetId, RelationType type);
 
     /**
-     * 更新或设置 知识 关系 相关业务操作，并维护必要的状态和协作关系。
+     * 把租户内 spaceId 为空的历史知识点关系批量归入指定默认空间，已有空间的关系不受影响。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
+     * @param tenantId 租户标识，所有查询与写入都限定在该租户内
+     * @param spaceId 默认知识空间标识
      */
     void assignDefaultSpace(TenantId tenantId, Long spaceId);
 }

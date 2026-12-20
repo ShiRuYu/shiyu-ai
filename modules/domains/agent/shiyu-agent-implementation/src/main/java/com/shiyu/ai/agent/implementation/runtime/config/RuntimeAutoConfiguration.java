@@ -15,14 +15,15 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * 定义 Runtime Auto 基础设施或应用能力的配置项及装配规则。
+ * 运行时仓储与工具执行管线的兜底装配：仅当容器中没有同类型 Bean 时才注册内存实现
+ * 或默认管线，因此持久化实现存在时不会被覆盖；内存仓储数据不落盘，重启即丢失。
  */
 @Configuration
 public class RuntimeAutoConfiguration {
     /**
-     * 执行 Runtime Auto 相关业务操作，并维护必要的状态和协作关系。
+     * 无 AiRunRepository Bean 时注册内存版 AI 运行记录仓储。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @return 内存运行记录仓储，数据不落盘
      */
     @Bean
     @ConditionalOnMissingBean(AiRunRepository.class)
@@ -31,9 +32,9 @@ public class RuntimeAutoConfiguration {
     }
 
     /**
-     * 执行 Runtime Auto 相关业务操作，并维护必要的状态和协作关系。
+     * 无 AiAppRepository Bean 时注册内存版 AI 应用及版本仓储。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @return 内存应用仓储，数据不落盘
      */
     @Bean
     @ConditionalOnMissingBean(AiAppRepository.class)
@@ -42,9 +43,9 @@ public class RuntimeAutoConfiguration {
     }
 
     /**
-     * 执行 Runtime Auto 相关业务操作，并维护必要的状态和协作关系。
+     * 无 ToolApprovalRepository Bean 时注册内存版工具审批仓储。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @return 内存审批仓储，数据不落盘
      */
     @Bean
     @ConditionalOnMissingBean(ToolApprovalRepository.class)
@@ -53,9 +54,12 @@ public class RuntimeAutoConfiguration {
     }
 
     /**
-     * 执行 Runtime Auto 相关业务操作，并维护必要的状态和协作关系。
+     * 无 ToolExecutionPipeline Bean 时以运行服务与审批服务组装默认工具执行管线：
+     * 高风险工具先走审批，执行事件写入 AI 运行记录。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param runtime AI 运行服务，追加 Run 事件并按标识查 Run
+     * @param approvals 工具审批服务，负责高风险工具的申请与认领
+     * @return 默认工具执行管线
      */
     @Bean
     @ConditionalOnMissingBean(ToolExecutionPipeline.class)

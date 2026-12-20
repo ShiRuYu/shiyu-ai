@@ -61,7 +61,8 @@ class DatabaseMigrationRunnerTest {
                         (connection, update, phase) -> executed.add(update.h2Resource()));
 
         assertEquals(4, result);
-        assertEquals(13, executed.size());
+        // 含 2026-12-20 新增的 agent prompt 增补脚本（education 增补仍被跳过）。
+        assertEquals(14, executed.size());
         assertTrue(executed.stream().noneMatch(resource -> resource.contains("/education/")));
         assertEquals("4", markerVersion(jdbc));
     }

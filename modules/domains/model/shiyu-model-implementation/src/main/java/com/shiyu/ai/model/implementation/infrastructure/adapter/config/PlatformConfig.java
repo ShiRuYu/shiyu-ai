@@ -5,59 +5,62 @@ import com.shiyu.ai.model.contract.model.PlatformAdapterType;
 import lombok.Data;
 
 /**
- * 定义 平台 基础设施或应用能力的配置项及装配规则。
+ * 一次模型调用所用的平台连接配置：平台/适配器类型、地址、凭据与生成参数。
+ *
+ * <p>由租户平台行或调用方动态组装后传给适配器创建模型实例；默认值：
+ * adapterType 为 OPENAI_COMPATIBLE、temperature 0.7、maxTokens 4096、maxRetries 3。
  */
 @Data
 public class PlatformConfig {
 
     /**
-     * platformType 属性，保存当前对象中的业务数据或协作依赖。
+     * 平台代码，如 OPENAI、DEEPSEEK、OLLAMA；动态配置校验时须与适配器平台一致。
      */
     private String platformType;
     /**
-     * adapterType 属性，保存当前对象中的业务数据或协作依赖。
+     * 适配器协议类型（OPENAI_COMPATIBLE / OLLAMA），决定用哪种客户端构建模型。
      */
     private String adapterType = "OPENAI_COMPATIBLE";
     /**
-     * baseUrl 属性，保存当前对象中的业务数据或协作依赖。
+     * 平台 API Base URL；Ollama 为本地服务地址。
      */
     private String baseUrl;
     /**
-     * apiKey 属性，保存当前对象中的业务数据或协作依赖。
+     * 平台 API Key；Ollama 本地调用不需要。
      */
     private String apiKey;
     /**
-     * modelName 属性，保存当前对象中的业务数据或协作依赖。
+     * 默认模型名；调用未指定模型时使用。
      */
     private String modelName;
     /**
-     * temperature 属性，保存当前对象中的业务数据或协作依赖。
+     * 采样温度，默认 0.7。
      */
     private Double temperature = 0.7;
     /**
-     * maxTokens 属性，保存当前对象中的业务数据或协作依赖。
+     * 单次生成最大 token 数，默认 4096。
      */
     private Integer maxTokens = 4096;
     /**
-     * maxRetries 属性，保存当前对象中的业务数据或协作依赖。
+     * 请求最大重试次数，默认 3；通用适配器会夹紧到 0..8。
      */
     private Integer maxRetries = 3;
 
     /**
-     * {@code PlatformConfig} 创建并初始化当前类型实例。
+     * 创建空配置，各字段取类默认值，之后经 setter 填充。
      */
     public PlatformConfig() {}
 
     /**
-     * 执行 平台 相关业务操作，并维护必要的状态和协作关系。
+     * 按平台代码推导适配器类型后创建配置：OLLAMA 平台用 OLLAMA 适配器，其余用 OPENAI_COMPATIBLE。
      *
-     * @param platformType 用于完成本次业务处理的 platformType 参数。
-     * @param baseUrl 用于完成本次业务处理的 baseUrl 参数。
-     * @param apiKey 用于完成本次业务处理的 apiKey 参数。
-     * @param modelName 用于完成本次业务处理的 modelName 参数。
-     * @param temperature 用于完成本次业务处理的 temperature 参数。
-     * @param maxTokens 用于完成本次业务处理的 maxTokens 参数。
-     * @param maxRetries 用于完成本次业务处理的 maxRetries 参数。
+     * @param platformType 平台代码
+     * @param baseUrl 平台 API Base URL
+     * @param apiKey 平台 API Key
+     * @param modelName 默认模型名
+     * @param temperature 采样温度
+     * @param maxTokens 单次生成最大 token 数
+     * @param maxRetries 请求最大重试次数
      */
     public PlatformConfig(
             String platformType,
@@ -79,16 +82,16 @@ public class PlatformConfig {
     }
 
     /**
-     * 执行 平台 相关业务操作，并维护必要的状态和协作关系。
+     * 以显式适配器类型创建配置，字段原样保存，不做校验或默认值填充。
      *
-     * @param platformType 用于完成本次业务处理的 platformType 参数。
-     * @param adapterType 用于完成本次业务处理的 adapterType 参数。
-     * @param baseUrl 用于完成本次业务处理的 baseUrl 参数。
-     * @param apiKey 用于完成本次业务处理的 apiKey 参数。
-     * @param modelName 用于完成本次业务处理的 modelName 参数。
-     * @param temperature 用于完成本次业务处理的 temperature 参数。
-     * @param maxTokens 用于完成本次业务处理的 maxTokens 参数。
-     * @param maxRetries 用于完成本次业务处理的 maxRetries 参数。
+     * @param platformType 平台代码
+     * @param adapterType 适配器协议类型（OPENAI_COMPATIBLE / OLLAMA）
+     * @param baseUrl 平台 API Base URL
+     * @param apiKey 平台 API Key
+     * @param modelName 默认模型名
+     * @param temperature 采样温度
+     * @param maxTokens 单次生成最大 token 数
+     * @param maxRetries 请求最大重试次数
      */
     public PlatformConfig(
             String platformType,
@@ -110,18 +113,18 @@ public class PlatformConfig {
     }
 
     /**
-     * 校验或判断 平台 相关业务数据，并返回处理结果。
+     * 判断 API Key 是否已配置（非 null 且去空白后非空），通用适配器据此决定能否建模型。
      *
-     * @return 返回本次条件判断是否成立。
+     * @return 已配置时为 true
      */
     public boolean isApiKeyConfigured() {
         return apiKey != null && !apiKey.trim().isEmpty();
     }
 
     /**
-     * 校验或判断 平台 相关业务数据，并返回处理结果。
+     * 判断 Base URL 是否已配置（非 null 且去空白后非空），Ollama 适配器据此决定能否建模型。
      *
-     * @return 返回本次条件判断是否成立。
+     * @return 已配置时为 true
      */
     public boolean isBaseUrlConfigured() {
         return baseUrl != null && !baseUrl.trim().isEmpty();

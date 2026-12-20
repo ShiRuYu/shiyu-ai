@@ -1,12 +1,13 @@
 package com.shiyu.ai.common.mybatis.datasource;
 
 /**
- * 定义 Data Source 基础设施或应用能力的配置项及装配规则。
+ * 数据源名称常量：目前只有一个数据源 agent，名称与
+ * {@code mybatis-flex.datasource.agent} 配置块及 agentDataSource bean 对应。
  */
 public final class DataSourceConfig {
 
     /**
-     * AGENT 属性，保存当前对象中的业务数据或协作依赖。
+     * 主数据源名称 "agent"，与配置块后缀一致。
      */
     public static final String AGENT = "agent";
 

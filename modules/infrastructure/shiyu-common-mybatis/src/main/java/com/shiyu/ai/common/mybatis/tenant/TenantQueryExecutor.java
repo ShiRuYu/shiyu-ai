@@ -5,7 +5,8 @@ import com.mybatisflex.core.tenant.TenantManager;
 import java.util.function.Supplier;
 
 /**
- * 实现 租户 Query Executor 相关的业务处理、协作逻辑或基础设施能力。
+ * 显式跨租户访问入口：临时关闭 Flex 租户条件执行动作，并在 finally 恢复原状态；
+ * 仅供已授权的跨租户场景（如认证管理查询），普通业务不得用它绕过租户隔离。
  */
 public final class TenantQueryExecutor {
 

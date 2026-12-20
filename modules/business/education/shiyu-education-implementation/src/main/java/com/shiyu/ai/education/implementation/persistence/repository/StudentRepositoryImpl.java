@@ -5,7 +5,14 @@ import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.education.implementation.domain.model.StudentBO;
 import com.shiyu.ai.education.implementation.persistence.dataobject.StudentDO;
+import com.shiyu.ai.education.implementation.persistence.mapper.AbilityMapper;
+import com.shiyu.ai.education.implementation.persistence.mapper.AchievementMapper;
+import com.shiyu.ai.education.implementation.persistence.mapper.ExamAttemptMapper;
+import com.shiyu.ai.education.implementation.persistence.mapper.ReviewTaskMapper;
 import com.shiyu.ai.education.implementation.persistence.mapper.StudentMapper;
+import com.shiyu.ai.education.implementation.persistence.mapper.StudyPlanMapper;
+import com.shiyu.ai.education.implementation.persistence.mapper.StudyRecordMapper;
+import com.shiyu.ai.education.implementation.persistence.mapper.WrongQuestionMapper;
 import com.shiyu.ai.kernel.context.TenantId;
 
 import jakarta.annotation.Resource;
@@ -15,16 +22,35 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 负责 学生 的持久化查询、保存和删除，并维护数据访问边界。
+ * 学生档案的仓储实现，读写 edu_student 并在 StudentBO/StudentDO 间转换。
+ * 查询均限定 tenant_id，可按 id、按登录账号 user_id 取单条，或按 id 倒序分页；
+ * lockForStudentWrite 经 StudentMapper 的 FOR UPDATE 锁定学生行，返回是否锁到记录；
+ * 更新按主键整行更新（租户 id 由入参覆盖），删除以 tenant_id + id 为条件。
+ * 写入统一经 EducationWriteGuard 校验影响行数，零行即抛 IllegalStateException。
  */
 @Component
 public class StudentRepositoryImpl
         implements com.shiyu.ai.education.implementation.domain.port.repository.StudentRepository {
 
     /**
-     * 学生映射器，表示当前对象中的对应属性。
+     * edu_student 表的数据访问 Mapper。
      */
     @Resource private StudentMapper studentMapper;
+
+    /** 学生学习数据表 Mapper，仅供删除前引用校验。 */
+    @Resource private AbilityMapper abilityMapper;
+    /** 学生学习数据表 Mapper，仅供删除前引用校验。 */
+    @Resource private AchievementMapper achievementMapper;
+    /** 学生学习数据表 Mapper，仅供删除前引用校验。 */
+    @Resource private StudyRecordMapper studyRecordMapper;
+    /** 学生学习数据表 Mapper，仅供删除前引用校验。 */
+    @Resource private ReviewTaskMapper reviewTaskMapper;
+    /** 学生学习数据表 Mapper，仅供删除前引用校验。 */
+    @Resource private StudyPlanMapper studyPlanMapper;
+    /** 学生学习数据表 Mapper，仅供删除前引用校验。 */
+    @Resource private WrongQuestionMapper wrongQuestionMapper;
+    /** 学生学习数据表 Mapper，仅供删除前引用校验。 */
+    @Resource private ExamAttemptMapper examAttemptMapper;
 
     @Override
     public boolean lockForStudentWrite(TenantId tenantId, Long studentId) {
@@ -92,5 +118,43 @@ public class StudentRepositoryImpl
                 studentMapper.deleteByQuery(
                         QueryWrapper.create().eq("tenant_id", tenantId.value()).eq("id", id)),
                 "delete student");
+    }
+
+    public boolean existsReferences(TenantId tenantId, Long id) {
+        return abilityMapper.selectCountByQuery(
+                                QueryWrapper.create()
+                                        .eq("tenant_id", tenantId.value())
+                                        .eq("student_id", id))
+                        > 0
+                || achievementMapper.selectCountByQuery(
+                                QueryWrapper.create()
+                                        .eq("tenant_id", tenantId.value())
+                                        .eq("student_id", id))
+                        > 0
+                || studyRecordMapper.selectCountByQuery(
+                                QueryWrapper.create()
+                                        .eq("tenant_id", tenantId.value())
+                                        .eq("student_id", id))
+                        > 0
+                || reviewTaskMapper.selectCountByQuery(
+                                QueryWrapper.create()
+                                        .eq("tenant_id", tenantId.value())
+                                        .eq("student_id", id))
+                        > 0
+                || studyPlanMapper.selectCountByQuery(
+                                QueryWrapper.create()
+                                        .eq("tenant_id", tenantId.value())
+                                        .eq("student_id", id))
+                        > 0
+                || wrongQuestionMapper.selectCountByQuery(
+                                QueryWrapper.create()
+                                        .eq("tenant_id", tenantId.value())
+                                        .eq("student_id", id))
+                        > 0
+                || examAttemptMapper.selectCountByQuery(
+                                QueryWrapper.create()
+                                        .eq("tenant_id", tenantId.value())
+                                        .eq("student_id", id))
+                        > 0;
     }
 }

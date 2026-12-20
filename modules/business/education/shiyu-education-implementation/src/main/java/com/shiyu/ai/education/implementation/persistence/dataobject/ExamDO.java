@@ -14,7 +14,9 @@ import lombok.EqualsAndHashCode;
 import java.time.LocalDateTime;
 
 /**
- * 表示 考试 对应的持久化数据对象及其数据库字段。
+ * {@code edu_exam} 行：一场考试的定义，不含作答记录。
+ * subjectCode/grade 标识学科与年级，durationMin 为限时分钟数、totalScore 为满分，
+ * startTime/endTime 为开放窗口；大题与题目编排见 ExamSectionDO/ExamQuestionDO。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -24,49 +26,49 @@ import java.time.LocalDateTime;
 public class ExamDO extends TenantEntity {
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 主键（自增），考试标识。
      */
     @Id(keyType = KeyType.Auto)
     private Long id;
 
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 考试名称。
      */
     private String name;
     /**
-     * 类型，表示当前对象中的对应属性。
+     * 考试类型编码，取值见 ExamType（DAILY_QUIZ 随堂测验/UNIT_TEST 单元测试/MIDTERM 期中考试/FINAL 期末考试/MOCK 模拟考试/AI_GENERATED AI 组卷）。
      */
     private String type;
     /**
-     * 学科编码，表示当前对象中的对应属性。
+     * 考试所属学科编码，对应 edu_subject.code。
      */
     private String subjectCode;
     /**
-     * grade 属性，保存当前对象中的业务数据或协作依赖。
+     * 考试适用年级（数值）。
      */
     private Integer grade;
     /**
-     * durationMin 属性，保存当前对象中的业务数据或协作依赖。
+     * 考试限时（分钟）。
      */
     private Integer durationMin;
     /**
-     * totalScore 属性，保存当前对象中的业务数据或协作依赖。
+     * 试卷满分。
      */
     private Integer totalScore;
     /**
-     * 教师标识，表示当前对象中的对应属性。
+     * 出卷/负责教师标识，关联 edu_teacher，可为空（未指定负责教师）。
      */
     private Long teacherId;
     /**
-     * startTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 考试开放开始时间。
      */
     private LocalDateTime startTime;
     /**
-     * endTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 考试开放结束时间。
      */
     private LocalDateTime endTime;
     /**
-     * 创建时间，表示当前对象中的对应属性。
+     * 考试记录的创建时间。
      */
     private LocalDateTime createdAt;
 }

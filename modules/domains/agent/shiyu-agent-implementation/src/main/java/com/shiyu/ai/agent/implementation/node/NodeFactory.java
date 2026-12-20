@@ -26,19 +26,19 @@ import java.util.Map;
 @SuppressWarnings("this-escape")
 public class NodeFactory {
     /**
-     * instanceFactory 属性，保存当前对象中的业务数据或协作依赖。
+     * 按节点类型分发到对应 {@code NodeCreator} 并装配执行策略的实例工厂。
      */
     private final NodeInstanceFactory instanceFactory;
     /**
-     * nodeStore 属性，保存当前对象中的业务数据或协作依赖。
+     * 已创建节点的注册表，按节点 ID 索引，供查询与移除。
      */
     private final RegisteredNodeStore nodeStore;
 
     /**
-     * 执行 Node 相关业务操作，并维护必要的状态和协作关系。
+     * 创建节点工厂（不注入重试/超时策略，节点使用默认执行行为）。
      *
-     * @param beanNodeCreators 用于完成本次业务处理的 beanNodeCreators 参数。
-     * @param executionHistoryService 用于完成本次业务处理的 executionHistoryService 参数。
+     * @param beanNodeCreators 容器管理的节点创建器，按其声明的节点类型分发
+     * @param executionHistoryService 节点执行历史记录服务，注入每个创建出的节点
      */
     public NodeFactory(
             List<com.shiyu.ai.agent.contract.node.creator.NodeCreator> beanNodeCreators,
@@ -64,10 +64,11 @@ public class NodeFactory {
     }
 
     /**
-     * 创建或保存 Node 相关业务数据，并返回处理结果。
+     * 按配置的节点类型创建节点实例；配置带非空节点 ID 时同时注册进注册表，
+     * 可经 {@link #getNode(String)} 取回。
      *
-     * @param config 用于完成本次业务处理的 config 参数。
-     * @return 返回 Node 相关操作生成的结果数据。
+     * @param config 节点配置，其节点类型决定由哪个创建器构建
+     * @return 新创建的节点实例
      */
     public BaseNode createNode(NodeConfig config) {
         BaseNode node = instanceFactory.create(config);
@@ -78,20 +79,20 @@ public class NodeFactory {
     }
 
     /**
-     * 查询 Node 相关业务数据，并返回处理结果。
+     * 按 ID 取已注册的节点。
      *
-     * @param nodeId 用于定位node的标识。
-     * @return 返回 Node 相关操作生成的结果数据。
+     * @param nodeId 节点 ID
+     * @return 已注册的节点；未注册时返回 null
      */
     public BaseNode getNode(String nodeId) {
         return nodeStore.get(nodeId);
     }
 
     /**
-     * 删除或移除 Node 相关业务数据，并返回处理结果。
+     * 从注册表移除指定节点（不影响已持有该实例的调用方）。
      *
-     * @param nodeId 用于定位node的标识。
-     * @return 返回本次条件判断是否成立。
+     * @param nodeId 节点 ID
+     * @return 原本存在并已移除时为 true，不存在时为 false
      */
     public boolean removeNode(String nodeId) {
         boolean removed = nodeStore.remove(nodeId);
@@ -102,7 +103,7 @@ public class NodeFactory {
     }
 
     /**
-     * 删除或移除 Node 相关业务操作，并维护必要的状态和协作关系。
+     * 清空注册表中的全部节点。
      */
     public void clearNodes() {
         nodeStore.clear();
@@ -110,10 +111,12 @@ public class NodeFactory {
     }
 
     /**
-     * 创建或保存 Node 相关业务数据，并返回处理结果。
+     * 批量按配置创建节点，全部成功后才统一注册进注册表；任一创建失败时
+     * 收集全部失败原因并抛异常，此时不注册任何节点。
      *
-     * @param configs 用于完成本次业务处理的 configs 参数。
-     * @return 返回 Node 相关操作生成的结果数据。
+     * @param configs 节点配置集合，键为节点 ID（配置为 null 时以键作为 ID）
+     * @return 节点 ID 到新创建节点的映射
+     * @throws RuntimeException 存在创建失败的节点时，消息汇总各失败节点与原因
      */
     public Map<String, BaseNode> createNodes(Map<String, NodeConfig> configs) {
         Map<String, BaseNode> nodes = new HashMap<>();
@@ -144,22 +147,25 @@ public class NodeFactory {
     }
 
     /**
-     * 查询 Node 相关业务数据，并返回处理结果。
+     * 返回注册表中全部节点的快照，修改返回值不影响注册表本身。
      *
-     * @return 返回 Node 相关操作生成的结果数据。
+     * @return 节点 ID 到节点的映射快照
      */
     public Map<String, BaseNode> getAllRegisteredNodes() {
         return nodeStore.snapshot();
     }
 
     /**
-     * 创建或保存 Node 相关业务数据，并返回处理结果。
+     * 按节点类型反射实例化其配置类、填入 ID/名称/类型并经初始化回调补充
+     * 类型特有配置后创建节点，节点同时注册进注册表。
      *
-     * @param nodeType 用于完成本次业务处理的 nodeType 参数。
-     * @param nodeId 用于定位node的标识。
-     * @param nodeName 用于完成本次业务处理的 nodeName 参数。
-     * @param initializer 用于完成本次业务处理的 initializer 参数。
-     * @return 返回 Node 相关操作生成的结果数据。
+     * @param nodeType 节点类型，决定配置类与创建器；无对应创建器时抛异常
+     * @param nodeId 节点 ID
+     * @param nodeName 节点名称
+     * @param initializer 配置初始化回调，可为 null
+     * @return 新创建并已注册的节点实例
+     * @throws IllegalArgumentException 节点类型无对应创建器时
+     * @throws RuntimeException 配置类实例化或节点创建失败时
      */
     public BaseNode createNode(
             NodeType nodeType,
@@ -192,12 +198,13 @@ public class NodeFactory {
     }
 
     /**
-     * 创建或保存 Node 相关业务数据，并返回处理结果。
+     * 按节点类型以默认配置创建并注册节点，等价于初始化回调为 null 的
+     * {@link #createNode(NodeType, String, String, java.util.function.Consumer)}。
      *
-     * @param nodeType 用于完成本次业务处理的 nodeType 参数。
-     * @param nodeId 用于定位node的标识。
-     * @param nodeName 用于完成本次业务处理的 nodeName 参数。
-     * @return 返回 Node 相关操作生成的结果数据。
+     * @param nodeType 节点类型，决定配置类与创建器
+     * @param nodeId 节点 ID
+     * @param nodeName 节点名称
+     * @return 新创建并已注册的节点实例
      */
     public BaseNode createNode(NodeType nodeType, String nodeId, String nodeName) {
         return createNode(nodeType, nodeId, nodeName, null);

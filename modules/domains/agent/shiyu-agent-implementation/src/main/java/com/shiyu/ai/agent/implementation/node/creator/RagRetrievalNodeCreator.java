@@ -12,28 +12,27 @@ import com.shiyu.ai.knowledge.contract.api.KnowledgeRetrievalService;
 import org.springframework.stereotype.Component;
 
 /**
- * 根据输入配置创建 Rag Retrieval Node 相关的流程节点或业务组件。
+ * RAG 检索节点（{@link NodeType#RAG_RETRIEVAL}）的工厂：把图配置与注入的知识检索服务
+ * 组装成 {@link RagRetrievalNode}，供节点注册表按类型创建实例。
  */
 @Component
 public class RagRetrievalNodeCreator implements NodeCreator {
-    /**
-     * retrievalService 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 知识检索服务，创建节点时透传给 RagRetrievalNode 按查询召回知识片段。 */
     private final KnowledgeRetrievalService retrievalService;
 
     /**
-     * 执行 Rag Retrieval Node 相关业务操作，并维护必要的状态和协作关系。
+     * 注入知识检索服务。
      *
-     * @param retrievalService 用于完成本次业务处理的 retrievalService 参数。
+     * @param retrievalService 知识库检索服务，节点执行时用它召回与查询匹配的片段
      */
     public RagRetrievalNodeCreator(KnowledgeRetrievalService retrievalService) {
         this.retrievalService = retrievalService;
     }
 
     /**
-     * 查询 Rag Retrieval Node 相关业务数据，并返回处理结果。
+     * 返回本工厂负责的节点类型。
      *
-     * @return 返回 Rag Retrieval Node 相关操作生成的结果数据。
+     * @return 恒为 {@link NodeType#RAG_RETRIEVAL}
      */
     @Override
     public NodeType getType() {
@@ -41,10 +40,11 @@ public class RagRetrievalNodeCreator implements NodeCreator {
     }
 
     /**
-     * 创建或保存 Rag Retrieval Node 相关业务数据，并返回处理结果。
+     * 将通用配置强转为 {@link RagRetrievalConfig}，连同检索服务构建节点；
+     * 配置类型不符时抛 {@link ClassCastException}。
      *
-     * @param config 用于完成本次业务处理的 config 参数。
-     * @return 返回 Rag Retrieval Node 相关操作生成的结果数据。
+     * @param config 图中该节点的配置，须为 RagRetrievalConfig
+     * @return 新建的 RagRetrievalNode
      */
     @Override
     public BaseNode create(NodeConfig config) {

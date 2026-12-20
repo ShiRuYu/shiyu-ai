@@ -24,7 +24,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 验证 生成 Controller 相关功能、边界条件、异常路径和协作行为。
+ * 验证生成控制器：持久事件流 honoring Last-Event-ID、取消运行中生成并发出投影事件、未知与非运行生成被拒。
  */
 class GenerationControllerTest {
     private final GenerationRepository generations = mock(GenerationRepository.class);
@@ -54,7 +54,7 @@ class GenerationControllerTest {
         GenerationEvent event =
                 new GenerationEvent("g1", 2, GenerationEventType.DELTA, "hello", now);
         when(generations.find("g1", new TenantId(7), 8)).thenReturn(Optional.of(run));
-        when(generations.listEvents("g1", new TenantId(7), 2, 1000)).thenReturn(List.of(event));
+        when(generations.listEvents("g1", new TenantId(7), 8, 2, 1000)).thenReturn(List.of(event));
 
         var events = controller.stream("g1", -1, false, 1000, "2").collectList().block();
         assertTrue(events != null && events.size() == 1);

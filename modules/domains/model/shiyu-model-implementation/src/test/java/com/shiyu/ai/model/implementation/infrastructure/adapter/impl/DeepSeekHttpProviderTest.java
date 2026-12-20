@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * 验证 Deep Seek Http Provider 相关功能、边界条件、异常路径和协作行为。
+ * 验证 DeepSeek HTTP provider：仅推理内容的流式响应在完成前被拒、畸形帧或无终态事件使流失败、HTTP 错误状态与不支持的消息片段处理。
  */
 class DeepSeekHttpProviderTest {
     private HttpServer server;

@@ -23,7 +23,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.util.List;
 
 /**
- * 验证 用户 Repository Impl 相关功能、边界条件、异常路径和协作行为。
+ * 验证用户仓储分页缺租户与缺作用域参数时拒绝、身份角色查找在数据库失败后恢复过滤，并覆盖查询与持久化映射。
  */
 class UserRepositoryImplTest {
     private UserMapper users;

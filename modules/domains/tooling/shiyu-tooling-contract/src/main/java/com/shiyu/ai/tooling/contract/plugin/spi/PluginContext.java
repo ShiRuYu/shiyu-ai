@@ -3,29 +3,30 @@ package com.shiyu.ai.tooling.contract.plugin.spi;
 import java.util.Map;
 
 /**
- * 实现 插件 相关的业务处理、协作逻辑或基础设施能力。
+ * 插件启动时宿主注入的运行上下文：插件 id、其专属目录与描述符中的配置，
+ * 经 {@link Plugin#init(PluginContext)} 传入。
  */
 public class PluginContext {
 
     /**
-     * pluginId 属性，保存当前对象中的业务数据或协作依赖。
+     * 插件唯一标识，与插件清单 id 一致。
      */
     private final String pluginId;
     /**
-     * pluginDir 属性，保存当前对象中的业务数据或协作依赖。
+     * 插件安装目录的路径字符串。
      */
     private final String pluginDir;
     /**
-     * 配置，表示当前对象中的对应属性。
+     * 插件配置键值，来自清单/安装参数，插件自行解释。
      */
     private final Map<String, Object> config;
 
     /**
-     * 执行 插件 相关业务操作，并维护必要的状态和协作关系。
+     * 构造上下文；不做校验与拷贝，config 引用直接持有。
      *
-     * @param pluginId 用于定位plugin的标识。
-     * @param pluginDir 用于完成本次业务处理的 pluginDir 参数。
-     * @param config 用于完成本次业务处理的 config 参数。
+     * @param pluginId 插件唯一标识
+     * @param pluginDir 插件专属目录路径
+     * @param config 描述符中声明的插件配置
      */
     public PluginContext(String pluginId, String pluginDir, Map<String, Object> config) {
         this.pluginId = pluginId;
@@ -34,27 +35,27 @@ public class PluginContext {
     }
 
     /**
-     * 查询 插件 相关业务数据，并返回处理结果。
+     * 插件唯一标识。
      *
-     * @return 返回 插件 相关操作生成的结果数据。
+     * @return 插件 id
      */
     public String getPluginId() {
         return pluginId;
     }
 
     /**
-     * 查询 插件 相关业务数据，并返回处理结果。
+     * 插件专属目录路径。
      *
-     * @return 返回 插件 相关操作生成的结果数据。
+     * @return 插件目录
      */
     public String getPluginDir() {
         return pluginDir;
     }
 
     /**
-     * 查询 插件 相关业务数据，并返回处理结果。
+     * 描述符中声明的插件配置（构造时传入的引用，未做拷贝）。
      *
-     * @return 返回 插件 相关操作生成的结果数据。
+     * @return 插件配置
      */
     public Map<String, Object> getConfig() {
         return config;

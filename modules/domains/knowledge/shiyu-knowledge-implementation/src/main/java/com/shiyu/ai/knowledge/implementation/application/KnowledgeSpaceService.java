@@ -76,69 +76,86 @@ public interface KnowledgeSpaceService extends KnowledgeTenantProvisioning {
             ActorContext actor, int pageNum, int pageSize, String keyword, String domainCode);
 
     /**
-     * 创建或保存 知识 空间 相关业务数据，并返回处理结果。
+     * 创建知识空间：编码在租户内唯一（规范化为小写并替换非法字符），未填的访问/审核/绑定模式与分块参
+     * 数取默认值，创建者自动成为该空间 ADMIN 成员，并写入审计日志。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @return 返回 知识 空间 相关操作生成的结果数据。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param request 空间定义：编码、名称、领域编码、访问/审核/绑定模式、难度量表与嵌入/重排/分块配置
+     * @return 新建空间的视图
      */
     SpaceView create(ActorContext actor, CreateSpaceRequest request);
 
     /**
-     * 更新或设置 知识 空间 相关业务数据，并返回处理结果。
+     * 更新空间配置，要求 ADMIN 权限；请求中为空的字段保持原值，枚举类字段校验合法取值后规范化为大写
+     * ，并写入审计日志。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @return 返回 知识 空间 相关操作生成的结果数据。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param id 空间标识
+     * @param request 待更新字段：名称、描述、领域编码、访问/审核/绑定模式、量表、嵌入/重排/分块配置
+     * 与状态
+     * @return 更新后的空间视图
      */
     SpaceView update(ActorContext actor, Long id, UpdateSpaceRequest request);
 
     /**
-     * 删除指定业务对象或关联数据。
+     * 删除知识空间，要求 ADMIN 权限；默认空间与仍含知识点/文档的空间拒绝删除。
      *
-     * @param actor 当前操作主体上下文。
-     * @param id 目标对象标识。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param id 空间标识
      */
     void delete(ActorContext actor, Long id);
 
     /**
-     * 执行 知识 空间 相关业务数据，并返回处理结果。
+     * 列出空间的成员授权，要求 ADMIN 权限。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param spaceId 用于定位space的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param spaceId 知识空间标识
+     * @return 成员列表，每项含授权主体类型（USER/ROLE）、主体标识与空间角色
      */
     List<MemberView> members(ActorContext actor, Long spaceId);
 
     /**
-     * 执行 知识 空间 相关业务操作，并维护必要的状态和协作关系。
+     * 全量替换空间成员授权，要求 ADMIN 权限；主体类型仅 USER/ROLE，角色须为合法 SpaceRole，且替换后
+     * 至少保留一名 ADMIN，否则拒绝；成功后写入审计日志。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param spaceId 用于定位space的标识。
-     * @param members 用于完成本次业务处理的 members 参数。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param spaceId 知识空间标识
+     * @param members 替换后的成员列表，为空视为清空并因无管理员被拒绝
      */
     void replaceMembers(ActorContext actor, Long spaceId, List<MemberRequest> members);
 
     /**
-     * 获取并校验 知识 空间 相关业务操作，并维护必要的状态和协作关系。
+     * 校验操作者对空间的最低角色：平台管理员直接放行；TENANT 访问模式的空间对租户内成员开放 VIEWER；
+     * 其余情况按用户或当前角色的成员授权判断，角色等级须不低于 minimumRole。空间不存在或无权时抛业务
+     * 异常。
      *
-     * @param spaceId 用于定位space的标识。
-     * @param minimumRole 用于完成本次业务处理的 minimumRole 参数。
-     * @param context 当前操作主体上下文，用于确定租户、用户和访问权限。
+     * @param spaceId 知识空间标识
+     * @param minimumRole 要求的最低空间角色（VIEWER<REVIEWER<EDITOR<ADMIN）
+     * @param context 操作者上下文，含租户、用户、当前角色与平台管理员标记
      */
     void requireAccess(Long spaceId, SpaceRole minimumRole, ActorContext context);
 
     /**
-     * 执行 知识 空间 相关业务数据，并返回处理结果。
+     * 列出当前租户内操作者可查看（VIEWER）的全部启用空间，无权空间被过滤掉。
      *
-     * @param context 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param context 操作者上下文，含租户与用户身份
+     * @return 可访问空间的视图列表
      */
     List<SpaceView> accessibleSpaces(ActorContext context);
 
     /**
-     * 定义 空间 角色 可用的枚举值及其业务语义。
+     * 求操作者可查看（VIEWER）的空间标识集合，供分页查询在数据库层按集合过滤：
+     * 平台管理员返回 null 表示不限定；其余为 TENANT 模式空间与成员授权空间的并集，
+     * 无可见空间时为空列表。
+     *
+     * @param context 操作者上下文，含租户、用户、当前角色与平台管理员标记
+     * @return 可见空间标识列表；平台管理员为 null
+     */
+    List<Long> visibleSpaceIds(ActorContext context);
+
+    /**
+     * 空间角色等级：VIEWER(1) 查看、REVIEWER(2) 审核、EDITOR(3) 编辑、ADMIN(4) 管理，高等级覆盖低等
+     * 级权限。
      */
     enum SpaceRole {
         VIEWER(1),
@@ -147,7 +164,7 @@ public interface KnowledgeSpaceService extends KnowledgeTenantProvisioning {
         ADMIN(4);
 
         /**
-         * rank 属性，保存当前对象中的业务数据或协作依赖。
+         * 角色等级数值，越大权限越高，用于 includes 的覆盖判断。
          */
         private final int rank;
 
@@ -156,10 +173,10 @@ public interface KnowledgeSpaceService extends KnowledgeTenantProvisioning {
         }
 
         /**
-         * 执行 空间 角色 相关业务数据，并返回处理结果。
+         * 判断本角色等级是否覆盖所要求角色，即 rank 不低于 required 的 rank。
          *
-         * @param required 用于完成本次业务处理的 required 参数。
-         * @return 返回本次条件判断是否成立。
+         * @param required 要求的最低角色
+         * @return 覆盖时为 true
          */
         public boolean includes(SpaceRole required) {
             return rank >= required.rank;
@@ -167,7 +184,8 @@ public interface KnowledgeSpaceService extends KnowledgeTenantProvisioning {
     }
 
     /**
-     * 封装 空间 View 相关的不可变数据及其字段约束。
+     * 空间视图：标识、编码与领域、名称描述、访问/审核/绑定模式、难度量表、嵌入/重排/分块配置、活动索
+     * 引版本、状态与时间戳。
      */
     record SpaceView(
             Long id,
@@ -190,13 +208,13 @@ public interface KnowledgeSpaceService extends KnowledgeTenantProvisioning {
             LocalDateTime updateTime) {}
 
     /**
-     * 封装 Member View 相关的不可变数据及其字段约束。
+     * 空间成员视图：授权记录标识、空间标识、主体类型（USER/ROLE）、主体标识与空间角色。
      */
     record MemberView(
             Long id, Long spaceId, String principalType, Long principalId, String spaceRole) {}
 
     /**
-     * 封装 Difficulty Scale View 相关的不可变数据及其字段约束。
+     * 难度量表视图：量表标识、编码、名称描述、等级数与各等级定义。
      */
     record DifficultyScaleView(
             Long id,
@@ -207,12 +225,13 @@ public interface KnowledgeSpaceService extends KnowledgeTenantProvisioning {
             List<DifficultyLevelView> levels) {}
 
     /**
-     * 封装 Difficulty Level View 相关的不可变数据及其字段约束。
+     * 难度等级定义：等级数值、标签与说明。
      */
     record DifficultyLevelView(Integer level, String label, String description) {}
 
     /**
-     * 封装 Create 空间 相关的不可变数据及其字段约束。
+     * 创建空间请求：编码与名称必填，领域、访问/审核/绑定模式、量表与嵌入/重排/分块参数可选（分块大小
+     * 100~4000、重叠 0~1000）。
      */
     record CreateSpaceRequest(
             @NotBlank String code,
@@ -249,7 +268,7 @@ public interface KnowledgeSpaceService extends KnowledgeTenantProvisioning {
             Integer status) {}
 
     /**
-     * 封装 Member 相关的不可变数据及其字段约束。
+     * 成员授权请求项：主体类型（USER/ROLE）、主体标识与空间角色，均必填。
      */
     record MemberRequest(
             @NotBlank String principalType,

@@ -13,37 +13,39 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 /**
- * 提供 Execution History 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 执行历史记录实现：执行开始时插入一条运行中记录并返回生成的执行标识，
+ * 结束时回填输出、终态、错误信息与耗时。
  */
 @Slf4j
 @Service
 public class ExecutionHistoryServiceImpl implements ExecutionHistoryService {
 
     /**
-     * agentExecutionRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * Agent 执行记录仓储，开始时插入、结束时按执行标识更新。
      */
     private final AgentExecutionRepository agentExecutionRepository;
 
     /**
-     * 执行 Execution History 相关业务操作，并维护必要的状态和协作关系。
+     * 注入执行记录仓储。
      *
-     * @param agentExecutionRepository 用于完成本次业务处理的 agentExecutionRepository 参数。
+     * @param agentExecutionRepository Agent 执行记录仓储
      */
     public ExecutionHistoryServiceImpl(AgentExecutionRepository agentExecutionRepository) {
         this.agentExecutionRepository = agentExecutionRepository;
     }
 
     /**
-     * 执行 Execution History 相关业务数据，并返回处理结果。
+     * 插入一条运行中（RUNNING）的执行记录：执行标识为去连字符的 UUID，租户与用户取自 actor，
+     * 开始与创建时间取当前时刻。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param agentId 用于定位agent的标识。
-     * @param version 用于完成本次业务处理的 version 参数。
-     * @param sessionId 用于定位session的标识。
-     * @param nodeId 用于定位node的标识。
-     * @param nodeType 用于完成本次业务处理的 nodeType 参数。
-     * @param inputData 用于完成本次业务处理的 inputData 参数。
-     * @return 返回 Execution History 相关操作生成的结果数据。
+     * @param actor 调用方上下文，提供租户与用户标识
+     * @param agentId 执行的 Agent 业务标识
+     * @param version 执行所用的 Agent 版本号
+     * @param sessionId 会话标识
+     * @param nodeId 起始或当前节点标识
+     * @param nodeType 节点类型
+     * @param inputData 执行输入原文
+     * @return 生成的执行标识，后续 completeExecution 以它定位记录
      */
     @Override
     public String startExecution(
@@ -75,13 +77,14 @@ public class ExecutionHistoryServiceImpl implements ExecutionHistoryService {
     }
 
     /**
-     * 执行 Execution History 相关业务操作，并维护必要的状态和协作关系。
+     * 回填执行结果：按租户与执行标识定位记录，不存在时抛错；写入输出、状态与错误信息，
+     * 结束时间取当前时刻，耗时为结束减开始的毫秒数。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param executionId 用于定位execution的标识。
-     * @param outputData 用于完成本次业务处理的 outputData 参数。
-     * @param status 用于完成本次业务处理的 status 参数。
-     * @param errorMessage 用于完成本次业务处理的 errorMessage 参数。
+     * @param actor 调用方上下文，取其租户限定记录范围
+     * @param executionId startExecution 返回的执行标识
+     * @param outputData 执行输出原文，失败时可为空
+     * @param status 终态状态码，由调用方按执行结果给出
+     * @param errorMessage 失败原因，成功时为空
      */
     @Override
     public void completeExecution(

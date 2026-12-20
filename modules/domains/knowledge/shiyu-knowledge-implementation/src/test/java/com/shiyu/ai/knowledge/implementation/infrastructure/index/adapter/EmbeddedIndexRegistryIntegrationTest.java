@@ -46,7 +46,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * 验证 Embedded 索引 Registry Integration 相关功能、边界条件、异常路径和协作行为。
+ * 以真实向量提供方验证版本化索引构建与检索、旧版本清理失败时保留已激活索引，以及不同空间重建不共用全局锁。
  */
 class EmbeddedIndexRegistryIntegrationTest {
 

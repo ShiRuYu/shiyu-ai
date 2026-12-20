@@ -16,7 +16,9 @@ import java.net.URI;
 import java.util.List;
 
 /**
- * 校验或约束 Business Module Access 相关的请求、状态和访问规则。
+ * 业务模块租户授权拦截：请求路径命中某已装配模块的路由前缀时，要求当前租户已启用该模块，
+ * 否则写 403 统一结果体并拦截；非 REQUEST 派发、OPTIONS 与不属于任何模块的路径直接放行，
+ * 无租户上下文或授权契约缺失时按未启用处理（fail-closed）。
  */
 public final class BusinessModuleAccessInterceptor implements HandlerInterceptor {
 

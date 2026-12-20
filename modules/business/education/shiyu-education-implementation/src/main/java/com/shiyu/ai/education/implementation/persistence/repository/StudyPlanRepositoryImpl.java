@@ -14,7 +14,10 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 负责 Study Plan 的持久化查询、保存和删除，并维护数据访问边界。
+ * 学习计划的仓储实现，读写 edu_study_plan 并在 StudyPlanBO/StudyPlanDO 间转换。
+ * 查询均限定 tenant_id：按 id 取单条、按学生取全部（按 create_time 倒序）、
+ * 取进行中计划（status=0）；更新与删除以 tenant_id + id 为条件。
+ * 写入统一经 EducationWriteGuard 校验影响行数，零行即抛 IllegalStateException。
  */
 @Component
 public class StudyPlanRepositoryImpl
@@ -22,7 +25,7 @@ public class StudyPlanRepositoryImpl
                 .StudyPlanRepository {
 
     /**
-     * studyPlanMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * edu_study_plan 表的数据访问 Mapper。
      */
     @Resource private StudyPlanMapper studyPlanMapper;
 

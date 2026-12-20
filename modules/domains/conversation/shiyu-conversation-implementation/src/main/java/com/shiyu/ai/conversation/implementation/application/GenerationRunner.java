@@ -28,7 +28,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * 编排 生成 所属应用流程的输入、协作和业务结果。
+ * 启动一次已创建的生成并驱动其流式执行直至终态，维护本机活跃运行注册表。
  *
  * <p>本类只保留启动编排与运行注册：输入准备、runtime 链接、配额心跳、流事件处理与终态收尾分别由
  * {@link GenerationInputPreparer}、{@link GenerationRuntimeLinker}、
@@ -37,35 +37,21 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 @Service
 public class GenerationRunner {
-    /**
-     * chatEngine 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 模型聊天引擎，负责流式生成。 */
     private final ChatEngine chatEngine;
-    /**
-     * generations 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 生成仓储，负责生成记录与事件落库。 */
     private final GenerationRepository generations;
-    /**
-     * conversations 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 会话仓储，负责消息与活跃叶维护。 */
     private final ConversationRepository conversations;
-    /**
-     * usageSink 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 用量汇聚端口，终态时记录实际用量。 */
     private final GenerationUsageSink usageSink;
-    /**
-     * admission 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 配额准入端口，启动前预留、运行中续期。 */
     private final GenerationAdmission admission;
-    /**
-     * runtime 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** Agent runtime 端口，可为空表示不链接 runtime 运行记录。 */
     private final AiRuntimePort runtime;
     private final GenerationPostProcessingService postProcessing;
     private final ScheduledExecutorService scheduler;
-    /**
-     * 提示词服务，表示当前对象中的对应属性。
-     */
+    /** 提示词组装服务，启动前据此准备模型输入。 */
     private final ConversationPromptService promptService;
     private final GenerationInputPreparer inputPreparer;
     private final GenerationRuntimeLinker runtimeLinker;
@@ -209,11 +195,16 @@ public class GenerationRunner {
     }
 
     /**
-     * 执行 生成 相关业务操作，并维护必要的状态和协作关系。
+     * 启动一次生成：准备模型输入、预留配额并挂续期心跳、以乐观锁把记录推进到 RUNNING
+     * 并落 STARTED 事件、链接 runtime 运行记录，最后订阅模型流异步推进至终态。
      *
-     * @param created 用于完成本次业务处理的 created 参数。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
+     * <p>同一生成重复启动（本机已注册或版本推进失败）抛 IllegalStateException；配额预留
+     * 失败时注销注册后原样抛出，由调用方回滚已创建的记录；启动落库前预留已丢失则直接
+     * 以 QUOTA_RESERVATION_EXPIRED 落失败终态，不再调用模型。
+     *
+     * @param created 已创建（CREATED 状态）的生成记录
+     * @param tenantId 生成所属租户
+     * @param ownerUserId 会话所有者
      */
     public void start(GenerationRun created, TenantId tenantId, long ownerUserId) {
         Objects.requireNonNull(tenantId, "tenantId");

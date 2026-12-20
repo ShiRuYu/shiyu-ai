@@ -27,7 +27,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 验证 会话 Exchange Codec 相关功能、边界条件、异常路径和协作行为。
+ * 验证会话交换编解码：JSONL/Markdown 文本片段往返、内容片段导入与空白忽略、导入默认值与角色边界、角色卡 JSON 与 PNG 元数据往返。
  */
 class ConversationExchangeCodecTest {
 

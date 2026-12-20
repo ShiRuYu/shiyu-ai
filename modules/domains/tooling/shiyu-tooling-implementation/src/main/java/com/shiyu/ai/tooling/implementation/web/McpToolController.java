@@ -19,7 +19,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 处理 Mcp 工具 相关的 Web 请求，并将请求转换为应用服务调用。
+ * MCP 工具市场 HTTP 接口（{@code /api/tooling/tools/mcp}）：列表、详情、分类与
+ * 统计读工具注册表，执行走 {@link ToolService}；各接口以 Sa-Token 权限码
+ * {@code tool:mcp:*} 把关，需要审批的工具拒绝经 HTTP 直接执行。
  */
 @Slf4j
 @Tag(name = "MCP 工具市场", description = "MCP Tool Marketplace")
@@ -27,20 +29,16 @@ import java.util.Set;
 @RequestMapping("/api/tooling/tools/mcp")
 public class McpToolController {
 
-    /**
-     * registry 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 工具描述符注册表，列表/详情/分类/统计的数据来源。 */
     private final McpToolRegistry registry;
-    /**
-     * toolService 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 工具执行服务，负责审批判定与实际执行。 */
     private final ToolService toolService;
 
     /**
-     * 执行 Mcp 工具 相关业务操作，并维护必要的状态和协作关系。
+     * 注入工具注册表与执行服务：读接口查注册表，执行接口走执行服务做审批判定。
      *
-     * @param registry 用于完成本次业务处理的 registry 参数。
-     * @param toolService 用于完成本次业务处理的 toolService 参数。
+     * @param registry 工具描述符注册表
+     * @param toolService 工具执行服务
      */
     public McpToolController(McpToolRegistry registry, ToolService toolService) {
         this.registry = registry;
@@ -48,13 +46,13 @@ public class McpToolController {
     }
 
     /**
-     * {@code listTools} 查询并返回当前操作所需的数据。
+     * 列出工具。筛选为单选而非组合，优先级 keyword &gt; category &gt; tag，
+     * 三者均为空时返回全部；keyword 对名称、描述、标签做不区分大小写的包含匹配。
      *
-     * @param category 参数值，用于执行当前操作。
-     * @param tag 参数值，用于执行当前操作。
-     * @param keyword 参数值，用于执行当前操作。
-     *
-     * @return 返回当前操作产生的结果。
+     * @param category 工具分类，可空
+     * @param tag 检索标签，可空
+     * @param keyword 搜索关键词，可空
+     * @return 符合筛选条件的工具描述列表
      */
     @Operation(summary = "列出所有工具")
     @SaCheckPermission("tool:mcp:list")
@@ -77,9 +75,10 @@ public class McpToolController {
     }
 
     /**
-     * 执行 Mcp 工具 相关业务操作，并维护必要的状态和协作关系。
+     * 按名称查询工具详情。
      *
-     * @param summary 用于完成本次业务处理的 summary 参数。
+     * @param name 工具名称
+     * @return 工具描述；未注册时返回失败结果「工具不存在」
      */
     @Operation(summary = "获取工具详情")
     @SaCheckPermission("tool:mcp:detail")
@@ -93,12 +92,12 @@ public class McpToolController {
     }
 
     /**
-     * {@code executeTool} 执行当前模块定义的业务流程。
+     * 经 HTTP 执行工具。未注册直接失败；需要审批的工具（非内置）在此 fail-closed
+     * 拒绝，提示改走 Agent 审批流程；执行失败只回通用提示，不透传内部错误信息。
      *
-     * @param name 参数值，用于执行当前操作。
-     * @param params 参数值，用于执行当前操作。
-     *
-     * @return 返回当前操作产生的结果。
+     * @param name 工具名称
+     * @param params 工具参数，可空
+     * @return 执行结果值；工具不存在、需审批或执行失败时返回失败结果
      */
     @Operation(summary = "执行工具")
     @SaCheckPermission("tool:mcp:execute")
@@ -127,9 +126,9 @@ public class McpToolController {
     }
 
     /**
-     * 执行 Mcp 工具 相关业务操作，并维护必要的状态和协作关系。
+     * 获取注册表中出现过的全部分类。
      *
-     * @param summary 用于完成本次业务处理的 summary 参数。
+     * @return 分类名称集合
      */
     @Operation(summary = "获取工具分类")
     @SaCheckPermission("tool:mcp:categories")
@@ -139,9 +138,10 @@ public class McpToolController {
     }
 
     /**
-     * 执行 Mcp 工具 相关业务操作，并维护必要的状态和协作关系。
+     * 获取工具统计：{@code totalTools} 为已注册工具总数，
+     * {@code categories} 为分类个数。
      *
-     * @param summary 用于完成本次业务处理的 summary 参数。
+     * @return 含 totalTools 与 categories 两项的统计 Map
      */
     @Operation(summary = "获取工具统计")
     @SaCheckPermission("tool:mcp:stats")

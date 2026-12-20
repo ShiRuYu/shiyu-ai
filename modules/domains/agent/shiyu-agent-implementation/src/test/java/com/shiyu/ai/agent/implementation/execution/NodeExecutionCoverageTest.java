@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 Node Execution Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 验证 NodeExecution 记录成功执行与重试次数，并区分启动前与启动后失败。
  */
 class NodeExecutionCoverageTest {
     @Test

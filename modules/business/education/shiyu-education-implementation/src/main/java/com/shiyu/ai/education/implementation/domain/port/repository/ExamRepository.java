@@ -8,15 +8,15 @@ import java.util.List;
 import java.time.LocalDateTime;
 
 /**
- * 负责 考试 的持久化查询、保存和删除，并维护数据访问边界。
+ * 考试的存取端口：管理端分页与筛选、学生端可参加考试分页（已发布且在开放时间窗内），及增删改。
  */
 public interface ExamRepository {
     /**
-     * 查询 考试 相关业务数据，并返回处理结果。
+     * 按主键取未删除的考试；已删除的考试查不到。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 考试 相关操作生成的结果数据。
+     * @param tenantId 考试所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param id 考试主键。
+     * @return 命中的考试；该租户下不存在时返回 null。
      */
     ExamBO selectById(TenantId tenantId, Long id);
 
@@ -24,12 +24,12 @@ public interface ExamRepository {
     List<ExamBO> selectByIds(TenantId tenantId, List<Long> ids);
 
     /**
-     * 查询 考试 相关业务数据，并返回处理结果。
+     * 管理端分页列出考试，按主键倒序，不按 status 过滤，草稿与已结束考试也在内。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param pageNum 用于完成本次业务处理的 pageNum 参数。
-     * @param pageSize 每页返回的数据数量。
-     * @return 返回 考试 相关操作生成的结果数据。
+     * @param tenantId 考试所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param pageNum 页码，从 1 开始。
+     * @param pageSize 每页条数。
+     * @return 当页考试列表与符合条件的总条数。
      */
     PageData<ExamBO> selectPage(TenantId tenantId, int pageNum, int pageSize);
 
@@ -38,57 +38,56 @@ public interface ExamRepository {
             LocalDateTime now, int pageNum, int pageSize);
 
     /**
-     * 查询 考试 相关业务数据，并返回处理结果。
+     * 按学科编码列出考试，不限年级与 status。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param subjectCode 用于完成本次业务处理的 subjectCode 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 考试所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param subjectCode 学科编码。
+     * @return 考试列表；无匹配时返回空列表。
      */
     List<ExamBO> selectBySubjectCode(TenantId tenantId, String subjectCode);
 
     /**
-     * 查询 考试 相关业务数据，并返回处理结果。
+     * 列出某教师负责（出卷）的全部考试，不限 status。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param teacherId 用于定位teacher的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 考试所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param teacherId 教师。
+     * @return 考试列表；该教师无考试时返回空列表。
      */
     List<ExamBO> selectByTeacherId(TenantId tenantId, Long teacherId);
 
     /**
-     * 根据条件查询并返回所需数据。
+     * 列出该租户的全部考试，无排序约定。
      *
-     * @param tenantId 租户标识。
-     *
-     * @return 符合条件的结果集合。
+     * @param tenantId 考试所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @return 考试列表；无考试时返回空列表。
      */
     List<ExamBO> selectAll(TenantId tenantId);
 
     /**
-     * 创建或保存 考试 相关业务数据，并返回处理结果。
+     * 新增一条考试记录，租户以 tenantId 为准写入。
+     * 新增时删除标志置为未删除。成功后把数据库生成的主键回填到 entity.id；影响 0 行时抛 IllegalStateException。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param entity 用于完成本次业务处理的 entity 参数。
-     * @return 返回 考试 相关操作生成的结果数据。
+     * @param tenantId 考试所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param entity 待新增的考试，主键无需预填。
+     * @return 影响行数，正常为 1。
      */
     int insert(TenantId tenantId, ExamBO entity);
 
     /**
-     * 更新或设置 考试 相关业务数据，并返回处理结果。
+     * 按租户与 entity.id 定位并更新考试字段。记录不存在或不属于该租户时影响 0 行并抛 IllegalStateException。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param entity 用于完成本次业务处理的 entity 参数。
-     * @return 返回 考试 相关操作生成的结果数据。
+     * @param tenantId 考试所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param entity 待更新的考试，id 必须指向已有记录。
+     * @return 影响行数，正常为 1。
      */
     int update(TenantId tenantId, ExamBO entity);
 
     /**
-     * 删除指定业务对象或关联数据。
+     * 删除该租户下 id 对应的考试。记录不存在或不属于该租户时影响 0 行并抛 IllegalStateException。
      *
-     * @param tenantId 租户标识。
-     * @param id 目标对象标识。
-     *
-     * @return 操作影响的记录数或状态码。
+     * @param tenantId 考试所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param id 待删除的考试主键。
+     * @return 影响行数，正常为 1。
      */
     int deleteById(TenantId tenantId, Long id);
 }

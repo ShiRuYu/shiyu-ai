@@ -23,24 +23,26 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 负责 Menu 的持久化查询、保存和删除，并维护数据访问边界。
+ * 菜单仓储实现：经 MenuMapper 按租户与节点类型查菜单（分页、全量、按类型、排除某类型、按父节点、按 ID），
+ * 新增/更新菜单，删除时连同子树一并清理；名称与路径的租户内唯一性校验在此完成，
+ * 用户可见菜单则叠加角色-菜单与租户-菜单两层范围过滤。
  */
 @Component
 public class MenuRepositoryImpl
         implements com.shiyu.ai.iam.implementation.port.repository.MenuRepository {
 
     /**
-     * menuMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * 菜单表 MyBatis 映射器。
      */
     @Resource private MenuMapper menuMapper;
 
     /**
-     * roleScopeMenuMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * 角色-菜单关系表 MyBatis 映射器。
      */
     @Resource private RoleScopeMenuMapper roleScopeMenuMapper;
 
     /**
-     * tenantMenuMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * 租户-菜单关系表 MyBatis 映射器。
      */
     @Resource private TenantMenuMapper tenantMenuMapper;
 

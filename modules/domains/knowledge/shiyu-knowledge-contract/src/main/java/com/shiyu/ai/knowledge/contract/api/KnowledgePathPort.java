@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 定义 知识 Path 领域与外部能力交互的端口契约。
+ * 跨域只读查询学习路径与未掌握前置知识的端口；actor 限定租户与空间可见范围。
  */
 public interface KnowledgePathPort {
 

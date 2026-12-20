@@ -16,23 +16,24 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
 
 /**
- * 提供 Audit 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 审计记录入口：普通记录经事件发布器尽力投递，失败只记警告不影响业务；
+ * recordSuccessRequired 则同步写入审计仓储，与业务变更同事务提交，写失败直接抛错。
  */
 @Slf4j
 @Service
 public class AuditService {
 
     /**
-     * eventPublisher 属性，保存当前对象中的业务数据或协作依赖。
+     * 普通审计事件发布器，record 系列经它投递。
      */
     private final EventPublisher eventPublisher;
     /** 用于在业务事务中持久化审计记录的仓储。 */
     private final AuditLogRepository auditLogRepository;
 
     /**
-     * 执行 Audit 相关业务操作，并维护必要的状态和协作关系。
+     * 只装配事件发布器的构造器，此时无同步审计仓储，recordSuccessRequired 会抛错。
      *
-     * @param eventPublisher 用于完成本次业务处理的 eventPublisher 参数。
+     * @param eventPublisher 普通审计事件发布器
      */
     public AuditService(EventPublisher eventPublisher) {
         this(eventPublisher, null);
@@ -50,7 +51,9 @@ public class AuditService {
         this.auditLogRepository = auditLogRepository;
     }
 
-    /** 记录审计日志（同步） */
+    /**
+     * 组装审计事件并经发布器投递，detail 序列化为 JSON；投递异常被吞并记警告，不向调用方抛出。
+     */
     public void record(
             TenantId tenantId,
             Long userId,
@@ -84,7 +87,9 @@ public class AuditService {
         }
     }
 
-    /** 记录成功操作 */
+    /**
+     * 以 SUCCESS 结果投递审计事件，无错误信息、耗时记 0。
+     */
     public void recordSuccess(
             TenantId tenantId,
             Long userId,
@@ -137,7 +142,9 @@ public class AuditService {
                 });
     }
 
-    /** 记录失败操作 */
+    /**
+     * 以 FAILED 结果投递审计事件并带错误信息，耗时记 0。
+     */
     public void recordFailure(
             TenantId tenantId,
             Long userId,

@@ -5,24 +5,24 @@ import jakarta.validation.constraints.NotBlank;
 import lombok.Data;
 
 /**
- * 封装 Version 操作所需的请求条件和输入数据。
+ * 新建 Agent 版本（或复制版本）的请求体。新版本一律以草稿状态创建，版本号在同一 Agent 内不得重复。
  */
 @Data
 public class VersionRequest {
 
     /**
-     * versionNumber 属性，保存当前对象中的业务数据或协作依赖。
+     * 新版本号，如 v1.0.0；同一 Agent 内唯一。
      */
     @NotBlank(message = "版本号不能为空")
     private String versionNumber;
 
     /**
-     * 描述，表示当前对象中的对应属性。
+     * 版本变更说明。
      */
     private String description;
 
     /**
-     * copyFromVersionId 属性，保存当前对象中的业务数据或协作依赖。
+     * 复制来源版本的主键 ID；非空时拷贝其图配置与画布配置，来源须属于同一 Agent，为空则创建空图草稿。
      */
     private Long copyFromVersionId;
 }

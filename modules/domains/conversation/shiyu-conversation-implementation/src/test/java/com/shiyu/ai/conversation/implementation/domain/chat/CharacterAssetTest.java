@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 验证 Character Asset 相关功能、边界条件、异常路径和协作行为。
+ * 验证角色资产：PNG 字节防御性拷贝、可见性取值校验。
  */
 class CharacterAssetTest {
     @Test

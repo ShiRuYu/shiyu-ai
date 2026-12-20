@@ -10,7 +10,7 @@ import java.io.Serializable;
 import java.util.List;
 
 /**
- * 封装 Switch Context 操作向调用方返回的传输数据。
+ * 切换角色或租户后的上下文返回：刷新后的用户信息与可切换租户列表，前端据此重绘菜单与租户入口。
  */
 @Data
 @Builder
@@ -20,7 +20,7 @@ import java.util.List;
 public class SwitchContextResponse implements Serializable {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号。
      */
     @Serial private static final long serialVersionUID = 1L;
 

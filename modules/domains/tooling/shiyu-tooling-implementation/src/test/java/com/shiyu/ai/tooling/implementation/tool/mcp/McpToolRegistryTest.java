@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 验证 Mcp 工具 Registry 相关功能、边界条件、异常路径和协作行为。
+ * 验证 MCP 工具注册表索引、搜索与注销。
  */
 class McpToolRegistryTest {
 
@@ -36,6 +36,27 @@ class McpToolRegistryTest {
         assertTrue(registry.getToolsByTag("read").isEmpty());
         registry.unregister("missing");
         assertEquals(1, registry.size());
+    }
+
+    @Test
+    void searchToleratesNullTagsAndNullTextFields() {
+        McpToolRegistry registry = new McpToolRegistry();
+        registry.register(
+                new McpToolDescriptor("plain", null, "builtin", Map.of(), null, "misc", true));
+        registry.register(
+                new McpToolDescriptor(
+                        "tagged",
+                        "Has tags",
+                        "builtin",
+                        Map.of(),
+                        java.util.Arrays.asList("alpha", null),
+                        "misc",
+                        true));
+
+        assertEquals(1, registry.searchTools("plain").size());
+        assertEquals(1, registry.searchTools("alpha").size());
+        assertEquals(0, registry.searchTools("missing").size());
+        assertTrue(registry.getTool("plain").getTags().isEmpty());
     }
 
     private static McpToolDescriptor tool(

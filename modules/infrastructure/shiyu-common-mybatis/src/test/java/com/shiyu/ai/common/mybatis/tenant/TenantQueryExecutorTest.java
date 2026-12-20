@@ -10,7 +10,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 租户 Query Executor 相关功能、边界条件、异常路径和协作行为。
+ * 验证租户查询执行器：嵌套忽略租户过滤后恢复原状态、异常后也恢复过滤。
  */
 class TenantQueryExecutorTest {
 

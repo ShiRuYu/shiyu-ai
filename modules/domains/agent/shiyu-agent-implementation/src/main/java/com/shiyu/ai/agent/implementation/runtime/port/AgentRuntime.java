@@ -11,7 +11,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 定义 智能体 Runtime 相关的协作契约和调用边界。
+ * Agent 执行的对外入口：同步或流式执行（可指定版本）、暂停、恢复、取消，
+ * 以及状态与历史查询；调用方身份决定租户与属主的可见范围。
  */
 public interface AgentRuntime {
 

@@ -14,7 +14,9 @@ import lombok.EqualsAndHashCode;
 import java.time.LocalDateTime;
 
 /**
- * 表示 资源 对应的持久化数据对象及其数据库字段。
+ * {@code edu_resource} 行：一份学习资源（视频、文档等）。
+ * type 区分资源类型，url 为访问地址，sizeBytes/durationSec 为大小与时长，
+ * subjectCode/grade/difficulty 为适用范围，viewCount 为累计浏览量。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -24,57 +26,57 @@ import java.time.LocalDateTime;
 public class ResourceDO extends TenantEntity {
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 主键（自增），资源标识。
      */
     @Id(keyType = KeyType.Auto)
     private Long id;
 
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 资源名称。
      */
     private String name;
     /**
-     * 类型，表示当前对象中的对应属性。
+     * 资源类型编码：VIDEO/PDF/PPT/IMAGE/AUDIO/ANIMATION/QUIZ/EXPERIMENT/GAME。
      */
     private String type;
     /**
-     * 地址，表示当前对象中的对应属性。
+     * 资源访问地址。
      */
     private String url;
     /**
-     * sizeBytes 属性，保存当前对象中的业务数据或协作依赖。
+     * 资源文件大小（字节）。
      */
     private Long sizeBytes;
     /**
-     * durationSec 属性，保存当前对象中的业务数据或协作依赖。
+     * 资源时长（秒），音视频类资源填写。
      */
     private Integer durationSec;
     /**
-     * 学科编码，表示当前对象中的对应属性。
+     * 资源所属学科编码，对应 edu_subject.code，可为空。
      */
     private String subjectCode;
     /**
-     * grade 属性，保存当前对象中的业务数据或协作依赖。
+     * 资源适用年级（数值）。
      */
     private Integer grade;
     /**
-     * difficulty 属性，保存当前对象中的业务数据或协作依赖。
+     * 资源难度档位，数值越大越难。
      */
     private Integer difficulty;
     /**
-     * coverUrl 属性，保存当前对象中的业务数据或协作依赖。
+     * 资源封面图地址。
      */
     private String coverUrl;
     /**
-     * 描述，表示当前对象中的对应属性。
+     * 资源简介。
      */
     private String description;
     /**
-     * viewCount 属性，保存当前对象中的业务数据或协作依赖。
+     * 资源累计浏览量。
      */
     private Long viewCount;
     /**
-     * 创建时间，表示当前对象中的对应属性。
+     * 资源记录的创建时间。
      */
     private LocalDateTime createdAt;
 }

@@ -7,7 +7,7 @@ import com.shiyu.ai.agent.contract.node.*;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 Default Node Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 验证 DefaultNode 有无配置均可构建并执行。
  */
 class DefaultNodeCoverageTest {
     @Test

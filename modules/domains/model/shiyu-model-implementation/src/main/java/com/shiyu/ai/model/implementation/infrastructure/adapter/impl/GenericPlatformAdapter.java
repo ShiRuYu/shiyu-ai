@@ -14,39 +14,43 @@ import lombok.extern.slf4j.Slf4j;
 import java.time.Duration;
 
 /**
- * 将 Generic 平台 在不同层之间进行适配、转换或组装。
+ * OpenAI 兼容协议的通用平台适配器：以 OpenAiChatModel/OpenAiStreamingChatModel
+ * 连接任意兼容端点（OpenAI、OpenRouter、硅基流动等），平台差异只在代码、地址与凭据。
+ *
+ * <p>固定参数：temperature 0.7、maxTokens 4096、超时 60 秒、返回 thinking、
+ * 允许并行工具调用；流式客户端可取消。API Key 未配置时建模型返回 null。
  */
 @Slf4j
 public class GenericPlatformAdapter extends AbstractModelAdapter {
 
     /**
-     * platformType 属性，保存当前对象中的业务数据或协作依赖。
+     * 平台代码，用作 ModelManager 注册表键。
      */
     private final String platformType;
     /**
-     * baseUrl 属性，保存当前对象中的业务数据或协作依赖。
+     * OpenAI 兼容端点的 Base URL。
      */
     private final String baseUrl;
     /**
-     * apiKey 属性，保存当前对象中的业务数据或协作依赖。
+     * 平台 API Key；为空时适配器不可用。
      */
     private final String apiKey;
     /**
-     * defaultModel 属性，保存当前对象中的业务数据或协作依赖。
+     * 平台默认模型名，可为 null。
      */
     private final String defaultModel;
     /**
-     * maxRetries 属性，保存当前对象中的业务数据或协作依赖。
+     * 同步模型最大重试次数，已夹紧到 0..8。
      */
     private final int maxRetries;
 
     /**
-     * 执行 Generic 平台 相关业务操作，并维护必要的状态和协作关系。
+     * 以默认重试次数 3 创建通用适配器。
      *
-     * @param platformType 用于完成本次业务处理的 platformType 参数。
-     * @param baseUrl 用于完成本次业务处理的 baseUrl 参数。
-     * @param apiKey 用于完成本次业务处理的 apiKey 参数。
-     * @param defaultModel 用于完成本次业务处理的 defaultModel 参数。
+     * @param platformType 平台代码
+     * @param baseUrl OpenAI 兼容端点的 Base URL
+     * @param apiKey 平台 API Key
+     * @param defaultModel 平台默认模型名，可为 null
      */
     public GenericPlatformAdapter(
             String platformType, String baseUrl, String apiKey, String defaultModel) {
@@ -54,13 +58,13 @@ public class GenericPlatformAdapter extends AbstractModelAdapter {
     }
 
     /**
-     * 执行 Generic 平台 相关业务操作，并维护必要的状态和协作关系。
+     * 创建通用适配器；重试次数夹紧到 0..8，避免配置异常导致无限重试。
      *
-     * @param platformType 用于完成本次业务处理的 platformType 参数。
-     * @param baseUrl 用于完成本次业务处理的 baseUrl 参数。
-     * @param apiKey 用于完成本次业务处理的 apiKey 参数。
-     * @param defaultModel 用于完成本次业务处理的 defaultModel 参数。
-     * @param maxRetries 用于完成本次业务处理的 maxRetries 参数。
+     * @param platformType 平台代码
+     * @param baseUrl OpenAI 兼容端点的 Base URL
+     * @param apiKey 平台 API Key
+     * @param defaultModel 平台默认模型名，可为 null
+     * @param maxRetries 同步模型最大重试次数，超出 0..8 时取边界值
      */
     public GenericPlatformAdapter(
             String platformType,
@@ -77,9 +81,9 @@ public class GenericPlatformAdapter extends AbstractModelAdapter {
     }
 
     /**
-     * 查询 Generic 平台 相关业务数据，并返回处理结果。
+     * 返回构造时传入的平台代码。
      *
-     * @return 返回 Generic 平台 相关操作生成的结果数据。
+     * @return 平台代码
      */
     @Override
     public String getPlatformType() {
@@ -87,10 +91,10 @@ public class GenericPlatformAdapter extends AbstractModelAdapter {
     }
 
     /**
-     * 创建或保存 Generic 平台 相关业务数据，并返回处理结果。
+     * 用适配器自身地址与凭据构建同步 OpenAI 兼容模型（温度 0.7、maxTokens 4096、超时 60 秒）。
      *
-     * @param modelName 用于完成本次业务处理的 modelName 参数。
-     * @return 返回 Generic 平台 相关操作生成的结果数据。
+     * @param modelName 已解析的模型名
+     * @return 同步聊天模型；API Key 未配置时为 null
      */
     @Override
     protected ChatModel createChatModel(String modelName) {
@@ -113,10 +117,10 @@ public class GenericPlatformAdapter extends AbstractModelAdapter {
     }
 
     /**
-     * 创建或保存 Generic 平台 相关业务数据，并返回处理结果。
+     * 用适配器自身地址与凭据构建流式 OpenAI 兼容模型，HTTP 客户端支持取消，工具调用 id 累积拼接。
      *
-     * @param modelName 用于完成本次业务处理的 modelName 参数。
-     * @return 返回 Generic 平台 相关操作生成的结果数据。
+     * @param modelName 已解析的模型名
+     * @return 流式聊天模型；API Key 未配置时为 null
      */
     @Override
     protected StreamingChatModel createStreamingChatModel(String modelName) {
@@ -140,9 +144,9 @@ public class GenericPlatformAdapter extends AbstractModelAdapter {
     }
 
     /**
-     * 查询 Generic 平台 相关业务数据，并返回处理结果。
+     * 返回构造时传入的默认模型名。
      *
-     * @return 返回 Generic 平台 相关操作生成的结果数据。
+     * @return 默认模型名，未配置时为 null
      */
     @Override
     public String getDefaultModelName() {
@@ -150,9 +154,9 @@ public class GenericPlatformAdapter extends AbstractModelAdapter {
     }
 
     /**
-     * 校验或判断 Generic 平台 相关业务数据，并返回处理结果。
+     * API Key 已配置即视为可用（不探活端点）。
      *
-     * @return 返回本次条件判断是否成立。
+     * @return API Key 非空时为 true
      */
     @Override
     public boolean isAvailable() {
@@ -160,11 +164,11 @@ public class GenericPlatformAdapter extends AbstractModelAdapter {
     }
 
     /**
-     * 创建或保存 Generic 平台 相关业务数据，并返回处理结果。
+     * 按动态配置的地址、凭据、温度与 maxTokens 构建同步模型；配置重试次数为空时用适配器默认值，否则夹紧到 0..8。
      *
-     * @param config 用于完成本次业务处理的 config 参数。
-     * @param modelName 用于完成本次业务处理的 modelName 参数。
-     * @return 返回 Generic 平台 相关操作生成的结果数据。
+     * @param config 动态平台配置
+     * @param modelName 要创建的模型名
+     * @return 同步聊天模型；配置未带 API Key 时为 null
      */
     @Override
     protected ChatModel createChatModelWithConfig(PlatformConfig config, String modelName) {
@@ -190,11 +194,11 @@ public class GenericPlatformAdapter extends AbstractModelAdapter {
     }
 
     /**
-     * 创建或保存 Generic 平台 相关业务数据，并返回处理结果。
+     * 按动态配置的地址、凭据、温度与 maxTokens 构建流式模型，HTTP 客户端支持取消。
      *
-     * @param config 用于完成本次业务处理的 config 参数。
-     * @param modelName 用于完成本次业务处理的 modelName 参数。
-     * @return 返回 Generic 平台 相关操作生成的结果数据。
+     * @param config 动态平台配置
+     * @param modelName 要创建的模型名
+     * @return 流式聊天模型；配置未带 API Key 时为 null
      */
     @Override
     protected StreamingChatModel createStreamingChatModelWithConfig(

@@ -16,7 +16,8 @@ import org.junit.jupiter.api.Test;
 import java.time.Instant;
 
 /**
- * 验证 In 记忆 AI 应用 Repository 相关功能、边界条件、异常路径和协作行为。
+ * 验证内存版应用仓储：发布新版归档旧版、归档仅限草稿、时间戳相同时按 id 排序、租户与所有者隔离；
+ * 版本不存在、非草稿或租户不符时发布/归档返回 0 不抛错，与 JDBC 实现一致。
  */
 class InMemoryAiAppRepositoryTest {
     private static final TenantId TENANT = new TenantId(1);
@@ -63,6 +64,8 @@ class InMemoryAiAppRepositoryTest {
         assertEquals(0, repository.archiveVersion("app", "draft", TENANT));
         assertEquals(
                 "ARCHIVED", repository.findVersion("app", "draft", TENANT).orElseThrow().status());
+        assertEquals(0, repository.publishVersion("app", "draft", TENANT));
+        assertEquals(0, repository.publishVersion("app", "published", TENANT));
     }
 
     @Test
@@ -103,10 +106,10 @@ class InMemoryAiAppRepositoryTest {
         assertTrue(repository.findVersion("owned", "owned-v1", otherTenant).isEmpty());
         assertTrue(repository.versions("owned", otherTenant).isEmpty());
         assertTrue(repository.versions("other", TENANT).isEmpty());
-        assertThrows(IllegalArgumentException.class,
-                () -> repository.publishVersion("owned", "owned-v1", otherTenant));
-        assertThrows(IllegalArgumentException.class,
-                () -> repository.archiveVersion("owned", "owned-v1", otherTenant));
+        assertEquals(0, repository.publishVersion("owned", "owned-v1", otherTenant));
+        assertEquals(0, repository.archiveVersion("owned", "owned-v1", otherTenant));
+        assertEquals(0, repository.publishVersion("owned", "missing", TENANT));
+        assertEquals(0, repository.archiveVersion("owned", "missing", TENANT));
         assertEquals("DRAFT", repository.findVersion("owned", "owned-v1", TENANT)
                 .orElseThrow().status());
         assertThrows(IllegalStateException.class,

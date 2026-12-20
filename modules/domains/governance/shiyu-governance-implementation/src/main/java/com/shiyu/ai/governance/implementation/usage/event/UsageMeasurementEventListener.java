@@ -10,9 +10,9 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 /**
- * 接收并处理 用量 事件 相关事件或请求，并推进后续业务流程。
+ * 接收 in-process 模式下以 Spring 事件投递的用量信封并落库。
  *
- * <p>in-process provider 下的消费端：{@code UsageEventListener} 经
+ * <p>{@code UsageEventListener} 经
  * {@code DomainEventPublisher} 投递的信封以 Spring 事件到达这里，再调同一个
  * {@code UsageGovernance.record()} 落库。kafka provider 下不走这里（由
  * {@code UsageMeasurementKafkaConsumer} 从 Kafka 消费），outbox 行与 Kafka
@@ -21,15 +21,13 @@ import org.springframework.stereotype.Component;
 @Component
 public class UsageMeasurementEventListener {
 
-    /**
-     * usageGovernance 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 用量记账契约，信封最终经它落库。 */
     private final UsageGovernance usageGovernance;
 
     /**
-     * 执行 用量 事件 相关业务操作，并维护必要的状态和协作关系。
+     * 创建监听器。
      *
-     * @param usageGovernance 用于完成本次业务处理的 usageGovernance 参数。
+     * @param usageGovernance 用量记账契约（落库入口）。
      */
     public UsageMeasurementEventListener(UsageGovernance usageGovernance) {
         this.usageGovernance = usageGovernance;

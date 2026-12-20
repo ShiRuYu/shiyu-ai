@@ -13,31 +13,34 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * 创建或提供 Sa Permission 相关的业务组件和运行时能力。
+ * Sa-Token 权限/角色数据源：只回答当前请求 ActorContext 本人的权限，且只认其当前生效角色；
+ * loginId 与当前用户不一致、角色为空或解析异常时一律返回空集（fail-closed）。父级超级管理员
+ * 切换态下按角色在租户内取全部权限码，否则按用户与角色取。
  */
 @Component
 public class SaPermissionProvider implements StpInterface {
 
     /**
-     * authRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * IAM 权限/角色码查询仓储。
      */
     private final AuthRepository authRepository;
 
     /**
-     * 执行 Sa Permission 相关业务操作，并维护必要的状态和协作关系。
+     * 注入 IAM 权限仓储，供 Sa-Token 鉴权时回查权限码与角色码。
      *
-     * @param authRepository 用于完成本次业务处理的 authRepository 参数。
+     * @param authRepository 按用户、角色与租户查询权限码/角色码的仓储。
      */
     public SaPermissionProvider(AuthRepository authRepository) {
         this.authRepository = authRepository;
     }
 
     /**
-     * 查询 Sa Permission 相关业务数据，并返回处理结果。
+     * 返回当前用户在生效角色下的权限码：loginId 须与请求上下文用户一致且角色非空；超级管理员
+     * 切换态按角色加租户取全集，否则按用户加租户加角色取；任何异常返回空集。
      *
-     * @param loginId 用于定位login的标识。
-     * @param loginType 用于完成本次业务处理的 loginType 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param loginId Sa-Token 登录 id（用户 id 的字符串形式）。
+     * @param loginType 登录体系标识，本实现不区分。
+     * @return 权限码列表；不满足上述条件时为空列表。
      */
     @Override
     public List<String> getPermissionList(Object loginId, String loginType) {
@@ -59,11 +62,11 @@ public class SaPermissionProvider implements StpInterface {
     }
 
     /**
-     * 查询 Sa Permission 相关业务数据，并返回处理结果。
+     * 返回当前用户在当前租户下的全部角色码；loginId 与请求上下文用户不一致或解析异常时返回空集。
      *
-     * @param loginId 用于定位login的标识。
-     * @param loginType 用于完成本次业务处理的 loginType 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param loginId Sa-Token 登录 id（用户 id 的字符串形式）。
+     * @param loginType 登录体系标识，本实现不区分。
+     * @return 角色码列表；不满足上述条件时为空列表。
      */
     @Override
     public List<String> getRoleList(Object loginId, String loginType) {

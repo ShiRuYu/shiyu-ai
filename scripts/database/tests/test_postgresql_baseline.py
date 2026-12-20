@@ -27,6 +27,27 @@ class PostgreSqlBaselineTest(unittest.TestCase):
         self.assertIn('CREATE TABLE "auth_tenant"', converted)
         self.assertIn('"order" INTEGER', converted)
 
+    def test_review_task_unique_index_becomes_partial_in_postgresql(self) -> None:
+        # H2 无部分索引，源脚本以 del_flag 入键；PostgreSQL 只约束未删行，与仓储判重口径一致。
+        baseline = MODULE.convert(
+            'CREATE UNIQUE INDEX "PUBLIC"."UK_RT_TENANT_STUDENT_KNOWLEDGE_DATE" '
+            'ON "PUBLIC"."EDU_REVIEW_TASK"("TENANT_ID", "STUDENT_ID", "KNOWLEDGE_ID", '
+            '"REVIEW_DATE", "DEL_FLAG");'
+        )
+        self.assertIn(
+            'CREATE UNIQUE INDEX "uk_rt_tenant_student_knowledge_date" '
+            'ON "edu_review_task"("tenant_id", "student_id", "knowledge_id", "review_date") '
+            'WHERE "del_flag" = 0;',
+            baseline,
+        )
+        update = MODULE.convert_update(
+            'CREATE UNIQUE INDEX IF NOT EXISTS "UK_RT_TENANT_STUDENT_KNOWLEDGE_DATE"\n'
+            '    ON "EDU_REVIEW_TASK"("TENANT_ID", "STUDENT_ID", "KNOWLEDGE_ID", '
+            '"REVIEW_DATE", "DEL_FLAG");'
+        )
+        self.assertIn('WHERE "del_flag" = 0;', update)
+        self.assertNotIn('"review_date", "del_flag")', update)
+
     def test_h2_public_schema_qualifier_is_removed(self) -> None:
         converted = MODULE.convert('CREATE INDEX "PUBLIC"."IDX_X" ON "X"("ID");')
         self.assertIn('CREATE INDEX "idx_x" ON "x"("id")', converted)
@@ -79,11 +100,11 @@ CREATE CACHED TABLE "PUBLIC"."EDU_QUESTION"(
         self.assertIn('\'{"NodeType":"Start"}\'', converted)
 
     def test_postgresql_updates_match_h2_initializer_order(self) -> None:
-        initializer = (
+        registry = (
             MODULE.ROOT
-            / "modules/applications/shiyu-platform-composition/src/main/java/com/shiyu/ai/composition/database/DatabaseInitializer.java"
+            / "modules/applications/shiyu-platform-composition/src/main/java/com/shiyu/ai/composition/database/BaselineUpdateRegistry.java"
         ).read_text(encoding="utf-8")
-        h2_updates = re.findall(r'"classpath:(db/updates/[^"]+)"', initializer)
+        h2_updates = re.findall(r'"classpath:(db/updates/(?!postgresql/)[^"]+)"', registry)
         expected_updates = [
             f"db/updates/postgresql/{path.removeprefix('db/updates/')}"
             for path in h2_updates

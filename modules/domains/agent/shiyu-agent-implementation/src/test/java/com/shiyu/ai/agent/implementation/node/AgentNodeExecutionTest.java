@@ -23,11 +23,13 @@ import com.shiyu.ai.agent.implementation.node.intent.IntentNode;
 import com.shiyu.ai.agent.implementation.node.llm.LlmCallConfig;
 import com.shiyu.ai.agent.implementation.node.llm.LlmCallNode;
 import com.shiyu.ai.agent.implementation.node.memory.LongTermMemoryNode;
+import com.shiyu.ai.agent.implementation.node.memory.ShortTermMemoryConfig;
 import com.shiyu.ai.agent.implementation.node.memory.ShortTermMemoryNode;
 import com.shiyu.ai.agent.implementation.node.output.OutputFormatConfig;
 import com.shiyu.ai.agent.implementation.node.output.OutputFormatNode;
 import com.shiyu.ai.agent.implementation.node.rag.RagEnhancementConfig;
 import com.shiyu.ai.agent.implementation.node.rag.RagEnhancementNode;
+import com.shiyu.ai.agent.implementation.node.rag.RagRetrievalConfig;
 import com.shiyu.ai.agent.implementation.node.rag.RagRetrievalNode;
 import com.shiyu.ai.agent.implementation.node.tool.ToolCallConfig;
 import com.shiyu.ai.agent.implementation.node.tool.ToolCallNode;
@@ -49,6 +51,7 @@ import com.shiyu.ai.kernel.context.UserId;
 import com.shiyu.ai.knowledge.contract.api.KnowledgeRetrievalService;
 import com.shiyu.ai.knowledge.contract.model.KnowledgeCitation;
 import com.shiyu.ai.knowledge.contract.model.KnowledgeRetrievalHit;
+import com.shiyu.ai.knowledge.contract.model.KnowledgeRetrievalRequest;
 import com.shiyu.ai.knowledge.contract.model.KnowledgeRetrievalResult;
 import com.shiyu.ai.memory.contract.api.MemoryIngestionPort;
 import com.shiyu.ai.memory.contract.api.MemoryQueryPort;
@@ -74,7 +77,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * 验证 智能体 Node Execution 相关功能、边界条件、异常路径和协作行为。
+ * 验证各内置节点执行：LLM/工具/条件/RAG/转换/记忆/AgentCall/意图节点的输入映射与失败路径，高风险工具审批 fail-closed 且身份不可伪造。
  */
 class AgentNodeExecutionTest {
 
@@ -1677,6 +1680,299 @@ class AgentNodeExecutionTest {
         NodeOutput failed = invoke(call, trustedInput(Map.of()));
         assertFalse(failed.isSuccess());
         assertFalse(failed.getMsg().contains("private child detail"));
+    }
+
+    @Test
+    void shortTermMemorySlidingWindowTruncatesAndScopesByAgent() throws Exception {
+        AgentExecutionContext context = new AgentExecutionContext();
+        ShortTermMemoryNode windowed =
+                ShortTermMemoryNode.builder()
+                        .config(
+                                ShortTermMemoryConfig.builder()
+                                        .maxMessages(3)
+                                        .enableSlidingWindow(true)
+                                        .build())
+                        .memoryService(context)
+                        .build();
+        NodeOutput third = null;
+        for (int round = 1; round <= 3; round++) {
+            third =
+                    invoke(
+                            windowed,
+                            NodeInput.fromMap(
+                                    Map.of(
+                                            "sessionId", "s1",
+                                            "agentId", "agent-a",
+                                            "tenantId", 1L,
+                                            "userId", 2L,
+                                            "query", "q" + round,
+                                            "content", "a" + round)));
+        }
+        // 滑动窗口按条截取最近 3 条（提问与回复各计一条），不是最近 3 轮。
+        assertEquals(
+                "assistant: a2\nuser: q3\nassistant: a3",
+                third.getData(FieldKey.CONVERSATION_HISTORY.key(), ""));
+
+        // 同一会话换 Agent 不串扰历史。
+        NodeOutput otherAgent =
+                invoke(
+                        windowed,
+                        NodeInput.fromMap(
+                                Map.of(
+                                        "sessionId", "s1",
+                                        "agentId", "agent-b",
+                                        "tenantId", 1L,
+                                        "userId", 2L,
+                                        "query", "qb",
+                                        "content", "ab")));
+        assertEquals(
+                "user: qb\nassistant: ab",
+                otherAgent.getData(FieldKey.CONVERSATION_HISTORY.key(), ""));
+
+        // 关闭滑动窗口后不截断，maxMessages 不再限制回读条数。
+        ShortTermMemoryNode unwindowed =
+                ShortTermMemoryNode.builder()
+                        .config(
+                                ShortTermMemoryConfig.builder()
+                                        .maxMessages(2)
+                                        .enableSlidingWindow(false)
+                                        .build())
+                        .memoryService(context)
+                        .build();
+        NodeOutput all =
+                invoke(
+                        unwindowed,
+                        NodeInput.fromMap(
+                                Map.of(
+                                        "sessionId", "s1",
+                                        "agentId", "agent-a",
+                                        "tenantId", 1L,
+                                        "userId", 2L,
+                                        "query", "q4",
+                                        "content", "a4")));
+        assertEquals(
+                "user: q1\nassistant: a1\nuser: q2\nassistant: a2\n"
+                        + "user: q3\nassistant: a3\nuser: q4\nassistant: a4",
+                all.getData(FieldKey.CONVERSATION_HISTORY.key(), ""));
+    }
+
+    @Test
+    void shortTermMemoryExpiryFiltersAndPrunesOldMessages() throws Exception {
+        java.util.concurrent.atomic.AtomicLong now = new java.util.concurrent.atomic.AtomicLong(1_000_000L);
+        java.time.Clock clock =
+                new java.time.Clock() {
+                    @Override
+                    public java.time.ZoneId getZone() {
+                        return java.time.ZoneOffset.UTC;
+                    }
+
+                    @Override
+                    public java.time.Clock withZone(java.time.ZoneId zone) {
+                        return this;
+                    }
+
+                    @Override
+                    public java.time.Instant instant() {
+                        return java.time.Instant.ofEpochMilli(now.get());
+                    }
+                };
+        AgentExecutionContext context = new AgentExecutionContext(clock);
+        ShortTermMemoryNode node =
+                ShortTermMemoryNode.builder()
+                        .config(
+                                ShortTermMemoryConfig.builder()
+                                        .enableSlidingWindow(false)
+                                        .messageExpiryTime(1000L)
+                                        .build())
+                        .memoryService(context)
+                        .build();
+        java.util.function.Function<String, NodeOutput> round =
+                suffix -> {
+                    try {
+                        return invoke(
+                                node,
+                                NodeInput.fromMap(
+                                        Map.of(
+                                                "sessionId", "s1",
+                                                "agentId", "agent-a",
+                                                "tenantId", 1L,
+                                                "userId", 2L,
+                                                "query", "q" + suffix,
+                                                "content", "a" + suffix)));
+                    } catch (Exception e) {
+                        throw new IllegalStateException(e);
+                    }
+                };
+
+        assertEquals(
+                "user: q1\nassistant: a1",
+                round.apply("1").getData(FieldKey.CONVERSATION_HISTORY.key(), ""));
+        // 存活时长内：旧消息保留。
+        now.addAndGet(500L);
+        assertEquals(
+                "user: q1\nassistant: a1\nuser: q2\nassistant: a2",
+                round.apply("2").getData(FieldKey.CONVERSATION_HISTORY.key(), ""));
+        // 超过 messageExpiryTime：q1/a1 与 q2/a2 均过期被过滤，只剩本轮。
+        now.addAndGet(1500L);
+        assertEquals(
+                "user: q3\nassistant: a3",
+                round.apply("3").getData(FieldKey.CONVERSATION_HISTORY.key(), ""));
+        // 过期消息已从存储清理：放宽过期配置回读也不再出现。
+        ShortTermMemoryNode noExpiry =
+                ShortTermMemoryNode.builder()
+                        .config(
+                                ShortTermMemoryConfig.builder()
+                                        .enableSlidingWindow(false)
+                                        .messageExpiryTime(0L)
+                                        .build())
+                        .memoryService(context)
+                        .build();
+        now.addAndGet(60_000L);
+        NodeOutput kept =
+                invoke(
+                        noExpiry,
+                        NodeInput.fromMap(
+                                Map.of(
+                                        "sessionId", "s1",
+                                        "agentId", "agent-a",
+                                        "tenantId", 1L,
+                                        "userId", 2L,
+                                        "query", "q4",
+                                        "content", "a4")));
+        assertEquals(
+                "user: q3\nassistant: a3\nuser: q4\nassistant: a4",
+                kept.getData(FieldKey.CONVERSATION_HISTORY.key(), ""));
+    }
+
+    @Test
+    void ragRetrievalRerankTopKCapsRequestedTopK() throws Exception {
+        ActorContext actor = new ActorContext(new TenantId(1L), new UserId(2L), false);
+        AtomicReference<KnowledgeRetrievalRequest> captured = new AtomicReference<>();
+        KnowledgeRetrievalService retrieval = mock(KnowledgeRetrievalService.class);
+        when(retrieval.retrieve(any()))
+                .thenAnswer(
+                        invocation -> {
+                            captured.set(invocation.getArgument(0));
+                            return new KnowledgeRetrievalResult(
+                                    true, List.of(), List.of(), "", null);
+                        });
+
+        // 启用重排且 rerankTopK 小于 topK：请求 topK 被截到 rerankTopK，候选池不缩小。
+        invokeRag(retrieval, actor, 20, 5, true, 2);
+        assertEquals(2, captured.get().topK());
+        assertEquals(20, captured.get().candidateTopK());
+
+        // rerankTopK 大于 topK 时最终数量仍由 topK 决定。
+        invokeRag(retrieval, actor, 20, 5, true, 10);
+        assertEquals(5, captured.get().topK());
+
+        // 关闭重排时 rerankTopK 不生效。
+        invokeRag(retrieval, actor, 20, 5, false, 2);
+        assertEquals(5, captured.get().topK());
+
+        // rerankTopK 为 null 时不截断。
+        invokeRag(retrieval, actor, 20, 5, true, null);
+        assertEquals(5, captured.get().topK());
+
+        // topK 大于候选数时，截断后候选数仍抬到原 topK，保持重排前召回池。
+        invokeRag(retrieval, actor, 20, 50, true, 5);
+        assertEquals(5, captured.get().topK());
+        assertEquals(50, captured.get().candidateTopK());
+    }
+
+    private static void invokeRag(
+            KnowledgeRetrievalService retrieval,
+            ActorContext actor,
+            int candidateTopK,
+            int topK,
+            boolean enableRerank,
+            Integer rerankTopK)
+            throws Exception {
+        RagRetrievalNode node =
+                RagRetrievalNode.builder()
+                        .config(
+                                RagRetrievalConfig.builder()
+                                        .candidateTopK(candidateTopK)
+                                        .topK(topK)
+                                        .enableRerank(enableRerank)
+                                        .rerankTopK(rerankTopK)
+                                        .build())
+                        .retrievalService(retrieval)
+                        .build();
+        assertTrue(
+                invoke(
+                                node,
+                                NodeInput.fromMap(
+                                        Map.of(
+                                                "query", "q",
+                                                "__knowledgeAccessContext", actor)))
+                        .isSuccess());
+    }
+
+    @Test
+    void toolCallNodeDoesNotDeclareResultCache() {
+        ToolCallNode node =
+                ToolCallNode.builder()
+                        .config(ToolCallConfig.builder().toolName("search").build())
+                        .toolService(mock(ToolService.class))
+                        .build();
+        // 工具无只读/幂等标记，结果不缓存：节点声明与注册表字段均不再提供 enableCache。
+        assertTrue(
+                node.getRequiredInputs().stream().noneMatch(p -> p.name().equals("enableCache")));
+        assertTrue(
+                NodeTypeRegistry.fieldMetas(NodeType.TOOL_CALL).stream()
+                        .noneMatch(field -> field.getKey().equals("enableCache")));
+    }
+
+    @Test
+    void outputFormatTextAndPlainTextAreEquivalent() throws Exception {
+        for (String format : List.of("TEXT", "PLAIN_TEXT")) {
+            OutputFormatNode raw =
+                    OutputFormatNode.builder()
+                            .config(OutputFormatConfig.builder().outputFormat(format).build())
+                            .build();
+            assertEquals(
+                    "  hello   world ",
+                    invoke(raw, NodeInput.fromMap(Map.of("content", "  hello   world ")))
+                            .getData(FieldKey.FORMATTED_CONTENT.key(), null),
+                    format);
+
+            OutputFormatNode pretty =
+                    OutputFormatNode.builder()
+                            .config(
+                                    OutputFormatConfig.builder()
+                                            .outputFormat(format)
+                                            .prettyPrint(true)
+                                            .build())
+                            .build();
+            assertEquals(
+                    "hello world",
+                    invoke(pretty, NodeInput.fromMap(Map.of("content", " hello   world ")))
+                            .getData(FieldKey.FORMATTED_CONTENT.key(), null),
+                    format);
+
+            OutputFormatNode templated =
+                    OutputFormatNode.builder()
+                            .config(
+                                    OutputFormatConfig.builder()
+                                            .outputFormat(format)
+                                            .template("Result: {content}")
+                                            .build())
+                            .build();
+            assertEquals(
+                    "Result: done",
+                    invoke(templated, NodeInput.fromMap(Map.of("content", "done")))
+                            .getData(FieldKey.FORMATTED_CONTENT.key(), null),
+                    format);
+        }
+        String description =
+                OutputFormatNode.builder().build().getRequiredInputs().stream()
+                        .filter(p -> p.name().equals("outputFormat"))
+                        .findFirst()
+                        .orElseThrow()
+                        .description();
+        assertTrue(description.contains("TEXT"));
+        assertTrue(description.contains("PLAIN_TEXT"));
     }
 
     private static NodeOutput invoke(Object node, NodeInput input) throws Exception {

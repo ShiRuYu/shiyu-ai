@@ -13,7 +13,7 @@ import com.shiyu.ai.kernel.context.UserId;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 Execution History Service Impl Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 验证 ExecutionHistoryServiceImpl 按租户记录执行开始与完成，完成要求执行已存在。
  */
 class ExecutionHistoryServiceImplCoverageTest {
     private static final ActorContext ACTOR =

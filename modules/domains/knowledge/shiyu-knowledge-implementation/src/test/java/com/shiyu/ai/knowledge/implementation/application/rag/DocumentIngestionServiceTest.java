@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 /**
- * 验证 文档 Ingestion Service 相关功能、边界条件、异常路径和协作行为。
+ * 验证文档摄取必须有显式操作者、解析器别名归一与未知格式回退文本，并确认嵌入使用注入的分块器与所有者。
  */
 class DocumentIngestionServiceTest {
 

@@ -24,7 +24,7 @@ import org.mockito.MockedStatic;
 import java.util.List;
 
 /**
- * 验证 Menu Service Impl 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖菜单路由树构建与租户作用域缓存、委托与普通权限模式缓存隔离、父菜单缺失或跨租户拒绝，以及自引用和后代作父的环校验。
  */
 class MenuServiceImplTest {
     private final MenuRepository menus = mock(MenuRepository.class);
@@ -267,5 +267,16 @@ class MenuServiceImplTest {
         menu.setStatus(1);
         menu.setOrder(id == null ? 0 : id.intValue());
         return menu;
+    }
+
+    @Test
+    void permissionsViewFiltersByCurrentRoleAuthorization() {
+        MenuBO granted = menu(1L, null, "MENU", 7L);
+        when(menus.selectMenusByUserId(new TenantId(7), 8L, null, false, null))
+                .thenReturn(List.of(granted));
+        List<RouteMenuVO> view = service.permissionsView(actor);
+        assertEquals(1, view.size());
+        verify(menus).selectMenusByUserId(new TenantId(7), 8L, null, false, null);
+        verify(menus, never()).selectAll(any());
     }
 }

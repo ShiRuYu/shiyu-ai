@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * 处理 角色 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 角色管理端点，前缀 {@code /api/iam/roles}：角色分页、全量与详情查询，角色新增、修改与删除，角色菜单授权整体替换，以及把用户加入或移出角色；查询与授权均按租户作用域限定。
  */
 @RestController
 @RequestMapping("/api/iam/roles")
@@ -33,9 +33,10 @@ public class RoleController {
     private final RoleService roleService;
 
     /**
-     * 执行 角色 相关业务操作，并维护必要的状态和协作关系。
+     * GET {@code /api/iam/roles}：分页查询角色（需 {@code system:role:list} 权限）。
      *
-     * @param list 用于完成本次业务处理的 list 参数。
+     * @param r 分页参数及角色名称 {@code name} 过滤条件
+     * @return 角色分页数据
      */
     @SaCheckPermission("system:role:list")
     @GetMapping
@@ -49,10 +50,11 @@ public class RoleController {
     }
 
     /**
-     * 查询 角色 相关业务数据，并返回处理结果。
+     * GET {@code /all}：列出指定租户下的全部角色，可按状态过滤（需 {@code system:role:list} 权限）。
      *
-     * @param list 用于完成本次业务处理的 list 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param status 角色状态过滤条件，可不传
+     * @param tenantId 租户 id，限定角色所属作用域
+     * @return 角色列表；无匹配时为空列表
      */
     @SaCheckPermission("system:role:list")
     @GetMapping("/all")
@@ -64,9 +66,11 @@ public class RoleController {
     }
 
     /**
-     * 执行 角色 相关业务操作，并维护必要的状态和协作关系。
+     * GET {@code /{id}}：查询指定租户下单个角色的详情（需 {@code system:role:list} 权限）。
      *
-     * @param list 用于完成本次业务处理的 list 参数。
+     * @param id 角色 id
+     * @param tenantId 租户 id，限定角色所属作用域
+     * @return 角色详情；角色不存在时返回失败
      */
     @SaCheckPermission("system:role:list")
     @GetMapping("/{id}")
@@ -79,9 +83,10 @@ public class RoleController {
     }
 
     /**
-     * 执行 角色 相关业务操作，并维护必要的状态和协作关系。
+     * POST {@code /api/iam/roles}：新建角色（需 {@code system:role:create} 权限）。
      *
-     * @param create 用于完成本次业务处理的 create 参数。
+     * @param r 角色内容，含编码、所属租户、名称、状态、备注与权限 id 列表
+     * @return 成功返回空数据；新增未生效时返回失败
      */
     @SaCheckPermission("system:role:create")
     @PostMapping
@@ -92,9 +97,11 @@ public class RoleController {
     }
 
     /**
-     * 执行 角色 相关业务操作，并维护必要的状态和协作关系。
+     * PUT {@code /{id}}：修改已有角色（需 {@code system:role:update} 权限）。
      *
-     * @param update 用于完成本次业务处理的 update 参数。
+     * @param id 待修改的角色 id
+     * @param r 修改内容，含编码、所属租户、名称、状态、备注与权限 id 列表
+     * @return 成功返回空数据；角色不存在时返回失败
      */
     @SaCheckPermission("system:role:update")
     @PutMapping("/{id}")
@@ -106,9 +113,12 @@ public class RoleController {
     }
 
     /**
-     * 执行 角色 相关业务操作，并维护必要的状态和协作关系。
+     * POST {@code /menus/replace}：整体替换角色在指定租户下被授权的菜单集合（需 {@code system:role:assign} 权限）。
      *
-     * @param assign 用于完成本次业务处理的 assign 参数。
+     * @param id 角色 id
+     * @param tenantId 租户 id，限定角色所属作用域
+     * @param menuIds 替换后的完整菜单 id 列表
+     * @return 成功返回空数据；授权未生效时返回失败
      */
     @SaCheckPermission("system:role:assign")
     @PostMapping("/menus/replace")
@@ -121,9 +131,10 @@ public class RoleController {
     }
 
     /**
-     * 执行 角色 相关业务操作，并维护必要的状态和协作关系。
+     * DELETE {@code /{id}}：删除指定角色（需 {@code system:role:delete} 权限）。
      *
-     * @param delete 用于完成本次业务处理的 delete 参数。
+     * @param id 待删除的角色 id
+     * @return 成功返回空数据；角色不存在时返回失败
      */
     @SaCheckPermission("system:role:delete")
     @DeleteMapping("/{id}")
@@ -134,9 +145,11 @@ public class RoleController {
     }
 
     /**
-     * 执行 角色 相关业务操作，并维护必要的状态和协作关系。
+     * POST {@code /users/remove}：把一批用户移出指定租户下的该角色（需 {@code system:role:assign} 权限）。
      *
-     * @param assign 用于完成本次业务处理的 assign 参数。
+     * @param id 角色 id
+     * @param r 含租户 id 与待移出的用户 id 列表
+     * @return 成功返回空数据；取消分配未生效时返回失败
      */
     @SaCheckPermission("system:role:assign")
     @PostMapping("/users/remove")
@@ -152,9 +165,11 @@ public class RoleController {
     }
 
     /**
-     * 执行 角色 相关业务操作，并维护必要的状态和协作关系。
+     * POST {@code /users/add}：把一批用户加入指定租户下的该角色（需 {@code system:role:assign} 权限）。
      *
-     * @param assign 用于完成本次业务处理的 assign 参数。
+     * @param id 角色 id
+     * @param r 含租户 id 与待加入的用户 id 列表
+     * @return 成功返回空数据；分配未生效时返回失败
      */
     @SaCheckPermission("system:role:assign")
     @PostMapping("/users/add")

@@ -19,7 +19,9 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * 定义 向量 Store Auto 基础设施或应用能力的配置项及装配规则。
+ * 向量存储的 Spring 装配：解析最终 provider（infrastructure 配置优先于 legacy 类型，冲突时记 WARN），
+ * 启动期即校验类型合法、pgvector 必须连 PostgreSQL，再注册 {@link VectorStoreProvider}
+ * 与默认命名空间 {@code global/default} 的 {@link VectorStore} 两个 Bean（均可被用户 Bean 覆盖）。
  */
 @Slf4j
 @Configuration
@@ -29,13 +31,17 @@ public class VectorStoreAutoConfiguration {
     private static final Set<String> SUPPORTED_PROVIDERS = Set.of("inmemory", "jvector", "pgvector");
 
     /**
-     * 执行 向量 Store Auto 相关业务操作，并维护必要的状态和协作关系。
+     * 注册 {@link VectorStoreProvider} Bean：解析并校验最终 provider 后构造
+     * {@link ConfiguredVectorStoreProvider}。
      *
      * <p>两个配置源的优先级是明确的：{@code shiyu.infrastructure.vector.provider} 非空时胜出，否则沿用
      * legacy 的 {@code shiyu.vector-store.type}。两者都配了不同值时记一条 WARN（不再静默覆盖），解析出
      * 的类型立即校验（非法值启动即失败），且不再反向改写共享的 {@code VectorStoreProperties} Bean。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param properties legacy 配置，提供兜底类型及维度/数据目录默认值。
+     * @param infrastructureProperties 新版配置，{@code provider} 非空时胜出。
+     * @param jdbcTemplates pgvector 时必需的 JdbcTemplate 来源；其他类型可缺失。
+     * @return 已绑定最终类型与可选 JdbcTemplate 的 provider。
      */
     @Bean
     @ConditionalOnMissingBean(VectorStoreProvider.class)
@@ -72,9 +78,12 @@ public class VectorStoreAutoConfiguration {
     }
 
     /**
-     * 执行 向量 Store Auto 相关业务操作，并维护必要的状态和协作关系。
+     * 注册默认 {@link VectorStore} Bean：以命名空间 {@code global/default}、配置的维度与数据目录
+     * 打开存储，容器关闭时调用其 {@code close()}。
      *
-     * @param close 用于完成本次业务处理的 close 参数。
+     * @param provider 已解析类型的 provider。
+     * @param properties 提供默认维度与数据目录。
+     * @return 默认命名空间的向量存储。
      */
     @Bean(destroyMethod = "close")
     @ConditionalOnMissingBean(VectorStore.class)

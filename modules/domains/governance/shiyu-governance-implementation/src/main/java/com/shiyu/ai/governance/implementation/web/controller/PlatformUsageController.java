@@ -20,7 +20,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 处理 平台 用量 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 平台级（跨租户）用量统计接口（{@code /api/governance/platform/usage}）：
+ * 概览及按日/周/月、按模型、LLM、Embedding 聚合。每个端点除
+ * {@code platform:usage:read} 权限外，还经 IAM 契约 {@code PlatformUsageAccess}
+ * 二次校验，无权时抛 {@code PLATFORM_USAGE_DENIED}。
  */
 @Tag(name = "Platform Usage", description = "Platform-wide usage statistics")
 @RestController

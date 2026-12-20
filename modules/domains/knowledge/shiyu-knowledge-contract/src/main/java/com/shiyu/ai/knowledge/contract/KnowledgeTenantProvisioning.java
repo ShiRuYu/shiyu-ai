@@ -3,7 +3,7 @@ package com.shiyu.ai.knowledge.contract;
 import com.shiyu.ai.kernel.context.TenantId;
 
 /**
- * 定义 知识 租户 Provisioning 相关的协作契约和调用边界。
+ * 租户开通时初始化知识域默认数据的入口；实现须幂等，已有默认知识空间时不重复创建。
  */
 public interface KnowledgeTenantProvisioning {
 

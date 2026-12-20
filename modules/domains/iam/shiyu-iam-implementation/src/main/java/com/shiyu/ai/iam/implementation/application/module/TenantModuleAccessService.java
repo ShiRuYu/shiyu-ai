@@ -11,7 +11,9 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 提供 租户 Module Access 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 租户业务模块授权服务：查询某租户是否开通某业务模块，并在新租户
+ * 创建时按当前进程已装配的模块描述符初始化其默认授权。实际开关
+ * 状态存于仓储，本类只做入参校验与模块清单组装。
  */
 @Component
 public final class TenantModuleAccessService

@@ -5,33 +5,34 @@ import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * 定义 Thread Pool 基础设施或应用能力的配置项及装配规则。
+ * {@code thread-pool.*} 配置：供 {@link ThreadPoolConfig} 装配 Spring 任务执行器与
+ * 调度执行器。线程数类字段为 0（默认）表示未配置，由装配处按 CPU 核数推导。
  */
 @Data
 @ConfigurationProperties(prefix = "thread-pool")
 public class ThreadPoolProperties {
     /**
-     * 启用开关，表示当前对象中的对应属性。
+     * 是否注册 {@code threadPoolTaskExecutor}；为 {@code false} 时不装配该 Bean。
      */
     private boolean enabled;
     /**
-     * corePoolSize 属性，保存当前对象中的业务数据或协作依赖。
+     * 核心线程数；非正数表示未配置，装配时取 CPU 核数+1。
      */
     private int corePoolSize;
     /**
-     * maxPoolSize 属性，保存当前对象中的业务数据或协作依赖。
+     * 最大线程数；非正数表示未配置，装配时取核心线程数推导值的两倍。
      */
     private int maxPoolSize;
     /**
-     * queueCapacity 属性，保存当前对象中的业务数据或协作依赖。
+     * 任务队列容量，默认 1024；队列满且线程达上限时由提交线程自己执行。
      */
     private int queueCapacity = 1024;
     /**
-     * keepAliveSeconds 属性，保存当前对象中的业务数据或协作依赖。
+     * 非核心线程空闲回收时间（秒），默认 60。
      */
     private int keepAliveSeconds = 60;
     /**
-     * scheduledCorePoolSize 属性，保存当前对象中的业务数据或协作依赖。
+     * 调度执行器核心线程数；非正数表示未配置，装配时取 CPU 核数+1。
      */
     private int scheduledCorePoolSize;
 }

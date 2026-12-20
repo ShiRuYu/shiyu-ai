@@ -26,37 +26,43 @@ import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * 创建或提供 Deep Seek Http 相关的业务组件和运行时能力。
+ * DeepSeek 原生 HTTP 执行器：绕过 LangChain4j，直接调用 chat/completions 接口，
+ * 保留 reasoning_content、providerRequestId 与用量估算标记等平台专属字段。
+ *
+ * <p>同步与流式（SSE）共用同一请求组装：消息内容部件（text/reasoning/image/
+ * tool_call/tool_result）在此翻译为 DeepSeek 协议，audio/file 部件直接拒绝。
+ * 接口未返回 usage 时本地估算 token 并标记 estimatedUsage。
  */
 @SuppressWarnings("unchecked")
 public final class DeepSeekHttpProvider {
     /**
-     * 客户端，表示当前对象中的对应属性。
+     * JDK HttpClient，连接超时 10 秒。
      */
     private final HttpClient client;
     /**
-     * endpoint 属性，保存当前对象中的业务数据或协作依赖。
+     * 完整的 chat/completions 端点地址，由 Base URL 规范化得到。
      */
     private final String endpoint;
     /**
-     * apiKey 属性，保存当前对象中的业务数据或协作依赖。
+     * DeepSeek API Key；为空时不可用。
      */
     private final String apiKey;
     /**
-     * defaultModel 属性，保存当前对象中的业务数据或协作依赖。
+     * 请求未指定模型时的默认模型，默认 deepseek-flash。
      */
     private final String defaultModel;
     /**
-     * requestTimeout 属性，保存当前对象中的业务数据或协作依赖。
+     * 单次请求超时，默认 60 秒。
      */
     private final Duration requestTimeout;
 
     /**
-     * 执行 Deep Seek Http 相关业务操作，并维护必要的状态和协作关系。
+     * 以默认超时（请求 60 秒、连接 10 秒）创建执行器；Base URL 为 null 时用官方地址，
+     * 已带 /v1 后缀时只补 /chat/completions，否则补 /v1/chat/completions。
      *
-     * @param baseUrl 用于完成本次业务处理的 baseUrl 参数。
-     * @param apiKey 用于完成本次业务处理的 apiKey 参数。
-     * @param defaultModel 用于完成本次业务处理的 defaultModel 参数。
+     * @param baseUrl DeepSeek API Base URL，可为 null
+     * @param apiKey DeepSeek API Key，可为 null（视为未配置）
+     * @param defaultModel 默认模型名，空白时用 deepseek-flash
      */
     public DeepSeekHttpProvider(String baseUrl, String apiKey, String defaultModel) {
         this(
@@ -84,19 +90,22 @@ public final class DeepSeekHttpProvider {
     }
 
     /**
-     * 校验或判断 Deep Seek Http 相关业务数据，并返回处理结果。
+     * API Key 非空白即视为可用（不探活端点）。
      *
-     * @return 返回本次条件判断是否成立。
+     * @return API Key 已配置时为 true
      */
     public boolean isAvailable() {
         return !apiKey.isBlank();
     }
 
     /**
-     * 执行 Deep Seek Http 相关业务数据，并返回处理结果。
+     * 同步执行一次聊天：组装原生请求、解析首个 choice 的正文/reasoning/工具调用与 usage。
      *
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @return 返回 Deep Seek Http 相关操作生成的结果数据。
+     * <p>无正文且无工具调用时返回 success=false、eventType=FAILED 的响应（不抛异常）；
+     * usage 缺失时本地估算并标记 estimatedUsage；HTTP 非 2xx 或响应畸形抛 DeepSeekProviderException。
+     *
+     * @param request 聊天请求，模型为空时用默认模型
+     * @return 含正文、reasoning、工具调用、用量与 providerRequestId 的响应
      */
     public ChatResponse chat(ChatRequest request) {
         HttpResponse<String> response = send(request, false);
@@ -141,10 +150,15 @@ public final class DeepSeekHttpProvider {
     }
 
     /**
-     * 执行 Deep Seek Http 相关业务数据，并返回处理结果。
+     * 流式执行一次聊天：订阅后在 boundedElastic 线程读 SSE，逐帧发出
+     * BLOCK_STARTED / REASONING_DELTA / DELTA / TOOL_CALL / USAGE 事件，
+     * 以 BLOCK_COMPLETED、COMPLETED 收尾；取消订阅会中断读取线程并发 CANCELLED。
      *
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @return 返回 Deep Seek Http 相关操作生成的结果数据。
+     * <p>未收到终止帧（finish_reason）、无可见正文且无工具调用、或帧畸形时发 FAILED 并以异常终止流；
+     * usage 帧缺失时在收尾前补发估算 USAGE。
+     *
+     * @param request 聊天请求，模型为空时用默认模型
+     * @return 流式事件序列，订阅后才真正发起请求
      */
     public Flux<ChatResponse> stream(ChatRequest request) {
         return Flux.<ChatResponse>create(
@@ -566,26 +580,29 @@ public final class DeepSeekHttpProvider {
     }
 
     /**
-     * 表示 Deep Seek Provider 相关的领域事件或异常信息。
+     * DeepSeek 调用失败异常：HTTP 非 2xx、响应/SSE 帧畸形、流提前结束或请求中断时抛出。
      */
     public static final class DeepSeekProviderException extends RuntimeException {
         /**
-         * 执行 Deep Seek Provider 相关业务操作，并维护必要的状态和协作关系。
-         *
-         * @param message 本次流程携带的事件或业务数据。
+         * 序列化版本号。
          */
         @Serial private static final long serialVersionUID = 1L;
 
 
+        /**
+         * 以失败说明创建异常。
+         *
+         * @param message 失败说明，如 HTTP 状态码或流提前结束原因
+         */
         public DeepSeekProviderException(String message) {
             super(message);
         }
 
         /**
-         * 执行 Deep Seek Provider 相关业务操作，并维护必要的状态和协作关系。
+         * 以失败说明与底层原因创建异常。
          *
-         * @param message 本次流程携带的事件或业务数据。
-         * @param cause 用于完成本次业务处理的 cause 参数。
+         * @param message 失败说明（不含响应正文）
+         * @param cause 底层异常，如 IO 或解析异常
          */
         public DeepSeekProviderException(String message, Throwable cause) {
             super(message, cause);

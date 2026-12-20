@@ -11,14 +11,13 @@ import com.shiyu.ai.education.implementation.application.TrustedScoreAnalysisSer
 import org.springframework.stereotype.Component;
 
 /**
- * 根据输入配置创建 Score Analysis Node 相关的流程节点或业务组件。
+ * 评分分析节点的创建器：图配置引用 EducationNodeTypes.SCORE_ANALYSIS 类型时，
+ * 由它用注入的服务端可信判分服务新建节点实例。
  */
 @Component
 public class ScoreAnalysisNodeCreator implements NodeCreator {
 
-    /**
-     * abilityService 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 服务端可信判分服务，透传给新建的评分分析节点。 */
     private final TrustedScoreAnalysisService analysis;
 
     /**
@@ -31,9 +30,9 @@ public class ScoreAnalysisNodeCreator implements NodeCreator {
     }
 
     /**
-     * 查询 Score Analysis Node 相关业务数据，并返回处理结果。
+     * 声明本创建器负责的节点类型。
      *
-     * @return 返回 Score Analysis Node 相关操作生成的结果数据。
+     * @return EducationNodeTypes.SCORE_ANALYSIS 类型常量
      */
     @Override
     public NodeType getType() {
@@ -41,10 +40,10 @@ public class ScoreAnalysisNodeCreator implements NodeCreator {
     }
 
     /**
-     * 创建或保存 Score Analysis Node 相关业务数据，并返回处理结果。
+     * 新建 ScoreAnalysisNode 并套用图配置，覆盖构造时写入的默认节点名与类型。
      *
-     * @param config 用于完成本次业务处理的 config 参数。
-     * @return 返回 Score Analysis Node 相关操作生成的结果数据。
+     * @param config 图配置中该节点的配置
+     * @return 已套用图配置的新节点实例
      */
     @Override
     public BaseNode create(NodeConfig config) {

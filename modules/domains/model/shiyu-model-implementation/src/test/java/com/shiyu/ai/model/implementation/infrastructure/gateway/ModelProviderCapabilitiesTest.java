@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 验证 模型 Provider Capabilities 相关功能、边界条件、异常路径和协作行为。
+ * 验证模型 provider 能力描述：默认值与特性开关、缺 provider/模型被拒与非法上限归一化、空白特性与可变输入拷贝。
  */
 class ModelProviderCapabilitiesTest {
     @Test

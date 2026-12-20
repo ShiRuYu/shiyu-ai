@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 平台 Adapter Type 相关功能、边界条件、异常路径和协作行为。
+ * 验证平台适配器类型解析：空白默认 OpenAI 兼容、只接受支持的类型。
  */
 class PlatformAdapterTypeTest {
 

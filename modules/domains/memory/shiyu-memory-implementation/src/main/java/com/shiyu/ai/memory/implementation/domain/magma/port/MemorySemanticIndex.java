@@ -6,37 +6,42 @@ import com.shiyu.ai.memory.contract.model.*;
 import java.util.List;
 
 /**
- * 定义 记忆 Semantic 索引 相关的协作契约和调用边界。
+ * 记忆事件的语义向量索引端口：写入时建向量，检索时做语义召回。索引是派生
+ * 数据，事件表才是事实来源；嵌入服务不可用或存量向量与当前嵌入配置不兼容时
+ * 抛 MemorySemanticIndexUnavailableException 明确报错，不静默降级。
  */
 public interface MemorySemanticIndex {
     /**
-     * 执行 记忆 Semantic 索引 相关业务操作，并维护必要的状态和协作关系。
+     * 为事件建向量或按事件标识覆盖已有向量，事件内容为向量化文本，租户、
+     * 命名空间、主体与状态随向量元数据保存供检索过滤。
      *
-     * @param event 本次流程携带的事件或业务数据。
+     * @param event 待索引事件
      */
     void upsert(MemoryEvent event);
 
     /**
-     * 查询 记忆 Semantic 索引 相关业务数据，并返回处理结果。
+     * 按查询文本语义召回最相近的 ACTIVE 事件：先按租户、命名空间、主体与状态
+     * 过滤向量候选，再回事件表核对源事件，返回无边的锚点路径（分数为相似度）。
      *
-     * @param query 用于筛选目标数据的查询条件。
-     * @param limit 每页返回的数据数量。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param query 检索条件，取其租户、命名空间、主体与查询文本
+     * @param limit 最多返回条数；为 0 时直接返回空列表
+     * @return 语义相近的锚点路径；无命中时为空列表
      */
     List<MemoryPath> search(MemoryQuery query, int limit);
 
     /**
-     * 删除或移除 记忆 Semantic 索引 相关业务操作，并维护必要的状态和协作关系。
+     * 按事件标识删除向量；标识不存在时无操作。事件标识全局唯一，故不带租户参数。
      *
-     * @param eventId 用于定位event的标识。
+     * @param eventId 待删除向量的事件标识
      */
     void delete(String eventId);
 
     /**
-     * 执行 记忆 Semantic 索引 相关业务操作，并维护必要的状态和协作关系。
+     * 以事件表为准重建某租户某命名空间的向量：ACTIVE、CANDIDATE 事件重新
+     * 向量化，已撤销、被取代或已不存在事件的残留向量删除。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param namespace 用于完成本次业务处理的 namespace 参数。
+     * @param tenantId 要重建的租户
+     * @param namespace 要重建的命名空间
      */
     void rebuild(TenantId tenantId, String namespace);
 }

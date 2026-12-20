@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 验证 用量 Service Impl 相关功能、边界条件、异常路径和协作行为。
+ * 验证用量服务实现只委托仓储查询、不改变仓储契约。
  */
 class UsageServiceImplTest {
 

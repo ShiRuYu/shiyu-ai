@@ -9,7 +9,8 @@ import org.springframework.context.annotation.PropertySource;
 import org.springframework.stereotype.Component;
 
 /**
- * 定义 Shi Yu 基础设施或应用能力的配置项及装配规则。
+ * {@code shiyu.*} 配置属性（名称、版本、版权年份及演示/地址开关），默认值来自
+ * classpath 下的 {@code shiyu-common.yml}。
  */
 @Data
 @Component

@@ -36,28 +36,28 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 负责 S 3 Compatible 文件 相关数据的存储或后台处理。
+ * S3 兼容对象存储后端（AWS S3/MinIO 等）：单 bucket、静态凭证、endpoint 可覆盖、支持 path-style；原始名存对象 metadata，S3Exception 统一转 IOException。须 close 释放客户端。
  */
 public class S3CompatibleFileStorage implements KeyedFileStorage, AutoCloseable {
 
     /**
-     * storageType 属性，保存当前对象中的业务数据或协作依赖。
+     * 后端标识（如 s3/minio），回填到 StoredFile.storageType。
      */
     private final String storageType;
     /**
-     * 配置属性，表示当前对象中的对应属性。
+     * 该后端的 endpoint/region/bucket/凭证等配置。
      */
     private final StorageProperties.S3Provider properties;
     /**
-     * 客户端，表示当前对象中的对应属性。
+     * S3 客户端，close 时关闭。
      */
     private final S3Client client;
 
     /**
-     * 执行 S 3 Compatible 文件 相关业务操作，并维护必要的状态和协作关系。
+     * 校验 bucket/accessKey/secretKey 非空后建 S3 客户端；endpoint 非空时覆盖默认 AWS endpoint。
      *
-     * @param storageType 用于完成本次业务处理的 storageType 参数。
-     * @param properties 用于完成本次业务处理的 properties 参数。
+     * @param storageType 后端标识
+     * @param properties 后端配置
      */
     public S3CompatibleFileStorage(String storageType, StorageProperties.S3Provider properties) {
         this.storageType = storageType;
@@ -83,14 +83,16 @@ public class S3CompatibleFileStorage implements KeyedFileStorage, AutoCloseable 
     }
 
     /**
-     * 执行 S 3 Compatible 文件 相关业务数据，并返回处理结果。
+     * 生成带日期与 UUID 的新 key 后 putObject。
      *
-     * @param namespace 用于完成本次业务处理的 namespace 参数。
-     * @param originalName 用于完成本次业务处理的 originalName 参数。
-     * @param contentType 用于完成本次业务处理的 contentType 参数。
-     * @param size 每页返回的数据数量。
-     * @param inputStream 用于完成本次业务处理的 inputStream 参数。
-     * @return 返回 S 3 Compatible 文件 相关操作生成的结果数据。
+     * @param namespace 命名空间前缀
+     * @param originalName 原始文件名
+     *
+     * @param contentType MIME 类型，空则按扩展名探测
+     * @param size 内容字节数，须与流实际长度一致
+     *
+     * @param inputStream 内容流
+     * @return 已存文件信息，含公开直链（未配 publicBaseUrl 时为 null）
      */
     @Override
     public StoredFile upload(
@@ -105,14 +107,16 @@ public class S3CompatibleFileStorage implements KeyedFileStorage, AutoCloseable 
     }
 
     /**
-     * 执行 S 3 Compatible 文件 相关业务数据，并返回处理结果。
+     * putObject 到指定 key（同键覆盖），原始名写入 metadata 的 original-name。
      *
-     * @param key 用于定位或筛选目标业务对象的业务值。
-     * @param originalName 用于完成本次业务处理的 originalName 参数。
-     * @param contentType 用于完成本次业务处理的 contentType 参数。
-     * @param size 每页返回的数据数量。
-     * @param inputStream 用于完成本次业务处理的 inputStream 参数。
-     * @return 返回 S 3 Compatible 文件 相关操作生成的结果数据。
+     * @param key 目标对象键
+     * @param originalName 原始文件名
+     *
+     * @param contentType MIME 类型，空则按扩展名探测
+     * @param size 内容字节数
+     *
+     * @param inputStream 内容流
+     * @return 已存文件信息，修改时间为当前时刻
      */
     @Override
     public StoredFile uploadAtKey(
@@ -141,10 +145,10 @@ public class S3CompatibleFileStorage implements KeyedFileStorage, AutoCloseable 
     }
 
     /**
-     * 查询 S 3 Compatible 文件 相关业务数据，并返回处理结果。
+     * 以 namespace 为 prefix 分页列举全部对象，按 lastModified 倒序；类型按原始名扩展名探测。
      *
-     * @param namespace 用于完成本次业务处理的 namespace 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param namespace 对象键前缀
+     * @return 文件列表
      */
     @Override
     public List<StoredFile> list(String namespace) throws IOException {
@@ -177,10 +181,10 @@ public class S3CompatibleFileStorage implements KeyedFileStorage, AutoCloseable 
     }
 
     /**
-     * 创建或保存 S 3 Compatible 文件 相关业务数据，并返回处理结果。
+     * getObject 打开对象流，原始名优先取 metadata、缺失时从 key 还原；key 不存在抛 FileNotFoundException。
      *
-     * @param key 用于定位或筛选目标业务对象的业务值。
-     * @return 返回 S 3 Compatible 文件 相关操作生成的结果数据。
+     * @param key 对象键
+     * @return 可读文件对象，调用方须关闭流
      */
     @Override
     public StorageObject open(String key) throws IOException {
@@ -210,9 +214,9 @@ public class S3CompatibleFileStorage implements KeyedFileStorage, AutoCloseable 
     }
 
     /**
-     * 删除或移除 S 3 Compatible 文件 相关业务操作，并维护必要的状态和协作关系。
+     * deleteObject 删除对象；key 不存在时 S3 本身静默成功。
      *
-     * @param key 用于定位或筛选目标业务对象的业务值。
+     * @param key 对象键
      */
     @Override
     public void delete(String key) throws IOException {
@@ -225,7 +229,7 @@ public class S3CompatibleFileStorage implements KeyedFileStorage, AutoCloseable 
     }
 
     /**
-     * {@code close} 释放或移除当前操作涉及的资源。
+     * 关闭 S3 客户端及其连接池。
      */
     @Override
     public void close() {

@@ -9,7 +9,7 @@ import com.shiyu.ai.kernel.error.DomainAccessDeniedException;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 Actor Context 相关功能、边界条件、异常路径和协作行为。
+ * 验证 ActorContext：租户与用户 ID 必须为正、所选角色可跨异步边界携带、只能访问自身租户。
  */
 class ActorContextTest {
 

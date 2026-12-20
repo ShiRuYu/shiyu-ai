@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * 验证 用户 Lock Manager Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 验证用户锁复用、Supplier 执行与未持锁条目清理，且清理不移除正被持有的锁。
  */
 class UserLockManagerCoverageTest {
     @Test

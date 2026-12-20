@@ -15,14 +15,16 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 负责 智能体 Execution 的持久化查询、保存和删除，并维护数据访问边界。
+ * agent_execution 表仓储：执行记录的写入、状态流转与按会话/智能体/用户查询；查询恒带 tenant_id 条件，写入强制以传入 tenantId 覆写记录。
+ * 普通 update 按 tenant_id+id 条件更新（与 NodeExecutionRepositoryImpl 一致，跨租户行不被改动，租户或 id 缺失抛 IllegalArgumentException）、无状态守卫；updateIfStatus 是 CAS 更新，条件为 tenant_id+execution_id+status=期望值且 status 在运行中/已暂停之内，返回影响行数；updateCheckpointIfStatus 在 status 等于期望值时才更新 lastCheckpointId。
+ * claimPausedForResume 原子地把已暂停且 lastCheckpointId 与期望一致（期望为 null 时要求该列为 NULL）的记录置为运行中，恰好更新 1 行才返回 true，用于防并发重复恢复。按 sessionId 查询按 startTime 升序不限量；按 agentId、userId 或两者查询按 startTime 倒序，limit 钳制在 1 到 100 之间。
  */
 @Component
 public class AgentExecutionRepositoryImpl
         implements com.shiyu.ai.agent.implementation.port.repository.AgentExecutionRepository {
 
     /**
-     * agentExecutionMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * agent_execution 表 Mapper，执行写入、状态 CAS 更新与历史查询经此执行。
      */
     @Resource private AgentExecutionMapper agentExecutionMapper;
 
@@ -36,9 +38,15 @@ public class AgentExecutionRepositoryImpl
 
     @Override
     public void update(TenantId tenantId, AgentExecutionBO bo) {
+        if (tenantId == null || bo == null || bo.getId() == null) {
+            throw new IllegalArgumentException("execution tenant and ID are required");
+        }
         AgentExecutionDO execution = MapstructUtils.convert(bo, AgentExecutionDO.class);
         execution.setTenantId(tenantId.value());
-        agentExecutionMapper.update(execution);
+        QueryWrapper query = new QueryWrapper();
+        query.eq(AgentExecutionDO::getTenantId, tenantId.value());
+        query.eq(AgentExecutionDO::getId, bo.getId());
+        agentExecutionMapper.updateByQuery(execution, query);
     }
 
     @Override

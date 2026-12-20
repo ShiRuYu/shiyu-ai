@@ -27,7 +27,7 @@ import org.mockito.MockedStatic;
 import java.util.List;
 
 /**
- * 验证 章节 Service Impl 相关功能、边界条件、异常路径和协作行为。
+ * 验证 ChapterServiceImpl 按租户读写章节、完整树组装（孤儿与环）、仅叶子章节可更新删除、知识点链接去重去空替换。
  */
 @SuppressWarnings("unchecked")
 class ChapterServiceImplTest {
@@ -70,7 +70,8 @@ class ChapterServiceImplTest {
     void updatesAndDeletesOnlyLeafChapters() {
         ChapterBO chapter = new ChapterBO();
         chapter.setId(1L);
-        when(chapters.selectById(ACTOR.tenantId(), 1L)).thenReturn(chapter).thenReturn(null);
+        when(chapters.selectById(ACTOR.tenantId(), 1L))
+                .thenReturn(chapter, chapter, chapter, null);
         when(chapters.selectByParentId(ACTOR.tenantId(), 1L))
                 .thenReturn(List.of())
                 .thenReturn(List.of(new ChapterBO()));
@@ -101,6 +102,40 @@ class ChapterServiceImplTest {
         verify(links, org.mockito.Mockito.times(2))
                 .insert(eq(ACTOR.tenantId()), any(KnowledgeTextbookBO.class));
         service.replaceKnowledgeIds(ACTOR, 1L, null);
+    }
+
+    @Test
+    void buildsFullTreeWithOrphansAndCycles() {
+        ChapterBO rootLate = chapter(2L, 0L, 2);
+        ChapterBO rootEarly = chapter(1L, 0L, 1);
+        ChapterBO child = chapter(3L, 1L, 1);
+        ChapterBO grandchild = chapter(4L, 3L, 1);
+        ChapterBO orphan = chapter(5L, 999L, 3);
+        ChapterBO cycleA = chapter(6L, 7L, 4);
+        ChapterBO cycleB = chapter(7L, 6L, 5);
+        when(chapters.selectByTextbookId(ACTOR.tenantId(), 2L))
+                .thenReturn(
+                        List.of(rootLate, child, grandchild, rootEarly, orphan, cycleA, cycleB));
+
+        List<ChapterResponse> tree = service.getChapterTree(ACTOR, 2L);
+
+        assertEquals(List.of(1L, 2L, 5L, 6L), tree.stream().map(ChapterResponse::id).toList());
+        assertEquals(3L, tree.get(0).children().get(0).id());
+        assertEquals(4L, tree.get(0).children().get(0).children().get(0).id());
+        assertEquals(List.of(), tree.get(1).children());
+        // 环上节点只出现一次：6 作根、7 作其子节点，不无限展开。
+        assertEquals(List.of(7L), tree.get(3).children().stream().map(ChapterResponse::id).toList());
+        assertEquals(List.of(), tree.get(3).children().get(0).children());
+    }
+
+    private static ChapterBO chapter(Long id, Long parentId, Integer order) {
+        ChapterBO chapter = new ChapterBO();
+        chapter.setId(id);
+        chapter.setTextbookId(2L);
+        chapter.setParentId(parentId);
+        chapter.setName("chapter-" + id);
+        chapter.setChapterOrder(order);
+        return chapter;
     }
 
     private static ChapterRequest request() {

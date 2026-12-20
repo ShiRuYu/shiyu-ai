@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 /**
- * 验证 Sa Token 配置相关功能、边界条件、异常路径和协作行为。
+ * 验证 Sa-Token 配置签发不含用户 ID 的不透明随机 token，且可被服务端按形态解析。
  */
 @Tag("dev")
 class SaTokenConfigTest {

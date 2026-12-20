@@ -22,7 +22,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.util.List;
 
 /**
- * 验证 认证 Repository Impl 相关功能、边界条件、异常路径和协作行为。
+ * 验证按用户名查权限时复核角色租户与存活状态，覆盖角色码与全部权限查询变体的映射及无行时返回空列表。
  */
 class AuthRepositoryImplTest {
     @Test

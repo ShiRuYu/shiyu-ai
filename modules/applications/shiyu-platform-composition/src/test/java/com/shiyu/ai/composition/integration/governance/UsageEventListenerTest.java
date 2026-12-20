@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 /**
- * 验证 用量 事件 Listener 相关功能、边界条件、异常路径和协作行为。
+ * 验证用量事件监听器：模型与 embedding 事件须有完整 actor 归属才发布、在租户范围内经事件发布器投递、属于生成运行的模型事件跳过。
  *
  * <p>用量事件统一经 {@code DomainEventPublisher} 投递，不再直调
  * {@code usageGovernance.record()}；postgres-outbox 下由 outbox relay

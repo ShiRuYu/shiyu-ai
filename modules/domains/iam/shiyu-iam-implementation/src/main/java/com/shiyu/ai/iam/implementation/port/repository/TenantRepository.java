@@ -8,19 +8,20 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.util.*;
 
 /**
- * 负责 租户 的持久化查询、保存和删除，并维护数据访问边界。
+ * 租户树仓储：分页范围限于当前租户及其后代；单条读取与树遍历跨租户执行，
+ * 避免当前租户的自动过滤截断父子关系；删除时级联清理整棵子树的安全数据。
  */
 public interface TenantRepository {
     /**
-     * 查询 租户 相关业务数据，并返回处理结果。
+     * 分页查询当前租户及其全部后代中未删除（delFlag=0）的租户，按主键升序。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param pageNo 分页页码，从 1 开始。
-     * @param pageSize 每页返回的数据数量。
-     * @param name 用于定位或筛选目标业务对象的业务值。
-     * @param code 用于定位或筛选目标业务对象的业务值。
-     * @param status 用于完成本次业务处理的 status 参数。
-     * @return 返回总数及当前页数据，左值为总数，右值为数据列表。
+     * @param tenantId 当前租户，作为可见租户子树的根
+     * @param pageNo 页码，从 1 开始；为 null 时按第 1 页
+     * @param pageSize 每页条数；为 null 时按 10 条
+     * @param name 租户名称模糊匹配条件，非空时才生效
+     * @param code 租户编码模糊匹配条件，非空时才生效
+     * @param status 租户状态精确匹配条件，非 null 时才生效
+     * @return 左值为符合条件的总数，右值为当前页租户列表
      */
     Pair<Long, List<TenantBO>> selectPage(
             TenantId tenantId,
@@ -38,10 +39,10 @@ public interface TenantRepository {
     List<TenantBO> selectAll();
 
     /**
-     * 查询 租户 相关业务数据，并返回处理结果。
+     * 跨租户按主键读取租户，绕过当前租户的自动过滤；不校验状态与删除标记。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 租户 相关操作生成的结果数据。
+     * @param id 租户主键
+     * @return 租户信息；不存在时返回 null
      */
     TenantBO selectById(Long id);
 
@@ -74,10 +75,10 @@ public interface TenantRepository {
     void initializeTenantSecurity(TenantBO tenantBO, TenantId sourceTenantId);
 
     /**
-     * 更新或设置 租户 相关业务数据，并返回处理结果。
+     * 按主键更新租户记录，字段以传入对象为准。
      *
-     * @param tenantBO 用于完成本次业务处理的 tenantBO 参数。
-     * @return 返回本次条件判断是否成立。
+     * @param tenantBO 待更新的租户信息，其 id 定位目标记录
+     * @return 更新行数大于 0 时为 true
      */
     boolean update(TenantBO tenantBO);
 
@@ -91,26 +92,28 @@ public interface TenantRepository {
     boolean deleteById(Long id);
 
     /**
-     * 执行 租户 相关业务数据，并返回处理结果。
+     * 全局（不分租户）检查租户编码是否已被占用，供新建与编辑时校验编码唯一。
      *
-     * @param code 用于定位或筛选目标业务对象的业务值。
-     * @param excludeId 用于定位exclude的标识。
-     * @return 返回本次条件判断是否成立。
+     * @param code 待检查的租户编码
+     * @param excludeId 编辑时排除的租户自身主键；为 null 时不排除任何记录
+     * @return 存在其他同编码租户时为 true
      */
     boolean existsByCode(String code, Long excludeId);
 
     /**
-     * 执行 租户 相关业务操作，并维护必要的状态和协作关系。
+     * 在事务内级联删除该租户及其全部后代：逐租户删除角色-菜单、角色-权限码、
+     * 租户-菜单、租户-权限码、用户-角色关联以及角色、菜单，再删除租户记录本身；
+     * 随后删除因此失去全部有效角色分配的用户，以及不再被任何租户引用的权限码。
      *
-     * @param tenantId 当前操作涉及的租户标识。
+     * @param tenantId 待删除租户子树的根租户
      */
     void cascadeDelete(TenantId tenantId);
 
     /**
-     * 查询 租户 相关业务数据，并返回处理结果。
+     * 跨租户按 parent_id 关系遍历租户树，收集根租户自身及全部后代的主键。
      *
-     * @param rootId 用于定位root的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param rootId 租户子树的根租户
+     * @return 含根租户自身的后代主键列表，顺序不保证
      */
     List<Long> selectDescendantIds(TenantId rootId);
 }

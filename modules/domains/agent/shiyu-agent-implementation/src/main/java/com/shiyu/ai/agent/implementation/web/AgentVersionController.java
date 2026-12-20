@@ -26,7 +26,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
 /**
- * 处理 智能体 Version 相关的 Web 请求，并将请求转换为应用服务调用。
+ * Agent 版本与图编辑接口（/api/agent/versions）：版本发布/归档/激活/复制，以及草稿版本的图、节点、边与画布编辑。各端点以 Sa-Token 权限码鉴权，版本定位同时校验所属 Agent 与当前租户；图结构修改仅允许在草稿版本上进行。
  */
 @Slf4j
 @Tag(name = "Agent Version", description = "Agent Version & Graph")
@@ -35,7 +35,7 @@ import org.springframework.web.bind.annotation.*;
 public class AgentVersionController {
 
     /**
-     * agentVersionService 属性，保存当前对象中的业务数据或协作依赖。
+     * 版本生命周期服务（发布、归档、激活、复制）。
      */
     private final AgentVersionService agentVersionService;
     private final AgentGraphEditService agentGraphEditService;
@@ -60,9 +60,11 @@ public class AgentVersionController {
     // ======================== 版本生命周期 ========================
 
     /**
-     * 执行 智能体 Version 相关业务操作，并维护必要的状态和协作关系。
+     * 发布草稿版本：须为草稿状态且图配置非空并通过结构校验，发布后失效运行时缓存。需 agent:admin:edit 权限。
      *
-     * @param Publish 用于完成本次业务处理的 Publish 参数。
+     * @param agentId Agent 业务标识。
+     * @param versionId 版本主键 ID。
+     * @return 发布结果；状态不符或图无效时返回「发布失败」。
      */
     @Operation(summary = "Publish")
     @SaCheckPermission("agent:admin:edit")
@@ -78,9 +80,11 @@ public class AgentVersionController {
     }
 
     /**
-     * 执行 智能体 Version 相关业务操作，并维护必要的状态和协作关系。
+     * 归档版本：已归档版本不可重复归档，当前激活版本须先被其他版本替换。需 agent:admin:edit 权限。
      *
-     * @param Archive 用于完成本次业务处理的 Archive 参数。
+     * @param agentId Agent 业务标识。
+     * @param versionId 版本主键 ID。
+     * @return 归档结果；不满足条件时返回「归档失败」。
      */
     @Operation(summary = "Archive")
     @SaCheckPermission("agent:admin:edit")
@@ -96,9 +100,11 @@ public class AgentVersionController {
     }
 
     /**
-     * 执行 智能体 Version 相关业务操作，并维护必要的状态和协作关系。
+     * 激活已发布版本为 Agent 当前版本，并失效运行时缓存。需 agent:admin:edit 权限。
      *
-     * @param Activate 用于完成本次业务处理的 Activate 参数。
+     * @param agentId Agent 业务标识。
+     * @param versionId 版本主键 ID，须为已发布状态且图结构有效。
+     * @return 激活结果；不满足条件时返回「激活失败」。
      */
     @Operation(summary = "Activate")
     @SaCheckPermission("agent:admin:edit")
@@ -114,9 +120,11 @@ public class AgentVersionController {
     }
 
     /**
-     * 执行 智能体 Version 相关业务操作，并维护必要的状态和协作关系。
+     * 新建草稿版本，可从同 Agent 的已有版本复制图与画布配置；版本号重复时失败。需 agent:admin:create 权限。
      *
-     * @param Copy 用于完成本次业务处理的 Copy 参数。
+     * @param agentId Agent 业务标识。
+     * @param request 新版本号、说明及可选的复制来源版本 ID。
+     * @return 新建的草稿版本摘要；失败时返回「复制失败」。
      */
     @Operation(summary = "Copy")
     @SaCheckPermission("agent:admin:create")
@@ -134,9 +142,11 @@ public class AgentVersionController {
     // ======================== Graph 配置（来自 AgentGraphController） ========================
 
     /**
-     * 执行 智能体 Version 相关业务操作，并维护必要的状态和协作关系。
+     * 查询指定版本的图配置详情。需 agent:admin:list 权限。
      *
-     * @param Graph 用于完成本次业务处理的 Graph 参数。
+     * @param agentId Agent 业务标识。
+     * @param versionId 版本主键 ID。
+     * @return 版本详情（含解析后的图与画布配置）；版本不存在时返回 NOT_FOUND。
      */
     @Operation(summary = "Get Graph")
     @SaCheckPermission("agent:admin:list")
@@ -149,9 +159,12 @@ public class AgentVersionController {
     }
 
     /**
-     * 执行 智能体 Version 相关业务操作，并维护必要的状态和协作关系。
+     * 整体替换草稿版本的图配置，并同步提取节点必填入参到版本扩展信息。需 agent:admin:edit 权限；非草稿版本拒绝修改。
      *
-     * @param Graph 用于完成本次业务处理的 Graph 参数。
+     * @param agentId Agent 业务标识。
+     * @param versionId 版本主键 ID。
+     * @param request 完整图配置（节点、边、条件路由与起止节点）。
+     * @return 更新后的版本详情；失败时返回「更新失败」。
      */
     @Operation(summary = "Update Graph")
     @SaCheckPermission("agent:admin:edit")
@@ -170,9 +183,12 @@ public class AgentVersionController {
     }
 
     /**
-     * 执行 智能体 Version 相关业务操作，并维护必要的状态和协作关系。
+     * 仅校验提交的图配置结构，不落库；agentId 与 versionId 不参与校验。需 agent:admin:list 权限。
      *
-     * @param Graph 用于完成本次业务处理的 Graph 参数。
+     * @param agentId Agent 业务标识（占位，不参与校验）。
+     * @param versionId 版本主键 ID（占位，不参与校验）。
+     * @param request 待校验的图配置。
+     * @return 校验结果，含错误与警告列表。
      */
     @Operation(summary = "Validate Graph")
     @SaCheckPermission("agent:admin:list")
@@ -185,9 +201,12 @@ public class AgentVersionController {
     }
 
     /**
-     * 执行 智能体 Version 相关业务操作，并维护必要的状态和协作关系。
+     * 向草稿版本图配置新增节点，同 nodeId 时覆盖原配置，未填的运行参数补默认值。需 agent:admin:edit 权限。
      *
-     * @param Node 用于完成本次业务处理的 Node 参数。
+     * @param agentId Agent 业务标识。
+     * @param versionId 版本主键 ID。
+     * @param request 节点配置，nodeId、nodeName、nodeType 必填。
+     * @return 新增结果；非草稿或保存失败时返回「添加失败」。
      */
     @Operation(summary = "Add Node")
     @SaCheckPermission("agent:admin:edit")
@@ -206,9 +225,13 @@ public class AgentVersionController {
     }
 
     /**
-     * 执行 智能体 Version 相关业务操作，并维护必要的状态和协作关系。
+     * 局部更新草稿版本中的已有节点，仅非空字段生效，节点不存在时失败。需 agent:admin:edit 权限。
      *
-     * @param Node 用于完成本次业务处理的 Node 参数。
+     * @param agentId Agent 业务标识。
+     * @param versionId 版本主键 ID。
+     * @param nodeId 待更新的节点 ID。
+     * @param request 节点新配置。
+     * @return 更新结果；失败时返回「更新失败」。
      */
     @Operation(summary = "Update Node")
     @SaCheckPermission("agent:admin:edit")
@@ -228,9 +251,12 @@ public class AgentVersionController {
     }
 
     /**
-     * 执行 智能体 Version 相关业务操作，并维护必要的状态和协作关系。
+     * 删除草稿版本中的节点，并清理指向它的边、条件路由与起止节点引用。需 agent:admin:edit 权限。
      *
-     * @param Node 用于完成本次业务处理的 Node 参数。
+     * @param agentId Agent 业务标识。
+     * @param versionId 版本主键 ID。
+     * @param nodeId 待删除的节点 ID。
+     * @return 删除结果；失败时返回「删除失败」。
      */
     @Operation(summary = "Delete Node")
     @SaCheckPermission("agent:admin:edit")
@@ -249,9 +275,12 @@ public class AgentVersionController {
     }
 
     /**
-     * 执行 智能体 Version 相关业务操作，并维护必要的状态和协作关系。
+     * 向草稿版本新增边：带 conditionType 时写条件路由（覆盖该源节点原路由），否则追加普通边且不重复。需 agent:admin:edit 权限。
      *
-     * @param Edge 用于完成本次业务处理的 Edge 参数。
+     * @param agentId Agent 业务标识。
+     * @param versionId 版本主键 ID。
+     * @param request 边配置，源、目标节点必填。
+     * @return 新增结果；失败时返回「添加失败」。
      */
     @Operation(summary = "Add Edge")
     @SaCheckPermission("agent:admin:edit")
@@ -270,9 +299,13 @@ public class AgentVersionController {
     }
 
     /**
-     * 执行 智能体 Version 相关业务操作，并维护必要的状态和协作关系。
+     * 删除草稿版本中源到目标的普通边，并清理条件路由中指向该目标的映射与默认去向。需 agent:admin:edit 权限。
      *
-     * @param Edge 用于完成本次业务处理的 Edge 参数。
+     * @param agentId Agent 业务标识。
+     * @param versionId 版本主键 ID。
+     * @param sourceNodeId 源节点 ID。
+     * @param targetNodeId 目标节点 ID。
+     * @return 删除结果；失败时返回「删除失败」。
      */
     @Operation(summary = "Delete Edge")
     @SaCheckPermission("agent:admin:edit")
@@ -292,9 +325,11 @@ public class AgentVersionController {
     }
 
     /**
-     * 执行 智能体 Version 相关业务操作，并维护必要的状态和协作关系。
+     * 查询指定版本的画布布局配置 JSON。需 agent:admin:list 权限。
      *
-     * @param Canvas 用于完成本次业务处理的 Canvas 参数。
+     * @param agentId Agent 业务标识。
+     * @param versionId 版本主键 ID。
+     * @return 画布配置 JSON 原文，未保存过时为空。
      */
     @Operation(summary = "Get Canvas")
     @SaCheckPermission("agent:admin:list")
@@ -305,9 +340,12 @@ public class AgentVersionController {
     }
 
     /**
-     * 执行 智能体 Version 相关业务操作，并维护必要的状态和协作关系。
+     * 保存指定版本的画布布局配置，不要求草稿状态，也不影响图结构与执行。需 agent:admin:edit 权限。
      *
-     * @param Canvas 用于完成本次业务处理的 Canvas 参数。
+     * @param agentId Agent 业务标识。
+     * @param versionId 版本主键 ID。
+     * @param canvasConfig 画布配置 JSON 原文。
+     * @return 保存结果；失败时返回「更新失败」。
      */
     @Operation(summary = "Update Canvas")
     @SaCheckPermission("agent:admin:edit")

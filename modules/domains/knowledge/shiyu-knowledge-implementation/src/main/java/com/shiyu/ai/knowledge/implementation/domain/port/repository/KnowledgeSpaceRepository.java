@@ -5,6 +5,7 @@ import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeSpaceBO;
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeSpaceMemberBO;
 
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -36,6 +37,25 @@ public interface KnowledgeSpaceRepository {
     /** 分页查询租户下的知识空间，可按关键词与领域编码过滤。 */
     PageData<KnowledgeSpaceBO> pageSpacesByTenant(
             TenantId tenantId, int pageNum, int pageSize, String keyword, String domainCode);
+
+    /**
+     * 分页查询租户下限定空间集合内的知识空间，可按关键词与领域编码过滤；
+     * 总条数为集合过滤后的计数。spaceIds 为 null 时不限定，空集合时返回空页。
+     */
+    PageData<KnowledgeSpaceBO> pageSpacesByTenant(
+            TenantId tenantId,
+            int pageNum,
+            int pageSize,
+            String keyword,
+            String domainCode,
+            Collection<Long> spaceIds);
+
+    /**
+     * 求用户在租户内可见的空间标识：TENANT 访问模式空间与用户/当前角色成员授权
+     * （角色在 acceptedRoles 内）空间的并集，均限未删除。
+     */
+    List<Long> findVisibleSpaceIds(
+            TenantId tenantId, Long userId, Long roleId, List<String> acceptedRoles);
 
     /** 插入知识空间并返回带生成标识的空间。 */
     KnowledgeSpaceBO insertSpace(TenantId tenantId, KnowledgeSpaceBO space);

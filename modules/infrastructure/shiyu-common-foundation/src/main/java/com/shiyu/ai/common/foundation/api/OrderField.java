@@ -5,7 +5,7 @@ import com.shiyu.ai.common.foundation.enums.SortDirectionEnum;
 import lombok.Data;
 
 /**
- * 实现 Order Field 相关的业务处理、协作逻辑或基础设施能力。
+ * 单个排序字段：列名与排序方向，多个实例按列表顺序组成多字段排序。
  */
 @Data
 public class OrderField {
@@ -16,15 +16,15 @@ public class OrderField {
     private SortDirectionEnum direction;
 
     /**
-     * {@code OrderField} 创建并初始化当前类型实例。
+     * 无参构造，供框架绑定后逐字段赋值。
      */
     public OrderField() {}
 
     /**
-     * 执行 Order Field 相关业务操作，并维护必要的状态和协作关系。
+     * 以已解析的方向枚举构造排序字段。
      *
-     * @param column 用于完成本次业务处理的 column 参数。
-     * @param direction 用于完成本次业务处理的 direction 参数。
+     * @param column 排序列名
+     * @param direction 排序方向
      */
     public OrderField(String column, SortDirectionEnum direction) {
         this.column = column;
@@ -32,10 +32,10 @@ public class OrderField {
     }
 
     /**
-     * 执行 Order Field 相关业务操作，并维护必要的状态和协作关系。
+     * 以方向编码构造排序字段；未知编码由 {@link SortDirectionEnum#fromCode} 回退为降序。
      *
-     * @param column 用于完成本次业务处理的 column 参数。
-     * @param directionCode 用于完成本次业务处理的 directionCode 参数。
+     * @param column 排序列名
+     * @param directionCode 方向编码 asc/desc（不区分大小写）
      */
     public OrderField(String column, String directionCode) {
         this.column = column;

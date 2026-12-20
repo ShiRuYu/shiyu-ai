@@ -7,7 +7,8 @@ import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 执行 Default 相关流程节点的输入处理和状态转移。
+ * 默认（占位）节点：不做数据处理，执行即返回成功，供未指定具体类型的
+ * 图节点或联调占位使用。
  *
  * @author shiyu-ai
  */
@@ -38,11 +39,11 @@ public class DefaultNode extends BaseNode {
     }
 
     /**
-     * 构建 Builder 相关的对象、流程或运行时配置。
+     * {@link DefaultNode} 的构建器，仅持有节点配置。
      */
     public static class Builder {
         /**
-         * 配置，表示当前对象中的对应属性。
+         * 待传入节点的配置，可为 null（构建时以空配置代替）。
          */
         private NodeConfig config;
 
@@ -68,10 +69,11 @@ public class DefaultNode extends BaseNode {
     }
 
     /**
-     * 执行 Default 相关业务数据，并返回处理结果。
+     * 直接返回成功，不读取也不透传输入数据；仅记录节点名与输入参数个数。
+     * 异常时返回失败结果而非向上抛出。
      *
-     * @param input 用于完成本次业务处理的 input 参数。
-     * @return 返回 Default 相关操作生成的结果数据。
+     * @param input 上游节点传入的参数，仅用于日志计数，可为 null
+     * @return 成功结果（msg 为「默认节点执行成功」），异常时为失败结果
      */
     @Override
     public NodeOutput doExecute(NodeInput input) {
@@ -101,9 +103,9 @@ public class DefaultNode extends BaseNode {
     }
 
     /**
-     * 查询 Default 相关业务数据，并返回处理结果。
+     * 声明本节点不要求任何配置项或上游输入。
      *
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @return 空列表
      */
     @Override
     public java.util.List<NodeInputParam> getRequiredInputs() {

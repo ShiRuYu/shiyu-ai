@@ -17,7 +17,7 @@ import javax.sql.DataSource;
 import java.util.List;
 
 /**
- * 负责 知识 Chunk 的持久化查询、保存和删除，并维护数据访问边界。
+ * 文档分块仓储实现：按租户隔离增删查 vector_knowledge_chunk；整版替换/复制分块在事务内先校验文档当前版本或入库任务领取凭据。
  */
 @Repository
 public class KnowledgeChunkRepositoryImpl
@@ -25,7 +25,7 @@ public class KnowledgeChunkRepositoryImpl
                 .KnowledgeChunkRepository {
 
     /**
-     * 映射器，表示当前对象中的对应属性。
+     * vector_knowledge_chunk 映射器。
      */
     private final KnowledgeChunkMapper mapper;
     private final JdbcTemplate jdbcTemplate;

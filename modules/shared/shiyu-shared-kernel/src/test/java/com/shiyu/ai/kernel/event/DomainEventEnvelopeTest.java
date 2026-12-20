@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 import java.time.Instant;
 
 /**
- * 验证 Domain 事件 Envelope 相关功能、边界条件、异常路径和协作行为。
+ * 验证领域事件信封：归属与可追溯性必填、事件类型稳定、显式 eventId 保留、缺失或空白 eventId 生成唯一值。
  */
 class DomainEventEnvelopeTest {
 

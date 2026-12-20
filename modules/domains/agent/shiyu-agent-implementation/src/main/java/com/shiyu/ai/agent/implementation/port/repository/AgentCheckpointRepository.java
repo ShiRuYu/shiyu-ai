@@ -6,57 +6,58 @@ import com.shiyu.ai.kernel.context.TenantId;
 import java.util.List;
 
 /**
- * 负责 智能体 Checkpoint 的持久化查询、保存和删除，并维护数据访问边界。
+ * 检查点表的持久化端口：按租户隔离，保存节点完成后的状态快照，
+ * 恢复时取最新一条重载状态续跑；删除为物理删除。
  */
 public interface AgentCheckpointRepository {
     /**
-     * 创建或保存 智能体 Checkpoint 相关业务操作，并维护必要的状态和协作关系。
+     * 插入一条检查点记录并回填生成的主键。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param checkpoint 用于完成本次业务处理的 checkpoint 参数。
+     * @param tenantId 检查点所属租户，以此参数为准
+     * @param checkpoint 待插入记录，含执行、节点与状态 JSON
      */
     void insert(TenantId tenantId, AgentCheckpointBO checkpoint);
 
     /**
-     * 查询 智能体 Checkpoint 相关业务数据，并返回处理结果。
+     * 按检查点标识查询记录。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param checkpointId 用于定位checkpoint的标识。
-     * @return 返回 智能体 Checkpoint 相关操作生成的结果数据。
+     * @param tenantId 检查点所属租户
+     * @param checkpointId 检查点标识
+     * @return 检查点记录；不存在时为 null
      */
     AgentCheckpointBO selectByCheckpointId(TenantId tenantId, String checkpointId);
 
     /**
-     * 查询 智能体 Checkpoint 相关业务数据，并返回处理结果。
+     * 查询某执行最新一条检查点（创建时间、主键倒序取一），作为恢复续跑起点。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param executionId 用于定位execution的标识。
-     * @return 返回 智能体 Checkpoint 相关操作生成的结果数据。
+     * @param tenantId 执行所属租户
+     * @param executionId 执行标识
+     * @return 最新检查点记录；无检查点时为 null
      */
     AgentCheckpointBO selectLatestByExecutionId(TenantId tenantId, String executionId);
 
     /**
-     * 删除或移除 智能体 Checkpoint 相关业务操作，并维护必要的状态和协作关系。
+     * 按标识物理删除检查点记录。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param checkpointId 用于定位checkpoint的标识。
+     * @param tenantId 检查点所属租户
+     * @param checkpointId 检查点标识
      */
     void deleteByCheckpointId(TenantId tenantId, String checkpointId);
 
     /**
-     * 删除或移除 智能体 Checkpoint 相关业务操作，并维护必要的状态和协作关系。
+     * 物理删除某执行的全部检查点记录。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param executionId 用于定位execution的标识。
+     * @param tenantId 执行所属租户
+     * @param executionId 执行标识
      */
     void deleteByExecutionId(TenantId tenantId, String executionId);
 
     /**
-     * 查询 智能体 Checkpoint 相关业务数据，并返回处理结果。
+     * 查询某执行的全部检查点记录。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param executionId 用于定位execution的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 执行所属租户
+     * @param executionId 执行标识
+     * @return 按创建时间与主键升序排列的记录；无记录时为空列表
      */
     List<AgentCheckpointBO> listByExecutionId(TenantId tenantId, String executionId);
 }

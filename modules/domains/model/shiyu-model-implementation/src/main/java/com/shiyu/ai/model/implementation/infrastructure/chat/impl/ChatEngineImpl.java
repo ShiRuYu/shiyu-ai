@@ -52,30 +52,36 @@ import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * 提供 对话 Engine Impl 所属基础设施的适配、存储或运行支持。
+ * 聊天引擎实现：校验请求、绑定租户作用域后，按是否带路由策略分发到
+ * ModelRouter 的 fallback 执行或直连平台适配器。
+ *
+ * <p>原生执行平台（如 DeepSeek）直接返回平台响应；其余平台经 LangChain4j
+ * 模型对象执行，消息/工具在此翻译、响应与流式事件在此组装。
+ * 同步失败统一返回脱敏的失败响应，流式校验失败以 Flux.error 终止；
+ * 每次调用发布 ModelCallEvent 用量事件，usage 缺失时本地估算。
  */
 @Slf4j
 @Service
 public class ChatEngineImpl implements ChatEngine {
     /**
-     * modelManager 属性，保存当前对象中的业务数据或协作依赖。
+     * 平台适配器注册表，按平台代码取适配器。
      */
     private final ModelManager modelManager;
     /**
-     * eventPublisher 属性，保存当前对象中的业务数据或协作依赖。
+     * 模型调用用量事件发布器。
      */
     private final ApplicationEventPublisher eventPublisher;
     /**
-     * modelRouter 属性，保存当前对象中的业务数据或协作依赖。
+     * 租户路由策略执行器，带 modelRouteId 的请求经它选模型与 fallback。
      */
     private final ModelRouter modelRouter;
 
     /**
-     * 执行 对话 Engine Impl 相关业务操作，并维护必要的状态和协作关系。
+     * 装配聊天引擎。
      *
-     * @param modelManager 用于完成本次业务处理的 modelManager 参数。
-     * @param eventPublisher 用于完成本次业务处理的 eventPublisher 参数。
-     * @param modelRouter 用于完成本次业务处理的 modelRouter 参数。
+     * @param modelManager 平台适配器注册表
+     * @param eventPublisher 用量事件发布器
+     * @param modelRouter 模型路由器
      */
     @Autowired
     public ChatEngineImpl(
@@ -88,22 +94,24 @@ public class ChatEngineImpl implements ChatEngine {
     }
 
     /**
-     * 处理聊天engineimpl。
+     * 以空路由器（无策略仓储、无派生目录）装配聊天引擎，供不走路由的场景或测试使用。
      *
-     * @param modelManager modelManager 参数。
-     * @param eventPublisher eventPublisher 参数。
-     *
-     * @return 处理结果。
+     * @param modelManager 平台适配器注册表
+     * @param eventPublisher 用量事件发布器
      */
     public ChatEngineImpl(ModelManager modelManager, ApplicationEventPublisher eventPublisher) {
         this(modelManager, eventPublisher, new ModelRouter());
     }
 
     /**
-     * 执行 对话 Engine Impl 相关业务数据，并返回处理结果。
+     * 同步执行一次聊天：先校验平台、消息与内容部件，再在请求租户作用域内执行。
      *
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @return 返回 对话 Engine Impl 相关操作生成的结果数据。
+     * <p>带 modelRouteId 且能解析租户时走路由 fallback，否则直连请求平台
+     * （platform=default 时解析为默认平台）；校验或调用失败不抛异常，
+     * 返回 success=false 的脱敏失败响应。
+     *
+     * @param request 聊天请求，须带 platform、tenantId 与非空 messages
+     * @return 模型响应，或失败响应
      */
     @Override
     public ChatResponse chat(com.shiyu.ai.model.contract.model.ChatRequest request) {
@@ -226,10 +234,14 @@ public class ChatEngineImpl implements ChatEngine {
     }
 
     /**
-     * 执行 对话 Engine Impl 相关业务数据，并返回处理结果。
+     * 流式执行一次聊天，发出 BLOCK_STARTED / DELTA / REASONING_DELTA / TOOL_CALL /
+     * USAGE / BLOCK_COMPLETED / COMPLETED 等事件；原生平台透传其事件序列。
      *
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @return 返回 对话 Engine Impl 相关操作生成的结果数据。
+     * <p>校验失败直接以 Flux.error 终止；带 modelRouteId 时走路由流式 fallback
+     * （已发出可见输出后不再切换候选）；订阅取消会取消对平台的请求。
+     *
+     * @param request 聊天请求，须带 platform、tenantId 与非空 messages
+     * @return 流式响应事件序列
      */
     @Override
     public Flux<ChatResponse> stream(ChatRequest request) {
@@ -485,11 +497,11 @@ public class ChatEngineImpl implements ChatEngine {
         java.util.function.Function<Integer, Flux<ChatResponse>> attempt =
                 new java.util.function.Function<>() {
                     /**
-                     * {@code apply} 执行当前类型定义的业务操作。
+                     * 从第 index 个候选起尝试流式调用：熔断探测名额拿不到或未出可见输出即失败时，
+                     * 策略允许 fallback 则递归试下一候选；已发出 DELTA/REASONING_DELTA/TOOL_CALL 后失败不再切换。
                      *
-                     * @param index 参数值，用于执行当前操作。
-                     *
-                     * @return 返回当前操作产生的结果。
+                     * @param index 候选下标
+                     * @return 该候选（或后续 fallback 候选）的流式事件
                      */
                     @Override
                     public Flux<ChatResponse> apply(Integer index) {

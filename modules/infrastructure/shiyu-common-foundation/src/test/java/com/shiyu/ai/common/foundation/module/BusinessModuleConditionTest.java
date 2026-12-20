@@ -8,7 +8,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * 验证 Business Module Condition 相关功能、边界条件、异常路径和协作行为。
+ * 验证业务模块条件装配：缺失配置时按 matchIfMissing 启停、标准属性与环境变量式属性都生效、非法布尔与模块 ID 被拒。
  */
 class BusinessModuleConditionTest {
 
@@ -57,7 +57,7 @@ class BusinessModuleConditionTest {
     }
 
     /**
-     * 验证 Enabled Module 相关功能、边界条件、异常路径和协作行为。
+     * 条件装配测试样本：声明为默认启用的业务模块。
      */
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnBusinessModule(value = "enabled", matchIfMissing = true)
@@ -65,7 +65,7 @@ class BusinessModuleConditionTest {
     static class EnabledModule {}
 
     /**
-     * 验证 Disabled By Default Module 相关功能、边界条件、异常路径和协作行为。
+     * 条件装配测试样本：声明为默认禁用的业务模块。
      */
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnBusinessModule(value = "disabled-by-default", matchIfMissing = false)

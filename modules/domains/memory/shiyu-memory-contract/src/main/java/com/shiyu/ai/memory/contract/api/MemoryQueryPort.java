@@ -6,14 +6,18 @@ import com.shiyu.ai.memory.contract.model.MemoryQuery;
 import java.util.List;
 
 /**
- * 定义 记忆 Query 领域与外部能力交互的端口契约。
+ * 记忆检索端口：按查询文本在指定租户、命名空间与主体范围内召回记忆，
+ * 并沿关系图扩展成路径。仅返回请求方可读且已生效（ACTIVE）的事件。
  */
 public interface MemoryQueryPort {
     /**
-     * 执行 记忆 Query 相关业务数据，并返回处理结果。
+     * 语义召回与关键词命中混合取锚点事件，再按 maxDepth 沿所选图类型扩展，
+     * 在 maxNodes、maxTokens 预算内按分数降序返回；每次检索落一条追踪记录。
      *
-     * @param query 用于筛选目标数据的查询条件。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param query 租户、命名空间、主体、查询文本、图类型、时间窗与深度/节点/token 预算；
+     *              意图为空时由查询文本推断
+     * @return 按分数降序的记忆路径（事件及到达该事件的关系边，锚点事件边为空）；
+     *         无命中时为空列表
      */
     List<MemoryPath> retrieve(MemoryQuery query);
 }

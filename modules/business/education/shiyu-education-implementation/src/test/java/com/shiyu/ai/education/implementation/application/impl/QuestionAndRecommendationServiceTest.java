@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.shiyu.ai.common.foundation.api.PageData;
+import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.education.implementation.application.QuestionService;
 import com.shiyu.ai.education.implementation.application.ReviewService;
@@ -28,7 +29,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 验证 题目 And 推荐 Service 相关功能、边界条件、异常路径和协作行为。
+ * 验证题目服务全部读写按租户作用域，推荐服务按薄弱知识点排序题目与复习、无题时返回空。
  */
 @SuppressWarnings({"rawtypes", "unchecked"})
 class QuestionAndRecommendationServiceTest {
@@ -79,16 +80,34 @@ class QuestionAndRecommendationServiceTest {
             assertEquals(1, service.page(ACTOR, 1, 10).getTotal());
             assertEquals(response, service.create(ACTOR, request));
         }
-        when(repository.selectById(ACTOR.tenantId(), 9L)).thenReturn(question).thenReturn(null);
+        when(repository.selectById(ACTOR.tenantId(), 9L))
+                .thenReturn(question, null, question);
         request.setStatus(2);
         service.update(ACTOR, request);
-        service.update(ACTOR, request);
+        assertThrows(ServiceException.class, () -> service.update(ACTOR, request));
         service.incrementUsedCount(ACTOR, 9L);
         service.deleteById(ACTOR, 9L);
+        verify(repository).deleteKnowledgeLinksByQuestionId(ACTOR.tenantId(), 9L);
         verify(repository).insert(eq(ACTOR.tenantId()), any(QuestionBO.class));
         verify(repository).update(eq(ACTOR.tenantId()), any(QuestionBO.class));
         verify(repository).incrementUsedCount(ACTOR.tenantId(), 9L);
         verify(repository).deleteById(ACTOR.tenantId(), 9L);
+    }
+
+    @Test
+    void rejectsDeletingMissingOrReferencedQuestion() {
+        QuestionRepository repository = mock(QuestionRepository.class);
+        QuestionServiceImpl service = new QuestionServiceImpl(repository);
+        when(repository.selectById(ACTOR.tenantId(), 9L)).thenReturn(null);
+        assertThrows(ServiceException.class, () -> service.deleteById(ACTOR, 9L));
+
+        QuestionBO question = new QuestionBO();
+        question.setId(10L);
+        when(repository.selectById(ACTOR.tenantId(), 10L)).thenReturn(question);
+        when(repository.existsReferences(ACTOR.tenantId(), 10L)).thenReturn(true);
+        assertThrows(ServiceException.class, () -> service.deleteById(ACTOR, 10L));
+        verify(repository, never()).deleteById(any(), any());
+        verify(repository, never()).deleteKnowledgeLinksByQuestionId(any(), any());
     }
 
     @Test

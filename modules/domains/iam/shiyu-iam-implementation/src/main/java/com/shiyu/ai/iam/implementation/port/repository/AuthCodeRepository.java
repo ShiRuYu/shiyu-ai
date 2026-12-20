@@ -8,7 +8,8 @@ import com.shiyu.ai.kernel.context.TenantId;
 import java.util.List;
 
 /**
- * 负责 认证 Code 的持久化查询、保存和删除，并维护数据访问边界。
+ * 权限码仓储：权限码本身是全局定义，可用范围由租户-权限码关联决定，授予关系由角色-权限码关联维护。
+ * 带 tenantId 的方法要求其非空，且与已绑定的租户上下文一致。
  */
 public interface AuthCodeRepository {
     /**
@@ -21,52 +22,54 @@ public interface AuthCodeRepository {
     List<AuthCodeBO> selectByTenantId(TenantId tenantId);
 
     /**
-     * 查询 认证 Code 相关业务数据，并返回处理结果。
+     * 查询指定角色在该租户下被授予的权限码：先取启用（status=1）且未删除的角色-权限码关联，
+     * 再取其中启用且未删除的权限码。
      *
-     * @param roleId 用于定位role的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param roleId 角色标识
+     * @param tenantId 租户标识，必填
+     * @return 权限码列表；角色在该租户下无启用关联时返回空列表
      */
     List<AuthCodeBO> selectByRoleIdAndTenantId(Long roleId, TenantId tenantId);
 
     /**
-     * 查询 认证 Code 相关业务数据，并返回处理结果。
+     * 按主键查询权限码，不做租户、状态或删除标记过滤。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 认证 Code 相关操作生成的结果数据。
+     * @param id 权限码标识
+     * @return 权限码；不存在时返回 null
      */
     AuthCodeBO selectById(Long id);
 
     /**
-     * 创建或保存 认证 Code 相关业务数据，并返回处理结果。
+     * 插入一条全局权限码（选择性插入，null 字段走数据库默认值）。
      *
-     * @param code 用于定位或筛选目标业务对象的业务值。
-     * @return 返回 认证 Code 相关操作生成的结果数据。
+     * @param code 待插入的权限码，含 code、name 等字段
+     * @return 插入后的权限码，含回填的主键
      */
     AuthCodeBO insert(AuthCodeBO code);
 
     /**
-     * 更新或设置 认证 Code 相关业务操作，并维护必要的状态和协作关系。
+     * 按 code.id 更新权限码一行，不做租户过滤，也不校验该行是否存在。
      *
-     * @param code 用于定位或筛选目标业务对象的业务值。
+     * @param code 待更新的权限码，id 必填
      */
     void update(AuthCodeBO code);
 
     /**
-     * 执行 认证 Code 相关业务数据，并返回处理结果。
+     * 全局查重：未删除（delFlag=0）的权限码中是否存在相同 code，不分租户、不看状态。
      *
-     * @param code 用于定位或筛选目标业务对象的业务值。
-     * @param excludeId 用于定位exclude的标识。
-     * @return 返回本次条件判断是否成立。
+     * @param code 权限码字符串
+     * @param excludeId 排除自身的主键，更新查重时传入；为 null 时不排除
+     * @return 存在相同 code 时返回 true
      */
     boolean existsByCode(String code, Long excludeId);
 
     /**
-     * 校验或判断 认证 Code 相关业务数据，并返回处理结果。
+     * 判断权限码对该租户是否可用，即存在 status=1 的租户-权限码关联；
+     * 不校验权限码本身的状态与删除标记。
      *
-     * @param authCodeId 用于定位auth Code的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回本次条件判断是否成立。
+     * @param authCodeId 权限码标识
+     * @param tenantId 租户标识，必填
+     * @return 关联存在且启用时返回 true
      */
     boolean isAvailable(Long authCodeId, TenantId tenantId);
 
@@ -81,49 +84,49 @@ public interface AuthCodeRepository {
     List<AuthCodeBO> selectAvailableByIds(List<Long> ids, TenantId tenantId);
 
     /**
-     * 校验或判断 认证 Code 相关业务数据，并返回处理结果。
+     * 判断权限码是否被任一角色引用：跨租户统计未删除的角色-权限码关联，不看关联状态。
      *
-     * @param authCodeId 用于定位auth Code的标识。
-     * @return 返回本次条件判断是否成立。
+     * @param authCodeId 权限码标识
+     * @return 存在未删除的角色关联时返回 true
      */
     boolean hasRoleAssignments(Long authCodeId);
 
     /**
-     * 创建或保存 认证 Code 相关业务操作，并维护必要的状态和协作关系。
+     * 插入一条租户-权限码关联，使该权限码对该租户可用（选择性插入）。
      *
-     * @param assignment 用于完成本次业务处理的 assignment 参数。
+     * @param assignment 关联对象，含 tenantId、authCodeId 与 status
      */
     void insertTenantCode(TenantAuthCodeBO assignment);
 
     /**
-     * 删除或移除 认证 Code 相关业务操作，并维护必要的状态和协作关系。
+     * 物理删除该租户与该权限码的关联行，删除后该租户不再可用此权限码。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param authCodeId 用于定位auth Code的标识。
+     * @param tenantId 租户标识，必填
+     * @param authCodeId 权限码标识
      */
     void deleteTenantCode(TenantId tenantId, Long authCodeId);
 
     /**
-     * 执行 认证 Code 相关业务数据，并返回处理结果。
+     * 跨租户统计 status=1 的租户-权限码关联数量。
      *
-     * @param authCodeId 用于定位auth Code的标识。
-     * @return 返回 认证 Code 相关操作生成的结果数据。
+     * @param authCodeId 权限码标识
+     * @return 启用关联的数量，无关联时为 0
      */
     long countActiveTenantLinks(Long authCodeId);
 
     /**
-     * 创建或保存 认证 Code 相关业务操作，并维护必要的状态和协作关系。
+     * 批量插入角色-权限码关联；assignments 为 null 或空时不做任何事。
      *
-     * @param assignments 用于完成本次业务处理的 assignments 参数。
+     * @param assignments 关联列表，每条含 roleId、authCodeId 及其租户
      */
     void insertRoleAssignments(List<RoleScopeAuthCodeBO> assignments);
 
     /**
-     * 删除或移除 认证 Code 相关业务操作，并维护必要的状态和协作关系。
+     * 删除指定角色在该租户下的权限码关联。
      *
-     * @param roleId 用于定位role的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param authCodeId 用于定位auth Code的标识。
+     * @param roleId 角色标识
+     * @param tenantId 租户标识，必填
+     * @param authCodeId 权限码标识；非空时只删该权限码的关联，为 null 时删该角色的全部关联
      */
     void deleteRoleAssignments(Long roleId, TenantId tenantId, Long authCodeId);
 }

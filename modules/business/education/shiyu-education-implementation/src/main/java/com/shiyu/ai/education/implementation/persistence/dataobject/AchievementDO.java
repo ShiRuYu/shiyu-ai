@@ -15,7 +15,9 @@ import java.io.Serial;
 import java.time.LocalDateTime;
 
 /**
- * 表示 Achievement 对应的持久化数据对象及其数据库字段。
+ * {@code edu_achievement} 行：学生已获得的一项成就。
+ * code 为成就编码，name/description/icon 为展示信息，earnedAt 为获得时间；
+ * 按 studentId 归属学生，租户隔离继承自 TenantEntity。
  */
 @Data
 @Table("edu_achievement")
@@ -23,38 +25,38 @@ import java.time.LocalDateTime;
 @AutoMapper(target = AchievementBO.class, reverseConvertGenerate = true)
 public class AchievementDO extends TenantEntity {
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本标识。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 主键（自增），一条成就获得记录的标识。
      */
     @Id(keyType = KeyType.Auto)
     private Long id;
 
     /**
-     * 学生标识，表示当前对象中的对应属性。
+     * 获得成就的学生标识，关联 edu_student。
      */
     private Long studentId;
     /**
-     * 编码，表示当前对象中的对应属性。
+     * 成就编码，同一成就的稳定标识，同一成就在不同学生的记录中取值相同。
      */
     private String code;
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 成就名称，展示用。
      */
     private String name;
     /**
-     * 描述，表示当前对象中的对应属性。
+     * 成就说明，通常写明达成条件。
      */
     private String description;
     /**
-     * icon 属性，保存当前对象中的业务数据或协作依赖。
+     * 成就展示图标。
      */
     private String icon;
     /**
-     * earnedAt 属性，保存当前对象中的业务数据或协作依赖。
+     * 成就获得时间。
      */
     private LocalDateTime earnedAt;
 }

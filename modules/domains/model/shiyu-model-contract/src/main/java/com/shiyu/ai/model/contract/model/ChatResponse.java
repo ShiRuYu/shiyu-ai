@@ -8,7 +8,7 @@ import lombok.NoArgsConstructor;
 import java.util.List;
 
 /**
- * 封装 对话 操作向调用方返回的传输数据。
+ * 对话生成的结果或流式增量块：成功时带内容/工具调用与 token 用量，失败时 success 为 false 并在 errorMessage 说明原因。
  */
 @Data
 @Builder
@@ -16,92 +16,92 @@ import java.util.List;
 @AllArgsConstructor
 public class ChatResponse {
     /**
-     * success 属性，保存当前对象中的业务数据或协作依赖。
+     * 本次生成或增量块是否成功。
      */
     private boolean success;
     /**
-     * 内容，表示当前对象中的对应属性。
+     * 回复文本；流式场景为本块增量。
      */
     private String content;
     /**
-     * reasoningContent 属性，保存当前对象中的业务数据或协作依赖。
+     * 模型推理过程文本，供应商不返回时为 null。
      */
     private String reasoningContent;
     /**
-     * platform 属性，保存当前对象中的业务数据或协作依赖。
+     * 实际应答的平台编码。
      */
     private String platform;
     /**
-     * model 属性，保存当前对象中的业务数据或协作依赖。
+     * 实际应答的模型名称。
      */
     private String model;
     /**
-     * 错误消息，表示当前对象中的对应属性。
+     * 失败原因，成功时为 null。
      */
     private String errorMessage;
     /**
-     * eventType 属性，保存当前对象中的业务数据或协作依赖。
+     * 流式事件类型，同步回复可为 null。
      */
     private String eventType;
     /**
-     * promptTokens 属性，保存当前对象中的业务数据或协作依赖。
+     * 输入 token 数，供应商未返回时为 null。
      */
     private Integer promptTokens;
     /**
-     * completionTokens 属性，保存当前对象中的业务数据或协作依赖。
+     * 输出 token 数，供应商未返回时为 null。
      */
     private Integer completionTokens;
     /**
-     * totalTokens 属性，保存当前对象中的业务数据或协作依赖。
+     * 输入与输出 token 合计。
      */
     private Integer totalTokens;
     /**
-     * 预计用量，表示当前对象中的对应属性。
+     * 用量是否为本地估算值而非供应商回传。
      */
     private boolean estimatedUsage;
     /**
-     * toolCallId 属性，保存当前对象中的业务数据或协作依赖。
+     * 工具调用 ID，非工具调用块为 null。
      */
     private String toolCallId;
     /**
-     * toolName 属性，保存当前对象中的业务数据或协作依赖。
+     * 被调用的工具名称。
      */
     private String toolName;
     /**
-     * toolArguments 属性，保存当前对象中的业务数据或协作依赖。
+     * 工具调用参数 JSON 字符串。
      */
     private String toolArguments;
     /**
-     * blockIndex 属性，保存当前对象中的业务数据或协作依赖。
+     * 流式内容块序号，用于前端按序拼接。
      */
     private Integer blockIndex;
     /**
-     * finishReason 属性，保存当前对象中的业务数据或协作依赖。
+     * 生成结束原因，如正常结束或达到长度上限。
      */
     private String finishReason;
     /**
-     * 提供者请求标识，表示当前对象中的对应属性。
+     * 供应商侧请求 ID，用于排查问题时对账。
      */
     private String providerRequestId;
     /**
-     * cacheReadTokens 属性，保存当前对象中的业务数据或协作依赖。
+     * 命中提示缓存读取的 token 数。
      */
     private Integer cacheReadTokens;
     /**
-     * cacheWriteTokens 属性，保存当前对象中的业务数据或协作依赖。
+     * 写入提示缓存的 token 数。
      */
     private Integer cacheWriteTokens;
     /**
-     * reasoningTokens 属性，保存当前对象中的业务数据或协作依赖。
+     * 推理消耗的 token 数。
      */
     private Integer reasoningTokens;
     /**
-     * toolCalls 属性，保存当前对象中的业务数据或协作依赖。
+     * 本轮全部工具调用，同步回复时汇总给出。
      */
     private List<ToolCall> toolCalls;
 
     /**
-     * 封装 工具 Call 相关的不可变数据及其字段约束。
+     * 单个工具调用：调用 ID、工具名与参数 JSON。
      */
     public record ToolCall(String id, String name, String arguments) {}
 }

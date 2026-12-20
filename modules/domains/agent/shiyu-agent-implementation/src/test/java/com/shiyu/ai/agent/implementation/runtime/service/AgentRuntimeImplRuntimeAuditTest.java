@@ -49,7 +49,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * 验证 智能体 Runtime Impl Runtime Audit 相关功能、边界条件、异常路径和协作行为。
+ * 验证应用执行准入并完成持久化运行记录，准入或启动事件失败时 fail-closed 且不留运行中执行。
  */
 class AgentRuntimeImplRuntimeAuditTest {
     private static final ActorContext ACTOR =

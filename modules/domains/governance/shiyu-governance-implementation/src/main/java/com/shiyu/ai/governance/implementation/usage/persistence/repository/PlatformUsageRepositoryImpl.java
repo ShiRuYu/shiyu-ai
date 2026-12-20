@@ -16,7 +16,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 负责 平台 用量 的持久化查询、保存和删除，并维护数据访问边界。
+ * 全平台（跨租户）用量统计仓储，只读。
+ *
+ * <p>内部以 allTenants=true 复用 {@link UsageRecordRepositoryImpl} 的同一套聚合
+ * 实现，但不要求 TenantScope、查询不带租户过滤；与租户侧仓储严格区分，
+ * 只能供平台管理统计使用。
  */
 @Component
 public final class PlatformUsageRepositoryImpl

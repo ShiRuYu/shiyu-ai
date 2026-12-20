@@ -6,34 +6,34 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * 封装 用户 租户 Assignment 操作向调用方返回的传输数据。
+ * 用户的一条租户角色分配视图：某租户下授予该用户的角色，含租户与角色的名称、编码便于管理界面展示。
  */
 @Data
 public class UserTenantAssignmentVO implements Serializable {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /**
-     * 租户标识，表示当前对象中的对应属性。
+     * 角色生效的租户 ID。
      */
     private Long tenantId;
     /**
-     * 租户名称，表示当前对象中的对应属性。
+     * 租户名称。
      */
     private String tenantName;
     /**
-     * 角色标识，表示当前对象中的对应属性。
+     * 授予用户的角色 ID。
      */
     private Long roleId;
     /**
-     * 角色名称，表示当前对象中的对应属性。
+     * 角色名称。
      */
     private String roleName;
     /**
-     * 角色编码，表示当前对象中的对应属性。
+     * 角色编码。
      */
     private String roleCode;
 }

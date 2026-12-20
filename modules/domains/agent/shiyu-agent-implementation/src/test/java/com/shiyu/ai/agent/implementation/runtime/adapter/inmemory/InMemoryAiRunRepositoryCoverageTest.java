@@ -22,7 +22,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * 验证 In 记忆 AI 运行 Repository Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 验证内存版运行仓储的租户作用域、事件序号连续性与终态幂等重放、终态对账修复序号指针、并发追加安全。
  */
 class InMemoryAiRunRepositoryCoverageTest {
     private static final Instant CREATED_AT = Instant.parse("2025-01-01T00:00:00Z");

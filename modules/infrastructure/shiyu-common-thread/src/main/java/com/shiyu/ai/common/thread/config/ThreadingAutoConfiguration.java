@@ -31,7 +31,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 定义 Threading Auto 基础设施或应用能力的配置项及装配规则。
+ * 托管线程池自动配置：装配任务装饰链（身份上下文透传，开启时叠加 OpenTelemetry
+ * 链路透传）与 {@link ThreadPoolManager}，并在开启指标时把各命名池的运行指标
+ * 注册到 Micrometer。默认配置来自 classpath 下的 {@code application-thread-default.yml}，
+ * 可被应用配置覆盖。
  */
 @AutoConfiguration
 @EnableConfigurationProperties(ThreadingProperties.class)
@@ -43,10 +46,11 @@ public class ThreadingAutoConfiguration {
     private static final Logger logger = LoggerFactory.getLogger(ThreadingAutoConfiguration.class);
 
     /**
-     * 执行 Threading Auto 相关业务数据，并返回处理结果。
+     * 组装任务装饰链：身份上下文装饰始终在内层，OpenTelemetry 装饰 Bean 存在时
+     * 叠加在外层（先恢复链路上下文、再恢复身份）。
      *
-     * @param otelDecorator 用于完成本次业务处理的 otelDecorator 参数。
-     * @return 返回 Threading Auto 相关操作生成的结果数据。
+     * @param otelDecorator 可选的链路透传装饰器，未开启 otel 时为空
+     * @return 组合后的装饰器，供托管线程池在提交任务时统一套用
      */
     @Bean
     public TaskDecorator threadTaskDecorator(ObjectProvider<OtelTaskDecorator> otelDecorator) {
@@ -57,9 +61,12 @@ public class ThreadingAutoConfiguration {
     }
 
     /**
-     * 执行 Threading Auto 相关业务操作，并维护必要的状态和协作关系。
+     * 注册线程池管理器（应用未自备时）；容器关闭时回调其 {@code shutdownAll}
+     * 逐池优雅停机。
      *
-     * @param shutdownAll 用于完成本次业务处理的 shutdownAll 参数。
+     * @param properties {@code shiyu.thread.*} 配置，含各命名池参数
+     * @param taskDecorator 任务装饰链，提交到托管池的任务都会先经它包装
+     * @return 线程池管理器
      */
     @Bean(destroyMethod = "shutdownAll")
     @ConditionalOnMissingBean(ThreadPoolManager.class)
@@ -71,9 +78,14 @@ public class ThreadingAutoConfiguration {
    }
 
     /**
-     * 执行 Threading Auto 相关业务操作，并维护必要的状态和协作关系。
+     * 注册指标绑定生命周期：仅在 classpath 有 Micrometer、容器中有
+     * {@code MeterRegistry} 且 {@code shiyu.thread.metrics-enabled=true} 时生效；
+     * 启动时为每个已配置的命名池注册指标（会顺带把这些池提前创建出来）。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param threadPoolManager 线程池管理器，按池名取执行器
+     * @param meterRegistry 指标注册表
+     * @param properties {@code shiyu.thread.*} 配置，提供要绑定的池名集合
+     * @return 随容器启停的生命周期 Bean
      */
     @Bean
     @ConditionalOnClass(MeterRegistry.class)
@@ -90,9 +102,7 @@ public class ThreadingAutoConfiguration {
         return new SmartLifecycle() {
             private volatile boolean running;
 
-            /**
-             * {@code start} 执行当前类型定义的业务操作。
-             */
+            /** 容器启动时为每个命名池绑定 Micrometer 指标，并置运行标记。 */
             @Override
             public void start() {
                 properties
@@ -107,18 +117,15 @@ public class ThreadingAutoConfiguration {
                 logger.info("Managed worker thread pool metrics enabled");
             }
 
-            /**
-             * {@code stop} 执行当前类型定义的业务操作。
-             */
+            /** 容器停止时仅清运行标记；已注册的指标随注册表一同销毁，不逐个注销。 */
             @Override
             public void stop() {
                 running = false;
             }
 
-            /**
-             * {@code isRunning} 校验当前操作的输入或状态是否满足约束。
+            /** 判断指标绑定是否已生效。
              *
-             * @return 返回当前操作产生的结果。
+             * @return 容器已启动并完成绑定时为 true，停止后为 false
              */
             @Override
             public boolean isRunning() {
@@ -128,9 +135,12 @@ public class ThreadingAutoConfiguration {
    }
 
    /**
-    * 执行 Threading Auto 相关业务操作，并维护必要的状态和协作关系。
+    * 注册 OpenTelemetry 任务装饰器：仅在 classpath 有 Tracer、容器中有
+    * {@code OpenTelemetry} 且 {@code shiyu.thread.otel-enabled=true} 时生效，
+    * 之后会被 {@link #threadTaskDecorator} 叠进装饰链。
     *
-    * @param class 用于完成本次业务处理的 class 参数。
+    * @param openTelemetry 容器中的 OpenTelemetry 实例，取名为 {@code shiyu-threading} 的 Tracer
+    * @return 链路上下文透传装饰器
     */
    @Bean
    @ConditionalOnClass(Tracer.class)

@@ -6,28 +6,30 @@ import com.shiyu.ai.kernel.event.DomainEventEnvelope;
 import org.springframework.context.ApplicationEventPublisher;
 
 /**
- * 发布 In Process 事件 相关的领域事件或基础设施消息。
+ * 默认 provider 实现：不落库、不经 broker，直接把信封发到 Spring 事件总线由同进程
+ * 监听器同步接收；无持久化与重试，进程重启会丢失尚未处理完的事件。
  */
 public final class InProcessEventPublisher implements DomainEventPublisher {
 
     /**
-     * 发布器，表示当前对象中的对应属性。
+     * Spring 应用事件发布器，信封的实际投递通道。
      */
     private final ApplicationEventPublisher publisher;
 
     /**
-     * 执行 In Process 事件 相关业务操作，并维护必要的状态和协作关系。
+     * 保存 Spring 事件发布器作为投递通道。
      *
-     * @param publisher 用于完成本次业务处理的 publisher 参数。
+     * @param publisher Spring 应用事件发布器
      */
     public InProcessEventPublisher(ApplicationEventPublisher publisher) {
         this.publisher = publisher;
     }
 
     /**
-     * 发布或发送 In Process 事件 相关业务操作，并维护必要的状态和协作关系。
+     * 把信封原样发到 Spring 事件总线；不做租户校验与持久化，监听器抛出的异常
+     * 直接向调用方传播。
      *
-     * @param event 本次流程携带的事件或业务数据。
+     * @param event 待派发的事件信封
      */
     @Override
     public void publish(DomainEventEnvelope<?> event) {

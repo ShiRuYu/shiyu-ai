@@ -908,7 +908,7 @@ DECLARE identity_column record; identity_value bigint;
 BEGIN
   FOR identity_column IN
     SELECT table_name, column_name FROM information_schema.columns
-    WHERE table_schema = 'public' AND is_identity = 'YES' AND table_name IN ('agent_checkpoint', 'agent_def', 'agent_eval_case', 'agent_eval_dataset', 'agent_eval_run', 'agent_execution', 'agent_intent_def', 'agent_node_execution', 'agent_version', 'ai_app', 'ai_app_version', 'ai_run', 'ai_run_event', 'ai_tool_approval', 'auth_auth_code', 'auth_menu', 'auth_role', 'auth_role_scope_auth_code', 'auth_role_scope_menu', 'auth_tenant', 'auth_tenant_auth_code', 'auth_tenant_menu', 'auth_user', 'auth_user_scope_role', 'chat_character_asset', 'chat_conversation', 'chat_generation_active', 'chat_generation_postprocessing', 'chat_generation_run', 'chat_group_chat', 'chat_idempotency_key', 'chat_lorebook_asset', 'chat_message', 'chat_persona_asset', 'chat_prompt_template', 'common_dict', 'common_schema_baseline', 'edu_ability', 'edu_achievement', 'edu_chapter', 'edu_course', 'edu_course_chapter', 'edu_course_knowledge', 'edu_course_section', 'edu_exam', 'edu_exam_attempt', 'edu_exam_attempt_question', 'edu_exam_question', 'edu_exam_section', 'edu_knowledge_textbook', 'edu_question', 'edu_question_knowledge', 'edu_resource', 'edu_resource_knowledge', 'edu_review_task', 'edu_student', 'edu_study_plan', 'edu_study_plan_item', 'edu_study_record', 'edu_subject', 'edu_teacher', 'edu_textbook', 'edu_wrong_question', 'governance_quota_reservation', 'governance_quota_tenant', 'governance_usage_record', 'knowledge_audit_log', 'knowledge_base', 'knowledge_difficulty_scale', 'knowledge_difficulty_scale_level', 'knowledge_doc_relation', 'knowledge_document', 'knowledge_document_relation', 'knowledge_document_version', 'knowledge_evaluation_case', 'knowledge_ingestion_job', 'knowledge_relation', 'knowledge_review_record', 'knowledge_space', 'knowledge_space_member', 'memory_consolidation_job', 'memory_edge', 'memory_entity', 'memory_event', 'memory_retrieval_trace', 'model_ai_model', 'model_ai_platform', 'observation_audit_log', 'observation_execution_timeline', 'plugin_market_entry', 'storage_object', 'storage_upload_chunk', 'storage_upload_session', 'vector_knowledge_chunk')
+    WHERE table_schema = 'public' AND is_identity = 'YES' AND table_name IN ('agent_checkpoint', 'agent_def', 'agent_eval_case', 'agent_eval_dataset', 'agent_eval_run', 'agent_execution', 'agent_intent_def', 'agent_node_execution', 'agent_prompt_template', 'agent_version', 'ai_app', 'ai_app_version', 'ai_run', 'ai_run_event', 'ai_tool_approval', 'auth_auth_code', 'auth_menu', 'auth_role', 'auth_role_scope_auth_code', 'auth_role_scope_menu', 'auth_tenant', 'auth_tenant_auth_code', 'auth_tenant_menu', 'auth_user', 'auth_user_scope_role', 'chat_character_asset', 'chat_conversation', 'chat_generation_active', 'chat_generation_postprocessing', 'chat_generation_run', 'chat_group_chat', 'chat_idempotency_key', 'chat_lorebook_asset', 'chat_message', 'chat_persona_asset', 'chat_prompt_template', 'common_dict', 'common_schema_baseline', 'edu_ability', 'edu_achievement', 'edu_chapter', 'edu_course', 'edu_course_chapter', 'edu_course_knowledge', 'edu_course_section', 'edu_exam', 'edu_exam_attempt', 'edu_exam_attempt_question', 'edu_exam_question', 'edu_exam_section', 'edu_knowledge_textbook', 'edu_question', 'edu_question_knowledge', 'edu_resource', 'edu_resource_knowledge', 'edu_review_task', 'edu_student', 'edu_study_plan', 'edu_study_plan_item', 'edu_study_record', 'edu_subject', 'edu_teacher', 'edu_textbook', 'edu_wrong_question', 'governance_quota_reservation', 'governance_quota_tenant', 'governance_usage_record', 'knowledge_audit_log', 'knowledge_base', 'knowledge_difficulty_scale', 'knowledge_difficulty_scale_level', 'knowledge_doc_relation', 'knowledge_document', 'knowledge_document_relation', 'knowledge_document_version', 'knowledge_evaluation_case', 'knowledge_ingestion_job', 'knowledge_relation', 'knowledge_review_record', 'knowledge_space', 'knowledge_space_member', 'memory_consolidation_job', 'memory_edge', 'memory_entity', 'memory_event', 'memory_retrieval_trace', 'model_ai_model', 'model_ai_platform', 'observation_audit_log', 'observation_execution_timeline', 'plugin_market_entry', 'storage_object', 'storage_upload_chunk', 'storage_upload_session', 'vector_knowledge_chunk')
   LOOP
     EXECUTE format('LOCK TABLE %I.%I IN ACCESS EXCLUSIVE MODE',
       'public', identity_column.table_name);
@@ -1331,3 +1331,74 @@ CREATE INDEX IF NOT EXISTS IDX_CHAT_GENERATION_POSTPROCESSING_TENANT
 ALTER TABLE AGENT_VERSION ALTER COLUMN DEL_FLAG DROP DEFAULT;
 ALTER TABLE AGENT_VERSION ALTER COLUMN DEL_FLAG TYPE SMALLINT USING CAST(DEL_FLAG AS SMALLINT);
 ALTER TABLE AGENT_VERSION ALTER COLUMN DEL_FLAG SET DEFAULT 0;
+
+-- 来源：modules/domains/iam/shiyu-iam-implementation/src/main/resources/db/updates/iam/20261127_email_verified.sql
+-- 邮箱验证标记：可空三态。NULL=老账号 grandfather（登录放行），TRUE=已验证，FALSE=未验证（登录拒绝）。
+-- 注册与找回密码凭邮箱验证码成功后由服务端置 TRUE；管理员建号默认 NULL；增补脚本只加列，不改现有数据。
+ALTER TABLE AUTH_USER ADD COLUMN IF NOT EXISTS EMAIL_VERIFIED BOOLEAN;
+
+-- 来源：modules/domains/agent/shiyu-agent-implementation/src/main/resources/db/updates/agent/20261220_agent_prompt_template.sql
+-- agent 域提示词模板落库：PromptService 由内存改为 AGENT_PROMPT_TEMPLATE 表，
+-- 存量库靠本幂等增补建表（全新安装已含于 16_ai_runtime.sql 基线），不 bump 基线版本。
+CREATE TABLE IF NOT EXISTS AGENT_PROMPT_TEMPLATE (
+    ID VARCHAR(64) NOT NULL,
+    TENANT_ID BIGINT NOT NULL,
+    OWNER_USER_ID BIGINT NOT NULL,
+    NAME VARCHAR(255),
+    TEMPLATE TEXT,
+    VARIABLES_JSON TEXT NOT NULL,
+    STATUS VARCHAR(24) NOT NULL,
+    CREATED_AT TIMESTAMP NOT NULL,
+    UPDATED_AT TIMESTAMP NOT NULL,
+    CONSTRAINT PK_AGENT_PROMPT_TEMPLATE PRIMARY KEY (ID)
+);
+CREATE INDEX IF NOT EXISTS IDX_AGENT_PROMPT_TEMPLATE_OWNER ON AGENT_PROMPT_TEMPLATE(TENANT_ID, OWNER_USER_ID, STATUS);
+
+-- 来源：modules/business/education/shiyu-education-implementation/src/main/resources/db/updates/education/20261220_review_task_unique.sql
+-- 复习任务同日唯一索引：(tenant_id, student_id, knowledge_id, review_date)。
+-- 仓储判重走 MyBatis-Flex 逻辑删除过滤（del_flag=0），软删行不参与判重，故唯一性只约束未删行：
+-- PostgreSQL 生成文件由生成脚本把本语句转成 del_flag=0 的部分唯一索引；H2 不支持部分索引，
+-- 以 del_flag 入键近似（同键至多一条未删行、一条软删行）。
+-- 本脚本为启动增补，每次启动幂等执行：先清理存量重复再建索引，存量重复不阻断启动。
+-- 保留策略：同一键（按 del_flag 分组，保证 H2 五列唯一键可建）内已完成（status=2）优先，
+-- 其次保留 id 最小（最早生成）的一条；其余重复行物理删除——它们是并发判重失效产生的重复
+-- 生成行，无任何表引用 edu_review_task 主键，且软删会与 H2 含 del_flag 的唯一键冲突，
+-- 判重本身也不看软删行，物理删除不改变可见数据。
+UPDATE "edu_review_task" SET "del_flag" = 0 WHERE "del_flag" IS NULL;
+DELETE FROM "edu_review_task"
+WHERE "id" IN (
+    SELECT "id" FROM (
+        SELECT "id",
+               ROW_NUMBER() OVER (
+                   PARTITION BY "tenant_id", "student_id", "knowledge_id", "review_date", "del_flag"
+                   ORDER BY CASE WHEN "status" = 2 THEN 0 ELSE 1 END, "id"
+               ) AS "rn"
+        FROM "edu_review_task"
+    ) "ranked"
+    WHERE "rn" > 1
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "uk_rt_tenant_student_knowledge_date"
+    ON "edu_review_task"("tenant_id", "student_id", "knowledge_id", "review_date") WHERE "del_flag" = 0;
+
+-- 来源：modules/business/education/shiyu-education-implementation/src/main/resources/db/updates/education/20261220_wrong_question_correct_times.sql
+-- 错题存量一次性修正：correct_times 已统一为连续答对次数口径（上限 2、答错清零），
+-- status 由次数推导（达到 2 为 0 已攻克，否则 1 待攻克），与 WrongQuestion 服务归一化一致。
+-- 执行时机：随 correctTimes 口径上线后的首次启动执行（本脚本为启动增补，幂等，
+-- 之后每次启动无不一致行即无操作，可长期保留）。仅修正未删行（del_flag=0）；
+-- 软删行不参与查询，不动其历史值。
+-- 修正规则：correct_times 为空或负数按 0、超过 2 截断为 2；status 按修正前次数是否
+-- 达到 2 推导（>2 同样视为已攻克），覆盖为空或与次数矛盾的旧 status。
+UPDATE "edu_wrong_question"
+SET "correct_times" = CASE
+        WHEN "correct_times" IS NULL OR "correct_times" < 0 THEN 0
+        WHEN "correct_times" > 2 THEN 2
+        ELSE "correct_times"
+    END,
+    "status" = CASE WHEN "correct_times" >= 2 THEN 0 ELSE 1 END
+WHERE "del_flag" = 0
+  AND ("correct_times" IS NULL
+       OR "correct_times" < 0
+       OR "correct_times" > 2
+       OR "status" IS NULL
+       OR ("correct_times" >= 2 AND "status" <> 0)
+       OR ("correct_times" < 2 AND "status" <> 1));

@@ -17,32 +17,35 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * 提供 会话 提示词 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 组装发给模型的会话提示词：取活跃叶路径上的消息转成模型消息，并按场景检索外部上下文注入。
+ *
+ * <p>仅 rag/knowledge 场景检索知识、memory/magma 场景检索记忆；检索失败或无上下文端口时
+ * 静默降级为纯会话消息，不阻断生成。注入的检索内容标注为不可信参考，插在已有 system
+ * 消息之后。
  */
 @Component
 public final class ConversationPromptService {
-    /**
-     * contextAssembly 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 外部上下文检索端口，可为空表示不注入检索内容。 */
     private final ContextAssemblyPort contextAssembly;
 
     /**
-     * 执行 会话 提示词 相关业务操作，并维护必要的状态和协作关系。
+     * 创建提示词组装服务。
      *
-     * @param contextAssembly 用于完成本次业务处理的 contextAssembly 参数。
+     * @param contextAssembly 外部上下文检索端口，可为空（生成无上下文的默认组装）
      */
     public ConversationPromptService(ContextAssemblyPort contextAssembly) {
         this.contextAssembly = contextAssembly;
     }
 
     /**
-     * 构建或转换 会话 提示词 相关业务数据，并返回处理结果。
+     * 组装一次生成的提示词：沿活跃叶回溯至多 1000 条消息构成路径，场景需要时以最后一条
+     * 用户消息检索至多 5 条外部上下文，拼成一条 system 消息插在已有 system 消息之后。
      *
-     * @param conversation 用于完成本次业务处理的 conversation 参数。
-     * @param allMessages 用于完成本次业务处理的 allMessages 参数。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回 会话 提示词 相关操作生成的结果数据。
+     * @param conversation 目标会话，提供场景类型与活跃叶消息
+     * @param allMessages 会话全部消息（不限于活跃路径）
+     * @param tenantId 会话所属租户，检索按此隔离
+     * @param ownerUserId 会话所有者，检索按此归属
+     * @return 活跃路径消息、模型消息、命中的上下文条目及检索轨迹（无命中时轨迹为空）
      */
     public PromptAssembly assemble(
             Conversation conversation,
@@ -151,7 +154,8 @@ public final class ConversationPromptService {
     }
 
     /**
-     * 封装 提示词 Assembly 相关的不可变数据及其字段约束。
+     * 一次提示词组装的结果：活跃路径的会话消息、发给模型的完整消息序列、注入的检索
+     * 条目与检索轨迹；三个列表在构造时复制为不可变副本，空值归一为空列表。
      */
     public record PromptAssembly(
             List<ConversationMessage> conversationMessages,

@@ -15,28 +15,30 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 负责 Jdbc 工具 Approval 的持久化查询、保存和删除，并维护数据访问边界。
+ * 工具审批的 JDBC 仓储。审批按租户与属主隔离，写入与状态变更前校验当前 TenantScope；
+ * 状态流转以期望状态做 CAS 防并发重复决策，过期扫描把超时的 PENDING 置为 EXPIRED。
  */
 @Repository
 public class JdbcToolApprovalRepository implements ToolApprovalRepository {
     /**
-     * JDBC，表示当前对象中的对应属性。
+     * 访问 AI_TOOL_APPROVAL 表的 JdbcTemplate。
      */
     private final JdbcTemplate jdbc;
 
     /**
-     * 执行 Jdbc 工具 Approval 相关业务操作，并维护必要的状态和协作关系。
+     * 注入访问工具审批表的 JdbcTemplate。
      *
-     * @param jdbc 用于完成本次业务处理的 jdbc 参数。
+     * @param jdbc 访问 AI_TOOL_APPROVAL 表的 JdbcTemplate
      */
     public JdbcToolApprovalRepository(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }
 
     /**
-     * 创建或保存 Jdbc 工具 Approval 相关业务操作，并维护必要的状态和协作关系。
+     * 将新审批写入 AI_TOOL_APPROVAL 一行，保存脱敏后的工具参数、状态与创建/决策/过期时间；
+     * decidedAt 为空时写 NULL。租户须与当前 TenantScope 一致。
      *
-     * @param approval 用于完成本次业务处理的 approval 参数。
+     * @param approval 待插入的审批快照，含运行 id、租户、属主与工具名
      */
     @Override
     public void insert(ToolApproval approval) {
@@ -58,12 +60,12 @@ public class JdbcToolApprovalRepository implements ToolApprovalRepository {
     }
 
     /**
-     * 查询 Jdbc 工具 Approval 相关业务数据，并返回处理结果。
+     * 列出某次运行的全部工具审批，按创建时间、id 升序。
      *
-     * @param runId 用于定位run的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param runId 运行 id
+     * @param tenantId 租户，须与当前 TenantScope 一致
+     * @param ownerUserId 属主用户 id
+     * @return 审批列表，无匹配时为空列表
      */
     @Override
     public List<ToolApproval> list(String runId, TenantId tenantId, long ownerUserId) {
@@ -78,11 +80,11 @@ public class JdbcToolApprovalRepository implements ToolApprovalRepository {
     }
 
     /**
-     * 查询 Jdbc 工具 Approval 相关业务数据，并返回处理结果。
+     * 列出某属主的全部工具审批（不限运行），按创建时间倒序、id 升序。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 租户，须与当前 TenantScope 一致
+     * @param ownerUserId 属主用户 id
+     * @return 审批列表，无匹配时为空列表
      */
     @Override
     public List<ToolApproval> listAll(TenantId tenantId, long ownerUserId) {
@@ -96,12 +98,12 @@ public class JdbcToolApprovalRepository implements ToolApprovalRepository {
     }
 
     /**
-     * 查询 Jdbc 工具 Approval 相关业务数据，并返回处理结果。
+     * 按审批 id、租户与属主查单条审批。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param id 审批 id
+     * @param tenantId 租户，须与当前 TenantScope 一致
+     * @param ownerUserId 属主用户 id
+     * @return 命中的审批；不存在或不属于该属主时为 empty
      */
     @Override
     public Optional<ToolApproval> find(String id, TenantId tenantId, long ownerUserId) {
@@ -119,11 +121,11 @@ public class JdbcToolApprovalRepository implements ToolApprovalRepository {
     }
 
     /**
-     * 更新或设置 Jdbc 工具 Approval 相关业务数据，并返回处理结果。
+     * CAS 更新审批状态与决策时间：仅当库中状态等于 expectedStatus 时生效，防止并发重复决策。
      *
-     * @param approval 用于完成本次业务处理的 approval 参数。
-     * @param expectedStatus 用于完成本次业务处理的 expectedStatus 参数。
-     * @return 返回 Jdbc 工具 Approval 相关操作生成的结果数据。
+     * @param approval 含新状态与决策时间的审批快照
+     * @param expectedStatus 更新前应匹配的库中状态
+     * @return 1 表示已更新；0 表示状态已被他人改变或审批不存在
      */
     @Override
     public int update(ToolApproval approval, ToolApprovalStatus expectedStatus) {
@@ -140,11 +142,11 @@ public class JdbcToolApprovalRepository implements ToolApprovalRepository {
     }
 
     /**
-     * 执行 Jdbc 工具 Approval 相关业务数据，并返回处理结果。
+     * 把该属主已超过过期时间的 PENDING 审批批量置为 EXPIRED，决策时间写当前时间。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回 Jdbc 工具 Approval 相关操作生成的结果数据。
+     * @param tenantId 租户，须与当前 TenantScope 一致
+     * @param ownerUserId 属主用户 id
+     * @return 本次置为过期的条数
      */
     @Override
     public int expirePending(TenantId tenantId, long ownerUserId) {

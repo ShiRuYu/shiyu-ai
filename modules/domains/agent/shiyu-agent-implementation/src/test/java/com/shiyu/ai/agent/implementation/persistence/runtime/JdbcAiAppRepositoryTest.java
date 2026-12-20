@@ -31,7 +31,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 验证 Jdbc AI 应用 Repository 相关功能、边界条件、异常路径和协作行为。
+ * 验证 JdbcAiAppRepository 按租户持久化应用与版本：发布仅限草稿并归档旧发布版且同事务完成，归档仅限草稿。
  */
 @SuppressWarnings({"rawtypes", "unchecked"})
 class JdbcAiAppRepositoryTest {

@@ -14,7 +14,9 @@ import lombok.EqualsAndHashCode;
 import java.io.Serial;
 
 /**
- * 表示 智能体 Def 对应的持久化数据对象及其数据库字段。
+ * agent_def 表行：智能体定义主记录，一行一个智能体，版本明细在 agent_version 表。
+ * agentId 为智能体业务标识，currentVersion 指向当前生效的版本号，extInfo 存 JSON 形式的扩展配置。
+ * 租户、审计与状态字段继承自 TenantEntity/BaseEntity：tenantId 隔离租户，status=1 表示启用，delFlag=0 表示未删除（删除走逻辑删除置 1）。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -23,38 +25,38 @@ import java.io.Serial;
 public class AgentDefDO extends TenantEntity {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 自增主键。
      */
     @Id(keyType = KeyType.Auto)
     private Long id;
 
     /**
-     * agentId 属性，保存当前对象中的业务数据或协作依赖。
+     * 智能体业务标识，版本与意图均以此归属。
      */
     private String agentId;
 
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 智能体名称，管理端分页按此模糊搜索、启用列表按此排序。
      */
     private String name;
 
     /**
-     * 描述，表示当前对象中的对应属性。
+     * 智能体用途说明。
      */
     private String description;
 
     /**
-     * currentVersion 属性，保存当前对象中的业务数据或协作依赖。
+     * 当前生效的版本号，对应 agent_version.version_number。
      */
     private String currentVersion;
 
     /**
-     * extInfo 属性，保存当前对象中的业务数据或协作依赖。
+     * JSON 形式的扩展配置文本。
      */
     private String extInfo;
 }

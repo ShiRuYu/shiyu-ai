@@ -10,23 +10,24 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 负责 认证 用户 Lookup 的持久化查询、保存和删除，并维护数据访问边界。
+ * 鉴权与登录上下文用的查找仓储：按标识读取用户、角色与租户，并更新用户扩展信息。
+ * 其中角色按 id 查询、租户超管角色查询为跨租户读取（绕过当前租户过滤），调用方须自行做权限判断。
  */
 public interface AuthUserLookupRepository {
     /**
-     * 查询 认证 用户 Lookup 相关业务数据，并返回处理结果。
+     * 按主键查询用户，不做租户、状态或删除标记过滤。
      *
-     * @param userId 当前操作涉及的用户标识。
-     * @return 返回 认证 用户 Lookup 相关操作生成的结果数据。
+     * @param userId 用户标识
+     * @return 用户；不存在时返回 null
      */
     UserBO selectUserById(Long userId);
 
     /**
-     * 更新或设置 认证 用户 Lookup 相关业务数据，并返回处理结果。
+     * 只更新指定用户的 extInfo 字段，其余字段不动。
      *
-     * @param userId 当前操作涉及的用户标识。
-     * @param extInfo 用于完成本次业务处理的 extInfo 参数。
-     * @return 返回本次条件判断是否成立。
+     * @param userId 用户标识；为 null 时直接返回 false
+     * @param extInfo 新的扩展信息内容
+     * @return 更新到一行时返回 true，用户不存在时返回 false
      */
     boolean updateUserExtInfo(Long userId, String extInfo);
 
@@ -40,34 +41,36 @@ public interface AuthUserLookupRepository {
     List<UserScopeRoleBO> selectUserScopeRoles(Long userId);
 
     /**
-     * 查询 认证 用户 Lookup 相关业务数据，并返回处理结果。
+     * 跨租户按主键查询角色，不做状态或删除标记过滤，
+     * 用于登录上下文已在子租户时校验父租户角色等场景。
      *
-     * @param roleId 用于定位role的标识。
-     * @return 返回 认证 用户 Lookup 相关操作生成的结果数据。
+     * @param roleId 角色标识
+     * @return 角色；不存在时返回 null
      */
     RoleBO selectRoleById(Long roleId);
 
     /**
-     * 查询 认证 用户 Lookup 相关业务数据，并返回处理结果。
+     * 跨租户查询该租户的超管角色：角色编码为 tenant_super 或 super、启用且未删除，
+     * 按 id 升序取第一条。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回 认证 用户 Lookup 相关操作生成的结果数据。
+     * @param tenantId 租户标识，必填且须与已绑定的租户上下文一致
+     * @return 超管角色；该租户未配置时返回 null
      */
     RoleBO selectTenantSuperRole(TenantId tenantId);
 
     /**
-     * 查询 认证 用户 Lookup 相关业务数据，并返回处理结果。
+     * 按标识集合批量查询角色，未显式过滤状态与删除标记。
      *
-     * @param roleIds 待处理的业务对象标识集合。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param roleIds 角色标识集合；为 null 或空时返回空列表
+     * @return 查到的角色列表，不存在的标识不出现在结果中
      */
     List<RoleBO> selectRolesByIds(Set<Long> roleIds);
 
     /**
-     * 查询 认证 用户 Lookup 相关业务数据，并返回处理结果。
+     * 按主键查询租户。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回 认证 用户 Lookup 相关操作生成的结果数据。
+     * @param tenantId 租户标识，必填且须与已绑定的租户上下文一致
+     * @return 租户；不存在时返回 null
      */
     TenantBO selectTenantById(TenantId tenantId);
 }

@@ -19,7 +19,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import java.time.Instant;
 
 /**
- * 验证 Jdbc Outbox 事件 Publisher 相关功能、边界条件、异常路径和协作行为。
+ * 验证 JDBC outbox 发布者：无外部 broker 时事件信封落 outbox 表、信封租户与绑定租户不一致被拒。
  */
 class JdbcOutboxEventPublisherTest {
 
@@ -77,7 +77,7 @@ class JdbcOutboxEventPublisherTest {
     }
 
     /**
-     * 验证 Test 相关功能、边界条件、异常路径和协作行为。
+     * outbox 测试用的事件信封样本，携带租户归属供落库与跨租户拒绝断言。
      */
     private record TestEvent(String eventType) implements DomainEvent {}
 }

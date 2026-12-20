@@ -19,7 +19,10 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * 处理 学科 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 学科接口（{@code /api/education/subject}）：学科字典的增删改查，及按编码、
+ * 学段查询。读操作要求 {@code edu:subject:list}，写操作分别要求
+ * {@code create/edit/delete} 权限；数据限于登录租户。学科编码是课程、教材、
+ * 题目等处 subjectCode 的取值来源。
  */
 @Slf4j
 @RestController
@@ -27,15 +30,14 @@ import java.util.List;
 @RequiredArgsConstructor
 public class SubjectController {
 
-    /**
-     * 学科服务，表示当前对象中的对应属性。
-     */
+    /** 学科服务。 */
     private final SubjectService subjectService;
 
     /**
-     * 查询 学科 相关业务操作，并维护必要的状态和协作关系。
+     * 按 ID 取学科详情，限当前租户。
      *
-     * @param detail 用于完成本次业务处理的 detail 参数。
+     * @param id 学科 ID
+     * @return 学科信息；不存在时服务层返回空数据
      */
     @SaCheckPermission("edu:subject:list")
     @GetMapping("/{id}")
@@ -44,9 +46,10 @@ public class SubjectController {
     }
 
     /**
-     * 查询 学科 相关业务操作，并维护必要的状态和协作关系。
+     * 按学科编码取学科，如 {@code MATH}。
      *
-     * @param code 用于定位或筛选目标业务对象的业务值。
+     * @param code 学科编码
+     * @return 学科信息；不存在时服务层返回空数据
      */
     @SaCheckPermission("edu:subject:list")
     @GetMapping("/code")
@@ -56,10 +59,11 @@ public class SubjectController {
     }
 
     /**
-     * 查询 学科 相关业务数据，并返回处理结果。
+     * 分页列出当前租户的学科。
      *
-     * @param list 用于完成本次业务处理的 list 参数。
-     * @return 返回 学科 相关操作生成的结果数据。
+     * @param pageNum 页码，从 1 开始，默认 1
+     * @param pageSize 每页条数，默认 10
+     * @return 学科分页数据（含总数）
      */
     @SaCheckPermission("edu:subject:list")
     @GetMapping
@@ -71,9 +75,10 @@ public class SubjectController {
     }
 
     /**
-     * 查询 学科 相关业务操作，并维护必要的状态和协作关系。
+     * 按学段列出学科，不分页；学段口径与学科 gradeLevel 字段一致。
      *
-     * @param level 用于完成本次业务处理的 level 参数。
+     * @param gradeLevel 学段标识
+     * @return 该学段的学科列表
      */
     @SaCheckPermission("edu:subject:list")
     @GetMapping("/grade-level")
@@ -84,9 +89,10 @@ public class SubjectController {
     }
 
     /**
-     * 执行 学科 相关业务操作，并维护必要的状态和协作关系。
+     * 新建学科，编码与名称必填，状态为空时默认 1。
      *
-     * @param create 用于完成本次业务处理的 create 参数。
+     * @param request 编码、名称、学段、描述、图标、排序与状态
+     * @return 新建的学科（含生成的 ID）
      */
     @PostMapping
     @SaCheckPermission("edu:subject:create")
@@ -96,9 +102,11 @@ public class SubjectController {
     }
 
     /**
-     * 执行 学科 相关业务操作，并维护必要的状态和协作关系。
+     * 修改学科字段；路径 ID 覆盖请求体 id，学科不存在时抛业务异常。
      *
-     * @param update 用于完成本次业务处理的 update 参数。
+     * @param id 学科 ID
+     * @param request 修改后的学科字段，编码与名称必填
+     * @return 无业务数据，成功时仅返回成功状态
      */
     @PutMapping("/{id}")
     @SaCheckPermission("edu:subject:edit")
@@ -109,9 +117,10 @@ public class SubjectController {
     }
 
     /**
-     * 执行 学科 相关业务操作，并维护必要的状态和协作关系。
+     * 删除学科，限当前租户；学科不存在或编码仍被课程、教材、题目等引用时拒绝删除。
      *
-     * @param delete 用于完成本次业务处理的 delete 参数。
+     * @param id 学科 ID
+     * @return 无业务数据，成功时仅返回成功状态
      */
     @DeleteMapping("/{id}")
     @SaCheckPermission("edu:subject:delete")

@@ -20,7 +20,8 @@ import java.util.List;
 import com.shiyu.ai.education.contract.agent.EduFieldKey;
 
 /**
- * 执行 Teach 相关流程节点的输入处理和状态转移。
+ * 教学讲解节点（LLM_CALL）：用上游能力查询给出的知识点、前置知识与学生掌握度
+ * 拼提示词，让 LLM 生成个性化讲解；掌握度越低讲解越基础，含生活化例子与重点总结。
  */
 @Slf4j
 @Getter
@@ -28,15 +29,13 @@ import com.shiyu.ai.education.contract.agent.EduFieldKey;
 @SuppressWarnings("this-escape")
 public class TeachNode extends BaseNode {
 
-    /**
-     * chatEngine 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 对话引擎，调用 LLM 生成教学讲解。 */
     private final ChatEngine chatEngine;
 
     /**
-     * 执行 Teach 相关业务操作，并维护必要的状态和协作关系。
+     * 注入对话引擎，节点名固定为 {@code teach}。
      *
-     * @param chatEngine 用于完成本次业务处理的 chatEngine 参数。
+     * @param chatEngine 生成讲解用的对话引擎
      */
     public TeachNode(ChatEngine chatEngine) {
         super();
@@ -46,10 +45,14 @@ public class TeachNode extends BaseNode {
     }
 
     /**
-     * 执行 Teach 相关业务数据，并返回处理结果。
+     * 依据知识点、前置列表与能力值生成讲解并写入 teachContent。
      *
-     * @param input 用于完成本次业务处理的 input 参数。
-     * @return 返回 Teach 相关操作生成的结果数据。
+     * <p>缺 knowledge 上下文返回失败输出（说明能力查询节点未先执行）；
+     * tenantId/userId 缺失或非正数抛 {@link IllegalArgumentException}；
+     * LLM 失败返回失败输出并附兜底文案，teachDone 两种情况都置 true。
+     *
+     * @param input 图输入，含 knowledge、prerequisites、ability 及租户/用户 ID
+     * @return 含讲解内容与 teachDone 标记的输出
      */
     @Override
     protected NodeOutput doExecute(NodeInput input) throws Exception {
@@ -158,9 +161,9 @@ public class TeachNode extends BaseNode {
     }
 
     /**
-     * 查询 Teach 相关业务数据，并返回处理结果。
+     * 声明入参：knowledge、prerequisites、ability、overallScore 全部由上游节点传入。
      *
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @return 四个上游参数的声明列表
      */
     @Override
     public java.util.List<NodeInputParam> getRequiredInputs() {

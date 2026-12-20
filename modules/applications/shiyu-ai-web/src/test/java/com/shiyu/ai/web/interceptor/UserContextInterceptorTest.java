@@ -30,7 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 /**
- * 验证 用户 Context Interceptor 相关功能、边界条件、异常路径和协作行为。
+ * 验证用户上下文拦截器：委托子角色须有自有 home 超级角色、过期委托标记不授权、缓存与重载路径解析一致、请求内去重、异步交接与请求结束清理 TenantScope、未认证返回 401。
  */
 @Tag("dev")
 class UserContextInterceptorTest {

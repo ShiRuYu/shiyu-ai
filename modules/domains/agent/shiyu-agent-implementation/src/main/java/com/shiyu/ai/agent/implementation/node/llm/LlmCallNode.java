@@ -26,21 +26,21 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * 执行 Llm Call 相关流程节点的输入处理和状态转移。
+ * LLM 调用节点：按输入与配置组装提示词和消息列表，经 {@link ChatEngine} 同步或
+ * 流式调用模型，把完整回复写入输出的 CONTENT 字段。流式调用会等整条流结束才
+ * 返回，输出中只放已组装的文本，不放活的生成器对象。平台、模型、调用类型均
+ * 以节点输入优先、配置次之；平台两者皆缺时默认硅基流动，模型两者皆缺时传 null
+ * 由引擎决定。执行异常收敛为失败输出，不向上抛。
  */
 @Setter
 @Getter
 @Slf4j
 public class LlmCallNode extends BaseNode {
 
-    /**
-     * 配置，表示当前对象中的对应属性。
-     */
+    /** 节点配置：平台、模型、提示词模板、默认提示词与是否流式等。 */
     private LlmCallConfig config;
 
-    /**
-     * chatEngine 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 对话引擎，执行时用它发起同步或流式模型调用。 */
     private final ChatEngine chatEngine;
 
     private LlmCallNode(LlmCallConfig config, ChatEngine chatEngine) {
@@ -51,32 +51,28 @@ public class LlmCallNode extends BaseNode {
     }
 
     /**
-     * 构建或转换 Llm Call 相关业务数据，并返回处理结果。
+     * 创建节点构建器。
      *
-     * @return 返回 Llm Call 相关操作生成的结果数据。
+     * @return 新的 Builder，须设置 chatEngine 后才能 build
      */
     public static Builder builder() {
         return new Builder();
     }
 
     /**
-     * 构建 Builder 相关的对象、流程或运行时配置。
+     * LlmCallNode 构建器：收集配置与对话引擎，{@link #build()} 时校验引擎非空。
      */
     public static class Builder {
-        /**
-         * 配置，表示当前对象中的对应属性。
-         */
+        /** 待注入的节点配置，可为 null（构造节点时补默认配置）。 */
         private LlmCallConfig config;
-        /**
-         * chatEngine 属性，保存当前对象中的业务数据或协作依赖。
-         */
+        /** 待注入的对话引擎，构建时必填。 */
         private ChatEngine chatEngine;
 
         /**
-         * 执行 Builder 相关业务数据，并返回处理结果。
+         * 设置节点配置。
          *
-         * @param config 用于完成本次业务处理的 config 参数。
-         * @return 返回 Builder 相关操作生成的结果数据。
+         * @param config 平台、模型、提示词模板等配置；为 null 时节点用默认配置
+         * @return 本构建器，便于链式调用
          */
         public Builder config(LlmCallConfig config) {
             this.config = config;
@@ -84,10 +80,10 @@ public class LlmCallNode extends BaseNode {
         }
 
         /**
-         * 执行 Builder 相关业务数据，并返回处理结果。
+         * 设置对话引擎。
          *
-         * @param chatEngine 用于完成本次业务处理的 chatEngine 参数。
-         * @return 返回 Builder 相关操作生成的结果数据。
+         * @param chatEngine 发起同步/流式模型调用的引擎，必填
+         * @return 本构建器，便于链式调用
          */
         public Builder chatEngine(ChatEngine chatEngine) {
             this.chatEngine = chatEngine;
@@ -95,9 +91,9 @@ public class LlmCallNode extends BaseNode {
         }
 
         /**
-         * 构建或转换 Builder 相关业务数据，并返回处理结果。
+         * 构建节点；chatEngine 未设置时抛 {@link IllegalStateException}。
          *
-         * @return 返回 Builder 相关操作生成的结果数据。
+         * @return 新建的 LlmCallNode
          */
         public LlmCallNode build() {
             if (chatEngine == null) {
@@ -108,10 +104,14 @@ public class LlmCallNode extends BaseNode {
     }
 
     /**
-     * 执行 Llm Call 相关业务数据，并返回处理结果。
+     * 组装并执行一次模型调用：从输入取租户/用户身份（缺失则失败），提示词按
+     * 模板（以输入字段填充占位符）→ query → 配置默认提示词 → 内置兜底的顺序确定，
+     * 输入带 messages 列表时优先用它作消息历史。调用类型取输入的 chatType，
+     * 缺省按配置的 stream 开关；流式等整条流结束、同步直接取响应，回复写入
+     * CONTENT 并附平台与模型。任何异常都收敛为失败输出，不向上抛。
      *
-     * @param input 用于完成本次业务处理的 input 参数。
-     * @return 返回 Llm Call 相关操作生成的结果数据。
+     * @param input 节点输入，含身份、query/messages 及可选的平台、模型、chatType 覆盖
+     * @return 成功时含 CONTENT、PLATFORM、MODEL（流式另加 STREAM 与 CHAT_TYPE）的输出
      */
     @Override
     protected NodeOutput doExecute(NodeInput input) throws Exception {
@@ -337,9 +337,10 @@ public class LlmCallNode extends BaseNode {
     }
 
     /**
-     * 查询 Llm Call 相关业务数据，并返回处理结果。
+     * 声明本节点需要的输入：可选的 query，配置项 platform、modelName、temperature，
+     * 以及带默认值的 defaultPrompt。
      *
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @return 输入参数声明列表，供图校验与参数组装使用
      */
     @Override
     public java.util.List<NodeInputParam> getRequiredInputs() {

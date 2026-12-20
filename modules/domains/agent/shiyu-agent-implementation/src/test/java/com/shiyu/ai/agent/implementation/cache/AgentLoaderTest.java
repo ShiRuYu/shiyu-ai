@@ -27,7 +27,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import com.shiyu.ai.agent.contract.node.NodeFields.FieldKey;
 
 /**
- * 验证 智能体 Loader 相关功能、边界条件、异常路径和协作行为。
+ * 验证 AgentLoader 构建图默认值、边与条件路由及全部契约节点配置变体；缺失/未激活/不完整定义返回空，无目标的条件路由被拒绝。
  */
 class AgentLoaderTest {
     private static final ActorContext ACTOR =

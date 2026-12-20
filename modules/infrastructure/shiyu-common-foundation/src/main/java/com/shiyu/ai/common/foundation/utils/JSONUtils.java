@@ -26,7 +26,11 @@ import java.util.Map;
 import java.util.TimeZone;
 
 /**
- * 提供 JSON 相关的通用辅助操作，供业务和基础设施复用。
+ * 全局 Jackson JSON 工具：统一配置的共享 ObjectMapper 与序列化/反序列化快捷方法。
+ *
+ * <p>约定：忽略未知属性、空 Bean 不报错；LocalDateTime 用 {@code yyyy-MM-dd HH:mm:ss}；
+ * Long/BigInteger 超出 JS 安全整数范围时输出为字符串，BigDecimal 输出为字符串。
+ * 入参为空返回 null（parseArray 返回空列表）；解析失败抛 RuntimeException 包装原异常。
  */
 public class JSONUtils {
 
@@ -61,20 +65,16 @@ public class JSONUtils {
                                                             "yyyy-MM-dd HH:mm:ss"))))
                     .build();
 
-    /**
-     * 查询 JSON 相关业务数据，并返回处理结果。
-     *
-     * @return 返回 JSON 相关操作生成的结果数据。
-     */
+    /** 全局共享的已配置 ObjectMapper，调用方不要再改其配置。 */
     public static ObjectMapper getObjectMapper() {
         return OBJECT_MAPPER;
     }
 
     /**
-     * 构建或转换 JSON 相关业务数据，并返回处理结果。
+     * 对象转紧凑 JSON 字符串。
      *
-     * @param object 用于完成本次业务处理的 object 参数。
-     * @return 返回 JSON 相关操作生成的结果数据。
+     * @param object 待序列化对象，为 null 时返回 null
+     * @return JSON 字符串
      */
     public static String toJsonString(Object object) {
         if (ObjectUtils.isNull(object)) {
@@ -88,10 +88,10 @@ public class JSONUtils {
     }
 
     /**
-     * 构建或转换 JSON 相关业务数据，并返回处理结果。
+     * 对象转带缩进的 JSON 字符串，便于日志/调试阅读。
      *
-     * @param object 用于完成本次业务处理的 object 参数。
-     * @return 返回 JSON 相关操作生成的结果数据。
+     * @param object 待序列化对象，为 null 时返回 null
+     * @return 格式化后的 JSON 字符串
      */
     public static String toPrettyJsonString(Object object) {
         if (ObjectUtils.isNull(object)) {
@@ -105,11 +105,11 @@ public class JSONUtils {
     }
 
     /**
-     * 执行 JSON 相关业务数据，并返回处理结果。
+     * JSON 文本反序列化为指定类型。
      *
-     * @param text 用于完成本次业务处理的 text 参数。
-     * @param clazz 用于完成本次业务处理的 clazz 参数。
-     * @return 返回 JSON 相关操作生成的结果数据。
+     * @param text JSON 文本，空白时返回 null
+     * @param clazz 目标类型
+     * @return 反序列化结果
      */
     public static <T> T parseObject(String text, Class<T> clazz) {
         if (text.isBlank()) {
@@ -123,11 +123,11 @@ public class JSONUtils {
     }
 
     /**
-     * 执行 JSON 相关业务数据，并返回处理结果。
+     * JSON 字节数组反序列化为指定类型。
      *
-     * @param bytes 用于完成本次业务处理的 bytes 参数。
-     * @param clazz 用于完成本次业务处理的 clazz 参数。
-     * @return 返回 JSON 相关操作生成的结果数据。
+     * @param bytes JSON 字节，为 null 或空时返回 null
+     * @param clazz 目标类型
+     * @return 反序列化结果
      */
     public static <T> T parseObject(byte[] bytes, Class<T> clazz) {
         if (bytes == null || bytes.length == 0) {
@@ -141,11 +141,11 @@ public class JSONUtils {
     }
 
     /**
-     * 执行 JSON 相关业务数据，并返回处理结果。
+     * JSON 文本反序列化为泛型类型（如 List&lt;X&gt;、Map&lt;String,Object&gt;）。
      *
-     * @param text 用于完成本次业务处理的 text 参数。
-     * @param typeReference 用于完成本次业务处理的 typeReference 参数。
-     * @return 返回 JSON 相关操作生成的结果数据。
+     * @param text JSON 文本，空白时返回 null
+     * @param typeReference 目标泛型类型引用
+     * @return 反序列化结果
      */
     public static <T> T parseObject(String text, TypeReference<T> typeReference) {
         if (text.isBlank()) {
@@ -159,22 +159,21 @@ public class JSONUtils {
     }
 
     /**
-     * 解析map。
+     * JSON 文本解析为 Map。
      *
-     * @param text text 参数。
-     *
-     * @return 处理结果。
+     * @param text JSON 文本，空白时返回 null
+     * @return 键值 Map
      */
     public static Map<String, Object> parseMap(String text) {
         return parseObject(text, new TypeReference<Map<String, Object>>() {});
     }
 
     /**
-     * 构建或转换 JSON 相关业务数据，并返回处理结果。
+     * 对象间类型转换（经 Jackson 中间表示，如 Map 转 Bean）。
      *
-     * @param fromValue 用于完成本次业务处理的 fromValue 参数。
-     * @param toValueType 用于完成本次业务处理的 toValueType 参数。
-     * @return 返回 JSON 相关操作生成的结果数据。
+     * @param fromValue 源对象，为 null 时返回 null
+     * @param toValueType 目标类型
+     * @return 转换结果
      */
     public static <T> T convertValue(Object fromValue, Class<T> toValueType) {
         if (fromValue == null) {
@@ -188,11 +187,11 @@ public class JSONUtils {
     }
 
     /**
-     * 执行 JSON 相关业务数据，并返回处理结果。
+     * JSON 数组文本反序列化为列表。
      *
-     * @param text 用于完成本次业务处理的 text 参数。
-     * @param clazz 用于完成本次业务处理的 clazz 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param text JSON 数组文本，空白时返回空列表
+     * @param clazz 元素类型
+     * @return 元素列表
      */
     public static <T> List<T> parseArray(String text, Class<T> clazz) {
         if (text.isBlank()) {
@@ -273,10 +272,10 @@ public class JSONUtils {
     }
 
     /**
-     * 执行 JSON 相关业务数据，并返回处理结果。
+     * 读取 JSON 文件并解析为 Map。
      *
-     * @param file 用于完成本次业务处理的 file 参数。
-     * @return 返回 JSON 相关操作生成的结果数据。
+     * @param file JSON 文件
+     * @return 键值 Map
      */
     public static Map<String, Object> parseMap(File file) {
         try {
@@ -302,7 +301,7 @@ public class JSONUtils {
     }
 
     /**
-     * 实现 Big Number Serializer 相关的业务处理、协作逻辑或基础设施能力。
+     * 大整数序列化器：JS 安全整数范围内输出数字，超出则输出字符串防前端精度丢失。
      */
     @JacksonStdImpl
     public static class BigNumberSerializer extends NumberSerializer {
@@ -310,29 +309,27 @@ public class JSONUtils {
         /** 根据 JS Number.MAX_SAFE_INTEGER 与 Number.MIN_SAFE_INTEGER 得来 */
         private static final long MAX_SAFE_INTEGER = 9007199254740991L;
 
-        /**
-         * MIN_SAFE_INTEGER 属性，保存当前对象中的业务数据或协作依赖。
-         */
+        /** JS 最小安全整数，低于此值序列化为字符串。 */
         private static final long MIN_SAFE_INTEGER = -9007199254740991L;
 
         /** 提供实例 */
         public static final BigNumberSerializer INSTANCE = new BigNumberSerializer(Number.class);
 
         /**
-         * 执行 Big Number Serializer 相关业务操作，并维护必要的状态和协作关系。
+         * 以目标数字类型构造序列化器。
          *
-         * @param rawType 用于完成本次业务处理的 rawType 参数。
+         * @param rawType 要序列化的数字类型，如 Long、BigInteger
          */
         public BigNumberSerializer(Class<? extends Number> rawType) {
             super(rawType);
         }
 
         /**
-         * 执行 Big Number Serializer 相关业务操作，并维护必要的状态和协作关系。
+         * 写出数字：严格落在 JS 安全整数区间内写数字，否则写字符串。
          *
-         * @param value 用于完成本次业务处理的 value 参数。
-         * @param gen 用于完成本次业务处理的 gen 参数。
-         * @param provider 用于完成本次业务处理的 provider 参数。
+         * @param value 待写出的数字
+         * @param gen JSON 生成器
+         * @param provider 序列化上下文
          */
         @Override
         public void serialize(Number value, JsonGenerator gen, SerializationContext provider) {

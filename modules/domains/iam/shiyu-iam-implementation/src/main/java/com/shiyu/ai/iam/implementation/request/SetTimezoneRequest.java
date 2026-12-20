@@ -7,7 +7,7 @@ import jakarta.validation.constraints.NotBlank;
 import lombok.Data;
 
 /**
- * 封装 Set Timezone 操作所需的请求条件和输入数据。
+ * 设置当前用户时区的请求，时区以 IANA 标识（如 {@code Asia/Shanghai}）表示。
  */
 @Data
 @Schema(description = "设置时区请求")

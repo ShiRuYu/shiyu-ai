@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 
 
 /**
- * 验证 Mcp 工具 Auto Configuration 相关功能、边界条件、异常路径和协作行为。
+ * 验证 MCP 工具自动装配：注册表 Bean 与服务实现共享同一注册表、非实现服务得到空注册表。
  */
 class McpToolAutoConfigurationTest {
     @Test

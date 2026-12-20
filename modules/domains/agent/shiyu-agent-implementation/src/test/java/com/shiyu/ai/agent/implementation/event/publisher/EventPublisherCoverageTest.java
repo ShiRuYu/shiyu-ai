@@ -2,7 +2,6 @@ package com.shiyu.ai.agent.implementation.event.publisher;
 import com.shiyu.ai.agent.implementation.event.model.AgentExecutionCompletedEvent;
 import com.shiyu.ai.agent.implementation.event.model.AgentExecutionStartedEvent;
 import com.shiyu.ai.agent.implementation.event.model.AuditEvent;
-import com.shiyu.ai.agent.implementation.event.model.ModelCallEvent;
 import com.shiyu.ai.agent.implementation.event.publisher.EventPublisher;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -14,7 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
 
 /**
- * 验证 事件 Publisher Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 验证事件发布器将领域事件委托给 Spring 发布器，并暴露执行生命周期的事件载荷。
  */
 class EventPublisherCoverageTest {
     @Test
@@ -26,17 +25,6 @@ class EventPublisherCoverageTest {
                         new TenantId(1L), 2L, "x", "agent", "a1", null, null, "SUCCESS", null, 0);
         publisher.publish(event);
         verify(spring).publishEvent(event);
-    }
-
-    @Test
-    void exposesModelCallEventPayload() {
-        var event = new ModelCallEvent("openai", "gpt", 10, 4, 25);
-        assertEquals("MODEL_CALL", event.getEventType());
-        assertEquals("openai", event.getPlatform());
-        assertEquals("gpt", event.getModel());
-        assertEquals(10, event.getPromptTokens());
-        assertEquals(4, event.getCompletionTokens());
-        assertEquals(25, event.getLatencyMs());
     }
 
     @Test

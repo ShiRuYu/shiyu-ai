@@ -10,7 +10,9 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * 定义 Node 基础设施或应用能力的配置项及装配规则。
+ * 单个图节点的运行配置：节点标识与类型、启停开关、单次执行超时、失败重试
+ * （次数与间隔）、错误处理策略（THROW/IGNORE/DEFAULT）与日志级别；
+ * 类型专属参数放 {@code properties} 或由各节点配置子类扩展字段。
  */
 @Data
 @SuperBuilder

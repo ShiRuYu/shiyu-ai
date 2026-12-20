@@ -20,7 +20,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 验证 知识 Context Retrieval Adapter 相关功能、边界条件、异常路径和协作行为。
+ * 验证上下文检索适配器过滤命名空间、解析空间标识并映射引用，拒绝非数字空间过滤条件。
  */
 class KnowledgeContextRetrievalAdapterTest {
     @Test

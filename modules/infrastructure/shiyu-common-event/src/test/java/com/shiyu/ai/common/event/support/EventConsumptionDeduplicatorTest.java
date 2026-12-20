@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * 验证 事件 Consumption Deduplicator 相关功能、边界条件、异常路径和协作行为。
+ * 验证事件消费去重器：同一事件只接受一次。
  */
 class EventConsumptionDeduplicatorTest {
 

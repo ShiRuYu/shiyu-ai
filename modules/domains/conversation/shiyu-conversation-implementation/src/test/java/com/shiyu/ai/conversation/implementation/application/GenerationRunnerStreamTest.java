@@ -29,7 +29,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * 验证 生成 Runner Stream 相关功能、边界条件、异常路径和协作行为。
+ * 验证 GenerationRunner 流式路径：流事件投影与完成落库、响应式失败转失败运行并释放准入、取消处置 provider 流并停配额心跳、运行心跳与配额续租调度、运行时启动失败转失败生成。
  */
 @SuppressWarnings({"rawtypes", "unchecked"})
 class GenerationRunnerStreamTest {

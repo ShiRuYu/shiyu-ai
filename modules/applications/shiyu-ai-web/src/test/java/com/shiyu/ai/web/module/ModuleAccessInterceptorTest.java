@@ -20,7 +20,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * 验证 Module Access Interceptor 相关功能、边界条件、异常路径和协作行为。
+ * 验证模块访问拦截器：已启用模块放行、关闭模块 403、带 context path 与矩阵参数的路由仍拦截、其他模块路由不误拦。
  */
 @Tag("dev")
 class ModuleAccessInterceptorTest {

@@ -21,7 +21,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import java.nio.file.Path;
 
 /**
- * 验证 向量 Store Auto Configuration 相关功能、边界条件、异常路径和协作行为。
+ * 验证向量存储自动装配的 provider 解析：基础设施 provider 覆盖旧类型并告警、空白回退旧类型、未知值被拒、解析结果优先于 provider 默认值。
  *
  * <p>覆盖两个配置源的优先级：{@code shiyu.infrastructure.vector.provider} 非空时胜出，否则沿用
  * legacy 的 {@code shiyu.vector-store.type}；覆盖发生时记 WARN 日志，非法值启动即失败。

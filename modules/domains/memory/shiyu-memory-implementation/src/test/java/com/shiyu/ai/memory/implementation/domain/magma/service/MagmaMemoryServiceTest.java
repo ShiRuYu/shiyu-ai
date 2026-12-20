@@ -32,7 +32,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * 验证 Magma 记忆 Service 相关功能、边界条件、异常路径和协作行为。
+ * 验证 MAGMA 记忆服务：命令必带租户、候选事件持久化与索引尽力而为、确认策略三值区分、确认/撤销/访问检查、跨 subject 隔离、语义与持久锚点检索记轨迹、时间邻居链接、token 预算与图扩展。
  */
 class MagmaMemoryServiceTest {
 

@@ -27,7 +27,7 @@ import org.mockito.MockedStatic;
 import java.util.List;
 
 /**
- * 验证 Iam Adapter Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖 IAM 令牌适配器的登出与刷新不影响其他用户会话、会话上下文解析及框架异常时按未认证处理，并校验作用域角色查询的扁平化与空输入安全。
  */
 class IamAdapterCoverageTest {
     @Test

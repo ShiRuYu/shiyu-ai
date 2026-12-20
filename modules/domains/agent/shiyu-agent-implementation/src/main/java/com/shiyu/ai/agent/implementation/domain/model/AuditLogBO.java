@@ -7,63 +7,38 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 表示 Audit Log 领域对象的业务状态和属性。
+ * 审计日志行：审计事件被异步监听后落库，记录操作者、动作、目标、
+ * 结果与耗时，写入失败只记日志不影响主流程。
  */
 @Data
 public class AuditLogBO implements Serializable {
 
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本标识。 */
     @Serial private static final long serialVersionUID = 1L;
 
-    /**
-     * 标识，表示当前对象中的对应属性。
-     */
+    /** 主键。 */
     private Long id;
 
-    /**
-     * 租户标识，表示当前对象中的对应属性。
-     */
+    /** 所属租户标识。 */
     private Long tenantId;
-    /**
-     * 用户标识，表示当前对象中的对应属性。
-     */
+    /** 操作用户标识。 */
     private Long userId;
-    /**
-     * action 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 审计动作名。 */
     private String action;
-    /**
-     * 目标类型，表示当前对象中的对应属性。
-     */
+    /** 被操作对象类型。 */
     private String targetType;
-    /**
-     * 目标标识，表示当前对象中的对应属性。
-     */
+    /** 被操作对象标识。 */
     private String targetId;
-    /**
-     * detail 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 动作详情。 */
     private String detail;
-    /**
-     * ip 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 操作来源 IP。 */
     private String ip;
-    /**
-     * 结果，表示当前对象中的对应属性。
-     */
+    /** 执行结果。 */
     private String result;
-    /**
-     * errorMsg 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 失败时的错误信息。 */
     private String errorMsg;
-    /**
-     * durationMs 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 动作耗时（毫秒）。 */
     private Long durationMs;
-    /**
-     * createTime 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 审计记录写入时间。 */
     private LocalDateTime createTime;
 }

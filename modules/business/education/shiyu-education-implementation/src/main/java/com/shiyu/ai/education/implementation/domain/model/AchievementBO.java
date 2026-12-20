@@ -7,51 +7,35 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 表示 Achievement 领域对象的业务状态和属性。
+ * 学生已获得的成就记录（成长档案）：一条表示某学生解锁了某项成就，earnedAt 为解锁时刻。
  */
 @Data
 public class AchievementBO implements Serializable {
 
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本标识。 */
     @Serial private static final long serialVersionUID = 1L;
 
-    /**
-     * 标识，表示当前对象中的对应属性。
-     */
+    /** 主键。 */
     private Long id;
 
-    /**
-     * 学生标识，表示当前对象中的对应属性。
-     */
+    /** 获得成就的学生。 */
     private Long studentId;
 
-    /**
-     * 编码，表示当前对象中的对应属性。
-     */
+    /** 成就编码，同一成就的稳定标识。 */
     private String code;
 
-    /**
-     * 名称，表示当前对象中的对应属性。
-     */
+    /** 成就名称，展示用。 */
     private String name;
 
-    /**
-     * 描述，表示当前对象中的对应属性。
-     */
+    /** 成就说明，通常写明达成条件。 */
     private String description;
 
-    /**
-     * icon 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 成就图标地址或标识。 */
     private String icon;
 
-    /**
-     * earnedAt 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 获得（解锁）时间。 */
     private LocalDateTime earnedAt;
 
-    /** 状态（依据业务灵活定义） */
+    /** 状态：1 正常，0 停用。 */
     private Integer status;
 }

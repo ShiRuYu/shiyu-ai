@@ -9,14 +9,16 @@ import lombok.EqualsAndHashCode;
 import java.io.Serial;
 
 /**
- * 表示 租户 领域对象的业务状态和属性。
+ * 带租户归属的实体基类：在 BaseEntity 审计字段之外加 tenantId
+ * （{@code @Column(tenantId = true)}），Flex 据此自动拼租户条件并补齐新行租户值，
+ * TenantConsistencyListener 据此校验与当前作用域一致。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class TenantEntity extends BaseEntity {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号。
      */
     @Serial private static final long serialVersionUID = 1L;
 

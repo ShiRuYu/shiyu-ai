@@ -12,9 +12,7 @@ import java.io.Serial;
  */
 public class UtilException extends BaseBizException {
 
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本号。 */
     @Serial private static final long serialVersionUID = 8247610319171014183L;
 
     public UtilException(Throwable e) {
@@ -22,19 +20,19 @@ public class UtilException extends BaseBizException {
     }
 
     /**
-     * 执行 Util 相关业务操作，并维护必要的状态和协作关系。
+     * 以错误消息构造工具类异常。
      *
-     * @param message 本次流程携带的事件或业务数据。
+     * @param message 工具失败说明
      */
     public UtilException(String message) {
         super(message);
     }
 
     /**
-     * 执行 Util 相关业务操作，并维护必要的状态和协作关系。
+     * 以错误消息与根因构造工具类异常。
      *
-     * @param message 本次流程携带的事件或业务数据。
-     * @param throwable 用于完成本次业务处理的 throwable 参数。
+     * @param message 工具失败说明
+     * @param throwable 引起本异常的底层异常
      */
     public UtilException(String message, Throwable throwable) {
         super(message, throwable);

@@ -20,12 +20,12 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 负责 知识 的持久化查询、保存和删除，并维护数据访问边界。
+ * 知识点仓储实现：查询限定租户与 del_flag=0（列表类另加 status=1），提供编码/名称检索、分页计数、增删改与默认空间回填。
  */
 @Component
 public class KnowledgeRepositoryImpl implements KnowledgeRepository {
     /**
-     * knowledgeMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * 知识点映射器。
      */
     @Resource private KnowledgeMapper knowledgeMapper;
 
@@ -35,11 +35,11 @@ public class KnowledgeRepositoryImpl implements KnowledgeRepository {
     }
 
     /**
-     * 查询 知识 相关业务数据，并返回处理结果。
+     * 按租户与编码查询未删除知识点（不限 status 与空间）。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param code 用于定位或筛选目标业务对象的业务值。
-     * @return 返回 知识 相关操作生成的结果数据。
+     * @param tenantId 知识点所属租户标识，为 null 时抛 IllegalArgumentException
+     * @param code 知识点编码
+     * @return 匹配知识点；不存在时返回 null
      */
     @Override
     public KnowledgeBO findByCode(TenantId tenantId, String code) {
@@ -48,10 +48,10 @@ public class KnowledgeRepositoryImpl implements KnowledgeRepository {
     }
 
     /**
-     * 查询 知识 相关业务数据，并返回处理结果。
+     * 查询该租户全部启用（status=1）且未删除知识点（无排序）。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 知识点所属租户标识，为 null 时抛 IllegalArgumentException
+     * @return 知识点列表；无匹配时返回空列表
      */
     @Override
     public List<KnowledgeBO> findAll(TenantId tenantId) {
@@ -60,12 +60,12 @@ public class KnowledgeRepositoryImpl implements KnowledgeRepository {
     }
 
     /**
-     * 查询 知识 相关业务数据，并返回处理结果。
+     * 按名称模糊匹配该租户启用且未删除的知识点，按标识升序至多返回 topK 条。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param keyword 用于完成本次业务处理的 keyword 参数。
-     * @param topK 用于完成本次业务处理的 topK 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 知识点所属租户标识，为 null 时抛 IllegalArgumentException
+     * @param keyword 名称模糊匹配关键词
+     * @param topK 最多返回条数
+     * @return 匹配知识点；无匹配时返回空列表
      */
     @Override
     public List<KnowledgeBO> searchByName(TenantId tenantId, String keyword, int topK) {
@@ -79,12 +79,12 @@ public class KnowledgeRepositoryImpl implements KnowledgeRepository {
     }
 
     /**
-     * 查询 知识 相关业务数据，并返回处理结果。
+     * 分页查询该租户启用且未删除的知识点，按标识升序；等价于无分类与关键词过滤的五参重载。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param offset 用于完成本次业务处理的 offset 参数。
-     * @param limit 每页返回的数据数量。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 知识点所属租户标识，为 null 时抛 IllegalArgumentException
+     * @param offset 起始偏移
+     * @param limit 本页最多条数
+     * @return 本页知识点；无匹配时返回空列表
      */
     @Override
     public List<KnowledgeBO> page(TenantId tenantId, int offset, int limit) {
@@ -92,14 +92,14 @@ public class KnowledgeRepositoryImpl implements KnowledgeRepository {
     }
 
     /**
-     * 查询 知识 相关业务数据，并返回处理结果。
+     * 分页查询该租户启用且未删除的知识点：category 非空时精确过滤分类，keyword 非空时名称模糊匹配；按标识升序以 offset/limit 截取。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param offset 用于完成本次业务处理的 offset 参数。
-     * @param limit 每页返回的数据数量。
-     * @param category 用于完成本次业务处理的 category 参数。
-     * @param keyword 用于完成本次业务处理的 keyword 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 知识点所属租户标识，为 null 时抛 IllegalArgumentException
+     * @param offset 起始偏移
+     * @param limit 本页最多条数
+     * @param category 分类过滤，为 null 或空白时不过滤
+     * @param keyword 名称关键词，为 null 或空白时不过滤
+     * @return 本页知识点；无匹配时返回空列表
      */
     @Override
     public List<KnowledgeBO> page(
@@ -113,10 +113,10 @@ public class KnowledgeRepositoryImpl implements KnowledgeRepository {
     }
 
     /**
-     * 执行 知识 相关业务数据，并返回处理结果。
+     * 统计该租户启用且未删除的知识点总数。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回 知识 相关操作生成的结果数据。
+     * @param tenantId 知识点所属租户标识，为 null 时抛 IllegalArgumentException
+     * @return 知识点总数
      */
     @Override
     public long count(TenantId tenantId) {
@@ -124,12 +124,12 @@ public class KnowledgeRepositoryImpl implements KnowledgeRepository {
     }
 
     /**
-     * 执行 知识 相关业务数据，并返回处理结果。
+     * 按可选条件统计该租户启用且未删除的知识点：category 非空时精确过滤分类，keyword 非空时名称模糊匹配。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param category 用于完成本次业务处理的 category 参数。
-     * @param keyword 用于完成本次业务处理的 keyword 参数。
-     * @return 返回 知识 相关操作生成的结果数据。
+     * @param tenantId 知识点所属租户标识，为 null 时抛 IllegalArgumentException
+     * @param category 分类过滤，为 null 或空白时不过滤
+     * @param keyword 名称关键词，为 null 或空白时不过滤
+     * @return 满足条件的知识点总数
      */
     @Override
     public long count(TenantId tenantId, String category, String keyword) {
@@ -140,11 +140,11 @@ public class KnowledgeRepositoryImpl implements KnowledgeRepository {
     }
 
     /**
-     * 创建或保存 知识 相关业务数据，并返回处理结果。
+     * 插入知识点：将租户标识写入 BO 与 DO，插入后把自增标识回填到 bo。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param bo 用于完成本次业务处理的 bo 参数。
-     * @return 返回 知识 相关操作生成的结果数据。
+     * @param tenantId 知识点所属租户标识
+     * @param bo 待插入知识点，id 由数据库生成后回填
+     * @return 插入影响行数
      */
     @Override
     public int insert(TenantId tenantId, KnowledgeBO bo) {
@@ -157,11 +157,11 @@ public class KnowledgeRepositoryImpl implements KnowledgeRepository {
     }
 
     /**
-     * 更新或设置 知识 相关业务数据，并返回处理结果。
+     * 按租户与知识点标识更新未删除知识点；先校验 bo 的租户与 tenantId 一致且记录存在。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param bo 用于完成本次业务处理的 bo 参数。
-     * @return 返回 知识 相关操作生成的结果数据。
+     * @param tenantId 知识点所属租户标识，为 null 时抛 IllegalArgumentException
+     * @param bo 待更新知识点，其 tenantId 必须与 tenantId 一致
+     * @return 更新影响行数；记录不存在时返回 0
      */
     @Override
     public int update(TenantId tenantId, KnowledgeBO bo) {
@@ -174,11 +174,11 @@ public class KnowledgeRepositoryImpl implements KnowledgeRepository {
     }
 
     /**
-     * 删除或移除 知识 相关业务数据，并返回处理结果。
+     * 删除该租户下指定标识的未删除知识点。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 知识 相关操作生成的结果数据。
+     * @param tenantId 知识点所属租户标识，为 null 时抛 IllegalArgumentException
+     * @param id 知识点标识
+     * @return 删除影响行数；不存在时返回 0
      */
     @Override
     public int deleteById(TenantId tenantId, Long id) {
@@ -186,11 +186,11 @@ public class KnowledgeRepositoryImpl implements KnowledgeRepository {
     }
 
     /**
-     * 执行 知识 相关业务数据，并返回处理结果。
+     * 判断该租户下是否存在该编码的未删除知识点（不限 status 与空间）。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param code 用于定位或筛选目标业务对象的业务值。
-     * @return 返回本次条件判断是否成立。
+     * @param tenantId 知识点所属租户标识，为 null 时抛 IllegalArgumentException
+     * @param code 知识点编码
+     * @return 存在时返回 true，否则返回 false
      */
     @Override
     public boolean existsByCode(TenantId tenantId, String code) {
@@ -198,12 +198,12 @@ public class KnowledgeRepositoryImpl implements KnowledgeRepository {
     }
 
     /**
-     * 执行 知识 相关业务数据，并返回处理结果。
+     * 判断该租户指定空间下是否存在该编码的未删除知识点。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @param code 用于定位或筛选目标业务对象的业务值。
-     * @return 返回本次条件判断是否成立。
+     * @param tenantId 知识点所属租户标识，为 null 时抛 IllegalArgumentException
+     * @param spaceId 知识空间标识
+     * @param code 知识点编码
+     * @return 存在时返回 true，否则返回 false
      */
     @Override
     public boolean existsBySpaceAndCode(TenantId tenantId, Long spaceId, String code) {
@@ -215,13 +215,13 @@ public class KnowledgeRepositoryImpl implements KnowledgeRepository {
     }
 
     /**
-     * 查询 知识 相关业务数据，并返回处理结果。
+     * 在指定空间内按名称或描述大小写不敏感模糊匹配启用且未删除的知识点，按标识升序至多返回 limit 条；关键词空白或 limit 小于 1 时直接返回空列表。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @param keyword 用于匹配名称或描述的关键词。
-     * @param limit 最多返回的数据数量。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 知识点所属租户标识，为 null 时抛 IllegalArgumentException
+     * @param spaceId 知识空间标识
+     * @param keyword 名称或描述匹配关键词，空白时返回空列表
+     * @param limit 最多返回条数，小于 1 时返回空列表
+     * @return 匹配知识点；无匹配时返回空列表
      */
     @Override
     public List<KnowledgeBO> searchBySpaceAndKeyword(
@@ -252,11 +252,11 @@ public class KnowledgeRepositoryImpl implements KnowledgeRepository {
     }
 
     /**
-     * 查询 知识 相关业务数据，并返回处理结果。
+     * 查询该租户指定空间下全部启用且未删除的知识点（无排序）。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 知识点所属租户标识，为 null 时抛 IllegalArgumentException
+     * @param spaceId 知识空间标识
+     * @return 知识点列表；无匹配时返回空列表
      */
     @Override
     public List<KnowledgeBO> findBySpace(TenantId tenantId, Long spaceId) {
@@ -268,15 +268,15 @@ public class KnowledgeRepositoryImpl implements KnowledgeRepository {
     }
 
     /**
-     * 查询 知识 相关业务数据，并返回处理结果。
+     * 按空间分页查询启用且未删除的知识点：keyword 非空时名称模糊匹配，category 非空时精确过滤分类；按标识倒序。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @param pageNum 用于完成本次业务处理的 pageNum 参数。
-     * @param pageSize 每页返回的数据数量。
-     * @param keyword 用于完成本次业务处理的 keyword 参数。
-     * @param category 用于完成本次业务处理的 category 参数。
-     * @return 返回 知识 相关操作生成的结果数据。
+     * @param tenantId 知识点所属租户标识，为 null 时抛 IllegalArgumentException
+     * @param spaceId 知识空间标识
+     * @param pageNum 页码，从 1 开始
+     * @param pageSize 每页条数
+     * @param keyword 名称关键词，为 null 或空白时不过滤
+     * @param category 分类过滤，为 null 或空白时不过滤
+     * @return 当前页知识点列表与满足条件的总条数
      */
     @Override
     public PageData<KnowledgeBO> pageBySpace(
@@ -297,12 +297,12 @@ public class KnowledgeRepositoryImpl implements KnowledgeRepository {
     }
 
     /**
-     * 删除或移除 知识 相关业务数据，并返回处理结果。
+     * 删除该租户指定空间下该标识的未删除知识点。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @param spaceId 用于定位space的标识。
-     * @return 返回 知识 相关操作生成的结果数据。
+     * @param tenantId 知识点所属租户标识，为 null 时抛 IllegalArgumentException
+     * @param id 知识点标识
+     * @param spaceId 知识空间标识
+     * @return 删除影响行数；不存在或空间不符时返回 0
      */
     @Override
     public int deleteByIdAndSpace(TenantId tenantId, Long id, Long spaceId) {
@@ -311,10 +311,10 @@ public class KnowledgeRepositoryImpl implements KnowledgeRepository {
     }
 
     /**
-     * 更新或设置 知识 相关业务操作，并维护必要的状态和协作关系。
+     * 为该租户 space_id 为空的未删除知识点逐条回填默认空间。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
+     * @param tenantId 知识点所属租户标识，为 null 时抛 IllegalArgumentException
+     * @param spaceId 要回填的默认知识空间标识
      */
     @Override
     public void assignDefaultSpace(TenantId tenantId, Long spaceId) {

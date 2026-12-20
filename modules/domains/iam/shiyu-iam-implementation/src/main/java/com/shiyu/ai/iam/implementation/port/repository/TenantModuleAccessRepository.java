@@ -5,7 +5,8 @@ import com.shiyu.ai.kernel.context.TenantId;
 import java.util.Collection;
 
 /**
- * 负责 租户 Module Access 的持久化查询、保存和删除，并维护数据访问边界。
+ * 租户模块开通状态仓储：以 (tenantId, moduleId) 记录每个租户的模块启用状态，
+ * 读写均要求当前租户作用域与传入租户一致。
  */
 public interface TenantModuleAccessRepository {
 

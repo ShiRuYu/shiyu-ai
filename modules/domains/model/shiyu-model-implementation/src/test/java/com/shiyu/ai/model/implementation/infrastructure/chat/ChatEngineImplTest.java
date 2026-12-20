@@ -38,7 +38,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 验证 对话 Engine Impl 相关功能、边界条件、异常路径和协作行为。
+ * 验证 ChatEngine：默认别名走租户默认 DeepSeek、同步与流式按请求租户选适配器、用量归属与发布、provider 元数据与工具调用映射、消息翻译（系统/助手/工具/图片/音频）、无效请求稳定失败、流生命周期与失败事件。
  */
 class ChatEngineImplTest {
     @Test

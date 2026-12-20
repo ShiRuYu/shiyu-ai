@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 /**
- * 验证 知识 Difficulty Scale Repository 租户 相关功能、边界条件、异常路径和协作行为。
+ * 验证难度量表与等级查询都带租户谓词，缺租户时在查询前拒绝。
  */
 class KnowledgeDifficultyScaleRepositoryTenantTest {
     private static final TenantId TENANT = new TenantId(31);

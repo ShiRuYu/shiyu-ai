@@ -16,29 +16,31 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 负责 Jdbc AI Runtime 的持久化查询、保存和删除，并维护数据访问边界。
+ * AI 运行及其事件流的 JDBC 仓储（@Primary 实现）。运行按租户与属主隔离，状态更新走 VERSION
+ * 乐观锁；事件以 LAST_EVENT_SEQ 分配连续序号，出现终态事件后拒绝再追加，相同终态的重复
+ * 追加幂等返回原序号。
  */
 @Repository
 @Primary
 public class JdbcAiRuntimeRepository implements AiRunRepository {
     /**
-     * JDBC，表示当前对象中的对应属性。
+     * 访问 AI_RUN、AI_RUN_EVENT 表的 JdbcTemplate。
      */
     private final JdbcTemplate jdbc;
 
     /**
-     * 执行 Jdbc AI Runtime 相关业务操作，并维护必要的状态和协作关系。
+     * 注入访问运行与事件表的 JdbcTemplate。
      *
-     * @param jdbc 用于完成本次业务处理的 jdbc 参数。
+     * @param jdbc 访问 AI_RUN、AI_RUN_EVENT 表的 JdbcTemplate
      */
     public JdbcAiRuntimeRepository(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }
 
     /**
-     * 创建或保存 Jdbc AI Runtime 相关业务操作，并维护必要的状态和协作关系。
+     * 将新运行写入 AI_RUN 一行，LAST_EVENT_SEQ 固定写 0；completedAt 为空时写 NULL。
      *
-     * @param r 用于完成本次业务处理的 r 参数。
+     * @param r 待插入的运行快照，其 tenantId 决定 TENANT_ID、ownerUserId 决定 OWNER_USER_ID
      */
     @Override
     public void insert(AiRun r) {
@@ -74,12 +76,12 @@ public class JdbcAiRuntimeRepository implements AiRunRepository {
     }
 
     /**
-     * 查询 Jdbc AI Runtime 相关业务数据，并返回处理结果。
+     * 按运行 id、租户与属主查单个运行。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenant 当前操作涉及的租户标识。
-     * @param owner 用于完成本次业务处理的 owner 参数。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param id 运行 id
+     * @param tenant 租户，须与当前 TenantScope 一致
+     * @param owner 属主用户 id
+     * @return 命中的运行；不存在或不属于该属主时为 empty
      */
     @Override
     public Optional<AiRun> find(String id, TenantId tenant, long owner) {
@@ -92,12 +94,12 @@ public class JdbcAiRuntimeRepository implements AiRunRepository {
     }
 
     /**
-     * 查询 Jdbc AI Runtime 相关业务数据，并返回处理结果。
+     * 列出某属主的运行，按创建时间倒序、id 升序。
      *
-     * @param tenant 当前操作涉及的租户标识。
-     * @param owner 用于完成本次业务处理的 owner 参数。
-     * @param limit 每页返回的数据数量。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenant 租户，须与当前 TenantScope 一致
+     * @param owner 属主用户 id
+     * @param limit 期望条数，钳制到 1..500
+     * @return 运行列表，无匹配时为空列表
      */
     @Override
     public List<AiRun> list(TenantId tenant, long owner, int limit) {
@@ -111,12 +113,12 @@ public class JdbcAiRuntimeRepository implements AiRunRepository {
     }
 
     /**
-     * 查询 Jdbc AI Runtime 相关业务数据，并返回处理结果。
+     * 按 generationId、租户与属主查运行，多条命中时取创建时间最新的一条。
      *
-     * @param generationId 用于定位generation的标识。
-     * @param tenant 当前操作涉及的租户标识。
-     * @param owner 用于完成本次业务处理的 owner 参数。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param generationId 关联的生成任务 id
+     * @param tenant 租户，须与当前 TenantScope 一致
+     * @param owner 属主用户 id
+     * @return 命中的运行；无匹配时为 empty
      */
     @Override
     public Optional<AiRun> findByGeneration(String generationId, TenantId tenant, long owner) {
@@ -130,13 +132,13 @@ public class JdbcAiRuntimeRepository implements AiRunRepository {
     }
 
     /**
-     * 执行 Jdbc AI Runtime 相关业务数据，并返回处理结果。
+     * 把 generation 绑定到运行，仅当 GENERATION_ID 尚为空时生效，已绑定不覆盖。
      *
-     * @param runId 用于定位run的标识。
-     * @param tenant 当前操作涉及的租户标识。
-     * @param owner 用于完成本次业务处理的 owner 参数。
-     * @param generationId 用于定位generation的标识。
-     * @return 返回 Jdbc AI Runtime 相关操作生成的结果数据。
+     * @param runId 运行 id
+     * @param tenant 租户，须与当前 TenantScope 一致
+     * @param owner 属主用户 id
+     * @param generationId 待绑定的生成任务 id
+     * @return 1 表示已绑定；0 表示运行不存在、不属于该属主或已绑定
      */
     @Override
     public int linkGeneration(String runId, TenantId tenant, long owner, String generationId) {
@@ -150,12 +152,12 @@ public class JdbcAiRuntimeRepository implements AiRunRepository {
     }
 
     /**
-     * 查询 Jdbc AI Runtime 相关业务数据，并返回处理结果。
+     * 按 executionId、租户与属主查运行，多条命中时取创建时间最新的一条。
      *
-     * @param executionId 用于定位execution的标识。
-     * @param tenant 当前操作涉及的租户标识。
-     * @param owner 用于完成本次业务处理的 owner 参数。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param executionId 关联的图执行 id
+     * @param tenant 租户，须与当前 TenantScope 一致
+     * @param owner 属主用户 id
+     * @return 命中的运行；无匹配时为 empty
      */
     @Override
     public Optional<AiRun> findByExecution(String executionId, TenantId tenant, long owner) {
@@ -169,11 +171,12 @@ public class JdbcAiRuntimeRepository implements AiRunRepository {
     }
 
     /**
-     * 更新或设置 Jdbc AI Runtime 相关业务数据，并返回处理结果。
+     * 乐观锁更新运行的状态、prompt/completion token 数、用量估算标记、成本快照、完成时间与
+     * 错误码，并把 VERSION 写为 r.version()；仅当库中 VERSION 等于 expected 且租户、属主匹配时生效。
      *
-     * @param r 用于完成本次业务处理的 r 参数。
-     * @param expected 用于完成本次业务处理的 expected 参数。
-     * @return 返回 Jdbc AI Runtime 相关操作生成的结果数据。
+     * @param r 含新状态与新版本号的运行快照
+     * @param expected 更新前应匹配的库中版本号
+     * @return 1 表示已更新；0 表示版本冲突或运行不存在
      */
     @Override
     public int update(AiRun r, long expected) {
@@ -197,14 +200,15 @@ public class JdbcAiRuntimeRepository implements AiRunRepository {
     }
 
     /**
-     * 更新或设置 Jdbc AI Runtime 相关业务数据，并返回处理结果。
+     * 在事务内先以乐观锁更新运行终态，再追加终态事件；更新行数不为 1 时抛
+     * IllegalStateException 并回滚。payload 为空时按 {} 写入。
      *
-     * @param run 用于完成本次业务处理的 run 参数。
-     * @param expectedVersion 用于完成本次业务处理的 expectedVersion 参数。
-     * @param eventType 用于完成本次业务处理的 eventType 参数。
-     * @param payload 本次流程携带的事件或业务数据。
-     * @param redacted 用于完成本次业务处理的 redacted 参数。
-     * @return 返回 Jdbc AI Runtime 相关操作生成的结果数据。
+     * @param run 含目标终态与新版本号的运行快照
+     * @param expectedVersion 更新前应匹配的库中版本号
+     * @param eventType 追加的终态事件类型
+     * @param payload 事件序列化内容，为空时按 {} 处理
+     * @param redacted 事件内容是否已脱敏
+     * @return 携带最新 lastEventSeq 的运行快照
      */
     @Override
     @Transactional
@@ -243,16 +247,16 @@ public class JdbcAiRuntimeRepository implements AiRunRepository {
     }
 
     /**
-     * 执行 Jdbc AI Runtime 相关业务数据，并返回处理结果。
+     * 不带轮次、步骤与供应商请求关联地追加下一事件，委托十参重载完成序号分配与终态校验。
      *
-     * @param runId 用于定位run的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param type 用于完成本次业务处理的 type 参数。
-     * @param payload 本次流程携带的事件或业务数据。
-     * @param redacted 用于完成本次业务处理的 redacted 参数。
-     * @param createdAt 用于完成本次业务处理的 createdAt 参数。
-     * @return 返回 Jdbc AI Runtime 相关操作生成的结果数据。
+     * @param runId 运行 id
+     * @param tenantId 租户，须与当前 TenantScope 一致
+     * @param ownerUserId 属主用户 id
+     * @param type 事件类型
+     * @param payload 事件序列化内容，为空时按 {} 处理
+     * @param redacted 事件内容是否已脱敏
+     * @param createdAt 事件时间，为空时用当前时间
+     * @return 分配的事件序号；已终态且为相同终态重复追加时返回原终态序号
      */
     @Override
     @Transactional
@@ -269,19 +273,22 @@ public class JdbcAiRuntimeRepository implements AiRunRepository {
     }
 
     /**
-     * 执行 Jdbc AI Runtime 相关业务数据，并返回处理结果。
+     * 锁定运行行（FOR UPDATE）后以 LAST_EVENT_SEQ+1 分配序号追加事件，并同步推进 LAST_EVENT_SEQ；
+     * 事件的会话、generation、execution、应用与 trace 字段从运行行复制，父序号为 seq-1（首事件为空）。
+     * 已有终态事件时：相同终态、相同 payload 与相同脱敏标记视为幂等，校正 LAST_EVENT_SEQ 后返回
+     * 原序号，其余情况抛 IllegalStateException；运行不存在抛 IllegalArgumentException。
      *
-     * @param runId 用于定位run的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param type 用于完成本次业务处理的 type 参数。
-     * @param payload 本次流程携带的事件或业务数据。
-     * @param redacted 用于完成本次业务处理的 redacted 参数。
-     * @param createdAt 用于完成本次业务处理的 createdAt 参数。
-     * @param turnId 用于定位turn的标识。
-     * @param stepId 用于定位step的标识。
-     * @param providerRequestId 用于定位provider的标识。
-     * @return 返回 Jdbc AI Runtime 相关操作生成的结果数据。
+     * @param runId 运行 id
+     * @param tenantId 租户，须与当前 TenantScope 一致
+     * @param ownerUserId 属主用户 id
+     * @param type 事件类型
+     * @param payload 事件序列化内容，为空时按 {} 处理
+     * @param redacted 事件内容是否已脱敏
+     * @param createdAt 事件时间，为空时用当前时间
+     * @param turnId 所属对话轮次 id，可为空
+     * @param stepId 所属步骤 id，可为空
+     * @param providerRequestId 模型供应商请求 id，可为空
+     * @return 分配的事件序号，幂等重复终态时为原终态序号
      */
     @Override
     @Transactional
@@ -391,10 +398,12 @@ public class JdbcAiRuntimeRepository implements AiRunRepository {
     }
 
     /**
-     * 执行 Jdbc AI Runtime 相关业务数据，并返回处理结果。
+     * 按事件自带序号追加：seq 必须恰为现有最大序号+1 且等于 LAST_EVENT_SEQ+1，终态后拒绝追加；
+     * 同 seq 已存在且类型、payload、脱敏标记一致时幂等返回该 seq，不一致抛 IllegalStateException。
+     * 成功后推进 LAST_EVENT_SEQ；运行不存在抛 IllegalArgumentException。
      *
-     * @param e 用于完成本次业务处理的 e 参数。
-     * @return 返回 Jdbc AI Runtime 相关操作生成的结果数据。
+     * @param e 待追加事件，其 seq 为期望序号、tenantId 决定租户
+     * @return 事件序号 e.seq()
      */
     @Override
     @Transactional
@@ -482,14 +491,15 @@ public class JdbcAiRuntimeRepository implements AiRunRepository {
     }
 
     /**
-     * 执行 Jdbc AI Runtime 相关业务数据，并返回处理结果。
+     * 先校验运行存在且属于该租户与属主（否则抛 IllegalArgumentException），再按 seq 升序返回
+     * seq 大于 after 的事件。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenant 当前操作涉及的租户标识。
-     * @param owner 用于完成本次业务处理的 owner 参数。
-     * @param after 用于完成本次业务处理的 after 参数。
-     * @param limit 每页返回的数据数量。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param id 运行 id
+     * @param tenant 租户
+     * @param owner 属主用户 id
+     * @param after 起始序号（不含），断点续读时传已收到的最大 seq
+     * @param limit 期望条数，钳制到 1..100000
+     * @return 事件列表，无匹配时为空列表
      */
     @Override
     public List<AiRunEvent> events(String id, TenantId tenant, long owner, long after, int limit) {

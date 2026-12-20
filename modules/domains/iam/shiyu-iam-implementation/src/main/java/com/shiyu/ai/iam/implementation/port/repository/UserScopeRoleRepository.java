@@ -6,7 +6,8 @@ import com.shiyu.ai.kernel.context.TenantId;
 import java.util.List;
 
 /**
- * 负责 用户 Scope 角色 的持久化查询、保存和删除，并维护数据访问边界。
+ * 用户-角色分配仓储：一条记录表示某用户在某租户下持有一个角色；
+ * 按用户查询跨租户汇总其在各租户的分配，删除则精确限定到指定租户。
  */
 public interface UserScopeRoleRepository {
     /**
@@ -19,10 +20,10 @@ public interface UserScopeRoleRepository {
     List<UserScopeRoleBO> selectByUserId(Long userId);
 
     /**
-     * 查询 用户 Scope 角色 相关业务数据，并返回处理结果。
+     * 批量查询多个用户的全部角色分配，跨租户汇总且不过滤状态与删除标记。
      *
-     * @param userIds 待处理的业务对象标识集合。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param userIds 用户主键集合；为 null 或空时返回空列表
+     * @return 这些用户的角色分配列表；无匹配时返回空列表
      */
     default List<UserScopeRoleBO> selectByUserIds(List<Long> userIds) {
         return userIds == null
@@ -31,9 +32,9 @@ public interface UserScopeRoleRepository {
     }
 
     /**
-     * 创建或保存 用户 Scope 角色 相关业务操作，并维护必要的状态和协作关系。
+     * 新增一条用户-角色分配；null 字段不写入，以便数据库默认值生效。
      *
-     * @param userScopeRole 用于完成本次业务处理的 userScopeRole 参数。
+     * @param userScopeRole 分配记录，含用户、角色及所属租户
      */
     void insert(UserScopeRoleBO userScopeRole);
 
@@ -46,11 +47,11 @@ public interface UserScopeRoleRepository {
     void deleteByUserIdAndTenantId(Long userId, TenantId tenantId);
 
     /**
-     * 删除或移除 用户 Scope 角色 相关业务操作，并维护必要的状态和协作关系。
+     * 删除指定用户在指定租户下对指定角色的分配，仅影响三者同时匹配的记录。
      *
-     * @param userId 当前操作涉及的用户标识。
-     * @param roleId 用于定位role的标识。
-     * @param tenantId 当前操作涉及的租户标识。
+     * @param userId 被收回角色的用户主键
+     * @param roleId 被收回的角色主键
+     * @param tenantId 分配所属租户，须与已绑定的当前租户作用域一致
      */
     void deleteByUserIdRoleIdAndTenantId(Long userId, Long roleId, TenantId tenantId);
 }

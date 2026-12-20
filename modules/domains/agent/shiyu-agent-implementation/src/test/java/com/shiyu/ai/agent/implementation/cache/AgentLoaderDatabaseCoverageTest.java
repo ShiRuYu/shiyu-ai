@@ -31,7 +31,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 验证 智能体 Loader 数据库 Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 验证 AgentLoader 从数据库加载已发布定义并同步必填输入元数据；归档版本、畸形图与节点构建失败返回空，元数据写失败不阻断图加载。
  */
 class AgentLoaderDatabaseCoverageTest {
     private static final ActorContext ACTOR =
@@ -170,7 +170,7 @@ class AgentLoaderDatabaseCoverageTest {
     }
 
     /**
-     * 验证 Required 相关功能、边界条件、异常路径和协作行为。
+     * 声明必填输入的测试节点，用于验证加载时必填参数元数据被同步回存储。
      */
     private static final class RequiredNode extends BaseNode {
         private RequiredNode() {

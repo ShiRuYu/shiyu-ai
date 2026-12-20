@@ -18,7 +18,8 @@ import com.shiyu.ai.agent.contract.node.NodeFields.FieldKey;
 import com.shiyu.ai.education.contract.agent.EduFieldKey;
 
 /**
- * 执行 Score Analysis 相关流程节点的输入处理和状态转移。
+ * 评分分析节点（TRANSFORM）：只认服务端练习记录判分，绝不采信图输入里
+ * 调用方可伪造的答对标记。无有效记录 ID 时不判分，仅报告题目数并等待服务端记录。
  */
 @Slf4j
 @Getter
@@ -42,10 +43,13 @@ public class ScoreAnalysisNode extends BaseNode {
     }
 
     /**
-     * 执行 Score Analysis 相关业务数据，并返回处理结果。
+     * 有正数 practiceRecordId 时走服务端可信判分并幂等更新能力值，
+     * 得分不满 100 标记需要复习；无记录 ID 时直接返回未判分状态。
      *
-     * @param input 用于完成本次业务处理的 input 参数。
-     * @return 返回 Score Analysis 相关操作生成的结果数据。
+     * <p>有记录 ID 但缺 actor 上下文时返回失败输出，不做任何判分。
+     *
+     * @param input 图输入，含 practiceQuestions、practiceRecordId 与 actor 上下文
+     * @return 判分后含记录 ID、得分、知识点与是否已应用的输出；未判分时含题目数
      */
     @Override
     protected NodeOutput doExecute(NodeInput input) throws Exception {
@@ -84,9 +88,10 @@ public class ScoreAnalysisNode extends BaseNode {
     }
 
     /**
-     * 查询 Score Analysis 相关业务数据，并返回处理结果。
+     * 声明入参：practiceQuestions、studentId、knowledgeId 由上游传入；
+     * practiceRecordId 与旧版 answerResults 为可选 API 参数，后者不作评分依据。
      *
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @return 五个参数的声明列表
      */
     @Override
     public java.util.List<NodeInputParam> getRequiredInputs() {

@@ -9,18 +9,19 @@ import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
 
 /**
- * 实现 插件 Signature Verifier 相关的业务处理、协作逻辑或基础设施能力。
+ * 插件清单的 Ed25519 签名校验与 SHA-256 摘要工具（无状态静态方法）。
  */
 public final class PluginSignatureVerifier {
     private PluginSignatureVerifier() {}
 
     /**
-     * 执行 插件 Signature Verifier 相关业务数据，并返回处理结果。
+     * 用 X.509 编码的 Ed25519 公钥校验清单签名的真实性（对 manifest 的 UTF-8 字节验签）。
+     * 任一输入非法（Base64、密钥或签名格式错误）一律返回 false，不抛异常。
      *
-     * @param manifest 用于完成本次业务处理的 manifest 参数。
-     * @param signatureBase64 用于完成本次业务处理的 signatureBase64 参数。
-     * @param publicKeyBase64 用于完成本次业务处理的 publicKeyBase64 参数。
-     * @return 返回本次条件判断是否成立。
+     * @param manifest 被签名的插件清单文本
+     * @param signatureBase64 Base64 编码的 Ed25519 签名
+     * @param publicKeyBase64 Base64 编码的 X.509 公钥
+     * @return 签名有效返回 true，否则返回 false
      */
     public static boolean verify(String manifest, String signatureBase64, String publicKeyBase64) {
         try {
@@ -39,10 +40,10 @@ public final class PluginSignatureVerifier {
     }
 
     /**
-     * 执行 插件 Signature Verifier 相关业务数据，并返回处理结果。
+     * 计算字符串 UTF-8 字节的 SHA-256 摘要，用作插件清单 checksum。
      *
-     * @param value 用于完成本次业务处理的 value 参数。
-     * @return 返回 插件 Signature Verifier 相关操作生成的结果数据。
+     * @param value 待摘要的文本
+     * @return 小写十六进制摘要；SHA-256 算法不可用时抛 IllegalStateException
      */
     public static String sha256(String value) {
         try {

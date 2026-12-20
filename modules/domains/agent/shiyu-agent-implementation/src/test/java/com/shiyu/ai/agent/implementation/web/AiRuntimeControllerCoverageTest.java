@@ -27,7 +27,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 验证 AI Runtime Controller Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 验证运行时控制器事件重放修复终态、CRUD/快照/流式跟随与心跳、取消与并发完成的终态对账。
  */
 class AiRuntimeControllerCoverageTest {
     private static final ActorContext ACTOR =

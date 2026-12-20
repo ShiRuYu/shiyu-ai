@@ -20,7 +20,8 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * 负责 Sa Token 用户 的持久化查询、保存和删除，并维护数据访问边界。
+ * SaToken 会话持久化的用户侧仓储实现：经 UserMapper 按 ID 读用户、按 token 值在 extInfo 中反查归属用户、
+ * 以旧 extInfo 为条件乐观更新 extInfo（冲突时由调用方重试），并支持原子消费 token（校验过期后移除并返回用户 ID）。
  */
 @Component
 public class SaTokenUserRepositoryImpl

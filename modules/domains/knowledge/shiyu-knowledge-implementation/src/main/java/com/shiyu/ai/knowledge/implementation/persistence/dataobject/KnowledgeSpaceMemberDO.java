@@ -12,7 +12,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * 表示 知识 空间 Member 对应的持久化数据对象及其数据库字段。
+ * knowledge_space_member 表映射：空间成员授权，principal_type/principal_id 标识主体，space_role 为其空间角色。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -22,25 +22,25 @@ import lombok.EqualsAndHashCode;
 public class KnowledgeSpaceMemberDO extends TenantEntity {
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 主键标识，自增生成。
      */
     @Id(keyType = KeyType.Auto)
     private Long id;
 
     /**
-     * spaceId 属性，保存当前对象中的业务数据或协作依赖。
+     * 所属知识空间标识。
      */
     private Long spaceId;
     /**
-     * principalType 属性，保存当前对象中的业务数据或协作依赖。
+     * 成员主体类型编码。
      */
     private String principalType;
     /**
-     * principalId 属性，保存当前对象中的业务数据或协作依赖。
+     * 成员主体标识。
      */
     private Long principalId;
     /**
-     * spaceRole 属性，保存当前对象中的业务数据或协作依赖。
+     * 成员空间角色编码。
      */
     private String spaceRole;
 }

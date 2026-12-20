@@ -6,41 +6,29 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * 表示 章节 领域对象的业务状态和属性。
+ * 教材章节节点，靠 parentId 串成章节树：根章节 parentId 为 0，chapterOrder 为同级排序。
  */
 @Data
 public class ChapterBO implements Serializable {
 
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本标识。 */
     @Serial private static final long serialVersionUID = 1L;
 
-    /**
-     * 标识，表示当前对象中的对应属性。
-     */
+    /** 主键。 */
     private Long id;
 
-    /**
-     * textbookId 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 所属教材。 */
     private Long textbookId;
 
-    /**
-     * 父级标识，表示当前对象中的对应属性。
-     */
+    /** 父章节，根章节为 0。 */
     private Long parentId;
 
-    /**
-     * 名称，表示当前对象中的对应属性。
-     */
+    /** 章节名称。 */
     private String name;
 
-    /**
-     * 章节顺序，表示当前对象中的对应属性。
-     */
+    /** 同级章节的展示顺序，升序排列。 */
     private Integer chapterOrder;
 
-    /** 状态（依据业务灵活定义） */
+    /** 状态：1 正常，0 停用。 */
     private Integer status;
 }

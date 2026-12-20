@@ -1,7 +1,8 @@
 package com.shiyu.ai.governance.implementation.usage.realtime;
 
 /**
- * 发布 用量 Realtime 相关的领域事件或基础设施消息。
+ * 用量实时推送端口：记账成功后把单次 LLM/Embedding 用量推给在线客户端
+ * （如 WebSocket 广播）；无订阅者时跳过，推送失败不影响落库结果。
  */
 public interface UsageRealtimePublisher {
     /**
@@ -23,13 +24,13 @@ public interface UsageRealtimePublisher {
             Double cost);
 
     /**
-     * 发布或发送 用量 Realtime 相关业务操作，并维护必要的状态和协作关系。
+     * 推送一次 Embedding 调用用量（不含费用）。
      *
-     * @param model 用于完成本次业务处理的 model 参数。
-     * @param textLength 用于完成本次业务处理的 textLength 参数。
-     * @param estimatedTokens 用于完成本次业务处理的 estimatedTokens 参数。
-     * @param vectorCount 用于完成本次业务处理的 vectorCount 参数。
-     * @param latencyMs 用于完成本次业务处理的 latencyMs 参数。
+     * @param model Embedding 模型标识。
+     * @param textLength 输入文本长度。
+     * @param estimatedTokens 估算的输入 Token 数。
+     * @param vectorCount 生成的向量个数。
+     * @param latencyMs 调用延迟（毫秒）。
      */
     void publishEmbeddingUsage(
             String model, int textLength, int estimatedTokens, int vectorCount, long latencyMs);

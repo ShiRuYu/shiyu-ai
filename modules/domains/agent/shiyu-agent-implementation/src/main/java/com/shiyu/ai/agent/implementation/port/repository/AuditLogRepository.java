@@ -4,14 +4,14 @@ import com.shiyu.ai.agent.implementation.domain.model.AuditLogBO;
 import com.shiyu.ai.kernel.context.TenantId;
 
 /**
- * 负责 Audit Log 的持久化查询、保存和删除，并维护数据访问边界。
+ * 审计日志的写入端口：只追加，不提供查询与删除。
  */
 public interface AuditLogRepository {
     /**
-     * 创建或保存 Audit Log 相关业务操作，并维护必要的状态和协作关系。
+     * 追加一条审计日志；租户须与当前上下文一致，用户标识须为正数。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param auditLog 用于完成本次业务处理的 auditLog 参数。
+     * @param tenantId 日志所属租户，以此参数为准
+     * @param auditLog 待写入的审计记录
      */
     void insert(TenantId tenantId, AuditLogBO auditLog);
 }

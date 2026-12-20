@@ -10,16 +10,18 @@ import com.shiyu.ai.kernel.context.TenantId;
 import java.util.List;
 
 /**
- * 提供 知识 索引 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 知识索引服务：同时提供全文与向量两路召回（继承两个索引端口）、整空间索引重建，
+ * 以及在空间当前激活版本上的混合检索（全文与向量两路 RRF 融合，可选重排）。
  */
 public interface KnowledgeIndexService extends FullTextIndex, VectorIndex {
 
     /**
-     * 执行 知识 索引 相关业务数据，并返回处理结果。
+     * 重建指定空间的全文与向量索引并激活新版本：以空间内全部知识块在暂存目录建索引，
+     * 校验通过后切换激活版本，旧版本按回滚保留数清理。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @return 返回 知识 索引 相关操作生成的结果数据。
+     * @param tenantId 空间所属租户标识
+     * @param spaceId 知识空间标识
+     * @return 新激活的索引版本号
      */
     long rebuild(TenantId tenantId, Long spaceId);
 
@@ -53,14 +55,15 @@ public interface KnowledgeIndexService extends FullTextIndex, VectorIndex {
     }
 
     /**
-     * 执行 知识 索引 相关业务数据，并返回处理结果。
+     * 以混合模式检索指定空间当前激活版本的索引：全文与向量两路召回后 RRF 融合，
+     * 不设分数阈值；等价于模式取 {@code HYBRID}、阈值取 0 的完整重载。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @param query 用于筛选目标数据的查询条件。
-     * @param topK 用于完成本次业务处理的 topK 参数。
-     * @param rerank 用于完成本次业务处理的 rerank 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 索引所属租户标识
+     * @param spaceId 知识空间标识
+     * @param query 检索文本
+     * @param topK 期望返回条数
+     * @param rerank 是否对融合候选做重排
+     * @return 按融合（或重排）顺序排列的命中列表；无命中或索引不可用时为空列表
      */
     default List<HybridHit> hybridSearch(
             TenantId tenantId, Long spaceId, String query, int topK, boolean rerank) {
@@ -117,7 +120,8 @@ public interface KnowledgeIndexService extends FullTextIndex, VectorIndex {
     }
 
     /**
-     * 封装 Hybrid Hit 相关的不可变数据及其字段约束。
+     * 混合检索命中：知识块与文档标识、正文、高亮片段，以及 BM25、向量相似度、RRF 融合与重排四路分数
+     * （未参与召回的一路为 0，未重排时重排分数为 0）。
      */
     record HybridHit(
             Long chunkId,

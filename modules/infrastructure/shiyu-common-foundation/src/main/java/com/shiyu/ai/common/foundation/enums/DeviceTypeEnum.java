@@ -4,7 +4,7 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 
 /**
- * 定义 Device Type Enum 可用的枚举值及其业务语义。
+ * 登录设备/操作系统类型，device 为落库/传输的标识字符串。
  */
 @Getter
 @AllArgsConstructor
@@ -37,8 +37,6 @@ public enum DeviceTypeEnum {
     /** 未知设备 */
     UNKNOWN("unknown");
 
-    /**
-     * device 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 设备标识字符串，如 pc、android。 */
     private final String device;
 }

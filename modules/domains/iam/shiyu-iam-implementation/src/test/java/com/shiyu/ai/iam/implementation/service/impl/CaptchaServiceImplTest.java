@@ -4,19 +4,28 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.shiyu.ai.iam.implementation.vo.CaptchaVO;
 
+import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
 
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
-import java.util.Map;
+import java.util.UUID;
 
 /**
- * 验证 Captcha Service Impl 相关功能、边界条件、异常路径和协作行为。
+ * 验证图形验证码为 SVG、大小写不敏感且一次性使用，缺失、过期或尝试耗尽的条目被拒绝；
+ * 验证码落库共享，另一实例可校验本实例生成的验证码。
  */
 class CaptchaServiceImplTest {
+
+    private static JdbcDataSource dataSource() {
+        JdbcDataSource ds = new JdbcDataSource();
+        ds.setURL("jdbc:h2:mem:captcha-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+        ds.setUser("sa");
+        return ds;
+    }
+
     @Test
     void generatedCaptchaIsSvgAndSingleUseCaseInsensitive() {
-        CaptchaServiceImpl service = new CaptchaServiceImpl();
+        CaptchaServiceImpl service = new CaptchaServiceImpl(dataSource());
         try {
             CaptchaVO captcha = service.generateCaptcha();
             assertTrue(captcha.getKey().startsWith("captcha_"));
@@ -32,36 +41,59 @@ class CaptchaServiceImplTest {
     }
 
     @Test
-    void rejectsMissingExpiredAndExhaustedEntriesAndAcceptsMatchingCode() throws Exception {
-        CaptchaServiceImpl service = new CaptchaServiceImpl();
+    void rejectsMissingExpiredAndExhaustedEntriesAndAcceptsMatchingCode() {
+        JdbcDataSource ds = dataSource();
+        CaptchaServiceImpl service = new CaptchaServiceImpl(ds);
         try {
-            Field storeField = CaptchaServiceImpl.class.getDeclaredField("captchaStore");
-            storeField.setAccessible(true);
-            @SuppressWarnings("unchecked")
-            Map<String, Object> store = (Map<String, Object>) storeField.get(service);
-            Field attemptsField = CaptchaServiceImpl.class.getDeclaredField("attemptCount");
-            attemptsField.setAccessible(true);
-            @SuppressWarnings("unchecked")
-            Map<String, Integer> attempts = (Map<String, Integer>) attemptsField.get(service);
-            Class<?> dataType =
-                    Class.forName(
-                            "com.shiyu.ai.iam.implementation.service.impl.CaptchaServiceImpl$CaptchaData");
-            Constructor<?> ctor = dataType.getDeclaredConstructor(String.class, long.class);
-            ctor.setAccessible(true);
-
+            service.run(null);
+            JdbcTemplate jdbc = new JdbcTemplate(ds);
+            long future = System.currentTimeMillis() + 60_000;
             assertFalse(service.validateCaptcha("missing", "abc"));
-            store.put("expired", ctor.newInstance("abc", 0L));
+            jdbc.update(
+                    "INSERT INTO auth_captcha (captcha_key, code, expire_time, attempts)"
+                            + " VALUES ('expired', 'abc', 0, 0)");
             assertFalse(service.validateCaptcha("expired", "abc"));
-            assertFalse(store.containsKey("expired"));
-            store.put("valid", ctor.newInstance("AbC", System.currentTimeMillis() + 60_000));
+            assertEquals(
+                    0,
+                    jdbc.queryForObject(
+                            "SELECT COUNT(*) FROM auth_captcha WHERE captcha_key='expired'",
+                            Integer.class));
+            jdbc.update(
+                    "INSERT INTO auth_captcha (captcha_key, code, expire_time, attempts)"
+                            + " VALUES ('valid', 'AbC', ?, 0)",
+                    future);
             assertTrue(service.validateCaptcha("valid", "abc"));
-            assertFalse(store.containsKey("valid"));
-            store.put("exhausted", ctor.newInstance("abc", System.currentTimeMillis() + 60_000));
-            attempts.put("exhausted", 3);
+            assertFalse(service.validateCaptcha("valid", "abc"));
+            jdbc.update(
+                    "INSERT INTO auth_captcha (captcha_key, code, expire_time, attempts)"
+                            + " VALUES ('exhausted', 'abc', ?, 3)",
+                    future);
             assertFalse(service.validateCaptcha("exhausted", "abc"));
-            assertFalse(store.containsKey("exhausted"));
         } finally {
             service.destroy();
+        }
+    }
+
+    @Test
+    void captchaGeneratedOnOneInstanceValidatesOnAnother() {
+        JdbcDataSource ds = dataSource();
+        CaptchaServiceImpl first = new CaptchaServiceImpl(ds);
+        CaptchaServiceImpl second = new CaptchaServiceImpl(ds);
+        try {
+            first.run(null);
+            JdbcTemplate jdbc = new JdbcTemplate(ds);
+            jdbc.update(
+                    "INSERT INTO auth_captcha (captcha_key, code, expire_time, attempts)"
+                            + " VALUES ('shared', 'Xy9', ?, 0)",
+                    System.currentTimeMillis() + 60_000);
+            // 尝试计数跨实例共享：错两次后第三个实例仍受同一上限约束
+            assertFalse(first.validateCaptcha("shared", "nope"));
+            assertFalse(second.validateCaptcha("shared", "nope"));
+            assertTrue(second.validateCaptcha("shared", "xy9"));
+            assertFalse(first.validateCaptcha("shared", "xy9"));
+        } finally {
+            first.destroy();
+            second.destroy();
         }
     }
 }

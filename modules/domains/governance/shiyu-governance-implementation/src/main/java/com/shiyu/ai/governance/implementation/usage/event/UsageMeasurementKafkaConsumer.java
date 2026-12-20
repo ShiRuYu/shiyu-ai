@@ -14,9 +14,9 @@ import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
 /**
- * 接收并处理 Kafka 用量事件 相关事件或请求，并推进后续业务流程。
+ * 消费 Kafka 中的用量事件信封并落库（kafka 模式的消费端）。
  *
- * <p>kafka provider 下的消费端：outbox relay 把用量事件投递到
+ * <p>outbox relay 把用量事件投递到
  * {@code shiyu.domain-events.v1} 主题（消息键是租户 id，同一租户的事件落在同一
  * 分区，顺序得以保持），这里按主题消费、解析信封后调同一个
  * {@code UsageGovernance.record()} 落库。
@@ -37,15 +37,13 @@ import org.springframework.stereotype.Component;
         havingValue = "kafka")
 public class UsageMeasurementKafkaConsumer {
 
-    /**
-     * usageGovernance 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 用量记账契约，信封最终经它落库。 */
     private final UsageGovernance usageGovernance;
 
     /**
-     * 执行 Kafka 用量事件 相关业务操作，并维护必要的状态和协作关系。
+     * 创建 Kafka 用量消费者。
      *
-     * @param usageGovernance 用于完成本次业务处理的 usageGovernance 参数。
+     * @param usageGovernance 用量记账契约（落库入口）。
      */
     public UsageMeasurementKafkaConsumer(UsageGovernance usageGovernance) {
         this.usageGovernance = usageGovernance;

@@ -19,21 +19,20 @@ import lombok.extern.slf4j.Slf4j;
 import java.util.Map;
 
 /**
- * 执行 Long Term 记忆 相关流程节点的输入处理和状态转移。
+ * 长期记忆写入节点：把输入中的记忆内容经 {@link MemoryIngestionPort} 摄取为
+ * 用户的长期记忆（置信度固定 0.8、确认策略 REQUIRED，即需确认后才生效）。
+ * 内容为空或重要度低于配置阈值（缺省 0.5）时跳过写入但仍返回成功；
+ * tenantId/userId 缺失或 userId 非正时返回失败。异常收敛为失败输出，不向上抛。
  */
 @Setter
 @Getter
 @Slf4j
 public class LongTermMemoryNode extends BaseNode {
 
-    /**
-     * 配置，表示当前对象中的对应属性。
-     */
+    /** 节点配置，主要是最低重要度阈值 minImportanceScore。 */
     private LongTermMemoryConfig config;
 
-    /**
-     * memoryService 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 记忆摄取端口，执行时用它把内容写入长期记忆。 */
     private final MemoryIngestionPort memoryService;
 
     private LongTermMemoryNode(LongTermMemoryConfig config, MemoryIngestionPort memoryService) {
@@ -44,32 +43,28 @@ public class LongTermMemoryNode extends BaseNode {
     }
 
     /**
-     * 构建或转换 Long Term 记忆 相关业务数据，并返回处理结果。
+     * 创建节点构建器。
      *
-     * @return 返回 Long Term 记忆 相关操作生成的结果数据。
+     * @return 新的 Builder，须设置 memoryService 后才能 build
      */
     public static Builder builder() {
         return new Builder();
     }
 
     /**
-     * 构建 Builder 相关的对象、流程或运行时配置。
+     * LongTermMemoryNode 构建器：收集配置与记忆摄取端口，{@link #build()} 时校验端口非空。
      */
     public static class Builder {
-        /**
-         * 配置，表示当前对象中的对应属性。
-         */
+        /** 待注入的节点配置，可为 null（构造节点时补默认配置）。 */
         private LongTermMemoryConfig config;
-        /**
-         * memoryService 属性，保存当前对象中的业务数据或协作依赖。
-         */
+        /** 待注入的记忆摄取端口，构建时必填。 */
         private MemoryIngestionPort memoryService;
 
         /**
-         * 执行 Builder 相关业务数据，并返回处理结果。
+         * 设置节点配置。
          *
-         * @param config 用于完成本次业务处理的 config 参数。
-         * @return 返回 Builder 相关操作生成的结果数据。
+         * @param config 含最低重要度阈值等配置；为 null 时节点用默认配置
+         * @return 本构建器，便于链式调用
          */
         public Builder config(LongTermMemoryConfig config) {
             this.config = config;
@@ -77,10 +72,10 @@ public class LongTermMemoryNode extends BaseNode {
         }
 
         /**
-         * 执行 Builder 相关业务数据，并返回处理结果。
+         * 设置记忆摄取端口。
          *
-         * @param memoryService 用于完成本次业务处理的 memoryService 参数。
-         * @return 返回 Builder 相关操作生成的结果数据。
+         * @param memoryService 把记忆内容摄取进长期记忆的端口，必填
+         * @return 本构建器，便于链式调用
          */
         public Builder memoryService(MemoryIngestionPort memoryService) {
             this.memoryService = memoryService;
@@ -88,9 +83,9 @@ public class LongTermMemoryNode extends BaseNode {
         }
 
         /**
-         * 构建或转换 Builder 相关业务数据，并返回处理结果。
+         * 构建节点；memoryService 未设置时抛 {@link IllegalStateException}。
          *
-         * @return 返回 Builder 相关操作生成的结果数据。
+         * @return 新建的 LongTermMemoryNode
          */
         public LongTermMemoryNode build() {
             if (memoryService == null) {
@@ -101,10 +96,14 @@ public class LongTermMemoryNode extends BaseNode {
     }
 
     /**
-     * 执行 Long Term 记忆 相关业务数据，并返回处理结果。
+     * 写入一条长期记忆：内容为空、或重要度（输入 importance，缺省 0.5）低于配置
+     * 阈值（缺省 0.5）时跳过并返回成功；否则校验 tenantId/userId 后，以分类
+     * （缺省 general）、会话与 agentId/memoryKey 元数据摄取，置信度固定 0.8、
+     * 确认策略 REQUIRED。校验或摄取异常收敛为失败输出，不向上抛。
      *
-     * @param input 用于完成本次业务处理的 input 参数。
-     * @return 返回 Long Term 记忆 相关操作生成的结果数据。
+     * @param input 节点输入，含 tenantId、userId、sessionId、agentId、memoryKey、
+     *              memoryContent、category 与 importance
+     * @return 成功（含跳过）时为成功输出，实际写入时另带 MEMORY_KEY 与 IMPORTANCE
      */
     @Override
     protected NodeOutput doExecute(NodeInput input) throws Exception {
@@ -176,9 +175,10 @@ public class LongTermMemoryNode extends BaseNode {
     }
 
     /**
-     * 查询 Long Term 记忆 相关业务数据，并返回处理结果。
+     * 声明本节点需要的输入：上游传入的 tenantId、userId、sessionId，
+     * 以及配置项 memoryKey、category、importance。
      *
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @return 输入参数声明列表，供图校验与参数组装使用
      */
     @Override
     public java.util.List<NodeInputParam> getRequiredInputs() {

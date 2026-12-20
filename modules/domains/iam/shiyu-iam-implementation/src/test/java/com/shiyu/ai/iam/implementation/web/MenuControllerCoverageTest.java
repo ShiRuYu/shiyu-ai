@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 /**
- * 验证 Menu Controller Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖菜单控制器全部查询、变更与存在性检查的映射，以及变更和服务失败的映射。
  */
 class MenuControllerCoverageTest {
     private final MenuService service = mock(MenuService.class);

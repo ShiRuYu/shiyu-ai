@@ -13,13 +13,13 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * 封装 Send Verification Code 操作所需的请求条件和输入数据。
+ * 发送邮箱/短信验证码的请求：先校验图形验证码防刷，再按渠道把验证码投递到收件人。
  */
 @Data
 @Schema(description = "发送邮箱 / 短信验证码请求")
 public class SendVerificationCodeRequest implements Serializable {
 
-    /** serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。 */
+    /** 序列化版本号。 */
     @Serial private static final long serialVersionUID = 1L;
 
     /** 验证码投递渠道：EMAIL（邮箱）或 SMS（短信）。 */

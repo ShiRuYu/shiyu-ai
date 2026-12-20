@@ -14,7 +14,9 @@ import org.springframework.core.env.Environment;
 import org.springframework.util.StringUtils;
 
 /**
- * 定义 平台 Composition Auto 基础设施或应用能力的配置项及装配规则。
+ * 平台组合根：导入数据源与租户基础设施配置，并扫描 composition 及 IAM、Agent、Conversation、
+ * Model、Memory、Knowledge、Tooling、Governance 实现包与 common-web、common-storage、web 包，
+ * 把各模块装配成单体应用；若配置了事件 provider 但 classpath 无 shiyu-common-event，启动时报错。
  */
 @AutoConfiguration
 @Import({

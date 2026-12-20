@@ -22,7 +22,7 @@ import java.util.List;
 public class HttpClientIpResolver implements ClientIpResolver {
 
     /**
-     * 请求，表示当前对象中的对应属性。
+     * 当前 HTTP 请求；Spring 注入的是请求作用域代理，每次调用取到的是正在处理的请求。
      */
     private final HttpServletRequest request;
 
@@ -34,7 +34,7 @@ public class HttpClientIpResolver implements ClientIpResolver {
     /**
      * 兼容旧行为的构造：信任全部代理头，仅供已有调用方过渡使用。
      *
-     * @param request 封装本次操作所需业务字段的请求对象。
+     * @param request 当前 HTTP 请求
      * @deprecated 代理头可被客户端任意伪造；生产装配请使用 Spring 注入的 Bean
      *     （走 {@link #HttpClientIpResolver(HttpServletRequest, List)}）。
      */
@@ -45,10 +45,12 @@ public class HttpClientIpResolver implements ClientIpResolver {
     }
 
     /**
-     * 执行 Http Client Ip 相关业务操作，并维护必要的状态和协作关系。
+     * Spring 装配构造：可信代理列表在构造时去空格、去空项并冻结；为空表示不信任
+     * 任何代理头，客户端 IP 一律取连接地址。
      *
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @param trustedProxies 已配置的可信代理列表（逗号分隔），缺省为空，即不信任任何代理头。
+     * @param request 当前 HTTP 请求（请求作用域代理）
+     * @param trustedProxies 配置 {@code shiyu.web.trusted-proxies} 解析出的可信代理 IP 列表，
+     *     缺省为空
      */
     @Autowired
     public HttpClientIpResolver(
@@ -68,9 +70,13 @@ public class HttpClientIpResolver implements ClientIpResolver {
     }
 
     /**
-     * 执行 Http Client Ip 相关业务数据，并返回处理结果。
+     * 按可信代理规则解析客户端 IP：直连方不在可信列表时忽略全部代理头、返回连接地址；
+     * 直连方是可信代理时沿 {@code X-Forwarded-For} 链从右向左取第一个不可信地址
+     * （整条链都可信则取最左端），无该头时依次看 {@code X-Real-IP}、
+     * {@code Proxy-Client-IP}、{@code WL-Proxy-Client-IP}。旧构造（可信列表为
+     * {@code null}）走无条件信任代理头的兼容路径。
      *
-     * @return 返回 Http Client Ip 相关操作生成的结果数据。
+     * @return 客户端 IP；连接地址也取不到时返回 {@code "unknown"}
      */
     @Override
     public String currentClientIp() {

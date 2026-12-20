@@ -12,7 +12,8 @@ import lombok.EqualsAndHashCode;
 import java.io.Serial;
 
 /**
- * 表示 资源 知识 对应的持久化数据对象及其数据库字段。
+ * {@code edu_resource_knowledge} 行：学习资源与知识点的关联，无独立主键。
+ * resourceId + knowledgeId 构成关联，sortOrder 为资源在该知识点下的推荐排序号。
  */
 @Data
 @Table("edu_resource_knowledge")
@@ -21,20 +22,20 @@ import java.io.Serial;
 public class ResourceKnowledgeDO extends TenantEntity {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本标识。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /**
-     * 资源标识，表示当前对象中的对应属性。
+     * 资源标识，关联 edu_resource，与 knowledgeId 构成关联。
      */
     private Long resourceId;
     /**
-     * knowledgeId 属性，保存当前对象中的业务数据或协作依赖。
+     * 知识点标识，与 resourceId 构成关联。
      */
     private Long knowledgeId;
     /**
-     * sortOrder 属性，保存当前对象中的业务数据或协作依赖。
+     * 资源在该知识点下的推荐排序号。
      */
     private Integer sortOrder;
 }

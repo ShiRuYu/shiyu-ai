@@ -14,7 +14,7 @@ import lombok.EqualsAndHashCode;
 import java.time.LocalDateTime;
 
 /**
- * 表示 知识 Ingestion Job 对应的持久化数据对象及其数据库字段。
+ * knowledge_ingestion_job 表映射：文档入库与索引重建任务，含 job_key/job_type、状态与阶段、进度、尝试次数、心跳及 lock_version 乐观锁。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -24,77 +24,77 @@ import java.time.LocalDateTime;
 public class KnowledgeIngestionJobDO extends TenantEntity {
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 主键标识，自增生成。
      */
     @Id(keyType = KeyType.Auto)
     private Long id;
 
     /**
-     * jobKey 属性，保存当前对象中的业务数据或协作依赖。
+     * 任务唯一键，索引重建租约以此定位。
      */
     private String jobKey;
     /**
-     * jobType 属性，保存当前对象中的业务数据或协作依赖。
+     * 任务类型编码。
      */
     private String jobType;
     /**
-     * spaceId 属性，保存当前对象中的业务数据或协作依赖。
+     * 所属知识空间标识。
      */
     private Long spaceId;
     /**
-     * documentId 属性，保存当前对象中的业务数据或协作依赖。
+     * 入库文档标识，租约类任务可为空。
      */
     private Long documentId;
     /**
-     * 版本标识，表示当前对象中的对应属性。
+     * 所属文档版本标识。
      */
     private Long versionId;
     /**
-     * actorUserId 属性，保存当前对象中的业务数据或协作依赖。
+     * 触发任务的用户标识。
      */
     private Long actorUserId;
     /**
-     * jobStatus 属性，保存当前对象中的业务数据或协作依赖。
+     * 任务状态编码。
      */
     private String jobStatus;
     /**
-     * stage 属性，保存当前对象中的业务数据或协作依赖。
+     * 任务当前阶段编码。
      */
     private String stage;
     /**
-     * progress 属性，保存当前对象中的业务数据或协作依赖。
+     * 任务进度百分比。
      */
     private Integer progress;
     /**
-     * attempts 属性，保存当前对象中的业务数据或协作依赖。
+     * 已尝试次数。
      */
     private Integer attempts;
     /**
-     * maxAttempts 属性，保存当前对象中的业务数据或协作依赖。
+     * 最大尝试次数。
      */
     private Integer maxAttempts;
     /**
-     * 错误消息，表示当前对象中的对应属性。
+     * 最近一次失败的错误信息。
      */
     private String errorMessage;
     /**
-     * checkpointData 属性，保存当前对象中的业务数据或协作依赖。
+     * 任务检查点数据，索引重建租约中保存持有任务标识。
      */
     private String checkpointData;
     /**
-     * heartbeatTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 最近心跳时间。
      */
     private LocalDateTime heartbeatTime;
     /**
-     * startedTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 开始执行时间。
      */
     private LocalDateTime startedTime;
     /**
-     * finishedTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 结束时间。
      */
     private LocalDateTime finishedTime;
     /**
-     * 锁版本，表示当前对象中的对应属性。
+     * 乐观锁版本，索引重建租约中兼作隔离版本。
      */
     private Long lockVersion;
 }

@@ -8,7 +8,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * 封装 用户 Page 操作所需的请求条件和输入数据。
+ * 用户分页查询条件，继承通用分页参数，可按用户名模糊过滤当前租户作用域内的用户。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -16,12 +16,12 @@ import lombok.EqualsAndHashCode;
 public class UserPageRequest extends PageQuery {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号。
      */
     private static final long serialVersionUID = 1L;
 
     /**
-     * username 属性，保存当前对象中的业务数据或协作依赖。
+     * 用户名模糊查询条件，为空不过滤。
      */
     @Schema(description = "用户名（模糊查询）")
     private String username;

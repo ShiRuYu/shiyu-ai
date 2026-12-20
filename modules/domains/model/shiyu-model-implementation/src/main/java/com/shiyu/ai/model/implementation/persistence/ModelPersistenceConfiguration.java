@@ -4,7 +4,7 @@ import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * 定义 模型 Persistence 基础设施或应用能力的配置项及装配规则。
+ * 模型域持久化装配：扫描 persistence.mapper 包下的 MyBatis Mapper。
  */
 @Configuration
 @MapperScan("com.shiyu.ai.model.implementation.persistence.mapper")

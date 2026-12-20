@@ -23,7 +23,7 @@ import org.mockito.MockedStatic;
 import java.util.List;
 
 /**
- * 验证 角色 Service Mutation Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖角色创建更新与菜单指派的校验持久化、非法作用域拒绝、空指派处理，以及停用、已删和跨租户角色的作用域判定。
  */
 class RoleServiceMutationCoverageTest {
     private static final ActorContext ACTOR =

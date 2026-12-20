@@ -12,7 +12,9 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * 表示 题目 对应的持久化数据对象及其数据库字段。
+ * {@code edu_question} 行：题库中的一道题。
+ * code 为题目编码，type/purpose/subjectCode/grade/difficulty/abilityDimension 为分类维度，
+ * title/options/answer/analysis 为题干、选项、答案与解析，usedCount 为累计被使用次数。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -22,63 +24,63 @@ import lombok.EqualsAndHashCode;
 public class QuestionDO extends TenantEntity {
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 主键（自增），题目标识。
      */
     @Id(keyType = KeyType.Auto)
     private Long id;
 
     /**
-     * 编码，表示当前对象中的对应属性。
+     * 题目业务编码，租户内标识一道题，可按此查题。
      */
     private String code;
     /**
-     * 类型，表示当前对象中的对应属性。
+     * 题型编码，取值见 QuestionType（CHOICE 选择题/FILL 填空题/SOLVE 解答题/JUDGE 判断题/ESSAY 论述题/EXPERIMENT 实验题）。
      */
     private String type;
     /** 此题目的答案对学生的可见性策略。 */
     private String purpose;
     /**
-     * 学科编码，表示当前对象中的对应属性。
+     * 题目所属学科编码，对应 edu_subject.code。
      */
     private String subjectCode;
     /**
-     * grade 属性，保存当前对象中的业务数据或协作依赖。
+     * 题目适用年级（数值）。
      */
     private Integer grade;
     /**
-     * difficulty 属性，保存当前对象中的业务数据或协作依赖。
+     * 难度档位：1 基础、2 中等、3 困难、4 竞赛（见 DifficultyLevel）。
      */
     private Integer difficulty;
     /**
-     * abilityDimension 属性，保存当前对象中的业务数据或协作依赖。
+     * 考查的能力维度编码（remember/understand/apply/analyze/evaluate/create，对应布鲁姆六维）。
      */
     private String abilityDimension;
     /**
-     * 标题，表示当前对象中的对应属性。
+     * 题干内容。
      */
     private String title;
     /**
-     * 选项，表示当前对象中的对应属性。
+     * 选项，JSON 数组文本；非选择题可为空。
      */
     private String options;
     /**
-     * answer 属性，保存当前对象中的业务数据或协作依赖。
+     * 标准答案。
      */
     private String answer;
     /**
-     * analysis 属性，保存当前对象中的业务数据或协作依赖。
+     * 答案解析。
      */
     private String analysis;
     /**
-     * 来源，表示当前对象中的对应属性。
+     * 题目来源，如真题出处。
      */
     private String source;
     /**
-     * tags 属性，保存当前对象中的业务数据或协作依赖。
+     * 题目标签，JSON 数组字符串。
      */
     private String tags;
     /**
-     * usedCount 属性，保存当前对象中的业务数据或协作依赖。
+     * 累计被使用次数，每次使用后加一。
      */
     private Long usedCount;
 }

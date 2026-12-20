@@ -8,24 +8,25 @@ import lombok.EqualsAndHashCode;
 import java.io.Serial;
 
 /**
- * 表示 角色 Scope 认证 Code 领域对象的业务状态和属性。
+ * 角色-权限码授权关系：{@code tenantId}（继承自 TenantModel）为授权发生的作用域租户，
+ * {@code roleId} 指向角色、{@code authCodeId} 指向权限码，表示该角色在该租户作用域下持有此权限码。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class RoleScopeAuthCodeBO extends TenantModel {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号，固定为 1L。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /**
-     * 角色标识，表示当前对象中的对应属性。
+     * 角色标识。
      */
     private Long roleId;
 
     /**
-     * authCodeId 属性，保存当前对象中的业务数据或协作依赖。
+     * 权限码标识，指向被授予的 auth code。
      */
     private Long authCodeId;
 }

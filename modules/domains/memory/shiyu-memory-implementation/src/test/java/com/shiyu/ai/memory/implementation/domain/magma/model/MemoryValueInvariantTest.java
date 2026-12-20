@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 验证 记忆 Value Invariant 相关功能、边界条件、异常路径和协作行为。
+ * 验证记忆值对象不变量：可选集合归一化与非法实体被拒、轨迹与结果默认值归一化。
  */
 class MemoryValueInvariantTest {
     @Test

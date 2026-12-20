@@ -4,7 +4,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 定义 Biz Result Code 可用的枚举值及其业务语义。
+ * 接口响应业务码与默认消息，供 Result 工厂方法与全局异常处理取码/文案。
  */
 @Getter
 @RequiredArgsConstructor
@@ -42,13 +42,9 @@ public enum BizResultCode {
 
     ERR_30001(30001, "预览环境不支持此操作");
 
-    /**
-     * 编码，表示当前对象中的对应属性。
-     */
+    /** 业务响应码。 */
     private final int code;
 
-    /**
-     * msg 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 默认提示消息。 */
     private final String msg;
 }

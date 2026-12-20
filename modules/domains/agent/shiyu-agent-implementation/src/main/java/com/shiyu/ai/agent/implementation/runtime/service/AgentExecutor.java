@@ -31,14 +31,14 @@ import org.bsc.langgraph4j.GraphInput;
 import org.bsc.langgraph4j.RunnableConfig;
 
 /**
- * 实现 智能体 Executor 相关的业务处理、协作逻辑或基础设施能力。
+ * Agent 图执行器：把版本图编译后同步运行或从检查点续跑，受全局超时和与节点共用的
+ * 重试/超时策略约束；执行中写初始与终态检查点，人工暂停或待审批信号在节点边界
+ * 停下并保留检查点，已取消或被接管的执行不被终态覆盖。
  */
 @Slf4j
 public class AgentExecutor {
 
-    /**
-     * checkpointStore 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 检查点存储，保存图状态快照供暂停恢复与审批续跑读取。 */
     private final CheckpointStore checkpointStore;
     /**
      * 节点与图执行共用的重试/超时策略，由装配层注入；直构造时取共享单例，

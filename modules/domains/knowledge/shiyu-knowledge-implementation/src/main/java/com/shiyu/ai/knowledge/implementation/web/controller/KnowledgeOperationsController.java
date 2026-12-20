@@ -27,7 +27,8 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.Map;
 
 /**
- * 处理 知识 Operations 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 嵌入式存储运维端点（/api/knowledge/system）：运行状态、整包备份与备份可恢复性校验。
+ * 状态与校验要求 knowledge:list，触发备份要求 knowledge:edit。
  */
 @RestController
 @RequestMapping("/api/knowledge/system")
@@ -36,15 +37,15 @@ import java.util.Map;
 public class KnowledgeOperationsController {
 
     /**
-     * backupService 属性，保存当前对象中的业务数据或协作依赖。
+     * 嵌入式 H2 与文件目录的备份、恢复校验服务。
      */
     private final EmbeddedBackupService backupService;
 
     /**
-     * 执行 知识 Operations 相关业务数据，并返回处理结果。
+     * 读取嵌入式存储状态：数据目录、磁盘可用/总容量、单写者标记与数据库类型。
      *
-     * @param status 用于完成本次业务处理的 status 参数。
-     * @return 返回 知识 Operations 相关操作生成的结果数据。
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 状态键值表（dataRoot、usableBytes、totalBytes、singleWriter、database）
      */
     @SaCheckPermission("knowledge:list")
     @GetMapping("/status")
@@ -58,10 +59,10 @@ public class KnowledgeOperationsController {
     }
 
     /**
-     * 执行 知识 Operations 相关业务数据，并返回处理结果。
+     * 立即生成一份整包备份：将 H2 数据库备份与 files/models/index 目录打包为带 manifest 的 zip。
      *
-     * @param backup 用于完成本次业务处理的 backup 参数。
-     * @return 返回 知识 Operations 相关操作生成的结果数据。
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 备份结果，含备份文件名与大小等信息
      */
     @SaCheckPermission("knowledge:edit")
     @PostMapping("/backup")
@@ -75,10 +76,11 @@ public class KnowledgeOperationsController {
     }
 
     /**
-     * 执行 知识 Operations 相关业务数据，并返回处理结果。
+     * 校验备份包可恢复性：仅接受备份目录内的纯文件名，检查 zip 中数据库备份与 manifest 是否齐全，不实际恢复。
      *
-     * @param check 用于完成本次业务处理的 check 参数。
-     * @return 返回 知识 Operations 相关操作生成的结果数据。
+     * @param fileName 备份文件名，不得含路径
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 校验结果，含是否有效、zip 条目数与错误列表
      */
     @SaCheckPermission("knowledge:list")
     @PostMapping("/restore-check")

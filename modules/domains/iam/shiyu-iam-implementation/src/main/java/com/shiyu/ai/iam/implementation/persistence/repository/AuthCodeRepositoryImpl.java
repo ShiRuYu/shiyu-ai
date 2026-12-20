@@ -21,24 +21,27 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 负责 认证 Code 的持久化查询、保存和删除，并维护数据访问边界。
+ * 权限码仓储实现：经 AuthCodeMapper 维护全局权限码定义（增改、按 ID 查、code 唯一性校验），
+ * 经 TenantAuthCodeMapper 维护租户可用范围（可用性判断、启用链接计数、授权增删），
+ * 经 RoleScopeAuthCodeMapper 维护角色持有关系（批量授权、按角色/租户/权限码删除、是否仍有角色引用）；
+ * 查询结果统一转 AuthCodeBO 返回。
  */
 @Component
 public class AuthCodeRepositoryImpl
         implements com.shiyu.ai.iam.implementation.port.repository.AuthCodeRepository {
 
     /**
-     * authCodeMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * 权限码表 MyBatis 映射器。
      */
     @Resource private AuthCodeMapper authCodeMapper;
 
     /**
-     * roleScopeAuthCodeMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * 角色-权限码关系表 MyBatis 映射器。
      */
     @Resource private RoleScopeAuthCodeMapper roleScopeAuthCodeMapper;
 
     /**
-     * tenantAuthCodeMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * 租户-权限码关系表 MyBatis 映射器。
      */
     @Resource private TenantAuthCodeMapper tenantAuthCodeMapper;
 

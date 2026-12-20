@@ -22,7 +22,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 
 /**
- * 验证 文件 Controller Error Handling 相关功能、边界条件、异常路径和协作行为。
+ * 验证文件控制器错误处理：列表/上传/删除失败时不向客户端暴露存储内部细节。
  */
 class FileControllerErrorHandlingTest {
 

@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 Web Invoke Interceptor 相关功能、边界条件、异常路径和协作行为。
+ * 验证 Web 调用日志脱敏：完整引号敏感值、转义引号、apiKey 命名变体、access/refresh 凭据变体均被掩码。
  */
 class WebInvokeInterceptorTest {
 

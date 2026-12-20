@@ -19,18 +19,19 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 提供 Dict 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 租户字典项维护与按类型查询：全部操作限定在操作主体所在租户；
+ * 按租户加字典类型做本地缓存（上限 500 条、写入后 10 分钟过期），增删改后失效对应类型的缓存。
  */
 @Slf4j
 @Service
 public class DictServiceImpl implements DictService {
     /**
-     * 查询 Dict 相关业务数据，并返回处理结果。
+     * 分页查询当前租户的字典项。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param n 用于完成本次业务处理的 n 参数。
-     * @param s 用于完成本次业务处理的 s 参数。
-     * @return 返回总数及当前页数据，左值为总数，右值为数据列表。
+     * @param actor 当前操作主体，决定查询的租户，须带有效租户
+     * @param n 页码
+     * @param s 每页条数
+     * @return 左值为总条数，右值为当前页字典项
      */
     @Override
     public Pair<Long, List<DictVO>> pageView(ActorContext actor, Number n, Number s) {
@@ -40,11 +41,11 @@ public class DictServiceImpl implements DictService {
     }
 
     /**
-     * 查询 Dict 相关业务数据，并返回处理结果。
+     * 按字典类型查询当前租户的字典项，优先命中本地缓存，未命中查库后回填。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param type 用于完成本次业务处理的 type 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 当前操作主体，决定查询的租户
+     * @param type 字典类型
+     * @return 该类型的字典项集合
      */
     @Override
     public List<DictVO> byTypeView(ActorContext actor, String type) {
@@ -53,11 +54,11 @@ public class DictServiceImpl implements DictService {
     }
 
     /**
-     * 创建或保存 Dict 相关业务数据，并返回处理结果。
+     * 在当前租户新建字典项，归属租户以操作主体为准，落库后失效该类型的缓存。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param r 用于完成本次业务处理的 r 参数。
-     * @return 返回 Dict 相关操作生成的结果数据。
+     * @param actor 当前操作主体，决定新建字典项的归属租户
+     * @param r 字典类型、标签、值、排序、样式、默认标记与状态等字段
+     * @return 创建后的字典项
      */
     @Override
     public DictVO create(ActorContext actor, DictRequest r) {
@@ -65,12 +66,13 @@ public class DictServiceImpl implements DictService {
     }
 
     /**
-     * 更新或设置 Dict 相关业务数据，并返回处理结果。
+     * 更新当前租户的字典项，保留其原归属租户，更新后同时失效旧、新字典类型的缓存。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
-     * @param r 用于完成本次业务处理的 r 参数。
-     * @return 返回 Dict 相关操作生成的结果数据。
+     * @param actor 当前操作主体，决定可更新的租户范围
+     * @param id 待更新字典项标识
+     * @param r 更新后的字典字段
+     * @return 更新后的字典项；字典项不存在时为 null
+     * @throws IllegalArgumentException 字典项属于其他租户时
      */
     @Override
     public DictVO update(ActorContext actor, Long id, DictRequest r) {
@@ -94,19 +96,19 @@ public class DictServiceImpl implements DictService {
     }
 
     /**
-     * dictRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 字典仓储，查字典类型与字典项。
      */
     private final DictRepository dictRepository;
 
     /**
-     * dictTypeCache 属性，保存当前对象中的业务数据或协作依赖。
+     * 按字典类型缓存的字典项列表，字典变更时失效。
      */
     private final Cache<String, List<DictBO>> dictTypeCache;
 
     /**
-     * 执行 Dict 相关业务操作，并维护必要的状态和协作关系。
+     * 注入字典仓储并构建按类型查询的本地缓存。
      *
-     * @param dictRepository 用于完成本次业务处理的 dictRepository 参数。
+     * @param dictRepository 字典项仓储
      */
     public DictServiceImpl(DictRepository dictRepository) {
         this.dictRepository = dictRepository;
@@ -165,15 +167,17 @@ public class DictServiceImpl implements DictService {
         }
         dictBO.setTenantId(existing.getTenantId());
         DictBO updated = dictRepository.update(dictBO);
+        // 类型变更时旧类型缓存也要失效，否则旧类型列表最长残留到 10 分钟过期
+        dictTypeCache.invalidate(cacheKey(actor, existing.getDictType()));
         dictTypeCache.invalidate(cacheKey(actor, dictBO.getDictType()));
         return updated;
     }
 
     /**
-     * 删除或移除 Dict 相关业务操作，并维护必要的状态和协作关系。
+     * 删除当前租户的单个字典项并失效其类型的缓存；字典项不存在时静默无操作。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
+     * @param actor 当前操作主体，决定可删除的租户范围
+     * @param id 待删除字典项标识
      */
     @Override
     public void deleteById(ActorContext actor, Long id) {
@@ -186,10 +190,10 @@ public class DictServiceImpl implements DictService {
     }
 
     /**
-     * 删除或移除 Dict 相关业务操作，并维护必要的状态和协作关系。
+     * 逐个删除当前租户的字典项并分别失效对应类型的缓存；不存在的标识跳过。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param ids 待处理的业务对象标识集合。
+     * @param actor 当前操作主体，决定可删除的租户范围
+     * @param ids 待删除字典项标识集合，不可为 null
      */
     @Override
     public void deleteByIds(ActorContext actor, List<Long> ids) {

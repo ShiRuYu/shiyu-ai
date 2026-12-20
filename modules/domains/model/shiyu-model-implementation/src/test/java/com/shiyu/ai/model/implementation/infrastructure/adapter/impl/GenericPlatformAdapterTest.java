@@ -11,7 +11,7 @@ import com.shiyu.ai.model.implementation.infrastructure.adapter.config.PlatformC
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 Generic 平台 Adapter 相关功能、边界条件、异常路径和协作行为。
+ * 验证通用平台适配器：构建 OpenAI 客户端并应用动态重试边界、缺 API key 返回 null、不匹配的动态平台被拒。
  */
 class GenericPlatformAdapterTest {
     @Test

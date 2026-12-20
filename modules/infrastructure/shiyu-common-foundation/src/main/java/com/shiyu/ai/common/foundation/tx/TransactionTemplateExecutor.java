@@ -8,30 +8,28 @@ import org.springframework.transaction.support.DefaultTransactionDefinition;
 import java.util.function.Supplier;
 
 /**
- * 实现 Transaction Template Executor 相关的业务处理、协作逻辑或基础设施能力。
+ * 编程式事务执行器：动作成功提交、抛异常回滚并原样上抛，替代手写事务模板样板。
  */
 public class TransactionTemplateExecutor {
 
-    /**
-     * transactionManager 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 底层事务管理器。 */
     private final PlatformTransactionManager transactionManager;
 
     /**
-     * 执行 Transaction Template Executor 相关业务操作，并维护必要的状态和协作关系。
+     * 以指定事务管理器构造执行器。
      *
-     * @param transactionManager 用于完成本次业务处理的 transactionManager 参数。
+     * @param transactionManager 底层事务管理器
      */
     public TransactionTemplateExecutor(PlatformTransactionManager transactionManager) {
         this.transactionManager = transactionManager;
     }
 
     /**
-     * 调用 Transaction Template Executor 相关业务数据，并返回处理结果。
+     * 按给定事务定义执行动作：正常返回则提交，抛异常则回滚后原样上抛。
      *
-     * @param definition 用于完成本次业务处理的 definition 参数。
-     * @param action 用于完成本次业务处理的 action 参数。
-     * @return 返回 Transaction Template Executor 相关操作生成的结果数据。
+     * @param definition 传播行为、隔离级别等事务定义
+     * @param action 事务内执行的动作
+     * @return 动作的返回值
      */
     public <T> T execute(TransactionDefinition definition, Supplier<T> action) {
         TransactionStatus status = transactionManager.getTransaction(definition);

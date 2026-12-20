@@ -9,44 +9,46 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.util.List;
 
 /**
- * 提供 Dict 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 字典项服务：actor 当前租户内字典的分页/按类型查询与增删改，不跨租户。
+ * 按类型查询走租户隔离的本地缓存（10 分钟过期），写操作失效对应类型的缓存。
  */
 public interface DictService {
     /**
-     * 查询 Dict 相关业务数据，并返回处理结果。
+     * 分页查询 actor 当前租户的全部字典项。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param pageNo 分页页码，从 1 开始。
-     * @param pageSize 每页返回的数据数量。
-     * @return 返回总数及当前页数据，左值为总数，右值为数据列表。
+     * @param actor 操作者上下文，取其当前租户
+     * @param pageNo 页码，从 1 开始
+     * @param pageSize 每页条数
+     * @return 左值为总条数，右值为当前页字典项
      */
     Pair<Long, List<DictVO>> pageView(ActorContext actor, Number pageNo, Number pageSize);
 
     /**
-     * 查询 Dict 相关业务数据，并返回处理结果。
+     * 按字典类型查询 actor 当前租户的字典项，优先读本地缓存。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param dictType 用于完成本次业务处理的 dictType 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 操作者上下文，取其当前租户并隔离缓存
+     * @param dictType 字典类型编码
+     * @return 该类型下的字典项列表
      */
     List<DictVO> byTypeView(ActorContext actor, String dictType);
 
     /**
-     * 创建或保存 Dict 相关业务数据，并返回处理结果。
+     * 在 actor 当前租户下新建字典项，落库后失效该类型的查询缓存。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @return 返回 Dict 相关操作生成的结果数据。
+     * @param actor 操作者上下文，新字典项归属其当前租户
+     * @param request 字典类型、标签、值、排序、样式类、是否默认、备注与状态
+     * @return 落库后的字典项
      */
     DictVO create(ActorContext actor, DictRequest request);
 
     /**
-     * 更新或设置 Dict 相关业务数据，并返回处理结果。
+     * 更新字典项并按请求中的字典类型失效查询缓存；
+     * 字典不存在或不属于 actor 当前租户时返回 null。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @return 返回 Dict 相关操作生成的结果数据。
+     * @param actor 操作者上下文，限定可更新的租户范围
+     * @param id 待更新字典项 id
+     * @param request 更新后的字典类型、标签、值、排序、样式类、是否默认、备注与状态
+     * @return 更新后的字典项，不存在或越租户时返回 null
      */
     DictVO update(ActorContext actor, Long id, DictRequest request);
 

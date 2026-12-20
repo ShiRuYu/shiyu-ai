@@ -4,7 +4,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 提供 用量 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 当前租户的用量统计查询门面（只读）。
+ *
+ * <p>所有查询只统计当前 TenantScope 租户的数据，窗口在仓储层钳制
+ * （天 ≤366、周 ≤52、月 ≤12）；跨租户的全平台统计走 PlatformUsageService，
+ * 两者不得混用。
  */
 public interface UsageService {
     /**

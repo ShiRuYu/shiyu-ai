@@ -7,7 +7,12 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * 表示 Result 相关流程中的状态、关系或执行数据。
+ * 接口统一响应信封：业务码、数据、提示消息、错误信息与成功标志。
+ *
+ * <p>成功/失败优先用 {@code success}/{@code fail} 工厂方法构造，码与消息取自
+ * {@link BizResultCode}；{@code common} 为全字段拼装的底层入口。
+ *
+ * @param <T> 响应数据类型
  */
 @Data
 @NoArgsConstructor
@@ -29,14 +34,14 @@ public class Result<T> {
     private boolean success;
 
     /**
-     * 执行 Result 相关业务数据，并返回处理结果。
+     * 全字段拼装响应信封，其余工厂方法最终都汇聚到这里。
      *
-     * @param data 用于完成本次业务处理的 data 参数。
-     * @param code 用于定位或筛选目标业务对象的业务值。
-     * @param message 本次流程携带的事件或业务数据。
-     * @param error 用于完成本次业务处理的 error 参数。
-     * @param success 用于完成本次业务处理的 success 参数。
-     * @return 返回 Result 相关操作生成的结果数据。
+     * @param data 响应数据，可为 null
+     * @param code 业务响应码
+     * @param message 提示消息
+     * @param error 错误信息，可为 null
+     * @param success 是否成功
+     * @return 拼装好的响应信封
      */
     public static <T> Result<T> common(
             T data, Integer code, String message, String error, boolean success) {
@@ -50,114 +55,114 @@ public class Result<T> {
     }
 
     /**
-     * 执行 Result 相关业务数据，并返回处理结果。
+     * 拼装无独立错误信息的响应信封（error 置 null）。
      *
-     * @param data 用于完成本次业务处理的 data 参数。
-     * @param code 用于定位或筛选目标业务对象的业务值。
-     * @param message 本次流程携带的事件或业务数据。
-     * @param success 用于完成本次业务处理的 success 参数。
-     * @return 返回 Result 相关操作生成的结果数据。
+     * @param data 响应数据，可为 null
+     * @param code 业务响应码
+     * @param message 提示消息
+     * @param success 是否成功
+     * @return 拼装好的响应信封
      */
     public static <T> Result<T> common(T data, Integer code, String message, boolean success) {
         return common(data, code, message, null, success);
     }
 
     /**
-     * 执行 Result 相关业务数据，并返回处理结果。
+     * 按指定结果码构造无数据的成功响应，消息取结果码文案。
      *
-     * @param resultCode 用于完成本次业务处理的 resultCode 参数。
-     * @return 返回 Result 相关操作生成的结果数据。
+     * @param resultCode 结果码，提供响应码与消息
+     * @return success=true、data=null 的响应
      */
     public static <T> Result<T> success(BizResultCode resultCode) {
         return common(null, resultCode.getCode(), resultCode.getMsg(), true);
     }
 
     /**
-     * 执行 Result 相关业务数据，并返回处理结果。
+     * 按指定结果码构造带数据的成功响应，消息取结果码文案。
      *
-     * @param resultCode 用于完成本次业务处理的 resultCode 参数。
-     * @param data 用于完成本次业务处理的 data 参数。
-     * @return 返回 Result 相关操作生成的结果数据。
+     * @param resultCode 结果码，提供响应码与消息
+     * @param data 响应数据
+     * @return success=true 的响应
      */
     public static <T> Result<T> success(BizResultCode resultCode, T data) {
         return common(data, resultCode.getCode(), resultCode.getMsg(), true);
     }
 
     /**
-     * 执行 Result 相关业务数据，并返回处理结果。
+     * 按指定结果码构造无数据的失败响应，消息取结果码文案。
      *
-     * @param resultCode 用于完成本次业务处理的 resultCode 参数。
-     * @return 返回 Result 相关操作生成的结果数据。
+     * @param resultCode 结果码，提供响应码与消息
+     * @return success=false、data=null 的响应
      */
     public static <T> Result<T> fail(BizResultCode resultCode) {
         return common(null, resultCode.getCode(), resultCode.getMsg(), false);
     }
 
     /**
-     * 执行 Result 相关业务数据，并返回处理结果。
+     * 按指定结果码构造带数据的失败响应（如校验明细），消息取结果码文案。
      *
-     * @param resultCode 用于完成本次业务处理的 resultCode 参数。
-     * @param data 用于完成本次业务处理的 data 参数。
-     * @return 返回 Result 相关操作生成的结果数据。
+     * @param resultCode 结果码，提供响应码与消息
+     * @param data 随失败返回的数据
+     * @return success=false 的响应
      */
     public static <T> Result<T> fail(BizResultCode resultCode, T data) {
         return common(data, resultCode.getCode(), resultCode.getMsg(), false);
     }
 
     /**
-     * 执行 Result 相关业务数据，并返回处理结果。
+     * 按指定结果码构造失败响应，但消息改用调用方文案覆盖结果码文案。
      *
-     * @param resultCode 用于完成本次业务处理的 resultCode 参数。
-     * @param message 本次流程携带的事件或业务数据。
-     * @return 返回 Result 相关操作生成的结果数据。
+     * @param resultCode 结果码，仅提供响应码
+     * @param message 面向调用方的失败说明
+     * @return success=false、data=null 的响应
      */
     public static <T> Result<T> fail(BizResultCode resultCode, String message) {
         return common(null, resultCode.getCode(), message, null, false);
     }
 
     /**
-     * 执行 Result 相关业务数据，并返回处理结果。
+     * 无数据成功响应，码与消息取 {@link BizResultCode#SUC}（200/成功）。
      *
-     * @return 返回 Result 相关操作生成的结果数据。
+     * @return success=true、data=null 的响应
      */
     public static <T> Result<T> success() {
         return success(BizResultCode.SUC);
     }
 
     /**
-     * 执行 Result 相关业务数据，并返回处理结果。
+     * 带数据成功响应，码与消息取 {@link BizResultCode#SUC}（200/成功）。
      *
-     * @param data 用于完成本次业务处理的 data 参数。
-     * @return 返回 Result 相关操作生成的结果数据。
+     * @param data 响应数据
+     * @return success=true 的响应
      */
     public static <T> Result<T> success(T data) {
         return success(BizResultCode.SUC, data);
     }
 
     /**
-     * 执行 Result 相关业务数据，并返回处理结果。
+     * 无数据失败响应，码与消息取 {@link BizResultCode#ERROR}（500/系统内部错误）。
      *
-     * @return 返回 Result 相关操作生成的结果数据。
+     * @return success=false、data=null 的响应
      */
     public static <T> Result<T> fail() {
         return fail(BizResultCode.ERROR);
     }
 
     /**
-     * 执行 Result 相关业务数据，并返回处理结果。
+     * 带数据失败响应，码与消息取 {@link BizResultCode#ERROR}（500/系统内部错误）。
      *
-     * @param data 用于完成本次业务处理的 data 参数。
-     * @return 返回 Result 相关操作生成的结果数据。
+     * @param data 随失败返回的数据
+     * @return success=false 的响应
      */
     public static <T> Result<T> fail(T data) {
         return fail(BizResultCode.ERROR, data);
     }
 
     /**
-     * 执行 Result 相关业务数据，并返回处理结果。
+     * 业务失败响应：码取 {@link BizResultCode#ERR_10009}（10009/业务异常），消息用调用方文案。
      *
-     * @param message 本次流程携带的事件或业务数据。
-     * @return 返回 Result 相关操作生成的结果数据。
+     * @param message 面向调用方的失败说明
+     * @return success=false、data=null 的响应
      */
     public static <T> Result<T> fail(String message) {
         return fail(BizResultCode.ERR_10009, message);

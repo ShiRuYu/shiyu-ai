@@ -6,46 +6,33 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * 表示 学科 领域对象的业务状态和属性。
+ * 学科字典：code 被课程、题目、教材、考试以 subjectCode 引用，
+ * gradeLevel 限定适用学段，ALL 表示全学段。
  */
 @Data
 public class SubjectBO implements Serializable {
 
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本标识。 */
     @Serial private static final long serialVersionUID = 1L;
 
-    /**
-     * 标识，表示当前对象中的对应属性。
-     */
+    /** 主键。 */
     private Long id;
 
-    /**
-     * 编码，表示当前对象中的对应属性。
-     */
+    /** 学科编码，跨表引用键，如数学的编码。 */
     private String code;
 
-    /**
-     * 名称，表示当前对象中的对应属性。
-     */
+    /** 学科名称。 */
     private String name;
 
-    /**
-     * gradeLevel 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 适用学段：K0/K1/K2/K3/ALL。 */
     private String gradeLevel;
 
-    /**
-     * icon 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 图标地址或标识。 */
     private String icon;
 
-    /**
-     * sortOrder 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 展示排序，升序排列。 */
     private Integer sortOrder;
 
-    /** 状态（依据业务灵活定义） */
+    /** 状态：0 禁用，1 启用。 */
     private Integer status;
 }

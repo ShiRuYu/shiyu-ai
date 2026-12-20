@@ -9,7 +9,8 @@ import java.io.Serializable;
 import java.util.List;
 
 /**
- * 封装 Route Menu 操作向调用方返回的传输数据。
+ * 前端动态路由菜单节点：由菜单树转换而来，{@code meta} 承载标题、图标、
+ * 标签页与可见性等路由元信息，{@code children} 为子路由。
  */
 @Data
 @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -17,7 +18,7 @@ import java.util.List;
 public class RouteMenuVO implements Serializable {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号。
      */
     @Serial private static final long serialVersionUID = 1L;
 
@@ -55,13 +56,14 @@ public class RouteMenuVO implements Serializable {
     private List<RouteMenuVO> children;
 
     /**
-     * 封装 Meta 操作向调用方返回的传输数据。
+     * 路由元信息，对应前端路由 {@code meta}：控制菜单/面包屑/标签页中的标题、图标、
+     * 可见性、缓存与访问角色等表现。
      */
     @Data
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public static class MetaVO implements Serializable {
         /**
-         * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+         * 序列化版本号。
          */
         @Serial private static final long serialVersionUID = 1L;
 

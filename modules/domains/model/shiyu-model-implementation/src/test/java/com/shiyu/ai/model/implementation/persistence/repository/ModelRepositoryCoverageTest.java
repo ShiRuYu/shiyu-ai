@@ -20,7 +20,7 @@ import java.lang.reflect.Field;
 import java.util.List;
 
 /**
- * 验证 模型 Repository Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖模型与平台仓储的租户范围查询与变更。
  */
 @SuppressWarnings({"rawtypes", "unchecked"})
 class ModelRepositoryCoverageTest {

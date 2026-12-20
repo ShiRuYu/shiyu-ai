@@ -46,7 +46,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 验证 Graph Execution Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 验证图编译缓存与失效、同步/流式执行、环与断边在执行前被拒、条件默认目标可达，以及节点始终使用可信 actor 身份。
  */
 class GraphExecutionCoverageTest {
 

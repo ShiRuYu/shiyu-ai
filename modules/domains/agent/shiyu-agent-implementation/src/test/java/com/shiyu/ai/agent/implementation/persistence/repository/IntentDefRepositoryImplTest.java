@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 验证 Intent Def Repository Impl 相关功能、边界条件、异常路径和协作行为。
+ * 验证 IntentDefRepositoryImpl 查询转换 JSON 字段并分页过滤、按租户增删改与列选项，拒绝缺失租户与非法命令。
  */
 class IntentDefRepositoryImplTest {
     private static final TenantId TENANT = new TenantId(7L);
@@ -75,9 +75,25 @@ class IntentDefRepositoryImplTest {
         assertEquals(7L, created.getTenantId());
         verify(mapper).insertSelective(any(IntentDefDO.class));
 
+        org.mockito.ArgumentCaptor<IntentDefDO> inserted =
+                org.mockito.ArgumentCaptor.forClass(IntentDefDO.class);
+        verify(mapper).insertSelective(inserted.capture());
+        assertEquals(1, inserted.getValue().getStatus());
+        assertEquals(0, inserted.getValue().getDelFlag());
+
         created.setId(22L);
+        created.setStatus(0);
+        created.setDelFlag(1);
         assertSame(created, repository.update(TENANT, created));
-        verify(mapper).updateByQuery(any(IntentDefDO.class), any(QueryWrapper.class));
+        org.mockito.ArgumentCaptor<IntentDefDO> updated =
+                org.mockito.ArgumentCaptor.forClass(IntentDefDO.class);
+        org.mockito.ArgumentCaptor<QueryWrapper> updateQuery =
+                org.mockito.ArgumentCaptor.forClass(QueryWrapper.class);
+        verify(mapper).updateByQuery(updated.capture(), updateQuery.capture());
+        // update 只改业务字段：status 以 BO 为准不强制启用，不写入 delFlag，条件带 del_flag 不复活已删。
+        assertEquals(0, updated.getValue().getStatus());
+        assertNull(updated.getValue().getDelFlag());
+        assertTrue(updateQuery.getValue().toSQL().toLowerCase().contains("del_flag"));
         repository.deleteById(TENANT, 22L);
         repository.deleteByIds(TENANT, List.of(22L, 23L));
         verify(mapper, times(3)).deleteByQuery(any(QueryWrapper.class));

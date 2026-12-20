@@ -14,7 +14,9 @@ import lombok.EqualsAndHashCode;
 import java.time.LocalDate;
 
 /**
- * 表示 Study Plan 对应的持久化数据对象及其数据库字段。
+ * {@code edu_study_plan} 行：学生的一份学习计划。
+ * studentId 为计划归属，targetKnowledgeId 为目标知识点，
+ * startDate/endDate 为计划周期；计划明细见 StudyPlanItemDO，状态走继承的 status。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -24,29 +26,29 @@ import java.time.LocalDate;
 public class StudyPlanDO extends TenantEntity {
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 主键（自增），学习计划标识。
      */
     @Id(keyType = KeyType.Auto)
     private Long id;
 
     /**
-     * 学生标识，表示当前对象中的对应属性。
+     * 计划所属学生标识，关联 edu_student。
      */
     private Long studentId;
     /**
-     * targetKnowledgeId 属性，保存当前对象中的业务数据或协作依赖。
+     * 计划目标知识点标识。
      */
     private Long targetKnowledgeId;
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 学习计划名称。
      */
     private String name;
     /**
-     * startDate 属性，保存当前对象中的业务数据或协作依赖。
+     * 计划开始日期。
      */
     private LocalDate startDate;
     /**
-     * endDate 属性，保存当前对象中的业务数据或协作依赖。
+     * 计划结束日期。
      */
     private LocalDate endDate;
 }

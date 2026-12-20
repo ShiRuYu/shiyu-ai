@@ -11,7 +11,10 @@ import com.shiyu.ai.iam.implementation.utils.SaTokenHelper;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 定义 认证 Recovery 相关用例的输入、授权和业务结果。
+ * 找回密码用例：凭发到注册邮箱的验证码证明邮箱所有权后重置密码。
+ * 先校验新密码强度再验验证码，弱密码不消耗一次性验证码；重置成功
+ * 后把邮箱标记为已验证，并踢出该用户全部会话、清理 session 上下文。
+ * 图形验证码只在签发邮箱验证码时校验，本流程不重复校验。
  */
 @Slf4j
 public final class AuthRecoveryUseCase {
@@ -49,11 +52,11 @@ public final class AuthRecoveryUseCase {
      * 图形验证码只在签发邮箱验证码时校验，不在这里重复校验（code 参数本身
      * 就是邮箱验证码，不是图形验证码）。
      *
-     * @param email 用于完成本次业务处理的 email 参数。
-     * @param newPassword 用于完成本次业务处理的 newPassword 参数。
+     * @param email 注册邮箱，验证码发往该地址并据此查找账号
+     * @param newPassword 明文新密码，须先通过强度校验，编码后入库
      * @param code 发到该邮箱的 6 位验证码。
      * @param captchaKey 保留参数（兼容旧调用），本次流程不再使用。
-     * @return 返回本次条件判断是否成立。
+     * @return 密码更新成功返回 {@code true}；验证码错误或邮箱未注册时抛异常
      */
     public boolean forgetPassword(
             String email, String newPassword, String code, String captchaKey) {

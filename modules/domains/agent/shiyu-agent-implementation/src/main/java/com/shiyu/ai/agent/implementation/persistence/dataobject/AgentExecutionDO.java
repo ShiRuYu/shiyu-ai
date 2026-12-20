@@ -14,7 +14,9 @@ import lombok.EqualsAndHashCode;
 import java.time.LocalDateTime;
 
 /**
- * 表示 智能体 Execution 对应的持久化数据对象及其数据库字段。
+ * agent_execution 表行：智能体的一次运行记录，从启动到成功、失败、暂停或取消的整个生命周期共用一行。
+ * executionId 为执行业务标识，agentId 与 version 确定所跑的智能体及版本，userId、sessionId 标记发起用户与会话，lastCheckpointId 指向最近一次持久化的检查点。
+ * 继承 TenantEntity：tenantId 隔离租户；此处的 status 是执行状态码（0 运行中、1 成功、2 失败、3 已暂停、4 已取消），暂停/恢复靠对该列的条件更新（CAS）防并发抢占。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -24,43 +26,43 @@ import java.time.LocalDateTime;
 public class AgentExecutionDO extends TenantEntity {
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 自增主键。
      */
     @Id(keyType = KeyType.Auto)
     private Long id;
 
     /**
-     * 执行标识，表示当前对象中的对应属性。
+     * 执行业务标识，状态 CAS 更新与检查点关联的定位键。
      */
     private String executionId;
 
     /**
-     * agentId 属性，保存当前对象中的业务数据或协作依赖。
+     * 所跑智能体的业务标识。
      */
     private String agentId;
 
     /**
-     * 版本，表示当前对象中的对应属性。
+     * 所跑的智能体版本号。
      */
     private String version;
 
     /**
-     * 用户标识，表示当前对象中的对应属性。
+     * 发起执行的用户标识。
      */
     private Long userId;
 
     /**
-     * sessionId 属性，保存当前对象中的业务数据或协作依赖。
+     * 所属会话标识，同一会话可有多轮执行。
      */
     private String sessionId;
 
     /**
-     * nodeId 属性，保存当前对象中的业务数据或协作依赖。
+     * 执行推进到的节点标识。
      */
     private String nodeId;
 
     /**
-     * nodeType 属性，保存当前对象中的业务数据或协作依赖。
+     * 上述节点的类型编码。
      */
     private String nodeType;
 
@@ -68,32 +70,32 @@ public class AgentExecutionDO extends TenantEntity {
     private String lastCheckpointId;
 
     /**
-     * 输入数据，表示当前对象中的对应属性。
+     * 执行入参的文本记录。
      */
     private String inputData;
 
     /**
-     * 输出数据，表示当前对象中的对应属性。
+     * 执行产出的文本记录。
      */
     private String outputData;
 
     /**
-     * 错误消息，表示当前对象中的对应属性。
+     * 失败时的错误信息，成功时为空。
      */
     private String errorMessage;
 
     /**
-     * startTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 执行开始时间，历史列表的排序键。
      */
     private LocalDateTime startTime;
 
     /**
-     * endTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 执行结束时间，未结束时为空。
      */
     private LocalDateTime endTime;
 
     /**
-     * durationMs 属性，保存当前对象中的业务数据或协作依赖。
+     * 执行总耗时，单位毫秒。
      */
     private Long durationMs;
 }

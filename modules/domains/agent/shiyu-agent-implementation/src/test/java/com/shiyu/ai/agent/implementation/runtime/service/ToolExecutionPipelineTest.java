@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * 验证 工具 Execution Pipeline 相关功能、边界条件、异常路径和协作行为。
+ * 验证工具执行管线：高风险工具先审批后执行并写审计、审批 id 作稳定操作 id、已批准动作不可重放或跨运行。
  */
 class ToolExecutionPipelineTest {
     @Test

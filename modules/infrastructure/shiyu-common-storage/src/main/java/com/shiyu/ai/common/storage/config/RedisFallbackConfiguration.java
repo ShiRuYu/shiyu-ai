@@ -7,16 +7,16 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * 定义 Redis Fallback 基础设施或应用能力的配置项及装配规则。
+ * Redis 未启用（provider=disabled）时的回退装配：幂等存储改用进程内本地实现，仅单实例有效。
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnRedisProvider("disabled")
 public class RedisFallbackConfiguration {
 
     /**
-     * 执行 Redis Fallback 相关业务数据，并返回处理结果。
+     * 注册本地幂等存储 Bean。
      *
-     * @return 返回 Redis Fallback 相关操作生成的结果数据。
+     * @return 进程内幂等键存储
      */
     @Bean
     public IdempotencyStore localIdempotencyStore() {

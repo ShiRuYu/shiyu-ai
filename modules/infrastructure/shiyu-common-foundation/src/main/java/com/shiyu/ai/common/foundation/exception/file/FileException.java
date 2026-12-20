@@ -5,13 +5,11 @@ import com.shiyu.ai.common.foundation.exception.base.BaseException;
 import java.io.Serial;
 
 /**
- * 表示 文件 相关的领域事件或异常信息。
+ * 文件上传/处理异常，模块固定为 {@code file}，消息按国际化消息码解析。
  */
 public class FileException extends BaseException {
 
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本号。 */
     @Serial private static final long serialVersionUID = 1L;
 
     public FileException(String code, Object[] args) {

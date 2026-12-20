@@ -5,28 +5,26 @@ import com.shiyu.ai.governance.implementation.usage.realtime.UsageRealtimePublis
 
 import lombok.extern.slf4j.Slf4j;
 
-import org.springframework.stereotype.Service;
-
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.Map;
 
 /**
- * 提供 用量 Web Socket 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 用量实时推送的 WebSocket 实现：把单次 LLM/Embedding 用量与日聚合通知序列化为
+ * JSON 广播给所有在线会话；无在线会话时直接跳过，广播异常只记警告、不影响记账。
+ * 本类不做组件扫描注册，唯一实例由 UsageWebSocketConfig 的 @Bean 方法创建，
+ * 与处理器共用同一会话集合，避免双 Bean 注入歧义。
  */
 @Slf4j
-@Service
 public class UsageWebSocketService implements UsageRealtimePublisher {
 
-    /**
-     * 处理器，表示当前对象中的对应属性。
-     */
+    /** 在线会话集合与广播通道。 */
     private final UsageWebSocketHandler handler;
 
     /**
-     * 执行 用量 Web Socket 相关业务操作，并维护必要的状态和协作关系。
+     * 创建广播服务。
      *
-     * @param handler 用于完成本次业务处理的 handler 参数。
+     * @param handler 持有在线会话并执行广播的处理器。
      */
     public UsageWebSocketService(UsageWebSocketHandler handler) {
         this.handler = handler;
@@ -90,7 +88,7 @@ public class UsageWebSocketService implements UsageRealtimePublisher {
                 estimatedTokens);
     }
 
-    /** 推送上一次聚合统计（按日） */
+    /** 广播日聚合通知，载荷仅含天数与当天日期，不含聚合数据本身。 */
     public void pushDailyAggregate(int days) {
         if (handler.getActiveSessionCount() == 0) return;
 

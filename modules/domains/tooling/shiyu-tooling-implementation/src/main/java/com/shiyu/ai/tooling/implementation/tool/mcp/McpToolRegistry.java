@@ -1,17 +1,15 @@
 package com.shiyu.ai.tooling.implementation.tool.mcp;
 
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
-
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
- * 管理 Mcp 工具 相关的运行时状态、注册信息或临时数据。
+ * MCP 工具注册表：以工具名为键保存描述符，并维护分类、标签两套倒排索引供
+ * 市场筛选；注册/注销同步更新索引。内部均为
+ * {@link ConcurrentHashMap}，可并发读写。
  */
 @Slf4j
 public class McpToolRegistry {
@@ -24,10 +22,6 @@ public class McpToolRegistry {
 
     /** 标签 → 工具名列表 */
     private final Map<String, Set<String>> tagIndex = new ConcurrentHashMap<>();
-
-    /** 已发现工具缓存（短时缓存避免重复发现） */
-    private final Cache<String, List<McpToolDescriptor>> discoveryCache =
-            Caffeine.newBuilder().maximumSize(100).expireAfterWrite(30, TimeUnit.SECONDS).build();
 
     // ======================== 注册管理 ========================
 
@@ -48,7 +42,6 @@ public class McpToolRegistry {
             }
         }
 
-        discoveryCache.invalidateAll();
         log.debug("工具已注册: {} ({})", tool.getName(), tool.getCategory());
     }
 
@@ -67,8 +60,7 @@ public class McpToolRegistry {
                     tagIndex.getOrDefault(tag, Collections.emptySet()).remove(name);
                 }
             }
-            discoveryCache.invalidateAll();
-            log.info("工具已注销: {}", name);
+                log.info("工具已注销: {}", name);
         }
     }
 
@@ -109,11 +101,19 @@ public class McpToolRegistry {
         return toolMap.values().stream()
                 .filter(
                         t ->
-                                t.getName().toLowerCase().contains(lower)
-                                        || t.getDescription().toLowerCase().contains(lower)
-                                        || t.getTags().stream()
-                                                .anyMatch(tag -> tag.toLowerCase().contains(lower)))
+                                containsIgnoreCase(t.getName(), lower)
+                                        || containsIgnoreCase(t.getDescription(), lower)
+                                        || (t.getTags() != null
+                                                && t.getTags().stream()
+                                                        .anyMatch(
+                                                                tag ->
+                                                                        containsIgnoreCase(
+                                                                                tag, lower))))
                 .collect(Collectors.toList());
+    }
+
+    private static boolean containsIgnoreCase(String value, String lowerKeyword) {
+        return value != null && value.toLowerCase().contains(lowerKeyword);
     }
 
     /** 获取所有分类 */

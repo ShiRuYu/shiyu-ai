@@ -5,7 +5,7 @@ import org.springframework.context.annotation.Configuration;
 
 
 /**
- * 定义 知识 Persistence 基础设施或应用能力的配置项及装配规则。
+ * 知识域持久化装配：扫描 persistence.mapper 包，注册全部 MyBatis 映射器。
  */
 @Configuration
 @MapperScan("com.shiyu.ai.knowledge.implementation.persistence.mapper")

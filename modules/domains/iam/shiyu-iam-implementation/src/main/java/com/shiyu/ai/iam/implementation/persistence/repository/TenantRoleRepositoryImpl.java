@@ -16,7 +16,8 @@ import jakarta.annotation.Resource;
 import org.springframework.stereotype.Component;
 
 /**
- * 负责 租户 角色 的持久化查询、保存和删除，并维护数据访问边界。
+ * 租户与角色查阅仓储实现：按 ID 查租户及其名称、按 ID 查角色、按租户与角色编码查启用中的角色、
+ * 查租户的超级角色，供租户上下文解析与角色校验使用；只读，不写数据。
  */
 @Component
 public class TenantRoleRepositoryImpl

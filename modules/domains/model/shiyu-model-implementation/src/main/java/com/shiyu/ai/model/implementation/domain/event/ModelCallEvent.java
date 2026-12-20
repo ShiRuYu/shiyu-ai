@@ -7,59 +7,61 @@ import com.shiyu.ai.kernel.context.UserId;
 import java.util.UUID;
 
 /**
- * 表示 模型 Call 相关的领域事件或异常信息。
+ * 一次模型对话调用的计量事件：记录平台、模型、输入/输出 token 与耗时，并携带生成运行、租户、用户、来源与关联标识供用量统计归属。
  */
 public class ModelCallEvent {
 
     /**
-     * platform 属性，保存当前对象中的业务数据或协作依赖。
+     * 实际应答的平台编码。
      */
     private final String platform;
     /**
-     * model 属性，保存当前对象中的业务数据或协作依赖。
+     * 实际应答的模型名称。
      */
     private final String model;
     /**
-     * promptTokens 属性，保存当前对象中的业务数据或协作依赖。
+     * 输入 token 数。
      */
     private final int promptTokens;
     /**
-     * completionTokens 属性，保存当前对象中的业务数据或协作依赖。
+     * 输出 token 数。
      */
     private final int completionTokens;
     /**
-     * latencyMs 属性，保存当前对象中的业务数据或协作依赖。
+     * 调用耗时，毫秒。
      */
     private final long latencyMs;
     /**
-     * generationRunId 属性，保存当前对象中的业务数据或协作依赖。
+     * 上层生成运行 ID，可为 null。
      */
     private final String generationRunId;
 
-    /** 来源对象标识。 */
+    /**
+     * 来源对象标识，空缺时生成随机 UUID。
+     */
     private final String sourceId;
 
     /**
-     * 租户标识，表示当前对象中的对应属性。
+     * 调用所属租户，可为 null。
      */
     private final TenantId tenantId;
     /**
-     * 用户标识，表示当前对象中的对应属性。
+     * 发起调用的用户，可为 null。
      */
     private final UserId userId;
     /**
-     * correlationId 属性，保存当前对象中的业务数据或协作依赖。
+     * 链路关联 ID，空缺时随机生成。
      */
     private final CorrelationId correlationId;
 
     /**
-     * 执行 模型 Call 相关业务操作，并维护必要的状态和协作关系。
+     * 创建计量事件。无生成运行与租户信息时使用，来源标识与关联 ID 自动生成。
      *
-     * @param platform 用于完成本次业务处理的 platform 参数。
-     * @param model 用于完成本次业务处理的 model 参数。
-     * @param promptTokens 用于完成本次业务处理的 promptTokens 参数。
-     * @param completionTokens 用于完成本次业务处理的 completionTokens 参数。
-     * @param latencyMs 用于完成本次业务处理的 latencyMs 参数。
+     * @param platform 平台编码
+     * @param model 模型名称
+     * @param promptTokens 输入 token 数
+     * @param completionTokens 输出 token 数
+     * @param latencyMs 调用耗时，毫秒
      */
     public ModelCallEvent(
             String platform, String model, int promptTokens, int completionTokens, long latencyMs) {
@@ -67,14 +69,14 @@ public class ModelCallEvent {
     }
 
     /**
-     * 执行 模型 Call 相关业务操作，并维护必要的状态和协作关系。
+     * 创建计量事件。带生成运行 ID，来源标识与关联 ID 自动生成。
      *
-     * @param platform 用于完成本次业务处理的 platform 参数。
-     * @param model 用于完成本次业务处理的 model 参数。
-     * @param promptTokens 用于完成本次业务处理的 promptTokens 参数。
-     * @param completionTokens 用于完成本次业务处理的 completionTokens 参数。
-     * @param latencyMs 用于完成本次业务处理的 latencyMs 参数。
-     * @param generationRunId 用于定位generation 运行的标识。
+     * @param platform 平台编码
+     * @param model 模型名称
+     * @param promptTokens 输入 token 数
+     * @param completionTokens 输出 token 数
+     * @param latencyMs 调用耗时，毫秒
+     * @param generationRunId 上层生成运行 ID，可为 null
      */
     public ModelCallEvent(
             String platform,
@@ -87,15 +89,15 @@ public class ModelCallEvent {
     }
 
     /**
-     * 执行 模型 Call 相关业务操作，并维护必要的状态和协作关系。
+     * 创建计量事件。带生成运行与租户归属，来源标识与关联 ID 自动生成。
      *
-     * @param platform 用于完成本次业务处理的 platform 参数。
-     * @param model 用于完成本次业务处理的 model 参数。
-     * @param promptTokens 用于完成本次业务处理的 promptTokens 参数。
-     * @param completionTokens 用于完成本次业务处理的 completionTokens 参数。
-     * @param latencyMs 用于完成本次业务处理的 latencyMs 参数。
-     * @param generationRunId 用于定位generation 运行的标识。
-     * @param tenantId 当前操作涉及的租户标识。
+     * @param platform 平台编码
+     * @param model 模型名称
+     * @param promptTokens 输入 token 数
+     * @param completionTokens 输出 token 数
+     * @param latencyMs 调用耗时，毫秒
+     * @param generationRunId 上层生成运行 ID，可为 null
+     * @param sourceId 来源对象标识，空缺时生成随机 UUID
      */
     public ModelCallEvent(
             String platform,
@@ -117,16 +119,16 @@ public class ModelCallEvent {
     }
 
     /**
-     * 执行 模型 Call 相关业务操作，并维护必要的状态和协作关系。
+     * 创建计量事件。带生成运行、租户与用户归属，来源标识与关联 ID 自动生成。
      *
-     * @param platform 用于完成本次业务处理的 platform 参数。
-     * @param model 用于完成本次业务处理的 model 参数。
-     * @param promptTokens 用于完成本次业务处理的 promptTokens 参数。
-     * @param completionTokens 用于完成本次业务处理的 completionTokens 参数。
-     * @param latencyMs 用于完成本次业务处理的 latencyMs 参数。
-     * @param generationRunId 用于定位generation 运行的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param userId 当前操作涉及的用户标识。
+     * @param platform 平台编码
+     * @param model 模型名称
+     * @param promptTokens 输入 token 数
+     * @param completionTokens 输出 token 数
+     * @param latencyMs 调用耗时，毫秒
+     * @param generationRunId 上层生成运行 ID，可为 null
+     * @param sourceId 来源对象标识，空缺时生成随机 UUID
+     * @param tenantId 调用所属租户，可为 null
      */
     public ModelCallEvent(
             String platform,
@@ -150,17 +152,17 @@ public class ModelCallEvent {
     }
 
     /**
-     * 执行 模型 Call 相关业务操作，并维护必要的状态和协作关系。
+     * 创建计量事件。指定来源标识，关联 ID 自动生成。
      *
-     * @param platform 用于完成本次业务处理的 platform 参数。
-     * @param model 用于完成本次业务处理的 model 参数。
-     * @param promptTokens 用于完成本次业务处理的 promptTokens 参数。
-     * @param completionTokens 用于完成本次业务处理的 completionTokens 参数。
-     * @param latencyMs 用于完成本次业务处理的 latencyMs 参数。
-     * @param generationRunId 用于定位generation 运行的标识。
-     * @param sourceId 用于定位source的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param userId 当前操作涉及的用户标识。
+     * @param platform 平台编码
+     * @param model 模型名称
+     * @param promptTokens 输入 token 数
+     * @param completionTokens 输出 token 数
+     * @param latencyMs 调用耗时，毫秒
+     * @param generationRunId 上层生成运行 ID，可为 null
+     * @param sourceId 来源对象标识，空缺时生成随机 UUID
+     * @param tenantId 调用所属租户，可为 null
+     * @param userId 发起调用的用户，可为 null
      */
     public ModelCallEvent(
             String platform,
@@ -186,18 +188,18 @@ public class ModelCallEvent {
     }
 
     /**
-     * 执行 模型 Call 相关业务操作，并维护必要的状态和协作关系。
+     * 创建计量事件。全字段构造，来源标识或关联 ID 为空时自动生成。
      *
-     * @param platform 用于完成本次业务处理的 platform 参数。
-     * @param model 用于完成本次业务处理的 model 参数。
-     * @param promptTokens 用于完成本次业务处理的 promptTokens 参数。
-     * @param completionTokens 用于完成本次业务处理的 completionTokens 参数。
-     * @param latencyMs 用于完成本次业务处理的 latencyMs 参数。
-     * @param generationRunId 用于定位generation 运行的标识。
-     * @param sourceId 用于定位source的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param userId 当前操作涉及的用户标识。
-     * @param correlationId 用于定位correlation的标识。
+     * @param platform 平台编码
+     * @param model 模型名称
+     * @param promptTokens 输入 token 数
+     * @param completionTokens 输出 token 数
+     * @param latencyMs 调用耗时，毫秒
+     * @param generationRunId 上层生成运行 ID，可为 null
+     * @param sourceId 来源对象标识，空缺时生成随机 UUID
+     * @param tenantId 调用所属租户，可为 null
+     * @param userId 发起调用的用户，可为 null
+     * @param correlationId 链路关联 ID，空缺时随机生成
      */
     public ModelCallEvent(
             String platform,
@@ -224,99 +226,99 @@ public class ModelCallEvent {
     }
 
     /**
-     * 查询 模型 Call 相关业务数据，并返回处理结果。
+     * 返回平台编码。
      *
-     * @return 返回 模型 Call 相关操作生成的结果数据。
+     * @return 平台编码
      */
     public String getPlatform() {
         return platform;
     }
 
     /**
-     * 查询 模型 Call 相关业务数据，并返回处理结果。
+     * 返回模型名称。
      *
-     * @return 返回 模型 Call 相关操作生成的结果数据。
+     * @return 模型名称
      */
     public String getModel() {
         return model;
     }
 
     /**
-     * 查询 模型 Call 相关业务数据，并返回处理结果。
+     * 返回输入 token 数。
      *
-     * @return 返回 模型 Call 相关操作生成的结果数据。
+     * @return 输入 token 数
      */
     public int getPromptTokens() {
         return promptTokens;
     }
 
     /**
-     * 查询 模型 Call 相关业务数据，并返回处理结果。
+     * 返回输出 token 数。
      *
-     * @return 返回 模型 Call 相关操作生成的结果数据。
+     * @return 输出 token 数
      */
     public int getCompletionTokens() {
         return completionTokens;
     }
 
     /**
-     * 查询 模型 Call 相关业务数据，并返回处理结果。
+     * 返回输入与输出 token 合计。
      *
-     * @return 返回 模型 Call 相关操作生成的结果数据。
+     * @return 输入与输出 token 合计
      */
     public int getTotalTokens() {
         return promptTokens + completionTokens;
     }
 
     /**
-     * 查询 模型 Call 相关业务数据，并返回处理结果。
+     * 返回调用耗时，毫秒。
      *
-     * @return 返回 模型 Call 相关操作生成的结果数据。
+     * @return 调用耗时，毫秒
      */
     public long getLatencyMs() {
         return latencyMs;
     }
 
     /**
-     * 查询 模型 Call 相关业务数据，并返回处理结果。
+     * 返回上层生成运行 ID。
      *
-     * @return 返回 模型 Call 相关操作生成的结果数据。
+     * @return 上层生成运行 ID
      */
     public String getGenerationRunId() {
         return generationRunId;
     }
 
     /**
-     * 查询 模型 Call 相关业务数据，并返回处理结果。
+     * 返回来源对象标识。
      *
-     * @return 返回 模型 Call 相关操作生成的结果数据。
+     * @return 来源对象标识
      */
     public String getSourceId() {
         return sourceId;
     }
 
     /**
-     * 查询 模型 Call 相关业务数据，并返回处理结果。
+     * 返回调用所属租户。
      *
-     * @return 返回 模型 Call 相关操作生成的结果数据。
+     * @return 调用所属租户
      */
     public TenantId getTenantId() {
         return tenantId;
     }
 
     /**
-     * 查询 模型 Call 相关业务数据，并返回处理结果。
+     * 返回发起调用的用户。
      *
-     * @return 返回 模型 Call 相关操作生成的结果数据。
+     * @return 发起调用的用户
      */
     public UserId getUserId() {
         return userId;
     }
 
     /**
-     * 查询 模型 Call 相关业务数据，并返回处理结果。
+     * 返回链路关联 ID。
      *
-     * @return 返回 模型 Call 相关操作生成的结果数据。
+     * @return 链路关联 ID
      */
     public CorrelationId getCorrelationId() {
         return correlationId;

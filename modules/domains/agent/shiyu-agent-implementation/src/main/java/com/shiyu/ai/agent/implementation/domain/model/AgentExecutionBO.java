@@ -7,14 +7,13 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 表示 智能体 Execution 领域对象的业务状态和属性。
+ * 单次节点执行历史行：节点开始时以运行中状态落库，结束时回填输出、
+ * 状态（见 status 字段编码）、错误信息与耗时，供执行历史查询。
  */
 @Data
 public class AgentExecutionBO implements Serializable {
 
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本标识。 */
     @Serial private static final long serialVersionUID = 1L;
 
     /** ID */

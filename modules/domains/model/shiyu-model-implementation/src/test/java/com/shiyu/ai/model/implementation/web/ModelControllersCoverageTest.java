@@ -30,7 +30,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 /**
- * 验证 模型 Controllers Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖模型控制器：平台与模型查询变更、未找到与失败映射、网关租户路由与 provider 操作、模型事件与流默认值保留。
  */
 class ModelControllersCoverageTest {
     @Test

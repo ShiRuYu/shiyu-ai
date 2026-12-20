@@ -17,7 +17,7 @@ import java.time.Instant;
 import java.util.Map;
 
 /**
- * 发布 Kafka Outbox 事件 相关的领域事件或基础设施消息。
+ * Kafka 路 outbox 发布器：publish 先把事件落 outbox 行，relay 再把 payload 投递到 Kafka 主题（key 为 tenant_id）。
  *
  * <p>relay 语义：每行先原子认领（claimed_by/claimed_until 租约，默认 60 秒），只有认领成功的实例才投递，
  * 多实例下同一行不会重复投递；租约过期后可被其他实例重认领。投递失败按指数退避写 next_attempt_at，
@@ -29,16 +29,16 @@ import java.util.Map;
 public final class KafkaOutboxEventPublisher extends JdbcOutboxEventPublisher {
 
     /**
-     * kafka 属性，保存当前对象中的业务数据或协作依赖。
+     * relay 向 Kafka 发送信封 JSON 的模板。
      */
     private final KafkaTemplate<String, String> kafka;
 
     /**
-     * 执行 Kafka Outbox 事件 相关业务操作，并维护必要的状态和协作关系。
+     * 在基类建表基础上保存 Kafka 发送模板。
      *
-     * @param jdbc 用于完成本次业务处理的 jdbc 参数。
-     * @param properties 用于完成本次业务处理的 properties 参数。
-     * @param kafka 用于完成本次业务处理的 kafka 参数。
+     * @param jdbc outbox 表的读写通道
+     * @param properties 事件配置，提供主题及 relay 参数
+     * @param kafka relay 向 Kafka 发送信封 JSON 的模板
      */
     public KafkaOutboxEventPublisher(
             JdbcTemplate jdbc,
@@ -49,13 +49,13 @@ public final class KafkaOutboxEventPublisher extends JdbcOutboxEventPublisher {
     }
 
     /**
-     * 发布或发送 Kafka Outbox 事件 相关业务操作，并维护必要的状态和协作关系。
+     * 落 outbox 行后触发一轮 relay：有调用方事务时等提交后投递，无事务时立即投递。
      *
      * <p>outbox 行写入参与调用方事务；relay 不在事务内同步执行——业务事务未提交前 outbox 行对其他
      * 连接不可见，立即 relay 会把未提交事务的事件先发到 Kafka，事务回滚后事件无法收回。因此有事务时
      * relay 注册到 afterCommit，事务提交后才投递；无事务时直接 relay。
      *
-     * @param event 本次流程携带的事件或业务数据。
+     * @param event 待发布信封，tenantId 必填且须与当前租户作用域一致
      */
     @Override
     @Transactional
@@ -83,7 +83,8 @@ public final class KafkaOutboxEventPublisher extends JdbcOutboxEventPublisher {
     }
 
     /**
-     * {@code relayPending} 执行当前类型定义的业务操作。
+     * 定时 relay 一轮：取到期未发布行，逐行原子认领后按已尝试次数投主主题或死信主题；
+     * 认领失败说明被其他实例抢先，跳过该行。投递结果异步回调更新行状态。
      */
     @Scheduled(fixedDelayString = "${shiyu.infrastructure.event.relay-interval-ms:5000}")
     public void relayPending() {

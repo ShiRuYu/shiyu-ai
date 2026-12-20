@@ -14,18 +14,19 @@ import java.util.Base64;
 import java.util.UUID;
 
 /**
- * 实现 Storage Keys 相关的业务处理、协作逻辑或基础设施能力。
+ * 存储键生成/解析工具：键形如 {namespace}{yyyy}/{MM}/{dd}/{uuid}~{原始名 Base64URL}，日期为 UTC，原始名内嵌键中以便无元数据时也能还原。
  */
 public final class StorageKeys {
 
     private StorageKeys() {}
 
     /**
-     * 创建或保存 Storage Keys 相关业务数据，并返回处理结果。
+     * 生成唯一存储键：原始名先剥目录（空名用 unnamed）再 Base64URL 无填充编码，namespace 原样作前缀（调用方保证以 / 结尾）。
      *
-     * @param namespace 用于完成本次业务处理的 namespace 参数。
-     * @param originalName 用于完成本次业务处理的 originalName 参数。
-     * @return 返回 Storage Keys 相关操作生成的结果数据。
+     * @param namespace 命名空间前缀
+     * @param originalName 原始文件名
+     *
+     * @return 新存储键
      */
     public static String create(String namespace, String originalName) {
         String safeName = normalizeName(originalName);
@@ -45,10 +46,10 @@ public final class StorageKeys {
     }
 
     /**
-     * 执行 Storage Keys 相关业务数据，并返回处理结果。
+     * 从存储键还原原始名：取 ~ 后段 Base64URL 解码；无 ~ 或解码失败时退化为键的最后一段。
      *
-     * @param key 用于定位或筛选目标业务对象的业务值。
-     * @return 返回 Storage Keys 相关操作生成的结果数据。
+     * @param key 存储键
+     * @return 原始文件名或退化结果
      */
     public static String originalName(String key) {
         int separator = key.lastIndexOf('~');

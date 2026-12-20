@@ -17,15 +17,14 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 实现 Intent Def Application 相关的业务处理、协作逻辑或基础设施能力。
+ * 应用启动时在租户 1 的作用域内加载 {@code agentId=default} 的意图定义到 {@code IntentDefinitionFactory} 静态表；
+ * 数据库无数据或加载异常时以空表刷新以清除静态残留，不阻断启动。
  */
 @Slf4j
 @Component
 public class IntentDefApplicationRunner implements ApplicationRunner {
 
-    /**
-     * intentDefRepository 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 意图定义仓储，按租户与 Agent 标识查询意图定义。 */
     @Resource private IntentDefRepository intentDefRepository;
 
     @Override

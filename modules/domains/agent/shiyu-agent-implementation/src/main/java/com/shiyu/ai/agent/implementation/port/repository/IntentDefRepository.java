@@ -9,20 +9,21 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.util.List;
 
 /**
- * 负责 Intent Def 的持久化查询、保存和删除，并维护数据访问边界。
+ * 意图定义的持久化端口：管理端分页维护，运行时按 Agent 与类别加载启用意图；
+ * 删除为物理删除，新增与更新时状态重置为启用。
  */
 public interface IntentDefRepository {
     /**
-     * 查询 Intent Def 相关业务数据，并返回处理结果。
+     * 分页查询未删除的意图定义，按优先级升序。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param pageNo 分页页码，从 1 开始。
-     * @param pageSize 每页返回的数据数量。
-     * @param agentId 用于定位agent的标识。
-     * @param name 用于定位或筛选目标业务对象的业务值。
-     * @param code 用于定位或筛选目标业务对象的业务值。
-     * @param category 用于完成本次业务处理的 category 参数。
-     * @return 返回总数及当前页数据，左值为总数，右值为数据列表。
+     * @param tenantId 意图所属租户
+     * @param pageNo 页码，从 1 开始；与 pageSize 任一为 null 时不分页
+     * @param pageSize 每页条数
+     * @param agentId Agent 精确筛选，为 null 时不筛选
+     * @param name 名称模糊匹配关键字，为 null 时不筛选
+     * @param code 编码模糊匹配关键字，为 null 时不筛选
+     * @param category 类别精确筛选，为 null 时不筛选
+     * @return 左值为符合条件的总数，右值为当前页意图
      */
     Pair<Long, List<IntentDefBO>> selectPage(
             TenantId tenantId,
@@ -34,73 +35,73 @@ public interface IntentDefRepository {
             String category);
 
     /**
-     * 查询 Intent Def 相关业务数据，并返回处理结果。
+     * 加载某 Agent 运行时可用的意图：启用且未删除，
+     * 含 agent_id 为 default 的通用意图，按优先级升序。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param agentId 用于定位agent的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 意图所属租户
+     * @param agentId Agent 业务标识
+     * @return 意图列表；无记录时为空列表
      */
     List<IntentDefBO> selectByAgentId(TenantId tenantId, String agentId);
 
     /**
-     * 查询 Intent Def 相关业务数据，并返回处理结果。
+     * 加载某 Agent 指定类别下运行时可用的意图，口径同 selectByAgentId。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param agentId 用于定位agent的标识。
-     * @param category 用于完成本次业务处理的 category 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 意图所属租户
+     * @param agentId Agent 业务标识
+     * @param category 意图类别
+     * @return 按优先级升序排列的意图列表；无记录时为空列表
      */
     List<IntentDefBO> selectByCategory(TenantId tenantId, String agentId, String category);
 
     /**
-     * 查询 Intent Def 相关业务数据，并返回处理结果。
+     * 按主键查询意图定义。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 Intent Def 相关操作生成的结果数据。
+     * @param tenantId 意图所属租户
+     * @param id 意图主键
+     * @return 意图定义；不存在时为 null
      */
     IntentDefBO selectById(TenantId tenantId, Long id);
 
     /**
-     * 创建或保存 Intent Def 相关业务数据，并返回处理结果。
+     * 新增意图定义并回填生成的主键；落库时状态置为启用、删除标记清零。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param bo 用于完成本次业务处理的 bo 参数。
-     * @return 返回 Intent Def 相关操作生成的结果数据。
+     * @param tenantId 意图所属租户，以此参数为准
+     * @param bo 待新增的意图定义
+     * @return 回填主键后的同一对象
      */
     IntentDefBO create(TenantId tenantId, IntentDefBO bo);
 
     /**
-     * 更新或设置 Intent Def 相关业务数据，并返回处理结果。
+     * 按主键更新意图定义（限定租户）；状态与删除标记重置为启用、未删除。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param bo 用于完成本次业务处理的 bo 参数。
-     * @return 返回 Intent Def 相关操作生成的结果数据。
+     * @param tenantId 意图所属租户，以此参数为准
+     * @param bo 待更新的意图定义，主键不能为空
+     * @return 传入对象
      */
     IntentDefBO update(TenantId tenantId, IntentDefBO bo);
 
     /**
-     * 删除指定业务对象或关联数据。
+     * 按主键物理删除意图定义（限定租户）。
      *
-     * @param tenantId 租户标识。
-     * @param id 目标对象标识。
+     * @param tenantId 意图所属租户
+     * @param id 意图主键
      */
     void deleteById(TenantId tenantId, Long id);
 
     /**
-     * 删除指定业务对象或关联数据。
+     * 按主键批量物理删除意图定义，逐条执行 deleteById。
      *
-     * @param tenantId 租户标识。
-     * @param ids 目标对象标识集合。
+     * @param tenantId 意图所属租户
+     * @param ids 意图主键集合
      */
     void deleteByIds(TenantId tenantId, List<Long> ids);
 
     /**
-     * 根据条件查询并返回所需数据。
+     * 查询全部启用且未删除意图的下拉选项，按优先级升序。
      *
-     * @param tenantId 租户标识。
-     *
-     * @return 符合条件的结果集合。
+     * @param tenantId 意图所属租户
+     * @return 含主键、名称与编码的选项列表；无记录时为空列表
      */
     List<IdNameOptionVO> selectAllOptions(TenantId tenantId);
 }

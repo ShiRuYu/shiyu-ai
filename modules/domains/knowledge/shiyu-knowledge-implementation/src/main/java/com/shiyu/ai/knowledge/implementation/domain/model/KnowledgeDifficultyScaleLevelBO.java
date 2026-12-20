@@ -6,30 +6,30 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * 表示 知识 Difficulty Scale Level 领域对象的业务状态和属性。
+ * 难度量表中的一个级别：级别数值、展示标签与该级别的判定说明。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
 @SuppressWarnings("serial")
 public class KnowledgeDifficultyScaleLevelBO extends TenantModel {
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 级别主键。
      */
     private Long id;
     /**
-     * scaleId 属性，保存当前对象中的业务数据或协作依赖。
+     * 所属难度量表标识。
      */
     private Long scaleId;
     /**
-     * 级别，表示当前对象中的对应属性。
+     * 级别数值，量表内按此升序排列，数值越大难度越高。
      */
     private Integer level;
     /**
-     * label 属性，保存当前对象中的业务数据或协作依赖。
+     * 级别展示标签，如「基础」「进阶」。
      */
     private String label;
     /**
-     * 描述，表示当前对象中的对应属性。
+     * 该级别的判定说明，如应掌握的知识范围。
      */
     private String description;
 }

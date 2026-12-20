@@ -8,7 +8,9 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 向 教育 数据库 Baseline 所属的应用或基础设施注册必要的扩展能力。
+ * 教育域的数据库基线贡献者（执行顺序 100）：声明 H2 基线的建表脚本、
+ * 七份种子脚本（权限、导航、教育主数据、学习进度、课程、资源及资源变体），
+ * 以及建库后应存在的 26 张 {@code EDU_*} 表清单，供基线校验核对。
  */
 @Component
 public final class EducationDatabaseBaselineContributor

@@ -21,7 +21,7 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 
 /**
- * 提供 AI 模型 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * AI 模型配置应用服务：按当前租户查询/维护模型，创建、更新或设默认时先清除同平台其它模型的默认标记，保证每平台至多一个默认模型；返回前回填所属平台名称，平台编码不存在时列表查询返回空。
  */
 @Slf4j
 @Service
@@ -147,7 +147,7 @@ public class AiModelServiceImpl implements AiModelService {
     @Resource private AiModelRepository aiModelRepository;
 
     /**
-     * aiPlatformRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 平台仓储，用于回填模型所属平台名称。
      */
     @Resource private AiPlatformRepository aiPlatformRepository;
 

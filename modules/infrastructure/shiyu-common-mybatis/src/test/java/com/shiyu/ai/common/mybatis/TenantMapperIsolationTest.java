@@ -20,11 +20,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * 验证 租户 Mapper Isolation 相关功能、边界条件、异常路径和协作行为。
+ * 用真实 Mapper 验证租户隔离：查询强制带租户范围、实体租户一致性校验。
  */
 class TenantMapperIsolationTest {
     /**
-     * 验证 Probe 相关功能、边界条件、异常路径和协作行为。
+     * 租户隔离测试的探针实体，带 tenantId 供 Mapper 范围断言。
      */
     @Table("tenant_isolation_probe")
 
@@ -41,7 +41,7 @@ class TenantMapperIsolationTest {
     }
 
     /**
-     * 验证 Probe 相关功能、边界条件、异常路径和协作行为。
+     * 租户隔离测试的探针 Mapper，走真实 MyBatis-Flex 租户过滤。
      */
     public interface ProbeMapper extends BaseMapper<Probe> {}
 

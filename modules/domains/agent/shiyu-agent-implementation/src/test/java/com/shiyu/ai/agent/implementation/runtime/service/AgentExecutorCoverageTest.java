@@ -39,7 +39,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 验证 智能体 Executor Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 验证 AgentExecutor 执行落最终检查点、已取消不进图、中间检查点不重放已完成副作用、跨执行/跨租户检查点被拒与全局超时。
  */
 class AgentExecutorCoverageTest {
     private static final TenantId TENANT = new TenantId(9L);

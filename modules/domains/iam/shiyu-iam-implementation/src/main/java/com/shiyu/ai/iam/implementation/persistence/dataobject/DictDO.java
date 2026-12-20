@@ -14,7 +14,9 @@ import lombok.EqualsAndHashCode;
 import java.io.Serial;
 
 /**
- * 表示 Dict 对应的持久化数据对象及其数据库字段。
+ * 字典表 {@code common_dict} 的持久化对象，与 {@link DictBO} 双向映射：租户归属与审计字段
+ * 继承自 TenantEntity，{@code dictType} 分组、{@code dictLabel}/{@code dictValue} 为展示文本与存储值，
+ * {@code dictSort} 排序，{@code cssClass}/{@code listClass}/{@code isDefault} 控制前端样式与默认项。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -23,7 +25,7 @@ import java.io.Serial;
 public class DictDO extends TenantEntity {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号，固定为 1L。
      */
     @Serial private static final long serialVersionUID = 1L;
 

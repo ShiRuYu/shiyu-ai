@@ -11,7 +11,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * 定义 插件 Auto 基础设施或应用能力的配置项及装配规则。
+ * 插件子系统装配：shiyu.plugin.enabled 未设置或为 true 时生效（设为 false 整体
+ * 关闭），提供沙箱与注册表 Bean，两者均可被自定义 Bean 覆盖。
  */
 @Slf4j
 @Configuration
@@ -19,9 +20,9 @@ import org.springframework.context.annotation.Configuration;
 public class PluginAutoConfiguration {
 
     /**
-     * 执行 插件 Auto 相关业务数据，并返回处理结果。
+     * 默认超时的插件沙箱 Bean。
      *
-     * @return 返回 插件 Auto 相关操作生成的结果数据。
+     * @return PluginSandbox 实例
      */
     @Bean
     @ConditionalOnMissingBean
@@ -30,9 +31,10 @@ public class PluginAutoConfiguration {
     }
 
     /**
-     * 执行 插件 Auto 相关业务数据，并返回处理结果。
+     * 插件注册表 Bean：插件目录取系统属性 shiyu.plugins.dir（默认 plugins）。
+     * in-process 加载仍默认关闭，需另设 shiyu.plugins.in-process=true 才扫描加载插件。
      *
-     * @return 返回 插件 Auto 相关操作生成的结果数据。
+     * @return PluginRegistry 实例
      */
     @Bean
     @ConditionalOnMissingBean

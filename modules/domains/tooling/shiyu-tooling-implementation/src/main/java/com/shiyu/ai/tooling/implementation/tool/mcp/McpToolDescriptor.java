@@ -4,50 +4,36 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 实现 Mcp 工具 Descriptor 相关的业务处理、协作逻辑或基础设施能力。
+ * MCP 工具的注册描述：工具名、所属服务器、参数定义及分类/标签，供工具市场展示、
+ * 检索与执行前参数校验使用。字段不可变，注册时间在构造时取当前毫秒时间戳；
+ * {@code parameters} 直接保存传入集合的引用；{@code tags} 防御性拷贝，null 按空列表、null 元素剔除。
  */
 public class McpToolDescriptor {
 
-    /**
-     * 名称，表示当前对象中的对应属性。
-     */
+    /** 工具唯一名称，注册表以此为键。 */
     private final String name;
-    /**
-     * 描述，表示当前对象中的对应属性。
-     */
+    /** 面向调用方的功能说明，用于市场展示与关键词搜索。 */
     private final String description;
-    /**
-     * 服务标识，表示当前对象中的对应属性。
-     */
+    /** 提供该工具的 MCP 服务器标识；内置工具为 {@code builtin}。 */
     private final String serverId;
-    /**
-     * parameters 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 参数名到参数定义的映射，执行前据此校验必填与类型。 */
     private final Map<String, ParameterInfo> parameters;
-    /**
-     * tags 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 检索标签，支持按标签筛选与关键词匹配。 */
     private final List<String> tags;
-    /**
-     * category 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 工具分类；简易构造时默认为 {@code default}。 */
     private final String category;
-    /**
-     * builtin 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 是否为内置工具；非内置工具执行前需要审批。 */
     private final boolean builtin;
-    /**
-     * registeredAt 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 构造时刻的毫秒时间戳。 */
     private final long registeredAt;
 
     /**
-     * 执行 Mcp 工具 Descriptor 相关业务操作，并维护必要的状态和协作关系。
+     * 以默认分类 {@code default}、无标签、非内置构造工具描述。
      *
-     * @param name 用于定位或筛选目标业务对象的业务值。
-     * @param description 用于完成本次业务处理的 description 参数。
-     * @param serverId 用于定位server的标识。
-     * @param parameters 用于完成本次业务处理的 parameters 参数。
+     * @param name 工具唯一名称
+     * @param description 功能说明
+     * @param serverId 提供该工具的 MCP 服务器标识
+     * @param parameters 参数名到参数定义的映射
      */
     public McpToolDescriptor(
             String name,
@@ -58,15 +44,15 @@ public class McpToolDescriptor {
     }
 
     /**
-     * 执行 Mcp 工具 Descriptor 相关业务操作，并维护必要的状态和协作关系。
+     * 构造完整的工具描述，并把注册时间记为当前毫秒时间戳。
      *
-     * @param name 用于定位或筛选目标业务对象的业务值。
-     * @param description 用于完成本次业务处理的 description 参数。
-     * @param serverId 用于定位server的标识。
-     * @param parameters 用于完成本次业务处理的 parameters 参数。
-     * @param tags 用于完成本次业务处理的 tags 参数。
-     * @param category 用于完成本次业务处理的 category 参数。
-     * @param builtin 用于完成本次业务处理的 builtin 参数。
+     * @param name 工具唯一名称
+     * @param description 功能说明
+     * @param serverId 提供该工具的 MCP 服务器标识，内置工具传 {@code builtin}
+     * @param parameters 参数名到参数定义的映射
+     * @param tags 检索标签
+     * @param category 工具分类
+     * @param builtin 是否为内置工具，非内置工具执行前需要审批
      */
     public McpToolDescriptor(
             String name,
@@ -80,95 +66,90 @@ public class McpToolDescriptor {
         this.description = description;
         this.serverId = serverId;
         this.parameters = parameters;
-        this.tags = tags;
+        this.tags =
+                tags == null
+                        ? List.of()
+                        : tags.stream().filter(java.util.Objects::nonNull).toList();
         this.category = category;
         this.builtin = builtin;
         this.registeredAt = System.currentTimeMillis();
     }
 
-    /**
-     * 查询 Mcp 工具 Descriptor 相关业务数据，并返回处理结果。
+    /** 返回工具唯一名称，注册表以此为键。
      *
-     * @return 返回 Mcp 工具 Descriptor 相关操作生成的结果数据。
+     * @return 工具名称
      */
     public String getName() {
         return name;
     }
 
-    /**
-     * 查询 Mcp 工具 Descriptor 相关业务数据，并返回处理结果。
+    /** 返回面向调用方的功能说明，用于市场展示与关键词搜索。
      *
-     * @return 返回 Mcp 工具 Descriptor 相关操作生成的结果数据。
+     * @return 功能说明
      */
     public String getDescription() {
         return description;
     }
 
-    /**
-     * 查询 Mcp 工具 Descriptor 相关业务数据，并返回处理结果。
+    /** 返回提供该工具的 MCP 服务器标识。
      *
-     * @return 返回 Mcp 工具 Descriptor 相关操作生成的结果数据。
+     * @return 服务器标识，内置工具为 {@code builtin}
      */
     public String getServerId() {
         return serverId;
     }
 
-    /**
-     * 查询 Mcp 工具 Descriptor 相关业务数据，并返回处理结果。
+    /** 返回参数定义，执行前据此校验必填与类型。
      *
-     * @return 返回 Mcp 工具 Descriptor 相关操作生成的结果数据。
+     * @return 参数名到参数定义的映射
      */
     public Map<String, ParameterInfo> getParameters() {
         return parameters;
     }
 
-    /**
-     * 查询 Mcp 工具 Descriptor 相关业务数据，并返回处理结果。
+    /** 返回检索标签，支持按标签筛选与关键词匹配。
      *
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @return 标签列表
      */
     public List<String> getTags() {
         return tags;
     }
 
-    /**
-     * 查询 Mcp 工具 Descriptor 相关业务数据，并返回处理结果。
+    /** 返回工具分类。
      *
-     * @return 返回 Mcp 工具 Descriptor 相关操作生成的结果数据。
+     * @return 分类名，简易构造时为 {@code default}
      */
     public String getCategory() {
         return category;
     }
 
-    /**
-     * 校验或判断 Mcp 工具 Descriptor 相关业务数据，并返回处理结果。
+    /** 判断是否为内置工具。
      *
-     * @return 返回本次条件判断是否成立。
+     * @return 内置为 true；非内置工具执行前需要审批
      */
     public boolean isBuiltin() {
         return builtin;
     }
 
-    /**
-     * 查询 Mcp 工具 Descriptor 相关业务数据，并返回处理结果。
+    /** 返回注册时刻。
      *
-     * @return 返回 Mcp 工具 Descriptor 相关操作生成的结果数据。
+     * @return 构造时记录的毫秒时间戳
      */
     public long getRegisteredAt() {
         return registeredAt;
     }
 
     /**
-     * 封装 Parameter Info 相关的不可变数据及其字段约束。
+     * 单个工具参数的定义：类型名、说明、是否必填及默认值（可为 {@code null}）。
      */
     public record ParameterInfo(
             String type, String description, boolean required, Object defaultValue) {
         /**
-         * 执行 Parameter Info 相关业务操作，并维护必要的状态和协作关系。
+         * 无默认值时构造参数定义，{@code defaultValue} 置 {@code null}。
          *
-         * @param type 用于完成本次业务处理的 type 参数。
-         * @param description 用于完成本次业务处理的 description 参数。
-         * @param required 用于完成本次业务处理的 required 参数。
+         * @param type 参数类型名，如 {@code string}、{@code integer}
+         * @param description 参数说明
+         * @param required 是否必填，必填参数缺失或为 null 时执行被拒绝
          */
         public ParameterInfo(String type, String description, boolean required) {
             this(type, description, required, null);

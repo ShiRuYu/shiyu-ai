@@ -15,30 +15,29 @@ import java.time.LocalDateTime;
 import java.util.Objects;
 
 /**
- * 处理 Audit 事件 相关事件或请求，并推进后续业务流程。
+ * 异步把 {@code AuditEvent} 转成审计日志记录并落库：写入在事件所属租户的作用域内执行，
+ * 创建时间取落库时刻。租户为空或写入失败时只告警不抛异常，审计失败不阻断业务。
  */
 @Slf4j
 @Component
 public class AuditEventListener {
 
-    /**
-     * auditLogRepository 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 审计日志仓储，负责把记录插入审计表。 */
     private final AuditLogRepository auditLogRepository;
 
     /**
-     * 执行 Audit 事件 相关业务操作，并维护必要的状态和协作关系。
+     * 创建监听器。
      *
-     * @param auditLogRepository 用于完成本次业务处理的 auditLogRepository 参数。
+     * @param auditLogRepository 审计日志仓储
      */
     public AuditEventListener(AuditLogRepository auditLogRepository) {
         this.auditLogRepository = auditLogRepository;
     }
 
     /**
-     * 处理 Audit 事件 相关业务操作，并维护必要的状态和协作关系。
+     * 收到审计事件后组装审计记录并在事件租户作用域内插入；任何失败只记录 warn 日志。
      *
-     * @param event 本次流程携带的事件或业务数据。
+     * @param event 审计事件，含租户、用户、动作、目标、结果与耗时；租户不得为空
      */
     @Async
     @EventListener

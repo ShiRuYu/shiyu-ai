@@ -6,60 +6,61 @@ import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeDocRelationBO
 import java.util.List;
 
 /**
- * 负责 知识 Doc 关系 的持久化查询、保存和删除，并维护数据访问边界。
+ * 文档—知识点关联仓储端口：批量写入关联，并按文档或知识点
+ * 在指定空间内查询、删除关联；全部操作限定在传入租户内。
  */
 public interface KnowledgeDocRelationRepository {
     /**
-     * 创建或保存 知识 Doc 关系 相关业务操作，并维护必要的状态和协作关系。
+     * 批量插入文档—知识点关联，每条的租户以 tenantId 为准覆盖。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param relations 用于完成本次业务处理的 relations 参数。
+     * @param tenantId 租户标识，所有查询与写入都限定在该租户内
+     * @param relations 待插入的关联列表，含空间、文档、知识点与关联类型
      */
     void insertBatch(TenantId tenantId, List<KnowledgeDocRelationBO> relations);
 
     /**
-     * 删除或移除 知识 Doc 关系 相关业务操作，并维护必要的状态和协作关系。
+     * 删除指定空间内某知识点的全部文档关联。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @param id 用于定位目标业务对象的标识。
+     * @param tenantId 租户标识，所有查询与写入都限定在该租户内
+     * @param spaceId 知识空间标识
+     * @param id 知识点标识
      */
     void deleteByKnowledgeId(TenantId tenantId, Long spaceId, Long id);
 
     /**
-     * 查询 知识 Doc 关系 相关业务数据，并返回处理结果。
+     * 查询指定空间内某文档的全部知识点关联（未删除行）。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 租户标识，所有查询与写入都限定在该租户内
+     * @param spaceId 知识空间标识
+     * @param id 文档标识
+     * @return 关联列表；无关联时返回空列表
      */
     List<KnowledgeDocRelationBO> selectByDocId(TenantId tenantId, Long spaceId, Long id);
 
     /**
-     * 查询 知识 Doc 关系 相关业务数据，并返回处理结果。
+     * 查询指定空间内某知识点的全部文档关联（未删除行）。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 租户标识，所有查询与写入都限定在该租户内
+     * @param spaceId 知识空间标识
+     * @param id 知识点标识
+     * @return 关联列表；无关联时返回空列表
      */
     List<KnowledgeDocRelationBO> selectByKnowledgeId(TenantId tenantId, Long spaceId, Long id);
 
     /**
-     * 删除或移除 知识 Doc 关系 相关业务操作，并维护必要的状态和协作关系。
+     * 删除指定空间内某文档的全部知识点关联。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @param id 用于定位目标业务对象的标识。
+     * @param tenantId 租户标识，所有查询与写入都限定在该租户内
+     * @param spaceId 知识空间标识
+     * @param id 文档标识
      */
     void deleteByDocId(TenantId tenantId, Long spaceId, Long id);
 
     /**
-     * 更新或设置 知识 Doc 关系 相关业务操作，并维护必要的状态和协作关系。
+     * 把租户内 spaceId 为空的历史文档关联批量归入指定默认空间，已有空间的关联不受影响。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
+     * @param tenantId 租户标识，所有查询与写入都限定在该租户内
+     * @param spaceId 默认知识空间标识
      */
     void assignDefaultSpace(TenantId tenantId, Long spaceId);
 }

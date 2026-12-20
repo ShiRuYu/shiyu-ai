@@ -8,7 +8,8 @@ import java.lang.annotation.Target;
 import org.springframework.context.annotation.Conditional;
 
 /**
- * 定义 Conditional On Business Module 相关的协作契约和调用边界。
+ * 按业务模块开关条件装配：标注在配置类/Bean 方法上，开关见
+ * {@code shiyu.modules.<value>.enabled}，判定见 {@link BusinessModuleCondition}。
  */
 @Target({ElementType.TYPE, ElementType.METHOD})
 @Retention(RetentionPolicy.RUNTIME)

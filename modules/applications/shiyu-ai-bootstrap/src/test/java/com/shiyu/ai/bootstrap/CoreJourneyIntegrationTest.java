@@ -59,7 +59,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 验证 Core Journey Integration 相关功能、边界条件、异常路径和协作行为。
+ * 全栈集成测试：登录与租户隔离、Agent 对话流式与消息恢复、学生练习/考试、知识库旅程、并发恢复抢占、OpenAPI 路由完整性与控制台凭据隔离。
  */
 @SpringBootTest(
         classes = ShiyuBootstrapApplication.class,

@@ -3,7 +3,7 @@ package com.shiyu.ai.model.contract.model;
 import java.util.List;
 
 /**
- * 封装 对话 消息 相关的不可变数据及其字段约束。
+ * 一轮对话消息：role 不能为空，content 在构造时复制为不可变列表（null 视为空）。
  */
 public record ChatMessage(String role, List<ContentPart> content) {
     public ChatMessage {
@@ -14,7 +14,7 @@ public record ChatMessage(String role, List<ContentPart> content) {
     }
 
     /**
-     * 封装 Content Part 相关的不可变数据及其字段约束。
+     * 消息中的一个内容片段，可承载文本、媒体引用或工具调用信息，未用到的字段为 null。
      */
     public record ContentPart(
             String type,
@@ -26,12 +26,12 @@ public record ChatMessage(String role, List<ContentPart> content) {
             String toolArguments,
             Integer index) {
         /**
-         * 执行 Content Part 相关业务操作，并维护必要的状态和协作关系。
+         * 创建仅含类型、文本与媒体引用的内容片段，工具调用字段留空。
          *
-         * @param type 用于完成本次业务处理的 type 参数。
-         * @param text 用于完成本次业务处理的 text 参数。
-         * @param uri 用于完成本次业务处理的 uri 参数。
-         * @param mimeType 用于完成本次业务处理的 mimeType 参数。
+         * @param type 片段类型，如 text
+         * @param text 文本内容，媒体片段可为 null
+         * @param uri 媒体资源地址，文本片段为 null
+         * @param mimeType 媒体 MIME 类型，文本片段为 null
          */
         public ContentPart(String type, String text, String uri, String mimeType) {
             this(type, text, uri, mimeType, null, null, null, null);
@@ -39,11 +39,11 @@ public record ChatMessage(String role, List<ContentPart> content) {
     }
 
     /**
-     * 执行 对话 消息 相关业务数据，并返回处理结果。
+     * 快捷创建单条纯文本消息。
      *
-     * @param role 用于完成本次业务处理的 role 参数。
-     * @param text 用于完成本次业务处理的 text 参数。
-     * @return 返回 对话 消息 相关操作生成的结果数据。
+     * @param role 消息角色，如 system/user/assistant
+     * @param text 文本内容，null 按空串处理
+     * @return 只含一个 text 片段的消息
      */
     public static ChatMessage text(String role, String text) {
         return new ChatMessage(

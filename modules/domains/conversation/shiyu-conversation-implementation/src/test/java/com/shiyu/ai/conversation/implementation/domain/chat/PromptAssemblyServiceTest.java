@@ -27,7 +27,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 验证 提示词 Assembly Service 相关功能、边界条件、异常路径和协作行为。
+ * 验证提示词组装：可选来源稳定顺序、禁用世界书条目跳过、按查询过滤键并封顶条目、空输入处理。
  */
 class PromptAssemblyServiceTest {
     private final PromptAssemblyService service = new PromptAssemblyService();

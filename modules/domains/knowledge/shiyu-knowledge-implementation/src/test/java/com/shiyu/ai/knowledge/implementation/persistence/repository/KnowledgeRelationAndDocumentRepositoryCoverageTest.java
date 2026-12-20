@@ -27,7 +27,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 验证 知识 关系 And 文档 Repository Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖文档仓储的查询变更与租户守卫，以及分块、知识点关系和文档关系仓储。
  */
 @SuppressWarnings({"rawtypes", "unchecked", "try"})
 class KnowledgeRelationAndDocumentRepositoryCoverageTest {

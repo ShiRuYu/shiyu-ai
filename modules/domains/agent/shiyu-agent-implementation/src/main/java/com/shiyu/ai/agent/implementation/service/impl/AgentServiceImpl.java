@@ -24,31 +24,32 @@ import java.util.List;
 import java.time.LocalDateTime;
 
 /**
- * 提供 智能体 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * AgentService 实现：注册与取用走按租户、用户隔离的 Caffeine 运行时缓存，
+ * 注销与切换版本落库并失效缓存；注册只写缓存不写库。
  */
 @Slf4j
 @Service
 public class AgentServiceImpl implements AgentService {
 
     /**
-     * cacheManager 属性，保存当前对象中的业务数据或协作依赖。
+     * 运行时缓存管理器，键含租户与用户，另有系统级条目作回退。
      */
     private final AgentCacheManager cacheManager;
     /**
-     * agentLoader 属性，保存当前对象中的业务数据或协作依赖。
+     * 缓存未命中时从数据库加载 Agent 当前版本定义的加载器。
      */
     private final AgentLoader agentLoader;
     /**
-     * agentAdminRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * Agent 定义仓储，注销与切换版本时读写定义与版本。
      */
     private final AgentAdminRepository agentAdminRepository;
 
     /**
-     * 执行 智能体 相关业务操作，并维护必要的状态和协作关系。
+     * 注入缓存管理器、数据库加载器与定义仓储。
      *
-     * @param cacheManager 用于完成本次业务处理的 cacheManager 参数。
-     * @param agentLoader 用于完成本次业务处理的 agentLoader 参数。
-     * @param agentAdminRepository 用于完成本次业务处理的 agentAdminRepository 参数。
+     * @param cacheManager 运行时缓存管理器
+     * @param agentLoader 缓存未命中时的数据库加载器
+     * @param agentAdminRepository Agent 定义与版本仓储
      */
     public AgentServiceImpl(
             AgentCacheManager cacheManager,
@@ -60,10 +61,11 @@ public class AgentServiceImpl implements AgentService {
     }
 
     /**
-     * 创建或保存 智能体 相关业务操作，并维护必要的状态和协作关系。
+     * 把定义写入调用方租户与用户维度的缓存，同 agentId 覆盖旧值且清除系统回退标记；
+     * 定义为空或 agentId 为空白时抛错。不写数据库。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param agentDefinition 用于完成本次业务处理的 agentDefinition 参数。
+     * @param actor 调用方上下文，决定缓存键中的租户与用户
+     * @param agentDefinition 待注册的 Agent 定义
      */
     @Override
     public void registerAgent(ActorContext actor, AgentDefinition agentDefinition) {
@@ -83,9 +85,9 @@ public class AgentServiceImpl implements AgentService {
     }
 
     /**
-     * 创建或保存 智能体 相关业务操作，并维护必要的状态和协作关系。
+     * 把定义写入系统级缓存键，作为各租户无自有定义时的回退；定义或 agentId 为空时抛错。
      *
-     * @param agentDefinition 用于完成本次业务处理的 agentDefinition 参数。
+     * @param agentDefinition 系统 Agent 定义
      */
     @Override
     public void registerSystemAgent(AgentDefinition agentDefinition) {
@@ -98,11 +100,12 @@ public class AgentServiceImpl implements AgentService {
     }
 
     /**
-     * 查询 智能体 相关业务数据，并返回处理结果。
+     * 取 Agent 定义：agentId 为空白时抛错；先查租户用户缓存，未命中时经加载器读库并回填，
+     * 库中无该租户定义时回退系统定义，仍无则返回 null。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param agentId 用于定位agent的标识。
-     * @return 返回 智能体 相关操作生成的结果数据。
+     * @param actor 调用方上下文，决定缓存键与读库的租户范围
+     * @param agentId Agent 业务标识
+     * @return Agent 定义；租户与系统维度都无时为 null
      */
     @Override
     public AgentDefinition getAgent(ActorContext actor, String agentId) {
@@ -113,9 +116,12 @@ public class AgentServiceImpl implements AgentService {
     }
 
     /**
-     * 执行 智能体 相关业务操作，并维护必要的状态和协作关系。
+     * 注销 Agent：agentId 为空白时抛错；本租户缓存与库中定义都不存在时返回 false，
+     * 否则事务内软删除库中定义并清除本租户所有用户的运行时缓存。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 调用方上下文，取其租户限定注销范围
+     * @param agentId Agent 业务标识
+     * @return 是否确有缓存或定义被注销
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -137,12 +143,14 @@ public class AgentServiceImpl implements AgentService {
     }
 
     /**
-     * 执行 智能体 相关业务数据，并返回处理结果。
+     * 切换 Agent 当前版本：agentId 或 version 为空白、Agent 不存在、目标版本不存在、
+     * 未发布或图配置不是有效结构时返回 false 且不改库；成功时事务内更新 currentVersion
+     * 并失效本租户运行时缓存。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param agentId 用于定位agent的标识。
-     * @param version 用于完成本次业务处理的 version 参数。
-     * @return 返回本次条件判断是否成立。
+     * @param actor 调用方上下文，取其租户限定切换范围
+     * @param agentId Agent 业务标识
+     * @param version 目标版本号，须为已发布版本
+     * @return 是否切换成功
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -179,10 +187,10 @@ public class AgentServiceImpl implements AgentService {
     }
 
     /**
-     * 查询 智能体 相关业务数据，并返回处理结果。
+     * 列出调用方租户与用户维度缓存中已有的 Agent 定义，不读库、不触发加载。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 调用方上下文，决定要列出的缓存维度
+     * @return 已缓存的 Agent 定义列表
      */
     @Override
     public List<AgentDefinition> listAgents(ActorContext actor) {
@@ -192,9 +200,9 @@ public class AgentServiceImpl implements AgentService {
     }
 
     /**
-     * 执行 智能体 相关业务操作，并维护必要的状态和协作关系。
+     * 清除所有租户、所有用户及系统维度下该 agentId 的缓存条目与系统回退标记。
      *
-     * @param agentId 用于定位agent的标识。
+     * @param agentId Agent 业务标识
      */
     @Override
     public void evictRuntimeCache(String agentId) {
@@ -202,6 +210,13 @@ public class AgentServiceImpl implements AgentService {
         log.info("运行时缓存已清除: agentIdPresent={}", agentId != null);
     }
 
+    /**
+     * 清除本租户所有用户维度下该 agentId 的缓存；处于事务中时注册事务完成回调再次清除，
+     * 防止事务未提交期间并发读把旧定义回填进缓存。
+     *
+     * @param actor 调用方上下文，取其租户限定清除范围
+     * @param agentId Agent 业务标识
+     */
     @Override
     public void evictRuntimeCache(ActorContext actor, String agentId) {
         cacheManager.evictTenant(actor.tenantId(), agentId);

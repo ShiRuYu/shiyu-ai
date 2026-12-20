@@ -6,7 +6,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.util.Objects;
 
 /**
- * 实现 Transaction Hook Executor 相关的业务处理、协作逻辑或基础设施能力。
+ * 把 {@link TransactionHook} 适配为 Spring 事务同步器并注册到当前事务。
+ *
+ * <p>无活动事务时严格模式抛错，降级模式立即执行 afterCommit 与 afterCompletion。
  */
 public final class TransactionHookExecutor {
 
@@ -41,13 +43,11 @@ public final class TransactionHookExecutor {
     }
 
     /**
-     * 实现 Internal Synchronization 相关的业务处理、协作逻辑或基础设施能力。
+     * 钩子到 Spring 同步器的适配：提交前/提交后直通，回滚时先 afterRollback 再 afterCompletion。
      */
     private static final class InternalSynchronization implements TransactionSynchronization {
 
-        /**
-         * hook 属性，保存当前对象中的业务数据或协作依赖。
-         */
+        /** 待转发的事务钩子。 */
         private final TransactionHook hook;
 
         private InternalSynchronization(TransactionHook hook) {
@@ -55,27 +55,25 @@ public final class TransactionHookExecutor {
         }
 
         /**
-         * 执行 Internal Synchronization 相关业务操作，并维护必要的状态和协作关系。
+         * 提交前转发到钩子（忽略只读标志）。
          *
-         * @param readOnly 用于完成本次业务处理的 readOnly 参数。
+         * @param readOnly 当前事务是否只读
          */
         @Override
         public void beforeCommit(boolean readOnly) {
             hook.beforeCommit();
         }
 
-        /**
-         * 执行 Internal Synchronization 相关业务操作，并维护必要的状态和协作关系。
-         */
+        /** 提交成功后转发到钩子。 */
         @Override
         public void afterCommit() {
             hook.afterCommit();
         }
 
         /**
-         * 执行 Internal Synchronization 相关业务操作，并维护必要的状态和协作关系。
+         * 事务结束时转发：回滚先触发 afterRollback，随后必触发 afterCompletion。
          *
-         * @param status 用于完成本次业务处理的 status 参数。
+         * @param status 事务完成状态，STATUS_ROLLED_BACK 表示已回滚
          */
         @Override
         public void afterCompletion(int status) {

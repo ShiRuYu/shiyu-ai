@@ -10,39 +10,40 @@ import java.io.Serial;
 import java.time.LocalDateTime;
 
 /**
- * 表示 知识 Doc 关系 领域对象的业务状态和属性。
+ * 文档与知识点之间的关联：某篇文档以何种方式（来源、支撑、讲解、主要来源、
+ * 参考、相关）关联到某个知识点；与文档间关系 KnowledgeDocumentRelationBO 区分。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class KnowledgeDocRelationBO extends TenantModel {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本标识。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 关联主键。
      */
     private Long id;
     /**
-     * spaceId 属性，保存当前对象中的业务数据或协作依赖。
+     * 所属知识空间标识；为空表示尚未归入默认空间的历史数据。
      */
     private Long spaceId;
     /**
-     * docId 属性，保存当前对象中的业务数据或协作依赖。
+     * 文档标识。
      */
     private Long docId;
     /**
-     * knowledgeId 属性，保存当前对象中的业务数据或协作依赖。
+     * 知识点标识。
      */
     private Long knowledgeId;
     /**
-     * relationType 属性，保存当前对象中的业务数据或协作依赖。
+     * 关联类型：SOURCE、SUPPORTS、EXPLAINS、PRIMARY_SOURCE、REFERENCE 或 RELATED。
      */
     private KnowledgeDocRelationType relationType;
     /**
-     * createTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 关联创建时间。
      */
     private LocalDateTime createTime;
 }

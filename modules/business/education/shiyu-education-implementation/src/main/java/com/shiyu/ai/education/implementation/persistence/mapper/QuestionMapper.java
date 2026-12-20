@@ -7,7 +7,8 @@ import com.shiyu.ai.education.implementation.persistence.dataobject.QuestionDO;
 import org.apache.ibatis.annotations.Mapper;
 
 /**
- * 负责 题目 的持久化查询、保存和删除，并维护数据访问边界。
+ * {@code edu_question} 的 MyBatis-Flex Mapper，操作 QuestionDO，走 agent 数据源。
+ * 未声明自定义 SQL，增删改查与条件查询均由 BaseMapperFlex 提供，租户条件由调用方在 QueryWrapper 中显式添加。
  */
 @Mapper
 @UseDataSource("agent")

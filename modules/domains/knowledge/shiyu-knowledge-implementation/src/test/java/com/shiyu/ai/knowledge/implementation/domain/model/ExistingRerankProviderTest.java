@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 /**
- * 验证 Existing Rerank Provider 相关功能、边界条件、异常路径和协作行为。
+ * 验证重排提供方对小候选集的确定性排序、合法唯一索引解析与 topK 截断，以及空响应和异常时回退原序。
  */
 class ExistingRerankProviderTest {
     private final ChatEngine engine = mock(ChatEngine.class);

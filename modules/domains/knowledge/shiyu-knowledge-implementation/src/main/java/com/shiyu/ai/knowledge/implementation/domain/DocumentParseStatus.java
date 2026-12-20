@@ -14,7 +14,7 @@ public enum DocumentParseStatus {
     FAILED("解析失败");
 
     /**
-     * label 属性，保存当前对象中的业务数据或协作依赖。
+     * 解析状态的中文展示名。
      */
     private final String label;
 

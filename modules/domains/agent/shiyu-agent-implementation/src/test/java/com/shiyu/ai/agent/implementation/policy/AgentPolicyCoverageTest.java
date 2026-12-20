@@ -18,7 +18,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 验证 智能体 Policy Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 验证执行状态转换表、重试上限与不可重试异常、重试等待中断，以及超时预算与非正超时的直跑语义。
  */
 class AgentPolicyCoverageTest {
 

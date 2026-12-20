@@ -6,7 +6,8 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * 表示 知识 Chunk 领域对象的业务状态和属性。
+ * 文档切片：文档某一不可变版本切分出的文本片段，连同其嵌入向量与出处定位
+ * （页码、小节路径、字符偏移）一起保存，供向量检索召回后回溯原文。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -14,70 +15,70 @@ import lombok.EqualsAndHashCode;
 public class KnowledgeChunkBO extends TenantModel {
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 切片主键。
      */
     private Long id;
     /**
-     * documentId 属性，保存当前对象中的业务数据或协作依赖。
+     * 所属知识文档标识。
      */
     private Long documentId;
     /**
-     * spaceId 属性，保存当前对象中的业务数据或协作依赖。
+     * 所属知识空间标识；为空表示尚未归入默认空间的历史数据。
      */
     private Long spaceId;
     /**
-     * 版本标识，表示当前对象中的对应属性。
+     * 所属文档版本标识，切片随版本整体替换或复制。
      */
     private Long versionId;
     /**
-     * 内容，表示当前对象中的对应属性。
+     * 切片文本内容。
      */
     private String content;
     /**
-     * 嵌入向量，表示当前对象中的对应属性。
+     * 嵌入向量的文本形式，与 embeddingBinary 二选一或并存由写入方决定。
      */
     private String embedding;
     /**
-     * embeddingBinary 属性，保存当前对象中的业务数据或协作依赖。
+     * 嵌入向量的二进制形式。
      */
     private byte[] embeddingBinary;
     /**
-     * embeddingModel 属性，保存当前对象中的业务数据或协作依赖。
+     * 生成该向量所用的嵌入模型或配置档案标识。
      */
     private String embeddingModel;
     /**
-     * 嵌入向量维度，表示当前对象中的对应属性。
+     * 嵌入向量维度。
      */
     private Integer embeddingDimension;
     /**
-     * 元数据，表示当前对象中的对应属性。
+     * 切片元数据的 JSON 文本，如标题、来源等附加信息。
      */
     private String metadata;
     /**
-     * chunkIndex 属性，保存当前对象中的业务数据或协作依赖。
+     * 切片在所属版本内的顺序号，从 0 起，版本内查询按此升序。
      */
     private Integer chunkIndex;
     /**
-     * pageNumber 属性，保存当前对象中的业务数据或协作依赖。
+     * 切片在原文档中的页码，无分页概念时为空。
      */
     private Integer pageNumber;
     /**
-     * 小节路径，表示当前对象中的对应属性。
+     * 切片所在小节的层级路径，如「第一章/第二节」。
      */
     private String sectionPath;
     /**
-     * startOffset 属性，保存当前对象中的业务数据或协作依赖。
+     * 切片在原文中的起始字符偏移。
      */
     private Integer startOffset;
     /**
-     * endOffset 属性，保存当前对象中的业务数据或协作依赖。
+     * 切片在原文中的结束字符偏移。
      */
     private Integer endOffset;
     /**
-     * 令牌数量，表示当前对象中的对应属性。
+     * 切片文本的估算 token 数，至少为 1。
      */
     private Integer tokenCount;
 
-    /** 状态（依据业务灵活定义） */
+    /** 启用状态：1 为启用。 */
     private Integer status;
 }

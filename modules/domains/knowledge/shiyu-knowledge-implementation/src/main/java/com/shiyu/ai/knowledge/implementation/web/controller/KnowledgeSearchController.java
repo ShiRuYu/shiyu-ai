@@ -35,7 +35,8 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * 处理 知识 Search 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 知识检索与索引重建端点：空间内混合检索要求 knowledge:list 且需空间 VIEWER，
+ * 重建索引要求 knowledge:index:rebuild 且需空间 ADMIN。
  */
 @RestController
 @RequestMapping("/api/knowledge")
@@ -44,19 +45,20 @@ import java.util.List;
 public class KnowledgeSearchController {
 
     /**
-     * 索引服务，表示当前对象中的对应属性。
+     * 混合检索执行与空间索引重建服务。
      */
     private final KnowledgeIndexService indexService;
     /**
-     * spaceService 属性，保存当前对象中的业务数据或协作依赖。
+     * 检索/重建前的空间角色校验（VIEWER/ADMIN）。
      */
     private final KnowledgeSpaceService spaceService;
 
     /**
-     * 查询 知识 Search 相关业务数据，并返回处理结果。
+     * 在指定空间内检索：先校验空间 VIEWER，再按模式（缺省 HYBRID）做混合检索；模式不支持时抛 ServiceException。
      *
-     * @param search 用于完成本次业务处理的 search 参数。
-     * @return 返回 知识 Search 相关操作生成的结果数据。
+     * @param request 空间 ID、查询文本、检索模式、topK（缺省 5）、相似度阈值（缺省 0）与是否重排
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 检索响应，含空间 ID、实际模式与命中列表
      */
     @SaCheckPermission("knowledge:list")
     @PostMapping("/search")
@@ -92,10 +94,11 @@ public class KnowledgeSearchController {
     }
 
     /**
-     * 执行 知识 Search 相关业务数据，并返回处理结果。
+     * 同步重建指定空间的索引并发布新版本；需该空间 ADMIN，已有重建在进行时抛 ServiceException。
      *
-     * @param rebuild 用于完成本次业务处理的 rebuild 参数。
-     * @return 返回 知识 Search 相关操作生成的结果数据。
+     * @param request 要重建索引的知识空间 ID
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 成功发布的索引版本
      */
     @PostMapping("/index-jobs/rebuild")
     @SaCheckPermission("knowledge:index:rebuild")
@@ -116,7 +119,7 @@ public class KnowledgeSearchController {
     }
 
     /**
-     * 封装 Search 相关的不可变数据及其字段约束。
+     * 空间内检索请求：spaceId 与 query 必填，mode 缺省 HYBRID，topK 取 1~100，threshold 取 0~1，rerank 表示是否重排。
      */
     public record SearchRequest(
             @NotNull Long spaceId,
@@ -129,13 +132,13 @@ public class KnowledgeSearchController {
             Boolean rerank) {}
 
     /**
-     * 封装 Search 相关的不可变数据及其字段约束。
+     * 检索响应：spaceId 为检索空间，mode 为实际生效模式，hits 为命中列表。
      */
     public record SearchResponse(
             Long spaceId, String mode, List<KnowledgeIndexService.HybridHit> hits) {}
 
     /**
-     * 封装 Rebuild 相关的不可变数据及其字段约束。
+     * 索引重建请求：spaceId 为要重建索引的知识空间 ID。
      */
     public record RebuildRequest(@NotNull Long spaceId) {}
 }

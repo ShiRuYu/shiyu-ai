@@ -13,25 +13,21 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * 提供 Safe Executor 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 执行器安全包装：委托真实执行器跑任务，提交前先经装饰链包装（透传身份等上下文），
+ * 并自维护运行/已关闭/已终止状态——关闭后 {@code execute}/{@code submit} 直接抛
+ * {@link IllegalStateException}，而不是等委托池抛拒绝异常。
  */
 public class SafeExecutorService extends AbstractExecutorService {
 
     private static final Logger logger = LoggerFactory.getLogger(SafeExecutorService.class);
 
-    /**
-     * delegate 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 被包装的真实执行器，任务最终提交到这里。 */
     private final ExecutorService delegate;
-    /**
-     * taskDecorator 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 任务装饰链，提交前在提交线程套用。 */
     private final TaskDecorator taskDecorator;
     private final AtomicReference<State> state = new AtomicReference<>(State.RUNNING);
 
-    /**
-     * 定义 State 可用的枚举值及其业务语义。
-     */
+    /** 自维护的生命周期状态，与委托池状态取或判断关闭/终止。 */
     private enum State {
         RUNNING,
         SHUTDOWN,
@@ -68,9 +64,10 @@ public class SafeExecutorService extends AbstractExecutorService {
     }
 
     /**
-     * 调用 Safe Executor 相关业务操作，并维护必要的状态和协作关系。
+     * 装饰后提交任务到委托池；已关闭时直接抛异常，不再尝试提交。
      *
-     * @param command 本次流程携带的事件或业务数据。
+     * @param command 要执行的任务
+     * @throws IllegalStateException 本执行器已关闭时
      */
     @Override
     public void execute(Runnable command) {
@@ -83,7 +80,8 @@ public class SafeExecutorService extends AbstractExecutorService {
     }
 
     /**
-     * 执行 Safe Executor 相关业务操作，并维护必要的状态和协作关系。
+     * 优雅关闭：仅首次调用（运行→已关闭）时转发给委托池，重复调用无副作用；
+     * 已提交任务继续跑完，新任务被拒。
      */
     @Override
     public void shutdown() {
@@ -93,9 +91,10 @@ public class SafeExecutorService extends AbstractExecutorService {
     }
 
     /**
-     * 执行 Safe Executor 相关业务数据，并返回处理结果。
+     * 立即关闭：中断正在执行的任务并返回队列中未执行的任务；已终止时直接返回空列表，
+     * 不再转发给委托池。
      *
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @return 未能开始执行的任务列表
      */
     @Override
     public List<Runnable> shutdownNow() {
@@ -104,20 +103,18 @@ public class SafeExecutorService extends AbstractExecutorService {
         return delegate.shutdownNow();
     }
 
-    /**
-     * 校验或判断 Safe Executor 相关业务数据，并返回处理结果。
+    /** 判断执行器是否已关闭。
      *
-     * @return 返回本次条件判断是否成立。
+     * @return 本包装或委托池任一已关闭时为 {@code true}
      */
     @Override
     public boolean isShutdown() {
         return state.get() != State.RUNNING || delegate.isShutdown();
     }
 
-    /**
-     * 校验或判断 Safe Executor 相关业务数据，并返回处理结果。
+    /** 判断执行器是否已完全终止。
      *
-     * @return 返回本次条件判断是否成立。
+     * @return 本包装已确认终止或委托池已终止时为 {@code true}
      */
     @Override
     public boolean isTerminated() {
@@ -125,11 +122,12 @@ public class SafeExecutorService extends AbstractExecutorService {
     }
 
     /**
-     * 执行 Safe Executor 相关业务数据，并返回处理结果。
+     * 等待委托池终止；确认终止后把本包装状态同步为已终止。
      *
-     * @param timeout 用于完成本次业务处理的 timeout 参数。
-     * @param unit 用于完成本次业务处理的 unit 参数。
-     * @return 返回本次条件判断是否成立。
+     * @param timeout 最长等待时长
+     * @param unit 时长单位
+     * @return 超时前已终止为 {@code true}，超时仍未终止为 {@code false}
+     * @throws InterruptedException 等待期间当前线程被中断时
      */
     @Override
     public boolean awaitTermination(long timeout, TimeUnit unit) throws InterruptedException {
@@ -139,11 +137,13 @@ public class SafeExecutorService extends AbstractExecutorService {
     }
 
     /**
-     * 执行 Safe Executor 相关业务数据，并返回处理结果。
+     * 为 {@code AbstractExecutorService} 的批量提交路径创建任务载体，
+     * 内部再包一层身份上下文透传。
      *
-     * @param runnable 用于完成本次业务处理的 runnable 参数。
-     * @param value 用于完成本次业务处理的 value 参数。
-     * @return 返回 Safe Executor 相关操作生成的结果数据。
+     * @param runnable 原始任务
+     * @param value 任务成功后 {@code Future.get()} 返回的预设结果
+     * @param <T> 结果类型
+     * @return 可提交执行的 FutureTask
      */
     @Override
     protected <T> RunnableFuture<T> newTaskFor(Runnable runnable, T value) {
@@ -151,10 +151,12 @@ public class SafeExecutorService extends AbstractExecutorService {
     }
 
     /**
-     * 执行 Safe Executor 相关业务数据，并返回处理结果。
+     * 为 {@code AbstractExecutorService} 的批量提交路径创建任务载体，
+     * 内部再包一层身份上下文透传。
      *
-     * @param callable 用于完成本次业务处理的 callable 参数。
-     * @return 返回 Safe Executor 相关操作生成的结果数据。
+     * @param callable 原始任务
+     * @param <T> 返回值类型
+     * @return 可提交执行的 FutureTask
      */
     @Override
     protected <T> RunnableFuture<T> newTaskFor(Callable<T> callable) {
@@ -162,10 +164,12 @@ public class SafeExecutorService extends AbstractExecutorService {
     }
 
     /**
-     * 执行 Safe Executor 相关业务数据，并返回处理结果。
+     * 装饰后提交有返回值任务到委托池；已关闭时直接抛异常。
      *
-     * @param task 用于完成本次业务处理的 task 参数。
-     * @return 返回 Safe Executor 相关操作生成的结果数据。
+     * @param task 要执行的任务
+     * @param <T> 返回值类型
+     * @return 可取结果/取消的 Future
+     * @throws IllegalStateException 本执行器已关闭时
      */
     @Override
     public <T> Future<T> submit(Callable<T> task) {
@@ -178,11 +182,13 @@ public class SafeExecutorService extends AbstractExecutorService {
     }
 
     /**
-     * 执行 Safe Executor 相关业务数据，并返回处理结果。
+     * 装饰后提交任务到委托池；已关闭时直接抛异常。
      *
-     * @param task 用于完成本次业务处理的 task 参数。
-     * @param result 用于完成本次业务处理的 result 参数。
-     * @return 返回 Safe Executor 相关操作生成的结果数据。
+     * @param task 要执行的任务
+     * @param result 任务成功后 {@code Future.get()} 返回的预设结果
+     * @param <T> 结果类型
+     * @return 可取结果/取消的 Future
+     * @throws IllegalStateException 本执行器已关闭时
      */
     @Override
     public <T> Future<T> submit(Runnable task, T result) {
@@ -195,10 +201,11 @@ public class SafeExecutorService extends AbstractExecutorService {
     }
 
     /**
-     * 执行 Safe Executor 相关业务数据，并返回处理结果。
+     * 装饰后提交任务到委托池；已关闭时直接抛异常。
      *
-     * @param task 用于完成本次业务处理的 task 参数。
-     * @return 返回 Safe Executor 相关操作生成的结果数据。
+     * @param task 要执行的任务
+     * @return 可等待完成/取消的 Future，成功时结果为 {@code null}
+     * @throws IllegalStateException 本执行器已关闭时
      */
     @Override
     public Future<?> submit(Runnable task) {
@@ -211,31 +218,35 @@ public class SafeExecutorService extends AbstractExecutorService {
     }
 
     /**
-     * 实现 Safe Future 相关的业务处理、协作逻辑或基础设施能力。
+     * 带身份透传与异常兜底日志的 FutureTask：任务体再包一层提交线程身份快照，
+     * 完成时主动取结果，把无人接收的异常打到日志。
+     *
+     * @param <T> 结果类型
      */
     private static class SafeFutureTask<T> extends FutureTask<T> {
 
         /**
-         * 执行 Safe Future 相关业务操作，并维护必要的状态和协作关系。
+         * 包装 Runnable 任务并预设成功结果，构造时捕获提交线程身份快照。
          *
-         * @param runnable 用于完成本次业务处理的 runnable 参数。
-         * @param result 用于完成本次业务处理的 result 参数。
+         * @param runnable 原始任务
+         * @param result 任务成功后 {@code get()} 返回的预设结果
          */
         public SafeFutureTask(Runnable runnable, T result) {
             super(new ContextAwareRunnable(runnable), result);
         }
 
         /**
-         * 执行 Safe Future 相关业务操作，并维护必要的状态和协作关系。
+         * 包装 Callable 任务，构造时捕获提交线程身份快照。
          *
-         * @param callable 用于完成本次业务处理的 callable 参数。
+         * @param callable 原始任务
          */
         public SafeFutureTask(Callable<T> callable) {
             super(new ContextAwareCallable<>(callable));
         }
 
         /**
-         * 执行 Safe Future 相关业务操作，并维护必要的状态和协作关系。
+         * 任务结束（成功/失败/取消）后主动 {@code get()} 一次：异常在此记日志，
+         * 避免提交方不取结果时失败无迹可查；被中断则恢复中断标记。
          */
         @Override
         protected void done() {

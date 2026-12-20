@@ -10,40 +10,26 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 /**
- * 表示 考试 Section 领域对象的业务状态和属性。
+ * 试卷大题（如选择题大题），scorePerQ 为该大题每题的默认分值，单题实际分值见 ExamQuestionBO.score。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class ExamSectionBO extends TenantModel {
 
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本标识。 */
     @Serial private static final long serialVersionUID = 1L;
 
-    /**
-     * 标识，表示当前对象中的对应属性。
-     */
+    /** 主键。 */
     private Long id;
 
-    /**
-     * 考试标识，表示当前对象中的对应属性。
-     */
+    /** 所属考试。 */
     private Long examId;
-    /**
-     * 名称，表示当前对象中的对应属性。
-     */
+    /** 大题名称，如“选择题”。 */
     private String name;
-    /**
-     * 序号，表示当前对象中的对应属性。
-     */
+    /** 大题在试卷中的顺序，升序排列。 */
     private Integer orderNo;
-    /**
-     * scorePerQ 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 该大题每题的默认分值。 */
     private BigDecimal scorePerQ;
-    /**
-     * 创建时间，表示当前对象中的对应属性。
-     */
+    /** 创建时间。 */
     private LocalDateTime createdAt;
 }

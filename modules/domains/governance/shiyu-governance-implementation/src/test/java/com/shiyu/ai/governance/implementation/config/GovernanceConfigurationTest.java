@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.shiyu.ai.governance.implementation.usage.config.UsageAutoConfiguration;
@@ -24,7 +26,7 @@ import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistra
 import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry;
 
 /**
- * 验证 治理 Configuration 相关功能、边界条件、异常路径和协作行为。
+ * 验证治理装配：用量记录服务与可选适配器接线、WebSocket Bean 与用量端点注册、持久化配置可实例化。
  */
 class GovernanceConfigurationTest {
 
@@ -46,7 +48,8 @@ class GovernanceConfigurationTest {
 
     @Test
     void exposesWebSocketBeansAndRegistersTheUsageEndpoint() {
-        UsageWebSocketConfig configuration = new UsageWebSocketConfig();
+        UsageWebSocketConfig configuration =
+                new UsageWebSocketConfig("http://localhost:5888, http://127.0.0.1:5173");
         UsageWebSocketHandler handler = configuration.usageWebSocketHandler();
         UsageWebSocketService service = configuration.usageWebSocketService(handler);
         assertNotNull(handler);
@@ -59,6 +62,22 @@ class GovernanceConfigurationTest {
                 .addHandler(any(UsageWebSocketHandler.class), any(String[].class));
         when(registration.setAllowedOriginPatterns(any(String[].class))).thenReturn(registration);
         configuration.registerWebSocketHandlers(registry);
+        // 跨域来源与 HTTP CORS 共用配置，逐项放行而非任意来源
+        verify(registration)
+                .setAllowedOriginPatterns("http://localhost:5888", "http://127.0.0.1:5173");
+    }
+
+    @Test
+    void webSocketDefaultsToSameOriginWhenCorsOriginsNotConfigured() {
+        UsageWebSocketConfig configuration = new UsageWebSocketConfig("");
+        WebSocketHandlerRegistry registry = mock(WebSocketHandlerRegistry.class);
+        WebSocketHandlerRegistration registration = mock(WebSocketHandlerRegistration.class);
+        doReturn(registration)
+                .when(registry)
+                .addHandler(any(UsageWebSocketHandler.class), any(String[].class));
+        configuration.registerWebSocketHandlers(registry);
+        // 未配置跨域来源时不放行任何来源，Spring 默认仅同源可连接
+        verify(registration, never()).setAllowedOriginPatterns(any(String[].class));
     }
 
     @Test

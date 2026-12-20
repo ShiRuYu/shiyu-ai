@@ -10,27 +10,28 @@ import java.nio.file.StandardOpenOption;
 import java.util.regex.Pattern;
 
 /**
- * 协调 Embedded Data Directory 相关共享资源的互斥访问和释放。
+ * 嵌入式数据目录的进程间独占锁：在 {app.home}/data/.shiyu-write.lock 上取 FileLock，
+ * 同一目录只允许一个写实例；关闭时释放锁与通道。
  */
 public final class EmbeddedDataDirectoryLock implements AutoCloseable {
 
     /**
-     * 环境变量，表示当前对象中的对应属性。
+     * 指定应用根目录的环境变量名，优先级低于 app.home 系统属性。
      */
     private static final String APP_HOME_ENV = "APP_HOME";
     /**
-     * 属性，表示当前对象中的对应属性。
+     * 应用根目录系统属性名；解析后回写，供后续组件定位 data 目录。
      */
     private static final String APP_HOME_PROPERTY = "app.home";
     private static final Pattern ROOT_POM_PACKAGING =
             Pattern.compile("<packaging>\\s*pom\\s*</packaging>");
 
     /**
-     * 通道，表示当前对象中的对应属性。
+     * 锁文件通道，close 时关闭。
      */
     private final FileChannel channel;
     /**
-     * 锁，表示当前对象中的对应属性。
+     * 已获取的文件锁，close 时释放。
      */
     private final FileLock lock;
 
@@ -40,9 +41,10 @@ public final class EmbeddedDataDirectoryLock implements AutoCloseable {
     }
 
     /**
-     * 执行 Embedded Data Directory 相关业务数据，并返回处理结果。
+     * 解析 app.home（系统属性 > APP_HOME 环境变量 > 默认推导）并回写系统属性，创建 data 目录后
+     * 对锁文件 tryLock；已被其他实例占用或 IO 失败时抛 IllegalStateException 阻止启动。
      *
-     * @return 返回 Embedded Data Directory 相关操作生成的结果数据。
+     * @return 持有文件锁的实例，进程退出前须 close。
      */
     public static EmbeddedDataDirectoryLock acquire() {
         String appHome =
@@ -112,7 +114,7 @@ public final class EmbeddedDataDirectoryLock implements AutoCloseable {
     }
 
     /**
-     * {@code close} 释放或移除当前操作涉及的资源。
+     * 释放文件锁并关闭锁文件通道；两步各自吞掉 IOException，收尾不抛异常。
      */
     @Override
     public void close() {

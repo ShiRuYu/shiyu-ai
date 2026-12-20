@@ -27,7 +27,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * 验证 Jdbc Evaluation Repository 相关功能、边界条件、异常路径和协作行为。
+ * 验证评估 JDBC 仓储在 H2 上持久化数据集、用例与运行结果。
  */
 class JdbcEvaluationRepositoryTest {
     @BeforeEach

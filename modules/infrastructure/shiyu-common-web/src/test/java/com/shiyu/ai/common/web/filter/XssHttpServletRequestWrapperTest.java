@@ -2,8 +2,11 @@ package com.shiyu.ai.common.web.filter;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import jakarta.servlet.ServletInputStream;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -87,6 +90,29 @@ class XssHttpServletRequestWrapperTest {
                 new String(wrapped(request).getInputStream().readAllBytes(), StandardCharsets.UTF_8);
 
         assertEquals("{\"name\":\"alert(1)\"}", body);
+    }
+
+    @Test
+    void jsonStreamReportsRemainingAndFinished() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setMethod("POST");
+        request.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        request.setContent("{\"name\":\"x\"}".getBytes(StandardCharsets.UTF_8));
+
+        ServletInputStream stream = wrapped(request).getInputStream();
+
+        assertTrue(stream.isReady());
+        assertFalse(stream.isFinished());
+        assertEquals(12, stream.available());
+
+        assertEquals('{', stream.read());
+        assertEquals(11, stream.available());
+        assertFalse(stream.isFinished());
+
+        stream.readAllBytes();
+        assertEquals(0, stream.available());
+        assertTrue(stream.isFinished());
+        assertTrue(stream.isReady());
     }
 
     @Test

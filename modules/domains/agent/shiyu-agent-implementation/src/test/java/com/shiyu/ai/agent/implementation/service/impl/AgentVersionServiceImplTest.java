@@ -28,7 +28,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 验证 智能体 Version Service Impl 相关功能、边界条件、异常路径和协作行为。
+ * 验证版本与图编辑服务：创建/发布/激活/归档守卫、图节点边编辑与校验、删节点清理指向它的条件路由、部分编辑保留未提及设置。
  */
 class AgentVersionServiceImplTest {
     private static final ActorContext ACTOR =
@@ -229,6 +229,37 @@ class AgentVersionServiceImplTest {
     }
 
     @Test
+    void updateNodePersistsRetryIntervalAndKeepsItWhenOmitted() {
+        AgentVersionBO version = version(3L, "math", "v1", AgentVersionStatus.DRAFT.getCode());
+        version.setGraphConfig("{}");
+        when(repository.selectVersionById(ACTOR.tenantId(), 3L)).thenReturn(version);
+        NodeConfigRequest node = new NodeConfigRequest();
+        node.setNodeId("start");
+        node.setNodeName("Start");
+        node.setNodeType("DEFAULT");
+        node.setRetryInterval(500L);
+        graphService.addNode(ACTOR, "math", 3L, node);
+        assertTrue(version.getGraphConfig().contains("\"retryInterval\":500"));
+
+        NodeConfigRequest update = new NodeConfigRequest();
+        update.setNodeId("start");
+        update.setNodeName("Start");
+        update.setNodeType("DEFAULT");
+        update.setRetryInterval(2500L);
+        graphService.updateNode(ACTOR, "math", 3L, "start", update);
+        assertTrue(version.getGraphConfig().contains("\"retryInterval\":2500"));
+
+        // 未提供 retryInterval 的局部更新保留原值，不回落默认。
+        NodeConfigRequest rename = new NodeConfigRequest();
+        rename.setNodeId("start");
+        rename.setNodeName("Renamed");
+        rename.setNodeType("DEFAULT");
+        graphService.updateNode(ACTOR, "math", 3L, "start", rename);
+        assertTrue(version.getGraphConfig().contains("\"retryInterval\":2500"));
+        assertTrue(version.getGraphConfig().contains("Renamed"));
+    }
+
+    @Test
     void rejectsMissingAgentsVersionsAndDuplicateNumbers() {
         when(repository.selectByAgentId(ACTOR.tenantId(), "missing")).thenReturn(null);
         VersionRequest request = new VersionRequest();
@@ -362,6 +393,103 @@ class AgentVersionServiceImplTest {
                 () -> graphService.updateNode(ACTOR, "math", 5L, "missing", update));
         graphService.deleteNode(ACTOR, "math", 5L, "start");
         verify(repository, atLeast(5)).updateVersion(ACTOR.tenantId(), v);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void nodeAddAndUpdatePersistLogLevelAndProperties() {
+        AgentVersionBO draft = version(31L, "math", "v31", AgentVersionStatus.DRAFT.getCode());
+        draft.setGraphConfig("{}");
+        when(repository.selectVersionById(ACTOR.tenantId(), 31L)).thenReturn(draft);
+        NodeConfigRequest add = new NodeConfigRequest();
+        add.setNodeId("start");
+        add.setNodeName("Start");
+        add.setNodeType("DEFAULT");
+        add.setLogLevel("DEBUG");
+        add.setProperties(Map.of("model", "m1"));
+        graphService.addNode(ACTOR, "math", 31L, add);
+        Map<String, Object> nodes =
+                (Map<String, Object>) JSONUtils.parseMap(draft.getGraphConfig()).get("nodes");
+        Map<String, Object> saved = (Map<String, Object>) nodes.get("start");
+        assertEquals("DEBUG", saved.get("logLevel"));
+        assertEquals(Map.of("model", "m1"), saved.get("properties"));
+
+        NodeConfigRequest plain = new NodeConfigRequest();
+        plain.setNodeId("end");
+        plain.setNodeName("End");
+        plain.setNodeType("DEFAULT");
+        graphService.addNode(ACTOR, "math", 31L, plain);
+        nodes = (Map<String, Object>) JSONUtils.parseMap(draft.getGraphConfig()).get("nodes");
+        Map<String, Object> defaulted = (Map<String, Object>) nodes.get("end");
+        assertEquals("INFO", defaulted.get("logLevel"));
+        assertEquals(Map.of(), defaulted.get("properties"));
+
+        NodeConfigRequest update = new NodeConfigRequest();
+        update.setLogLevel("WARN");
+        update.setProperties(Map.of("model", "m2"));
+        graphService.updateNode(ACTOR, "math", 31L, "start", update);
+        nodes = (Map<String, Object>) JSONUtils.parseMap(draft.getGraphConfig()).get("nodes");
+        saved = (Map<String, Object>) nodes.get("start");
+        assertEquals("WARN", saved.get("logLevel"));
+        assertEquals(Map.of("model", "m2"), saved.get("properties"));
+
+        graphService.updateNode(ACTOR, "math", 31L, "start", new NodeConfigRequest());
+        nodes = (Map<String, Object>) JSONUtils.parseMap(draft.getGraphConfig()).get("nodes");
+        saved = (Map<String, Object>) nodes.get("start");
+        assertEquals("WARN", saved.get("logLevel"));
+        assertEquals(Map.of("model", "m2"), saved.get("properties"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void edgeTypeMustAgreeWithConditionType() {
+        AgentVersionBO draft = version(32L, "math", "v32", AgentVersionStatus.DRAFT.getCode());
+        draft.setGraphConfig("{\"nodes\":{},\"edges\":{},\"conditionalEdges\":{}}");
+        when(repository.selectVersionById(ACTOR.tenantId(), 32L)).thenReturn(draft);
+
+        EdgeRequest normal = new EdgeRequest();
+        normal.setSourceNodeId("start");
+        normal.setTargetNodeId("end");
+        normal.setEdgeType("normal");
+        graphService.addEdge(ACTOR, "math", 32L, normal);
+
+        EdgeRequest conditional = new EdgeRequest();
+        conditional.setSourceNodeId("choice");
+        conditional.setTargetNodeId("end");
+        conditional.setEdgeType("Conditional");
+        conditional.setConditionType("INTENT");
+        conditional.setDefaultTarget("end");
+        graphService.addEdge(ACTOR, "math", 32L, conditional);
+
+        Map<String, Object> graph = JSONUtils.parseMap(draft.getGraphConfig());
+        assertEquals(
+                List.of("end"), ((Map<String, Object>) graph.get("edges")).get("start"));
+        assertTrue(((Map<String, Object>) graph.get("conditionalEdges")).containsKey("choice"));
+
+        EdgeRequest normalWithCondition = new EdgeRequest();
+        normalWithCondition.setSourceNodeId("start");
+        normalWithCondition.setTargetNodeId("end");
+        normalWithCondition.setEdgeType("normal");
+        normalWithCondition.setConditionType("INTENT");
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> graphService.addEdge(ACTOR, "math", 32L, normalWithCondition));
+
+        EdgeRequest conditionalWithoutCondition = new EdgeRequest();
+        conditionalWithoutCondition.setSourceNodeId("start");
+        conditionalWithoutCondition.setTargetNodeId("end");
+        conditionalWithoutCondition.setEdgeType("conditional");
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> graphService.addEdge(ACTOR, "math", 32L, conditionalWithoutCondition));
+
+        EdgeRequest unknown = new EdgeRequest();
+        unknown.setSourceNodeId("start");
+        unknown.setTargetNodeId("end");
+        unknown.setEdgeType("dashed");
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> graphService.addEdge(ACTOR, "math", 32L, unknown));
     }
 
     @Test

@@ -16,26 +16,23 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * 提供 工具 Approval 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 高风险工具审批：创建 PENDING 审批（5 分钟过期），人工批准/拒绝后
+ * 由执行管线认领消费；所有查询按租户与所有者隔离。
  */
 @Service
 public class ToolApprovalService {
-    /**
-     * approvals 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 审批记录仓储。 */
     private final ToolApprovalRepository approvals;
 
-    /**
-     * {@code ToolApprovalService} 创建并初始化当前类型实例。
-     */
+    /** 使用内存审批仓储创建服务（无持久化场景）。 */
     public ToolApprovalService() {
         this(new InMemoryToolApprovalRepository());
     }
 
     /**
-     * 构建或转换 工具 Approval 相关业务操作，并维护必要的状态和协作关系。
+     * 注入审批仓储。
      *
-     * @param approvals 用于完成本次业务处理的 approvals 参数。
+     * @param approvals 审批记录仓储实现
      */
     @Autowired
     public ToolApprovalService(ToolApprovalRepository approvals) {
@@ -43,14 +40,14 @@ public class ToolApprovalService {
     }
 
     /**
-     * 执行 工具 Approval 相关业务数据，并返回处理结果。
+     * 为一次高风险工具调用创建 PENDING 审批，300 秒后过期。
      *
-     * @param runId 用于定位run的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param toolName 用于完成本次业务处理的 toolName 参数。
-     * @param argumentsRedacted 用于完成本次业务处理的 argumentsRedacted 参数。
-     * @return 返回 工具 Approval 相关操作生成的结果数据。
+     * @param runId 所属 AI Run 标识
+     * @param tenantId 租户标识，不可为空
+     * @param ownerUserId 所有者用户标识
+     * @param toolName 待审批的工具名
+     * @param argumentsRedacted 脱敏后的参数文本（管线传入摘要与参数哈希信封）
+     * @return 新建的待审批记录
      */
     public ToolApproval request(
             String runId,
@@ -77,12 +74,12 @@ public class ToolApprovalService {
     }
 
     /**
-     * 查询 工具 Approval 相关业务数据，并返回处理结果。
+     * 列出某 Run 下该所有者的审批记录。
      *
-     * @param runId 用于定位run的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param runId AI Run 标识
+     * @param tenantId 租户校验条件
+     * @param ownerUserId 所有者校验条件
+     * @return 审批记录列表
      */
     public List<ToolApproval> list(String runId, TenantId tenantId, long ownerUserId) {
         TenantId tenant = requireTenant(tenantId);
@@ -90,11 +87,11 @@ public class ToolApprovalService {
     }
 
     /**
-     * 查询 工具 Approval 相关业务数据，并返回处理结果。
+     * 列出该所有者的全部审批记录（不限 Run）。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 租户校验条件
+     * @param ownerUserId 所有者校验条件
+     * @return 审批记录列表
      */
     public List<ToolApproval> listAll(TenantId tenantId, long ownerUserId) {
         TenantId tenant = requireTenant(tenantId);
@@ -102,12 +99,12 @@ public class ToolApprovalService {
     }
 
     /**
-     * 获取并校验 工具 Approval 相关业务数据，并返回处理结果。
+     * 按租户与所有者校验查询审批记录，不存在时抛 IllegalArgumentException。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回 工具 Approval 相关操作生成的结果数据。
+     * @param id 审批记录标识
+     * @param tenantId 租户校验条件
+     * @param ownerUserId 所有者校验条件
+     * @return 匹配的审批记录
      */
     public ToolApproval require(String id, TenantId tenantId, long ownerUserId) {
         TenantId tenant = requireTenant(tenantId);
@@ -175,13 +172,15 @@ public class ToolApprovalService {
     }
 
     /**
-     * 执行 工具 Approval 相关业务数据，并返回处理结果。
+     * 人工裁决审批：已非 PENDING 时直接返回现状（重复裁决幂等）；
+     * 裁决时已过期的记录置 EXPIRED 而非按裁决结果生效；
+     * CAS 更新失败时返回并发下的最新记录。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param status 用于完成本次业务处理的 status 参数。
-     * @return 返回 工具 Approval 相关操作生成的结果数据。
+     * @param id 审批记录标识
+     * @param tenantId 租户校验条件
+     * @param ownerUserId 所有者校验条件
+     * @param status 裁决结果，仅允许 APPROVED/REJECTED
+     * @return 裁决后的审批记录
      */
     public ToolApproval decide(
             String id, TenantId tenantId, long ownerUserId, ToolApprovalStatus status) {

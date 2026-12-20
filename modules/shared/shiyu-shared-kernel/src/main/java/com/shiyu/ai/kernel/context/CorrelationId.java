@@ -4,7 +4,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * 封装 Correlation Id 相关的不可变数据及其字段约束。
+ * 请求/事件关联 ID 值对象：非空非空白字符串，贯穿日志与事件信封以串联一次调用链。
  */
 public record CorrelationId(String value) {
 
@@ -16,9 +16,9 @@ public record CorrelationId(String value) {
     }
 
     /**
-     * 执行 Correlation Id 相关业务数据，并返回处理结果。
+     * 生成随机 UUID 关联 ID，用于新请求或新事件没有上游关联 ID 时。
      *
-     * @return 返回 Correlation Id 相关操作生成的结果数据。
+     * @return 新生成的关联 ID
      */
     public static CorrelationId random() {
         return new CorrelationId(UUID.randomUUID().toString());

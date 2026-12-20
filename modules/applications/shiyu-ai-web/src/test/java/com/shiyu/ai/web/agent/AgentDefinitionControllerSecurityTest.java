@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 智能体 Definition Controller 安全 相关功能、边界条件、异常路径和协作行为。
+ * 验证切换 Agent 版本必须具备编辑权限，无权限请求被拒。
  */
 @Tag("dev")
 class AgentDefinitionControllerSecurityTest {

@@ -34,7 +34,7 @@ import java.util.Optional;
 import javax.sql.DataSource;
 
 /**
- * 验证 Jdbc 生成 Repository 相关功能、边界条件、异常路径和协作行为。
+ * 验证生成 JDBC 仓储：终态更新单事务、运行记录增查改映射、心跳更新不改版本、过期生成恢复与运行时投影修复、事件追加与类型映射。
  */
 @SuppressWarnings({"unchecked", "rawtypes"})
 class JdbcGenerationRepositoryTest {
@@ -92,20 +92,21 @@ class JdbcGenerationRepositoryTest {
         repository.insert(run);
         verify(jdbc, times(2)).update(anyString(), any(Object[].class));
         when(jdbc.queryForObject(
-                        contains("INPUT_MESSAGE_ID"), eq(Integer.class), any(), any(), any()))
+                        contains("INPUT_MESSAGE_ID"), eq(Integer.class), any(), any(), any(), any()))
                 .thenReturn(1);
         when(jdbc.queryForObject(
-                        contains("CONVERSATION_ID=? AND TENANT_ID=?"),
+                        contains("a.CONVERSATION_ID=? AND"),
                         eq(Integer.class),
+                        any(),
                         any(),
                         any()))
                 .thenReturn(1);
-        assertTrue(repository.hasRunning("c1", "m1", new TenantId(7)));
-        assertTrue(repository.hasRunningConversation("c1", new TenantId(7)));
+        assertTrue(repository.hasRunning("c1", "m1", new TenantId(7), 8));
+        assertTrue(repository.hasRunningConversation("c1", new TenantId(7), 8));
         when(jdbc.queryForObject(
-                        contains("INPUT_MESSAGE_ID"), eq(Integer.class), any(), any(), any()))
+                        contains("INPUT_MESSAGE_ID"), eq(Integer.class), any(), any(), any(), any()))
                 .thenReturn(null);
-        assertFalse(repository.hasRunning("c1", "m1", new TenantId(7)));
+        assertFalse(repository.hasRunning("c1", "m1", new TenantId(7), 8));
 
         ResultSet row = mock(ResultSet.class);
         when(row.getString("ID")).thenReturn("g1");
@@ -133,7 +134,7 @@ class JdbcGenerationRepositoryTest {
                             return List.of(mapper.mapRow(row, 0));
                         });
         assertEquals("g1", repository.find("g1", new TenantId(7), 8).orElseThrow().id());
-        assertEquals(1, repository.listConversation("c1", new TenantId(7), 10000).size());
+        assertEquals(1, repository.listConversation("c1", new TenantId(7), 8, 10000).size());
 
         GenerationRun completed = run.transition(GenerationStatus.COMPLETED);
         when(jdbc.update(startsWith("UPDATE CHAT_GENERATION_RUN"), any(Object[].class)))
@@ -143,13 +144,13 @@ class JdbcGenerationRepositoryTest {
                 startsWith("DELETE FROM CHAT_GENERATION_ACTIVE"), eq("g1"), eq(7L));
 
         when(jdbc.queryForObject(
-                        contains("COALESCE(MAX"), eq(Integer.class), eq("g1"), eq(7L), eq(7L)))
+                        contains("COALESCE(MAX"), eq(Integer.class), eq("g1"), eq(7L), eq(7L), eq(8L)))
                 .thenReturn(null);
-        assertEquals(0, repository.nextEventSequence("g1", new TenantId(7)));
+        assertEquals(0, repository.nextEventSequence("g1", new TenantId(7), 8));
         when(jdbc.queryForObject(
-                        contains("COALESCE(MAX"), eq(Integer.class), eq("g1"), eq(7L), eq(7L)))
+                        contains("COALESCE(MAX"), eq(Integer.class), eq("g1"), eq(7L), eq(7L), eq(8L)))
                 .thenReturn(4);
-        assertEquals(4, repository.nextEventSequence("g1", new TenantId(7)));
+        assertEquals(4, repository.nextEventSequence("g1", new TenantId(7), 8));
 
         when(jdbc.query(anyString(), any(RowMapper.class), any(Object[].class)))
                 .thenAnswer(
@@ -164,7 +165,7 @@ class JdbcGenerationRepositoryTest {
                         });
         assertEquals(
                 GenerationEventType.DELTA,
-                repository.listEvents("g1", new TenantId(7), 0, 2000).get(0).type());
+                repository.listEvents("g1", new TenantId(7), 8, 0, 2000).get(0).type());
         assertThrows(
                 IllegalArgumentException.class,
                 () ->
@@ -455,7 +456,7 @@ class JdbcGenerationRepositoryTest {
                                         .thenReturn(Timestamp.from(now));
                                 return List.of(mapper.mapRow(row, 0));
                             });
-            assertEquals(1, repository.listEvents("g1", new TenantId(7), 0, 1).size());
+            assertEquals(1, repository.listEvents("g1", new TenantId(7), 8, 0, 1).size());
         }
         when(jdbc.query(anyString(), any(RowMapper.class), any(Object[].class)))
                 .thenReturn(List.of());

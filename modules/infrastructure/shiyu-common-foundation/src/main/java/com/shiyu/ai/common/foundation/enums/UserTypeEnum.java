@@ -6,7 +6,7 @@ import lombok.Getter;
 import java.util.Arrays;
 
 /**
- * 定义 用户 Type Enum 可用的枚举值及其业务语义。
+ * 用户类型：系统用户（sys_user）与应用用户（app_user）。
  */
 @Getter
 @AllArgsConstructor
@@ -18,9 +18,7 @@ public enum UserTypeEnum {
     /** app端 */
     APP_USER("app_user");
 
-    /**
-     * 类型，表示当前对象中的对应属性。
-     */
+    /** 用户类型标识字符串。 */
     private final String type;
 
     /** 根据类型获取枚举 */

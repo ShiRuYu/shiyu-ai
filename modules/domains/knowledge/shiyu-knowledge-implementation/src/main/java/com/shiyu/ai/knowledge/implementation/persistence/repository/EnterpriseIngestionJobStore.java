@@ -18,6 +18,7 @@ import com.shiyu.ai.knowledge.implementation.persistence.mapper.KnowledgeDocumen
 import com.shiyu.ai.knowledge.implementation.persistence.mapper.KnowledgeDocumentVersionMapper;
 import com.shiyu.ai.knowledge.implementation.persistence.mapper.KnowledgeIngestionJobMapper;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -348,13 +349,37 @@ final class EnterpriseIngestionJobStore extends KnowledgeEnterpriseRepositorySup
 
     public PageData<KnowledgeIngestionJobBO> pageJobsByTenant(
             TenantId tenantId, int pageNum, int pageSize, Long spaceId, IngestionJobStatus status) {
+        return pageJobsByVisibleSpaces(
+                tenantId, pageNum, pageSize, spaceId == null ? null : List.of(spaceId), status);
+    }
+
+    /**
+     * 分页查询租户下未删除摄取任务，可按空间标识集合与状态过滤（集合为 null 不限定、
+     * 为空直接返回空页），按标识降序；总条数为全部过滤条件生效后的计数。
+     *
+     * @param tenantId 任务所属租户标识
+     * @param pageNum 页码，从 1 开始
+     * @param pageSize 每页条数
+     * @param spaceIds 限定空间标识集合，为 null 时不限定
+     * @param status 任务状态过滤，为 null 时不过滤
+     * @return 当前页任务与过滤后总条数
+     */
+    public PageData<KnowledgeIngestionJobBO> pageJobsByVisibleSpaces(
+            TenantId tenantId,
+            int pageNum,
+            int pageSize,
+            Collection<Long> spaceIds,
+            IngestionJobStatus status) {
         requireTenant(tenantId);
+        if (spaceIds != null && spaceIds.isEmpty()) {
+            return new PageData<>(List.of(), 0);
+        }
         QueryWrapper query =
                 QueryWrapper.create()
                         .eq(KnowledgeIngestionJobDO::getTenantId, tenantId.value())
                         .eq(KnowledgeIngestionJobDO::getDelFlag, 0);
-        if (spaceId != null) {
-            query.eq(KnowledgeIngestionJobDO::getSpaceId, spaceId);
+        if (spaceIds != null) {
+            query.in(KnowledgeIngestionJobDO::getSpaceId, spaceIds);
         }
         if (status != null) {
             query.eq(KnowledgeIngestionJobDO::getJobStatus, status.code());

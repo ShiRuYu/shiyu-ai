@@ -14,7 +14,9 @@ import lombok.EqualsAndHashCode;
 import java.io.Serial;
 
 /**
- * 表示 章节 对应的持久化数据对象及其数据库字段。
+ * {@code edu_chapter} 行：教材内的一个章节节点。
+ * textbookId 指向所属教材，parentId 构成章节树（根章节 parentId=0），
+ * chapterOrder 为同级排序号；租户隔离继承自 TenantEntity。
  */
 @Data
 @Table("edu_chapter")
@@ -23,30 +25,30 @@ import java.io.Serial;
 public class ChapterDO extends TenantEntity {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本标识。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 主键（自增），教材章节节点标识。
      */
     @Id(keyType = KeyType.Auto)
     private Long id;
 
     /**
-     * textbookId 属性，保存当前对象中的业务数据或协作依赖。
+     * 所属教材标识，关联 edu_textbook。
      */
     private Long textbookId;
     /**
-     * 父级标识，表示当前对象中的对应属性。
+     * 父章节标识，关联本表 edu_chapter；根章节为 0。
      */
     private Long parentId;
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 章节名称。
      */
     private String name;
     /**
-     * 章节顺序，表示当前对象中的对应属性。
+     * 同级章节的排序号，升序排列。
      */
     private Integer chapterOrder;
 }

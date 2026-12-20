@@ -8,7 +8,8 @@ import com.shiyu.ai.iam.implementation.persistence.dataobject.TenantDO;
 import org.apache.ibatis.annotations.Mapper;
 
 /**
- * 负责 租户 的持久化查询、保存和删除，并维护数据访问边界。
+ * 租户表 {@code auth_tenant} 的 MyBatis-Flex Mapper（AGENT 数据源），
+ * 仅继承 BaseMapperFlex 的通用增删改查；租户树、后代租户与级联清理等查询由仓储层拼 QueryWrapper 完成。
  */
 @Mapper
 @UseDataSource(DataSourceConfig.AGENT)

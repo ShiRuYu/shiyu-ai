@@ -44,28 +44,34 @@ import java.util.Properties;
 import java.util.function.BooleanSupplier;
 
 /**
- * 负责 Embedded 索引 相关数据的存储或后台处理。
+ * 嵌入式索引的磁盘存储层：版本目录为 {@code <indexRoot>/<租户>/<空间>/<版本>/{lucene,vector}}，
+ * 重建先写 {@code .staging/<隔离版本>} 暂存目录。Lucene 侧用 SmartChineseAnalyzer 索引标题与
+ * 正文（另存 chunkId/documentId）；向量侧经 {@code VectorStoreProvider} 按命名空间
+ * {@code knowledge/<租户>/<空间>/<版本>/attempt/<暂存版本>} 写入，并以 manifest.properties 记录
+ * provider、维度与命名空间，打开时 provider 不一致则报错要求重建。已打开的索引句柄按
+ * （租户，空间，版本）缓存、空闲过期自动关闭；清理旧版本时保留当前版与有限个回滚版，
+ * 清理废弃暂存时用文件锁与租约校验避免误删正在重建的目录。
  */
 @Slf4j
 final class EmbeddedIndexStorage {
     /**
-     * VECTOR_MANIFEST 属性，保存当前对象中的业务数据或协作依赖。
+     * 向量目录内清单文件名，记录 provider、维度与命名空间。
      */
     private static final String VECTOR_MANIFEST = "manifest.properties";
     /**
-     * 向量存储提供者，表示当前对象中的对应属性。
+     * 向量存储提供者：打开、写入与丢弃各版本的向量命名空间。
      */
     private final VectorStoreProvider vectorStoreProvider;
     /**
-     * 索引根目录，表示当前对象中的对应属性。
+     * 索引根目录：数据目录下的 {@code index} 子目录，其下按租户/空间/版本分层。
      */
     private final Path indexRoot;
     /**
-     * rollbackVersions 属性，保存当前对象中的业务数据或协作依赖。
+     * 清理旧版本时在当前版之外额外保留的回滚版本个数（负数按 0 处理）。
      */
     private final int rollbackVersions;
     /**
-     * handles 属性，保存当前对象中的业务数据或协作依赖。
+     * 已打开索引句柄的缓存：空闲过期或失效时关闭其中的 Lucene 与向量资源。
      */
     private final Cache<IndexKey, IndexHandle> handles;
 
@@ -497,12 +503,12 @@ final class EmbeddedIndexStorage {
     }
 
     /**
-     * 封装 向量 Manifest 相关的不可变数据及其字段约束。
+     * 向量清单：写入时所用 provider 类型、向量维度与命名空间，打开/丢弃时据此校验与定位。
      */
     record VectorManifest(String provider, int dimension, String namespace) {}
 
     /**
-     * 封装 索引 Handle 相关的不可变数据及其字段约束。
+     * 一个已打开版本的索引句柄：Lucene 目录、读取器、检索器、中文分析器与向量存储，关闭时一并释放。
      */
     record IndexHandle(
             Directory directory,

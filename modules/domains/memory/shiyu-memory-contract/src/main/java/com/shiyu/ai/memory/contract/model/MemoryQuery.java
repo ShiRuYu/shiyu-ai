@@ -6,7 +6,10 @@ import java.time.Instant;
 import java.util.Set;
 
 /**
- * 封装 记忆 相关的不可变数据及其字段约束。
+ * 一次记忆检索的完整条件与预算。租户、命名空间与查询文本必填；
+ * graphTypes 为空时默认四种图全选；maxDepth 默认 2、上限 8，maxNodes 默认 20、
+ * 上限 200，maxTokens 默认 2000、上限 16000（非正取默认、超限截断）；
+ * intent 为空时按查询文本推断。
  */
 public record MemoryQuery(
         TenantId tenantId,
@@ -22,19 +25,21 @@ public record MemoryQuery(
         int maxTokens,
         MemoryQueryIntent intent) {
     /**
-     * 执行 记忆 相关业务操作，并维护必要的状态和协作关系。
+     * 不带意图的便捷构造：意图由 {@link MemoryQueryIntent#infer(String)} 从查询文本
+     * 推断，其余校验与预算归一化同主构造器。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param namespace 用于完成本次业务处理的 namespace 参数。
-     * @param subjectType 用于完成本次业务处理的 subjectType 参数。
-     * @param subjectId 用于定位subject的标识。
-     * @param text 用于完成本次业务处理的 text 参数。
-     * @param graphTypes 用于完成本次业务处理的 graphTypes 参数。
-     * @param from 用于完成本次业务处理的 from 参数。
-     * @param to 用于完成本次业务处理的 to 参数。
-     * @param maxDepth 用于完成本次业务处理的 maxDepth 参数。
-     * @param maxNodes 用于完成本次业务处理的 maxNodes 参数。
-     * @param maxTokens 用于完成本次业务处理的 maxTokens 参数。
+     * @param tenantId 检索所属租户，只查该租户的事件
+     * @param namespace 记忆命名空间，只查该命名空间
+     * @param subjectType 主体类型（如 USER、STUDENT）；为空表示不限类型
+     * @param subjectId 主体标识；同时作为请求方标识参与可读性判定，
+     *                  为空时默认访问策略下无事件可读
+     * @param text 查询文本，用于语义召回与关键词命中，不能为空
+     * @param graphTypes 允许扩展的关系图类型；为空默认 TEMPORAL、SEMANTIC、CAUSAL、ENTITY 全选
+     * @param from 发生时间下界（含）；为 null 表示不限
+     * @param to 发生时间上界（含）；为 null 表示不限
+     * @param maxDepth 图扩展最大跳数；非正取 2，上限 8
+     * @param maxNodes 最多返回的节点数；非正取 20，上限 200
+     * @param maxTokens 返回内容的 token 预算；非正取 2000，上限 16000
      */
     public MemoryQuery(
             TenantId tenantId,

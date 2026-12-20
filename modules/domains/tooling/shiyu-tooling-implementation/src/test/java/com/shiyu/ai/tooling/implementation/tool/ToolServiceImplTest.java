@@ -10,7 +10,7 @@ import java.lang.reflect.Field;
 import java.util.Map;
 
 /**
- * 验证 工具 Service Impl 相关功能、边界条件、异常路径和协作行为。
+ * 验证工具服务：未知工具即使图内正常调用也需审批、描述符注册表是单一事实源、名称与未知工具校验、内置工具执行与必填参数、算术求值含错误、可选默认值与随机边界归一化、无执行器时如实报告。
  */
 class ToolServiceImplTest {
     private ToolServiceImpl service;

@@ -24,7 +24,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * 验证 生成 Runner 事件 相关功能、边界条件、异常路径和协作行为。
+ * 验证 GenerationRunner 事件投影：全部 provider 事件投影并更新用量、取消后忽略事件、provider 失败映射、终态落库与 CAS 丢失处理、用量缺失时用持久化值。
  */
 class GenerationRunnerEventTest {
     @Test

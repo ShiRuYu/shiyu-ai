@@ -15,7 +15,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /**
- * 处理 Sa Token Exception 相关事件或请求，并推进后续业务流程。
+ * Sa-Token 鉴权异常的统一翻译（优先级仅次于最高）：未登录/令牌失效按原因给出具体文案并
+ * 返回 UNAUTHORIZED，权限或角色不足返回 FORBIDDEN；日志只记类型与文案长度，不记令牌内容。
  */
 @Slf4j
 @Order(Ordered.HIGHEST_PRECEDENCE + 1)

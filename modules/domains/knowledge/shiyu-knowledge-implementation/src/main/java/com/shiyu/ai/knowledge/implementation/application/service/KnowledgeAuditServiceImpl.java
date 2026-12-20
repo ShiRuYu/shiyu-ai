@@ -15,26 +15,27 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 /**
- * 提供 知识 Audit 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 审计日志实现：把知识域变更动作（资源、动作、JSON 详情）按租户落库，并提供分页查询；不做空间权限校
+ * 验，由调用方保证。
  */
 @Service
 @RequiredArgsConstructor
 public class KnowledgeAuditServiceImpl implements KnowledgeAuditService {
 
     /**
-     * 仓储，表示当前对象中的对应属性。
+     * 审计日志仓储，插入与分页查询。
      */
     private final KnowledgeRecordRepository repository;
 
     /**
-     * 执行 知识 Audit 相关业务操作，并维护必要的状态和协作关系。
+     * 校验操作者含租户与用户后，组装审计记录（detail 转 JSON、状态置启用）并插入。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param spaceId 用于定位space的标识。
-     * @param resourceType 用于完成本次业务处理的 resourceType 参数。
-     * @param resourceId 用于定位resource的标识。
-     * @param action 用于完成本次业务处理的 action 参数。
-     * @param detail 用于完成本次业务处理的 detail 参数。
+     * @param actor 操作者上下文，提供租户标识
+     * @param spaceId 知识空间标识，动作发生的空间，可为空
+     * @param resourceType 资源类型代码，如 DOCUMENT、SPACE
+     * @param resourceId 资源标识
+     * @param action 动作代码，如 CREATE、PUBLISH、DELETE
+     * @param detail 动作详情对象，序列化为 JSON 保存，为空时存空
      */
     @Override
     public void record(
@@ -58,13 +59,13 @@ public class KnowledgeAuditServiceImpl implements KnowledgeAuditService {
     }
 
     /**
-     * 查询 知识 Audit 相关业务数据，并返回处理结果。
+     * 校验操作者后按租户分页查审计日志，可按空间过滤，结果转响应对象。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param pageNum 用于完成本次业务处理的 pageNum 参数。
-     * @param pageSize 每页返回的数据数量。
-     * @param spaceId 用于定位space的标识。
-     * @return 返回 知识 Audit 相关操作生成的结果数据。
+     * @param actor 操作者上下文，限定查询租户
+     * @param pageNum 页码，从 1 开始
+     * @param pageSize 每页条数
+     * @param spaceId 知识空间标识过滤条件，为空时查全租户
+     * @return 当前页审计日志与总条数
      */
     @Override
     public PageData<KnowledgeAuditResponse> page(

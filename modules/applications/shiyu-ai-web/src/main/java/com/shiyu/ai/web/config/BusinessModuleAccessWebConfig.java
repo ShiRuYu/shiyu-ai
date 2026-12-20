@@ -9,7 +9,8 @@ import org.springframework.context.annotation.Bean;
 import java.util.List;
 
 /**
- * 定义 Business Module Access Web 基础设施或应用能力的配置项及装配规则。
+ * 装配 BusinessModuleAccessInterceptor Bean：把进程内已装配的业务模块描述与 IAM 租户授权
+ * 契约注入拦截器；拦截器的注册路径与顺序由 SaInterceptorConfig 统一处理。
  */
 @AutoConfiguration
 public class BusinessModuleAccessWebConfig {

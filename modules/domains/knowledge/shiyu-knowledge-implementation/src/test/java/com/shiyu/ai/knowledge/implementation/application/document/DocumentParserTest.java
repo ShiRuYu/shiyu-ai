@@ -27,7 +27,7 @@ import org.junit.jupiter.api.Test;
 import java.io.ByteArrayOutputStream;
 
 /**
- * 验证 文档 Parser 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖 HTML、Markdown、纯文本及真实 PDF 与 Word 字节的解析和标题提取，并验证空输入、损坏文件与 front matter 边界。
  */
 class DocumentParserTest {
 

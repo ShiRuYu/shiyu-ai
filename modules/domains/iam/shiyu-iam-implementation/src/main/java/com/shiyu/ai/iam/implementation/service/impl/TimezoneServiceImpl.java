@@ -17,7 +17,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 提供 Timezone 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 用户时区偏好服务：可选时区来自 {@link TimezoneEnum}，个人选择存放在用户 extInfo JSON 的 {@code timezone}
+ * 字段，未设置时默认上海时区。
  */
 @Service
 public class TimezoneServiceImpl implements TimezoneService {
@@ -27,18 +28,18 @@ public class TimezoneServiceImpl implements TimezoneService {
     private final UserRepository userRepository;
 
     /**
-     * 执行 Timezone 相关业务操作，并维护必要的状态和协作关系。
+     * 注入用户仓储，用于读写用户 extInfo 中的时区偏好。
      *
-     * @param userRepository 用于完成本次业务处理的 userRepository 参数。
+     * @param userRepository 用户账号仓储
      */
     public TimezoneServiceImpl(UserRepository userRepository) {
         this.userRepository = userRepository;
     }
 
     /**
-     * 查询 Timezone 相关业务数据，并返回处理结果。
+     * 列出全部可选时区，将 {@link TimezoneEnum} 逐项转为展示标签与取值。
      *
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @return 时区选项列表（label 为展示名，value 为时区标识）
      */
     @Override
     public List<TimezoneOptionVO> getTimezoneOptions() {
@@ -53,10 +54,10 @@ public class TimezoneServiceImpl implements TimezoneService {
     }
 
     /**
-     * 查询 Timezone 相关业务数据，并返回处理结果。
+     * 读取当前用户的时区偏好（extInfo 的 {@code timezone} 字段）。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @return 返回 Timezone 相关操作生成的结果数据。
+     * @param actor 当前操作者上下文，以其用户 ID 定位账号；为空时抛 {@link IllegalArgumentException}
+     * @return 已设置的时区标识；用户不存在、extInfo 为空或未设置时返回默认上海时区
      */
     @Override
     public String getTimezone(ActorContext actor) {
@@ -75,11 +76,11 @@ public class TimezoneServiceImpl implements TimezoneService {
     }
 
     /**
-     * 更新或设置 Timezone 相关业务数据，并返回处理结果。
+     * 设置当前用户的时区偏好：先校验时区在 {@link TimezoneEnum} 内，再合并写入 extInfo（保留其中其他字段）并更新用户。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @return 返回本次条件判断是否成立。
+     * @param actor 当前操作者上下文，以其用户 ID 定位账号；为空时抛 {@link IllegalArgumentException}
+     * @param request 待设置的时区标识
+     * @return 更新成功返回 {@code true}；请求为空、时区不合法或用户不存在时返回 {@code false}
      */
     @Override
     public boolean setTimezone(ActorContext actor, SetTimezoneRequest request) {

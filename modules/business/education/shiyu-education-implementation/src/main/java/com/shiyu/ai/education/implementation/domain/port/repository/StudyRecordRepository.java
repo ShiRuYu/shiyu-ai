@@ -6,16 +6,16 @@ import com.shiyu.ai.kernel.context.TenantId;
 import java.util.List;
 
 /**
- * 负责 Study Record 的持久化查询、保存和删除，并维护数据访问边界。
+ * 学习记录的存取端口：按学生或知识点回溯记录（最新在前）、
+ * 练习提交的幂等查询与能力分析抢占，以及新增记录。
  */
 public interface StudyRecordRepository {
     /**
-     * 根据条件查询并返回所需数据。
+     * 列出该学生的全部学习记录，按产生时间倒序。
      *
-     * @param tenantId 租户标识。
-     * @param studentId 学生标识。
-     *
-     * @return 符合条件的结果集合。
+     * @param tenantId 学习记录所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param studentId 学生。
+     * @return 记录列表；无记录时返回空列表。
      */
     List<StudyRecordBO> selectByStudent(TenantId tenantId, Long studentId);
 
@@ -29,23 +29,31 @@ public interface StudyRecordRepository {
     int claimAnalysis(TenantId tenantId, Long studentId, Long id);
 
     /**
-     * 根据条件查询并返回所需数据。
+     * 列出该学生对某知识点的学习记录，按产生时间倒序。
      *
-     * @param tenantId 租户标识。
-     * @param studentId 学生标识。
-     * @param knowledgeId 知识点标识。
-     *
-     * @return 符合条件的结果集合。
+     * @param tenantId 学习记录所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param studentId 学生。
+     * @param knowledgeId 知识点。
+     * @return 记录列表；该知识点无记录时返回空列表。
      */
     List<StudyRecordBO> selectByStudentAndKnowledge(
             TenantId tenantId, Long studentId, Long knowledgeId);
 
     /**
-     * 创建或保存 Study Record 相关业务数据，并返回处理结果。
+     * 新增一条学习记录记录，租户以 tenantId 为准写入。成功后把数据库生成的主键回填到 record.id；影响 0 行时抛 IllegalStateException。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param record 用于完成本次业务处理的 record 参数。
-     * @return 返回 Study Record 相关操作生成的结果数据。
+     * @param tenantId 学习记录所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param record 待新增的学习记录，主键无需预填。
+     * @return 影响行数，正常为 1。
      */
     int insert(TenantId tenantId, StudyRecordBO record);
+
+    /**
+     * 判断该租户内是否存在带此幂等键的学习记录，供删除课程前核查开课标记等历史引用。
+     *
+     * @param tenantId 学习记录所属租户，只核查该租户内的记录。
+     * @param key 幂等键，如开课标记 {@code course-start:<courseId>}。
+     * @return 存在带此键的未删记录时为 true。
+     */
+    boolean existsBySubmissionKey(TenantId tenantId, String key);
 }

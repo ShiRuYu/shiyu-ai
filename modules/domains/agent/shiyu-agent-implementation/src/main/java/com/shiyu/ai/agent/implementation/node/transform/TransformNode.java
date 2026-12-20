@@ -16,7 +16,9 @@ import lombok.extern.slf4j.Slf4j;
 import java.util.Map;
 
 /**
- * 执行 Transform 相关流程节点的输入处理和状态转移。
+ * 数据转换节点：按 input、data、content、text、query 的优先级取首个非空上游值，
+ * 按转换类型做大小写、去空白、JSON 与 Map 互转或 {input} 模板替换，
+ * 结果写入 TRANSFORMED_DATA，字符串结果同时写入 MESSAGES。
  *
  * @author shiyu-ai
  */
@@ -25,9 +27,7 @@ import java.util.Map;
 @Slf4j
 public class TransformNode extends BaseNode {
 
-    /**
-     * 配置，表示当前对象中的对应属性。
-     */
+    /** 节点配置，提供默认转换类型与模板；为空时构造器补默认值。 */
     private TransformConfig config;
 
     /** 备选的输入字段键，按优先级从高到低排列 */
@@ -56,9 +56,7 @@ public class TransformNode extends BaseNode {
         return new Builder();
     }
 
-    /**
-     * 构建 Builder 相关的对象、流程或运行时配置。
-     */
+    /** TransformNode 的构建器，仅需可选的节点配置。 */
     public static class Builder {
         private TransformConfig config;
 
@@ -84,10 +82,14 @@ public class TransformNode extends BaseNode {
     }
 
     /**
-     * 执行 Transform 相关业务数据，并返回处理结果。
+     * 取上游文本并按转换类型转换：UPPERCASE、LOWERCASE、TRIM、JSON_TO_MAP、
+     * MAP_TO_JSON 或 TEMPLATE。
      *
-     * @param input 用于完成本次业务处理的 input 参数。
-     * @return 返回 Transform 相关操作生成的结果数据。
+     * <p>转换类型优先取 input 的 transformType、缺省用配置；类型为空或未知时原样返回输入，
+     * JSON 解析失败时内部返回空 Map，均不算节点失败。其它异常收敛为失败输出。
+     *
+     * @param input 上游输出，含待转换文本及可选的 transformType
+     * @return 成功时 data 含 TRANSFORMED_DATA，字符串结果另含 MESSAGES；异常时为失败输出
      */
     @Override
     protected NodeOutput doExecute(NodeInput input) throws Exception {
@@ -207,9 +209,9 @@ public class TransformNode extends BaseNode {
     }
 
     /**
-     * 查询 Transform 相关业务数据，并返回处理结果。
+     * 声明 input、data、content 三种前序输入与转换类型配置。
      *
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @return 输入参数声明列表
      */
     @Override
     public java.util.List<NodeInputParam> getRequiredInputs() {

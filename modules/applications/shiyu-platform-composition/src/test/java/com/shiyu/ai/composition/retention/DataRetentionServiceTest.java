@@ -29,7 +29,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * 验证 Data Retention Service 相关功能、边界条件、异常路径和协作行为。
+ * 验证数据保留清理：全部删除单事务、单表失败不中止其余、只删过期运维记录、不引用已退役的记忆表。
  */
 class DataRetentionServiceTest {
 

@@ -32,7 +32,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 处理 知识 Point 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 知识点端点：空间内分页、详情、图谱邻居、创建、更新与删除。
+ * 读取要求 knowledge:list，创建要求 knowledge:create，更新要求 knowledge:edit，删除要求 knowledge:delete；
+ * 服务层另按空间角色 VIEWER/EDITOR 校验。
  */
 @RestController
 @RequestMapping("/api/knowledge")
@@ -41,15 +43,20 @@ import org.springframework.web.bind.annotation.RestController;
 public class KnowledgePointController {
 
     /**
-     * 服务，表示当前对象中的对应属性。
+     * 知识点的查询、图谱组装与增删改服务。
      */
     private final KnowledgePointService service;
 
     /**
-     * 查询 知识 Point 相关业务数据，并返回处理结果。
+     * 按空间分页列出知识点，可按关键词与分类过滤；需该空间 VIEWER，pageSize 上限 100。
      *
-     * @param points 用于完成本次业务处理的 points 参数。
-     * @return 返回 知识 Point 相关操作生成的结果数据。
+     * @param spaceId 知识空间 ID
+     * @param pageNum 页码，从 1 开始，缺省 1
+     * @param pageSize 每页条数，缺省 20，上限截断为 100
+     * @param keyword 名称/编码等关键词，为空时不过滤
+     * @param category 分类，为空时不过滤
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 知识点视图分页
      */
     @SaCheckPermission("knowledge:list")
     @GetMapping("/spaces/{spaceId}/points")
@@ -69,10 +76,11 @@ public class KnowledgePointController {
     }
 
     /**
-     * 查询 知识 Point 相关业务数据，并返回处理结果。
+     * 按 ID 读取知识点详情；需其所在空间 VIEWER。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 知识 Point 相关操作生成的结果数据。
+     * @param id 知识点 ID
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 知识点视图
      */
     @SaCheckPermission("knowledge:list")
     @GetMapping("/points/{id}")
@@ -87,10 +95,11 @@ public class KnowledgePointController {
     }
 
     /**
-     * 执行 知识 Point 相关业务数据，并返回处理结果。
+     * 组装知识点的图谱邻居：自身加上直接前置、后续与相关知识点。
      *
-     * @param graph 用于完成本次业务处理的 graph 参数。
-     * @return 返回 知识 Point 相关操作生成的结果数据。
+     * @param id 知识点 ID
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 图谱响应，含中心知识点与三类邻居列表
      */
     @SaCheckPermission("knowledge:list")
     @GetMapping("/points/{id}/graph")
@@ -105,10 +114,12 @@ public class KnowledgePointController {
     }
 
     /**
-     * 创建或保存 知识 Point 相关业务数据，并返回处理结果。
+     * 在指定空间新建知识点；空间内编码不得重复，需该空间 EDITOR。
      *
-     * @param points 用于完成本次业务处理的 points 参数。
-     * @return 返回 知识 Point 相关操作生成的结果数据。
+     * @param spaceId 知识空间 ID
+     * @param request 编码、名称、描述、难度等级、分类与标签
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 新建的知识点视图
      */
     @PostMapping("/spaces/{spaceId}/points")
     @SaCheckPermission("knowledge:create")
@@ -124,10 +135,12 @@ public class KnowledgePointController {
     }
 
     /**
-     * 更新或设置 知识 Point 相关业务数据，并返回处理结果。
+     * 按非空字段更新知识点的名称、描述、难度、分类与标签，未传字段保持不变；需其所在空间 EDITOR。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 知识 Point 相关操作生成的结果数据。
+     * @param id 知识点 ID
+     * @param request 要更新的字段，空字段不生效
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 更新后的知识点视图
      */
     @PutMapping("/points/{id}")
     @SaCheckPermission("knowledge:edit")
@@ -143,10 +156,11 @@ public class KnowledgePointController {
     }
 
     /**
-     * 删除或移除 知识 Point 相关业务数据，并返回处理结果。
+     * 删除知识点，并同步移除其图谱节点、全部知识关系与文档关联；需其所在空间 EDITOR。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 知识 Point 相关操作生成的结果数据。
+     * @param id 知识点 ID
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 空结果，成功即表示操作完成
      */
     @DeleteMapping("/points/{id}")
     @SaCheckPermission("knowledge:delete")

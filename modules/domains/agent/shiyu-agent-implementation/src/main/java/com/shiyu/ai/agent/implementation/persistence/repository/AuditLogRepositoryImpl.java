@@ -12,14 +12,15 @@ import jakarta.annotation.Resource;
 import org.springframework.stereotype.Component;
 
 /**
- * 负责 Audit Log 的持久化查询、保存和删除，并维护数据访问边界。
+ * observation_audit_log 表仓储，只写不读：insert 追加一条审计记录。
+ * 写入前经 TenantScope.requireMatches 校验租户上下文一致，记录为 null 或 userId 非正数时抛 IllegalArgumentException，并强制以传入 tenantId 覆写后 insertSelective。
  */
 @Component
 public class AuditLogRepositoryImpl
         implements com.shiyu.ai.agent.implementation.port.repository.AuditLogRepository {
 
     /**
-     * auditLogMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * observation_audit_log 表 Mapper，审计行追加写入经此执行。
      */
     @Resource private AuditLogMapper auditLogMapper;
 

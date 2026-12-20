@@ -14,7 +14,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 承载 Xss Filter 所属 Web 能力的请求适配和边界处理。
+ * XSS 过滤入口：除配置排除的路径外，把每个请求套上
+ * {@link XssHttpServletRequestWrapper}，使参数、请求头与 JSON 请求体在被读取时
+ * 先去除 HTML 标签。不按请求方法放行，GET 查询参数同样过滤。
  */
 public class XssFilter implements Filter {
 
@@ -23,9 +25,9 @@ public class XssFilter implements Filter {
     public List<String> excludes = new ArrayList<>();
 
     /**
-     * 执行 Xss Filter 相关业务操作，并维护必要的状态和协作关系。
+     * 读取初始化参数 {@code excludes}（逗号分隔的 Ant 路径模式）作为免过滤路径清单。
      *
-     * @param filterConfig 用于完成本次业务处理的 filterConfig 参数。
+     * @param filterConfig 容器传入的过滤器配置
      */
     @Override
     public void init(FilterConfig filterConfig) throws ServletException {
@@ -39,11 +41,11 @@ public class XssFilter implements Filter {
     }
 
     /**
-     * 执行 Xss Filter 相关业务操作，并维护必要的状态和协作关系。
+     * 请求路径命中排除清单时原样放行；否则包装为 XSS 过滤请求后放行。
      *
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @param response 用于完成本次业务处理的 response 参数。
-     * @param chain 用于完成本次业务处理的 chain 参数。
+     * @param request 当前请求（须为 HTTP 请求）
+     * @param response 当前响应
+     * @param chain 过滤器链
      */
     @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
@@ -70,9 +72,7 @@ public class XssFilter implements Filter {
         return excludes.stream().anyMatch(pattern -> pathMatcher.match(pattern, url));
     }
 
-    /**
-     * 执行 Xss Filter 相关业务操作，并维护必要的状态和协作关系。
-     */
+    /** 无资源需要释放，空实现。 */
     @Override
     public void destroy() {}
 }

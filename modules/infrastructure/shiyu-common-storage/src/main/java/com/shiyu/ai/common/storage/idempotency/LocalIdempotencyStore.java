@@ -6,18 +6,19 @@ import java.time.Duration;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 管理 Local Idempotency 相关的运行时状态、注册信息或临时数据。
+ * 进程内幂等键存储：ConcurrentHashMap 保存 nanoTime 过期点，过期键在访问时惰性清理；仅单实例防重。
  */
 public final class LocalIdempotencyStore implements IdempotencyStore {
 
     private final ConcurrentHashMap<String, Long> keys = new ConcurrentHashMap<>();
 
     /**
-     * 执行 Local Idempotency 相关业务数据，并返回处理结果。
+     * 原子占用幂等键：无记录或已过期才写入新过期点。key 空或 ttl 非正直接返回 false。
      *
-     * @param key 用于定位或筛选目标业务对象的业务值。
-     * @param ttl 用于完成本次业务处理的 ttl 参数。
-     * @return 返回本次条件判断是否成立。
+     * @param key 幂等键
+     * @param ttl 占用有效期
+     *
+     * @return 本次占用成功返回 true
      */
     @Override
     public boolean putIfAbsent(String key, Duration ttl) {
@@ -34,10 +35,10 @@ public final class LocalIdempotencyStore implements IdempotencyStore {
     }
 
     /**
-     * 执行 Local Idempotency 相关业务数据，并返回处理结果。
+     * 判断键是否未过期；已过期则顺手移除并返回 false。
      *
-     * @param key 用于定位或筛选目标业务对象的业务值。
-     * @return 返回本次条件判断是否成立。
+     * @param key 幂等键
+     * @return 存在且未过期返回 true
      */
     @Override
     public boolean contains(String key) {

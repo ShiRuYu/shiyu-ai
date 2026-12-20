@@ -6,19 +6,17 @@ import org.slf4j.LoggerFactory;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * 实现 Context Aware Runnable 相关的业务处理、协作逻辑或基础设施能力。
+ * 带身份快照的 {@link Runnable}：构造时在当前（提交）线程捕获租户/用户快照，
+ * {@link #run()} 时在执行线程安装该快照再跑委托任务，结束后还原执行线程原有身份，
+ * 防止池化线程上身份串户；任务异常先记日志再原样抛出。
  */
 public class ContextAwareRunnable implements Runnable {
 
     private static final Logger logger = LoggerFactory.getLogger(ContextAwareRunnable.class);
 
-    /**
-     * delegate 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 被包装的原始任务。 */
     private final Runnable delegate;
-    /**
-     * contextSnapshot 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 构造时捕获的提交线程身份快照。 */
     private final TaskContext contextSnapshot;
 
     /**
@@ -31,9 +29,7 @@ public class ContextAwareRunnable implements Runnable {
         this.contextSnapshot = TaskContext.capture();
     }
 
-    /**
-     * {@code run} 执行当前模块定义的业务流程。
-     */
+    /** 安装捕获的身份快照后执行委托任务；异常记日志后原样抛出，身份始终还原。 */
     @Override
     public void run() {
         try {

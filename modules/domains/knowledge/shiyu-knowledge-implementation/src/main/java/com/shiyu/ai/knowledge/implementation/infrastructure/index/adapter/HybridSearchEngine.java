@@ -381,27 +381,27 @@ final class HybridSearchEngine {
     private static final class MutableHit {
         private final Long chunkId;
         /**
-         * documentId 属性，保存当前对象中的业务数据或协作依赖。
+         * 命中切片所属文档标识，全文命中时写入。
          */
         private Long documentId;
         /**
-         * highlight 属性，保存当前对象中的业务数据或协作依赖。
+         * 全文检索的高亮片段，无全文命中时为空。
          */
         private String highlight;
         /**
-         * bm25 属性，保存当前对象中的业务数据或协作依赖。
+         * 全文检索 BM25 分数，无全文命中时为 0。
          */
         private double bm25;
         /**
-         * 向量，表示当前对象中的对应属性。
+         * 向量相似度分数，无向量命中时为 0。
          */
         private double vector;
         /**
-         * rrf 属性，保存当前对象中的业务数据或协作依赖。
+         * RRF 融合分，两路按名次累加，融合排序以此为准。
          */
         private double rrf;
         /**
-         * rerank 属性，保存当前对象中的业务数据或协作依赖。
+         * 重排后的归一化位置分，未重排时为 0。
          */
         private double rerank;
 

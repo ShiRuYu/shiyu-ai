@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * 处理 认证 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 认证端点，前缀 {@code /api/iam/auth}：登录、注册、验证码登录、发送邮箱/短信验证码、忘记密码、刷新令牌与登出，以及当前角色/租户切换、当前用户权限码与可访问租户列表查询。登录、注册和发送验证码受客户端 IP 频率限制；切换与查询类端点依赖当前登录上下文。
  */
 @Slf4j
 @Tag(name = "Auth", description = "Auth")
@@ -37,29 +37,29 @@ import java.util.List;
 public class AuthController {
 
     /**
-     * authService 属性，保存当前对象中的业务数据或协作依赖。
+     * 认证服务门面，委托各认证/身份/会话用例。
      */
     private final AuthService authService;
     /**
-     * 用户服务，表示当前对象中的对应属性。
+     * 用户服务，用户 CRUD、密码与角色绑定。
      */
     private final UserService userService;
     /**
-     * loginRateLimiter 属性，保存当前对象中的业务数据或协作依赖。
+     * 登录限流器，按账号/IP 限制登录尝试频率。
      */
     private final LoginRateLimiter loginRateLimiter;
     /**
-     * knowledgeSpaceService 属性，保存当前对象中的业务数据或协作依赖。
+     * 知识库租户开通端口，新租户创建时初始化默认知识空间。
      */
     private final KnowledgeTenantProvisioning knowledgeSpaceService;
 
     /**
-     * 执行 认证 相关业务操作，并维护必要的状态和协作关系。
+     * 注入认证与用户服务、登录限流器，以及知识库租户初始化组件（登录或切换租户/角色成功后初始化该租户的默认空间）。
      *
-     * @param authService 用于完成本次业务处理的 authService 参数。
-     * @param userService 用于完成本次业务处理的 userService 参数。
-     * @param loginRateLimiter 用于完成本次业务处理的 loginRateLimiter 参数。
-     * @param knowledgeSpaceService 用于完成本次业务处理的 knowledgeSpaceService 参数。
+     * @param authService 登录、注册、验证码、令牌与上下文切换服务
+     * @param userService 拼装切换后当前用户详情
+     * @param loginRateLimiter 按客户端 IP 限制登录、注册与发送验证码频率
+     * @param knowledgeSpaceService 初始化租户在知识库中的默认空间
      */
     public AuthController(
             AuthService authService,
@@ -278,7 +278,9 @@ public class AuthController {
             @Valid @RequestBody SwitchRoleRequest request) {
         log.info("收到切换角色请求");
         long userId = ActorContextHttpAdapter.userId();
-        boolean success = authService.switchCurrentRole(userId, request.getRoleId());
+        boolean success =
+                authService.switchCurrentRole(
+                        ActorContextHttpAdapter.currentActor(), request.getRoleId());
         if (!success) return Result.fail("切换角色失败");
         knowledgeSpaceService.initializeTenantDefaults(
                 new TenantId(ActorContextHttpAdapter.tenantId()));
@@ -294,7 +296,8 @@ public class AuthController {
         long userId = ActorContextHttpAdapter.userId();
         TenantId tenantId =
                 request.getTenantId() == null ? null : new TenantId(request.getTenantId());
-        boolean success = authService.switchCurrentTenant(userId, tenantId);
+        boolean success =
+                authService.switchCurrentTenant(ActorContextHttpAdapter.currentActor(), tenantId);
         if (success) {
             knowledgeSpaceService.initializeTenantDefaults(
                     new TenantId(ActorContextHttpAdapter.tenantId()));

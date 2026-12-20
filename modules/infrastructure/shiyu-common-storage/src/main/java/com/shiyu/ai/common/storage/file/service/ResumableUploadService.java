@@ -38,53 +38,54 @@ import java.util.Properties;
 import java.util.UUID;
 
 /**
- * 提供 Resumable Upload 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 断点续传分片上传服务：5MB 分片落本地 .chunks/{sessionId}/part-{index}（仅 local 后端），会话 24 小时过期；持久化模式会话/分片进度以 DB 为准（title 存本地附属文件），非持久化以本地 metadata.properties 为准。合并后校验大小与 SHA-256、过安全扫描、写入对象存储并交业务 handler 登记。
  */
 @Service
 @RequiredArgsConstructor
 public class ResumableUploadService {
 
     /**
-     * 大小，表示当前对象中的对应属性。
+     * 分片大小 5MB，客户端按此切分。
      */
     public static final int CHUNK_SIZE = 5 * 1024 * 1024;
     /**
-     * 大小，表示当前对象中的对应属性。
+     * 单文件上限 200MB。
      */
     private static final long MAX_FILE_SIZE = 200L * 1024 * 1024;
     /**
-     * 匹配模式，表示当前对象中的对应属性。
+     * 会话 id 合法字符集（字母/数字/连字符，16-64 位），防路径穿越。
      */
     private static final String ID_PATTERN = "[A-Za-z0-9-]{16,64}";
 
     /**
-     * storageProperties 属性，保存当前对象中的业务数据或协作依赖。
+     * 存储配置，取本地路径定位 .chunks 目录并判断是否 local 后端。
      */
     private final StorageProperties storageProperties;
     /**
-     * objectStorage 属性，保存当前对象中的业务数据或协作依赖。
+     * 合并后文件写入的对象存储。
      */
     private final ObjectStorage objectStorage;
     /**
-     * securityScanner 属性，保存当前对象中的业务数据或协作依赖。
+     * 合并后整文件安全扫描。
      */
     private final ContentSecurityScanner securityScanner;
     /**
-     * uploadHandler 属性，保存当前对象中的业务数据或协作依赖。
+     * 业务接入：鉴权、命名空间、合并后登记。
      */
     private final ResumableUploadHandler uploadHandler;
     /**
-     * 元数据存储，表示当前对象中的对应属性。
+     * 会话/分片元数据仓储；Noop 时走本地 properties。
      */
     private final StorageMetadataStore metadataStore;
 
     /**
-     * 执行 Resumable Upload 相关业务数据，并返回处理结果。
+     * 创建上传会话：校验文件名与大小（1B-200MB）、业务鉴权，生成 UUID 会话 id 与分片目录，会话 24 小时过期；持久化模式写 DB 会话行+title 附属文件（附属写失败回滚会话行），否则写本地 metadata.properties。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param spaceId 用于定位space的标识。
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @return 返回 Resumable Upload 相关操作生成的结果数据。
+     * @param actor 上传者
+     * @param spaceId 目标空间 id，可为 null
+     *
+     * @param request 文件名/类型/大小/期望 SHA-256/标题
+     * @return 会话信息（已传分片为空）
      */
     public UploadSession begin(
             ResumableUploadHandler.UploadActor actor, Long spaceId, BeginRequest request) {
@@ -166,11 +167,12 @@ public class ResumableUploadService {
     }
 
     /**
-     * 执行 Resumable Upload 相关业务数据，并返回处理结果。
+     * 查会话进度：校验租户归属（非持久化模式另做空间授权），返回已传分片序号供续传跳过。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 Resumable Upload 相关操作生成的结果数据。
+     * @param actor 上传者
+     * @param id 会话 id
+     *
+     * @return 会话信息含已传分片
      */
     public UploadSession status(ResumableUploadHandler.UploadActor actor, String id) {
         SessionState state = loadSession(actor, id);
@@ -181,14 +183,16 @@ public class ResumableUploadService {
     }
 
     /**
-     * 执行 Resumable Upload 相关业务数据，并返回处理结果。
+     * 保存一个分片：校验空间授权、序号/总数与分片大小（1B-5MB），写入 part-{index}（同序号覆盖，支持重传），持久化模式同步记录分片校验和。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
-     * @param index 用于完成本次业务处理的 index 参数。
-     * @param totalChunks 用于完成本次业务处理的 totalChunks 参数。
-     * @param bytes 用于完成本次业务处理的 bytes 参数。
-     * @return 返回 Resumable Upload 相关操作生成的结果数据。
+     * @param actor 上传者
+     * @param id 会话 id
+     *
+     * @param index 分片序号（0 起）
+     * @param totalChunks 客户端声明总分片数，须与会话一致
+     *
+     * @param bytes 分片字节
+     * @return 更新后的会话进度
      */
     public UploadSession writeChunk(
             ResumableUploadHandler.UploadActor actor,
@@ -221,11 +225,12 @@ public class ResumableUploadService {
     }
 
     /**
-     * 执行 Resumable Upload 相关业务数据，并返回处理结果。
+     * 合并完成上传：分片齐全后按序合并，校验总大小、期望 SHA-256（如有）与安全扫描，写入对象存储后交 handler 登记；登记判重则删刚写入对象，登记失败删对象并置会话 FAILED；成功置 COMPLETED 并清理分片目录。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 Resumable Upload 相关操作生成的结果数据。
+     * @param actor 上传者
+     * @param id 会话 id
+     *
+     * @return 业务登记结果
      */
     public ResumableUploadHandler.RegistrationResult complete(
             ResumableUploadHandler.UploadActor actor, String id) {
@@ -310,10 +315,10 @@ public class ResumableUploadService {
     }
 
     /**
-     * 校验或判断 Resumable Upload 相关业务操作，并维护必要的状态和协作关系。
+     * 取消上传：持久化模式置会话 CANCELLED（非持久化模式先做空间授权），随后删除分片目录。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
+     * @param actor 上传者
+     * @param id 会话 id
      */
     public void cancel(ResumableUploadHandler.UploadActor actor, String id) {
         SessionState state = loadSession(actor, id);
@@ -330,8 +335,7 @@ public class ResumableUploadService {
     }
 
     /**
-     * {@code cleanupExpiredSessions} 执行当前类型定义的业务操作。
-     * 定期清理过期的分片上传会话和临时文件。
+     * 定时清理过期会话（默认每小时，启动后 5 分钟首跑）：DB 中过期会话逐个切租户删临时目录与会话行；local 后端再扫 .chunks，删 expiresAt 已过期的目录，无 expiresAt 的孤儿目录按 metadata 修改时间超 7 天兜底删。
      */
    @Scheduled(
            fixedDelayString = "${shiyu.storage.upload.cleanup-interval-ms:3600000}",
@@ -614,7 +618,7 @@ public class ResumableUploadService {
     }
 
     /**
-     * 封装 Begin 相关的不可变数据及其字段约束。
+     * 创建会话请求：fileName 非空、size 1B-200MB（注解校验），checksum 为期望 SHA-256（可空、大小写不敏感），title 为空时登记回退文件名。
      */
     public record BeginRequest(
             @NotBlank(message = "文件名不能为空") String fileName,
@@ -626,7 +630,7 @@ public class ResumableUploadService {
             String title) {}
 
     /**
-     * 封装 Upload Session 相关的不可变数据及其字段约束。
+     * 会话进度视图：uploadedChunks 为已传分片序号，chunkSize 告知客户端切分大小。
      */
     public record UploadSession(
             String sessionId,

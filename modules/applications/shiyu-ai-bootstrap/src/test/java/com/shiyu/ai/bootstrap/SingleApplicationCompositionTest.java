@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 /**
- * 验证 Single Application Composition 相关功能、边界条件、异常路径和协作行为。
+ * 验证启动类是唯一应用入口：只扫描组合根、平台 bootstrap 不是第二个 SpringBootApplication、只有一个 main。
  */
 class SingleApplicationCompositionTest {
 

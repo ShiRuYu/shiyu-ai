@@ -55,57 +55,57 @@ import java.util.List;
 public class EnterpriseDocumentServiceImpl implements EnterpriseDocumentService {
 
     /**
-     * documentRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 文档仓储，分页查询与生命周期状态落库。
      */
     private final KnowledgeDocumentRepository documentRepository;
     /**
-     * spaceRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 空间仓储，读取审核/绑定模式判定发布路径。
      */
     private final KnowledgeSpaceRepository spaceRepository;
     private final KnowledgeDocumentVersionRepository versionRepository;
     private final KnowledgeRecordRepository recordRepository;
     /**
-     * spaceService 属性，保存当前对象中的业务数据或协作依赖。
+     * 空间服务，做 VIEWER/EDITOR/REVIEWER 权限校验。
      */
     private final KnowledgeSpaceService spaceService;
     /**
-     * 审计服务，表示当前对象中的对应属性。
+     * 审计服务，记录生命周期流转与删除动作。
      */
     private final KnowledgeAuditService auditService;
     /**
-     * documentRelationService 属性，保存当前对象中的业务数据或协作依赖。
+     * 文档关联服务，校验必绑知识点并在删除时清关系。
      */
     private final KnowledgeDocumentRelationService documentRelationService;
     /**
-     * ingestionService 属性，保存当前对象中的业务数据或协作依赖。
+     * 摄取服务，回滚时查/复制版本切片，删除时清切片。
      */
     private final DocumentIngestionService ingestionService;
     /**
-     * transactionTemplateExecutor 属性，保存当前对象中的业务数据或协作依赖。
+     * 编程式事务执行器，删除流程的事务边界。
      */
     private final TransactionTemplateExecutor transactionTemplateExecutor;
     /**
-     * storageMetadataStore 属性，保存当前对象中的业务数据或协作依赖。
+     * 存储元数据，物理对象删除后标记已删除。
      */
     private final StorageMetadataStore storageMetadataStore;
     /**
-     * objectStorage 属性，保存当前对象中的业务数据或协作依赖。
+     * 对象存储，事务外删除文档物理文件。
      */
     private final ObjectStorage objectStorage;
     /** 共享助手，提供文档校验、视图转换与索引重建入队。 */
     private final EnterpriseDocumentSupport support;
 
     /**
-     * 查询 Enterprise 文档 相关业务数据，并返回处理结果。
+     * 校验 VIEWER 权限后按标题关键字、生命周期与解析状态分页查空间内文档（标识倒序），逐条转视图。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param spaceId 用于定位space的标识。
-     * @param pageNum 用于完成本次业务处理的 pageNum 参数。
-     * @param pageSize 每页返回的数据数量。
-     * @param keyword 用于完成本次业务处理的 keyword 参数。
-     * @param lifecycleStatus 用于完成本次业务处理的 lifecycleStatus 参数。
-     * @param parseStatus 用于完成本次业务处理的 parseStatus 参数。
-     * @return 返回 Enterprise 文档 相关操作生成的结果数据。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param spaceId 知识空间标识，须有查看权限
+     * @param pageNum 页码，从 1 开始
+     * @param pageSize 每页条数
+     * @param keyword 标题模糊匹配关键字，为空时不过滤
+     * @param lifecycleStatus 生命周期状态编码，解析为枚举过滤，未知时不过滤
+     * @param parseStatus 解析状态编码，解析为枚举过滤，未知时不过滤
+     * @return 当前页文档视图与总条数
      */
     @Override
     public PageData<DocumentView> page(
@@ -132,11 +132,11 @@ public class EnterpriseDocumentServiceImpl implements EnterpriseDocumentService 
     }
 
     /**
-     * 查询 Enterprise 文档 相关业务数据，并返回处理结果。
+     * 先按租户定位文档，再校验其所属空间 VIEWER 权限，返回文档视图。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param documentId 用于定位document的标识。
-     * @return 返回 Enterprise 文档 相关操作生成的结果数据。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param documentId 文档标识，须属于操作者租户
+     * @return 文档当前视图
      */
     @Override
     public DocumentView get(ActorContext actor, Long documentId) {
@@ -147,11 +147,11 @@ public class EnterpriseDocumentServiceImpl implements EnterpriseDocumentService 
     }
 
     /**
-     * 执行 Enterprise 文档 相关业务数据，并返回处理结果。
+     * 校验所属空间 VIEWER 权限后，列出文档全部版本并逐条转版本视图。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param documentId 用于定位document的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param documentId 文档标识，须属于操作者租户
+     * @return 版本视图列表，无版本时为空列表
      */
     @Override
     public List<VersionView> versions(ActorContext actor, Long documentId) {
@@ -164,9 +164,13 @@ public class EnterpriseDocumentServiceImpl implements EnterpriseDocumentService 
     }
 
     /**
-     * 执行 Enterprise 文档 相关业务操作，并维护必要的状态和协作关系。
+     * 事务内走通用流转：EDITOR 把 DRAFT 文档提交为 REVIEWING，同步当前版本状态，写审核记录与审计日志
+     * 。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param documentId 文档标识，须属于操作者租户
+     * @param comment 提交备注，随审核记录与审计日志保存，可为空
+     * @return 流转后的文档视图
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -182,9 +186,13 @@ public class EnterpriseDocumentServiceImpl implements EnterpriseDocumentService 
     }
 
     /**
-     * 执行 Enterprise 文档 相关业务操作，并维护必要的状态和协作关系。
+     * 事务内审核通过：先校验必绑知识点要求，再由 REVIEWER 把 REVIEWING 文档发布为 PUBLISHED；解析非
+     * READY 时拒绝，发布后记发布时间、写审核与审计并触发索引重建。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param documentId 文档标识，须属于操作者租户
+     * @param comment 审核意见，随审核记录与审计日志保存，可为空
+     * @return 发布后的文档视图
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -202,9 +210,12 @@ public class EnterpriseDocumentServiceImpl implements EnterpriseDocumentService 
     }
 
     /**
-     * 执行 Enterprise 文档 相关业务操作，并维护必要的状态和协作关系。
+     * 事务内审核驳回：REVIEWER 把 REVIEWING 文档退回 DRAFT，同步当前版本状态，写审核记录与审计日志。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param documentId 文档标识，须属于操作者租户
+     * @param comment 驳回意见，随审核记录与审计日志保存，可为空
+     * @return 退回草稿后的文档视图
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -220,9 +231,13 @@ public class EnterpriseDocumentServiceImpl implements EnterpriseDocumentService 
     }
 
     /**
-     * 执行 Enterprise 文档 相关业务操作，并维护必要的状态和协作关系。
+     * 事务内直接发布：空间审核模式为 REQUIRED 时抛错要求走审核；必绑知识点未关联或解析非 READY 时拒
+     * 绝；EDITOR 把文档置 PUBLISHED（不校验原状态），记发布时间并触发索引重建。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param documentId 文档标识，须属于操作者租户
+     * @param comment 发布备注，随审核记录与审计日志保存，可为空
+     * @return 发布后的文档视图
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -246,9 +261,13 @@ public class EnterpriseDocumentServiceImpl implements EnterpriseDocumentService 
     }
 
     /**
-     * 执行 Enterprise 文档 相关业务操作，并维护必要的状态和协作关系。
+     * 事务内归档：EDITOR 把 PUBLISHED 文档置 ARCHIVED，同步当前版本状态，写审核与审计并触发索引重建
+     * 退出检索。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param documentId 文档标识，须属于操作者租户
+     * @param comment 归档备注，随审核记录与审计日志保存，可为空
+     * @return 归档后的文档视图
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -264,9 +283,13 @@ public class EnterpriseDocumentServiceImpl implements EnterpriseDocumentService 
     }
 
     /**
-     * 执行 Enterprise 文档 相关业务操作，并维护必要的状态和协作关系。
+     * 事务内回滚：EDITOR 权限下校验目标版本属于该文档、解析 READY 且有切片后，复制出新版本并复制切片
+     * 设为当前版本；原已发布且空间不强制审核时直接发布并重建索引，否则落草稿；全程写 ROLLBACK 审计。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param documentId 文档标识，须属于操作者租户
+     * @param versionId 回滚目标版本标识
+     * @return 回滚后的文档视图
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -321,10 +344,11 @@ public class EnterpriseDocumentServiceImpl implements EnterpriseDocumentService 
     }
 
     /**
-     * 删除或移除 Enterprise 文档 相关业务操作，并维护必要的状态和协作关系。
+     * 删除文档：先在编程式事务内校验 EDITOR 权限，清除知识点绑定与文档间关系、切片和文档记录，写审计
+     * 并触发索引重建；事务外再删物理对象，失败仅告警待一致性任务处理，成功则标记存储元数据已删除。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param documentId 用于定位document的标识。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param documentId 文档标识，须属于操作者租户
      */
     @Override
     public void delete(ActorContext actor, Long documentId) {
@@ -375,7 +399,7 @@ public class EnterpriseDocumentServiceImpl implements EnterpriseDocumentService 
     }
 
     /**
-     * 封装 Deletion 相关的不可变数据及其字段约束。
+     * 删除事务的回传上下文：租户、空间与待删物理对象键，供事务外清理使用。
      */
     private record DeletionContext(Long tenantId, Long spaceId, String objectKey) {}
 

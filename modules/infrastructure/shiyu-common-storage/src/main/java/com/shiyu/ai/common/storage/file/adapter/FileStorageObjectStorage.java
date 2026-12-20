@@ -17,26 +17,28 @@ import java.io.IOException;
 import java.io.InputStream;
 
 /**
- * 负责 文件 Storage Object 相关数据的存储或后台处理。
+ * ObjectStorage 适配器：把对象存储契约转发给 FileStorageManager，StoredFile/StorageObject 与 StoredObject/ReadableObject 字段一一映射。
  */
 @Component
 @RequiredArgsConstructor
 public class FileStorageObjectStorage implements ObjectStorage {
 
     /**
-     * storageManager 属性，保存当前对象中的业务数据或协作依赖。
+     * 文件存储管理器，实际执行上传/打开/删除。
      */
     private final FileStorageManager storageManager;
 
     /**
-     * 执行 文件 Storage Object 相关业务数据，并返回处理结果。
+     * 经管理器上传并映射为 StoredObject（provider 取文件 storageType）。
      *
-     * @param namespace 用于完成本次业务处理的 namespace 参数。
-     * @param originalName 用于完成本次业务处理的 originalName 参数。
-     * @param contentType 用于完成本次业务处理的 contentType 参数。
-     * @param size 每页返回的数据数量。
-     * @param inputStream 用于完成本次业务处理的 inputStream 参数。
-     * @return 返回 文件 Storage Object 相关操作生成的结果数据。
+     * @param namespace 命名空间
+     * @param originalName 原始文件名
+     *
+     * @param contentType MIME 类型
+     * @param size 内容字节数
+     *
+     * @param inputStream 内容流
+     * @return 已存对象信息
      */
     @Override
     public StoredObject put(
@@ -53,10 +55,10 @@ public class FileStorageObjectStorage implements ObjectStorage {
     }
 
     /**
-     * 创建或保存 文件 Storage Object 相关业务数据，并返回处理结果。
+     * 经管理器打开对象并映射为 ReadableObject，调用方须关闭。
      *
-     * @param objectKey 用于完成本次业务处理的 objectKey 参数。
-     * @return 返回 文件 Storage Object 相关操作生成的结果数据。
+     * @param objectKey 对象键
+     * @return 可读对象
      */
     @Override
     public ReadableObject open(String objectKey) throws IOException {
@@ -66,9 +68,9 @@ public class FileStorageObjectStorage implements ObjectStorage {
     }
 
     /**
-     * 删除或移除 文件 Storage Object 相关业务操作，并维护必要的状态和协作关系。
+     * 经管理器删除对象。
      *
-     * @param objectKey 用于完成本次业务处理的 objectKey 参数。
+     * @param objectKey 对象键
      */
     @Override
     public void delete(String objectKey) throws IOException {

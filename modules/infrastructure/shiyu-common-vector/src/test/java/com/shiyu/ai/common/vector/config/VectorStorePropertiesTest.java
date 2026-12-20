@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 向量 Store Properties 相关功能、边界条件、异常路径和协作行为。
+ * 验证向量存储配置：provider 为空保留旧类型、显式 provider 覆盖旧值。
  */
 class VectorStorePropertiesTest {
 

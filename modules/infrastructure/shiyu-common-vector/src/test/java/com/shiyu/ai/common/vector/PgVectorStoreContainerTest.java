@@ -16,7 +16,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import java.util.Map;
 
 /**
- * 验证 Pg 向量 Store Container 相关功能、边界条件、异常路径和协作行为。
+ * pgvector 容器测试：向量存储/检索与命名空间隔离。
  */
 @Testcontainers(disabledWithoutDocker = true)
 class PgVectorStoreContainerTest {

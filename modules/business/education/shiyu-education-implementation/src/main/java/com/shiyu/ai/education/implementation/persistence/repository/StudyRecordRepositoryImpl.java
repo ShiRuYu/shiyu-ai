@@ -14,7 +14,12 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 负责 Study Record 的持久化查询、保存和删除，并维护数据访问边界。
+ * 学习记录的仓储实现，读写 edu_study_record 并在 StudyRecordBO/StudyRecordDO 间转换，只增不删。
+ * 查询均限定 tenant_id，列表按 create_time 倒序；selectBySubmissionKey 以
+ * 学生 + record_type=PRACTICE + submission_key 定位练习提交，做幂等判重；
+ * claimAnalysis 以 analysis_applied=false 为条件原子地把标记置 true，
+ * 返回影响行数供调用方判断是否抢到能力分析资格；existsBySubmissionKey 按租户 + 幂等键
+ * 核查历史引用（如课程开课标记）。插入经 EducationWriteGuard 校验行数。
  */
 @Component
 public class StudyRecordRepositoryImpl
@@ -22,7 +27,7 @@ public class StudyRecordRepositoryImpl
                 .StudyRecordRepository {
 
     /**
-     * studyRecordMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * edu_study_record 表的数据访问 Mapper。
      */
     @Resource private StudyRecordMapper studyRecordMapper;
 
@@ -78,5 +83,13 @@ public class StudyRecordRepositoryImpl
                         studyRecordMapper.insert(dataObj), "insert study record");
         record.setId(dataObj.getId());
         return rows;
+    }
+
+    public boolean existsBySubmissionKey(TenantId tenantId, String key) {
+        return studyRecordMapper.selectCountByQuery(
+                        QueryWrapper.create()
+                                .eq("tenant_id", tenantId.value())
+                                .eq("submission_key", key))
+                > 0;
     }
 }

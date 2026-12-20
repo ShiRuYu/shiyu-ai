@@ -12,7 +12,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 Context 租户 Factory 相关功能、边界条件、异常路径和协作行为。
+ * 验证上下文租户工厂：无租户上下文时租户表查询被拒、只提供当前租户、认证基础设施表同样要求上下文。
  */
 class ContextTenantFactoryTest {
 

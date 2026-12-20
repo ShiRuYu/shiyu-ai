@@ -14,7 +14,7 @@ import lombok.EqualsAndHashCode;
 import java.io.Serial;
 
 /**
- * 表示 AI 模型 对应的持久化数据对象及其数据库字段。
+ * AI 模型表 model_ai_model 的持久化对象，与 AiModelBO 双向同名映射；租户、状态、删除标记等公共字段继承自 TenantEntity。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -23,7 +23,7 @@ import java.io.Serial;
 public class AiModelDO extends TenantEntity {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号。
      */
     @Serial private static final long serialVersionUID = 1L;
 

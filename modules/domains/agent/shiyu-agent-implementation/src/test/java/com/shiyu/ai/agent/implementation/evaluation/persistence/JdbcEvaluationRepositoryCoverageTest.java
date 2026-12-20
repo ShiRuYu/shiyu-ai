@@ -16,7 +16,7 @@ import java.util.Map;
 import javax.sql.DataSource;
 
 /**
- * 验证 Jdbc Evaluation Repository Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 验证 JdbcEvaluationRepository 将评估运行与结果行映射为领域对象，含可空完成时间、空元数据与数值转换。
  */
 class JdbcEvaluationRepositoryCoverageTest {
     @Test
@@ -43,7 +43,7 @@ class JdbcEvaluationRepositoryCoverageTest {
         EvalRun run = (EvalRun) mapRun.invoke(repository, rs);
         assertEquals("run-1", run.id());
         assertEquals(1, run.results().size());
-        assertEquals(0.75D, run.results().getFirst().score());
+        assertEquals(Double.valueOf(0.75D), run.results().getFirst().score());
         assertNull(run.completedAt());
     }
 
@@ -63,6 +63,7 @@ class JdbcEvaluationRepositoryCoverageTest {
         number.setAccessible(true);
         assertEquals(2.5D, number.invoke(repository, 2.5D));
         assertEquals(3.5D, number.invoke(repository, "3.5"));
+        assertNull(number.invoke(repository, new Object[] {null}));
 
         Method timestamp = JdbcEvaluationRepository.class.getDeclaredMethod("ts", Instant.class);
         timestamp.setAccessible(true);

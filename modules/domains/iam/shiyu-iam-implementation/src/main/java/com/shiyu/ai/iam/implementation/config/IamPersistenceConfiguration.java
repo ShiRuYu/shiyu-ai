@@ -4,7 +4,8 @@ import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * 定义 Iam Persistence 基础设施或应用能力的配置项及装配规则。
+ * IAM 持久化装配：扫描 persistence.mapper 包下的 MyBatis Mapper
+ * 接口并注册为 Bean。proxyBeanMethods 关闭，本类不声明其他 Bean。
  */
 @Configuration(proxyBeanMethods = false)
 @MapperScan("com.shiyu.ai.iam.implementation.persistence.mapper")

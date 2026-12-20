@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 /**
- * 验证 Group Turn Planner 相关功能、边界条件、异常路径和协作行为。
+ * 验证群聊轮次规划：轮询与最大轮次有界、手动模式要求参与者、模型路由均衡轮次、非法群组被拒与预算耗尽。
  */
 class GroupTurnPlannerTest {
     private static final List<GroupChat.Participant> PARTICIPANTS =

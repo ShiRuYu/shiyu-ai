@@ -3,34 +3,27 @@ package com.shiyu.ai.agent.implementation.event.model;
 import java.util.Map;
 
 /**
- * 表示 智能体 Execution Completed 相关的领域事件或异常信息。
+ * Agent 执行完成事件：执行成功完成后由执行事件协调器发布，事件类型 {@code AGENT_EXECUTION_COMPLETED}；
+ * 当前由 {@code AgentEventListener} 异步记录日志与耗时。
  */
 public class AgentExecutionCompletedEvent extends DomainEvent {
 
-    /**
-     * 执行标识，表示当前对象中的对应属性。
-     */
+    /** 本次执行的标识，与开始事件一致。 */
     private final String executionId;
-    /**
-     * agentId 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 被执行的 Agent 标识。 */
     private final String agentId;
-    /**
-     * 输出，表示当前对象中的对应属性。
-     */
+    /** 对外公开的执行输出。 */
     private final Map<String, Object> output;
-    /**
-     * durationMs 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 执行总耗时，单位毫秒。 */
     private final long durationMs;
 
     /**
-     * 执行 智能体 Execution Completed 相关业务操作，并维护必要的状态和协作关系。
+     * 构造执行完成事件。
      *
-     * @param executionId 用于定位execution的标识。
-     * @param agentId 用于定位agent的标识。
-     * @param output 用于完成本次业务处理的 output 参数。
-     * @param durationMs 用于完成本次业务处理的 durationMs 参数。
+     * @param executionId 本次执行的标识
+     * @param agentId 被执行的 Agent 标识
+     * @param output 对外公开的执行输出
+     * @param durationMs 执行总耗时，单位毫秒
      */
     public AgentExecutionCompletedEvent(
             String executionId, String agentId, Map<String, Object> output, long durationMs) {
@@ -41,38 +34,22 @@ public class AgentExecutionCompletedEvent extends DomainEvent {
         this.durationMs = durationMs;
     }
 
-    /**
-     * 查询 智能体 Execution Completed 相关业务数据，并返回处理结果。
-     *
-     * @return 返回 智能体 Execution Completed 相关操作生成的结果数据。
-     */
+    /** 返回本次执行的标识。 */
     public String getExecutionId() {
         return executionId;
     }
 
-    /**
-     * 查询 智能体 Execution Completed 相关业务数据，并返回处理结果。
-     *
-     * @return 返回 智能体 Execution Completed 相关操作生成的结果数据。
-     */
+    /** 返回被执行的 Agent 标识。 */
     public String getAgentId() {
         return agentId;
     }
 
-    /**
-     * 查询 智能体 Execution Completed 相关业务数据，并返回处理结果。
-     *
-     * @return 返回 智能体 Execution Completed 相关操作生成的结果数据。
-     */
+    /** 返回对外公开的执行输出。 */
     public Map<String, Object> getOutput() {
         return output;
     }
 
-    /**
-     * 查询 智能体 Execution Completed 相关业务数据，并返回处理结果。
-     *
-     * @return 返回 智能体 Execution Completed 相关操作生成的结果数据。
-     */
+    /** 返回执行总耗时，单位毫秒。 */
     public long getDurationMs() {
         return durationMs;
     }

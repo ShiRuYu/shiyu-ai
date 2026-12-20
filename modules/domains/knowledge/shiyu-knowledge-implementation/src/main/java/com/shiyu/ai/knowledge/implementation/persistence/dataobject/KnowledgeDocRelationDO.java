@@ -14,7 +14,7 @@ import lombok.EqualsAndHashCode;
 import java.time.LocalDateTime;
 
 /**
- * 表示 知识 Doc 关系 对应的持久化数据对象及其数据库字段。
+ * knowledge_doc_relation 表映射：文档与知识点之间的关联，doc_id 与 knowledge_id 为两端，relation_type 区分关联种类。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -22,34 +22,34 @@ import java.time.LocalDateTime;
 @AutoMapper(target = KnowledgeDocRelationBO.class, reverseConvertGenerate = true)
 public class KnowledgeDocRelationDO extends TenantEntity {
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本标识。
      */
     private static final long serialVersionUID = 1L;
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 主键标识，自增生成。
      */
     @Id(keyType = KeyType.Auto)
     private Long id;
 
     /**
-     * spaceId 属性，保存当前对象中的业务数据或协作依赖。
+     * 所属知识空间标识。
      */
     private Long spaceId;
     /**
-     * docId 属性，保存当前对象中的业务数据或协作依赖。
+     * 关联文档标识。
      */
     private Long docId;
     /**
-     * knowledgeId 属性，保存当前对象中的业务数据或协作依赖。
+     * 关联知识点标识。
      */
     private Long knowledgeId;
     /**
-     * relationType 属性，保存当前对象中的业务数据或协作依赖。
+     * 关系类型编码。
      */
     private String relationType;
     /**
-     * createTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 关联创建时间。
      */
     private LocalDateTime createTime;
 }

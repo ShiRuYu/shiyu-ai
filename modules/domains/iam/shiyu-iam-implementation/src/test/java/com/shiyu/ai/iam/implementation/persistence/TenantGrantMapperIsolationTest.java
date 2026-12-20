@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * 验证 租户 Grant Mapper Isolation 相关功能、边界条件、异常路径和协作行为。
+ * 以真实 Mapper 验证租户授权查询带租户过滤且跨租户写入被拒绝。
  */
 class TenantGrantMapperIsolationTest {
     @Test

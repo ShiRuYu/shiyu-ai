@@ -27,29 +27,30 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * 提供 认证 Code 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 权限码管理：维护全局唯一的权限编码、其在各租户的可用范围，以及角色在租户作用域内的授权。
+ * 跨租户授权仅限当前租户的后代租户，且角色须归属目标租户、目标租户须启用未删除。
  */
 @Service
 public class AuthCodeServiceImpl implements AuthCodeService {
     /**
-     * authCodeRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 权限码仓储，维护权限码及其角色/租户授权。
      */
     private final AuthCodeRepository authCodeRepository;
     /**
-     * 角色仓储，表示当前对象中的对应属性。
+     * 角色仓储，维护角色及其菜单/权限码授权。
      */
     private final RoleRepository roleRepository;
     /**
-     * 租户仓储，表示当前对象中的对应属性。
+     * 租户仓储，查租户及其菜单/权限码授权。
      */
     private final TenantRepository tenantRepository;
 
     /**
-     * 执行 认证 Code 相关业务操作，并维护必要的状态和协作关系。
+     * 注入权限码、角色与租户仓储。
      *
-     * @param authCodeRepository 用于完成本次业务处理的 authCodeRepository 参数。
-     * @param roleRepository 用于完成本次业务处理的 roleRepository 参数。
-     * @param tenantRepository 用于完成本次业务处理的 tenantRepository 参数。
+     * @param authCodeRepository 权限码及租户绑定、角色授权的仓储
+     * @param roleRepository 校验角色归属租户的仓储
+     * @param tenantRepository 校验目标租户状态与后代范围的仓储
      */
     public AuthCodeServiceImpl(
             AuthCodeRepository authCodeRepository,
@@ -61,10 +62,10 @@ public class AuthCodeServiceImpl implements AuthCodeService {
     }
 
     /**
-     * 查询 认证 Code 相关业务数据，并返回处理结果。
+     * 列出当前租户可用的全部权限码选项，编码按冒号拆为 module / resource / action。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 当前操作主体，决定查询的租户，不可为 null
+     * @return 当前租户可用权限码选项，无数据时为空集合
      */
     @Override
     public List<AuthCodeOptionVO> list(ActorContext actor) {
@@ -75,12 +76,13 @@ public class AuthCodeServiceImpl implements AuthCodeService {
     }
 
     /**
-     * 查询 认证 Code 相关业务数据，并返回处理结果。
+     * 查询角色在指定租户下已授予的权限码字符串，去重且过滤空值。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param roleId 用于定位role的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 当前操作主体，决定可管理的租户范围
+     * @param roleId 目标角色标识
+     * @param tenantId 授权所在的租户
+     * @return 已授权限码字符串集合
+     * @throws IllegalArgumentException 角色不属于目标租户、目标租户停用/删除或不在当前租户后代范围内时
      */
     @Override
     public List<String> listRoleAuthCodes(ActorContext actor, Long roleId, TenantId tenantId) {
@@ -96,10 +98,10 @@ public class AuthCodeServiceImpl implements AuthCodeService {
     }
 
     /**
-     * 查询 认证 Code 相关业务数据，并返回处理结果。
+     * 权限码下拉选项入口，行为与 {@link #list(ActorContext)} 一致。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 当前操作主体，决定查询的租户
+     * @return 当前租户可用权限码选项
      */
     @Override
     public List<AuthCodeOptionVO> options(ActorContext actor) {
@@ -107,9 +109,13 @@ public class AuthCodeServiceImpl implements AuthCodeService {
     }
 
     /**
-     * 执行 认证 Code 相关业务操作，并维护必要的状态和协作关系。
+     * 新建权限码并绑定到当前租户：编码须非空、长度不超过 64，查重时去空白且须全局唯一；
+     * 本体以启用、未删除状态落库后，再写入当前租户的可用绑定，整个过程在同一事务内。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 当前操作主体，新权限码绑定其所在租户
+     * @param request 权限码编码、名称等创建字段
+     * @return 已保存的权限码
+     * @throws IllegalArgumentException 编码为空、超长或已存在时
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -134,12 +140,14 @@ public class AuthCodeServiceImpl implements AuthCodeService {
     }
 
     /**
-     * 更新或设置 认证 Code 相关业务数据，并返回处理结果。
+     * 更新当前租户可用的权限码：编码须合法且全局唯一（排除自身）；
+     * 保留原状态、删除标记与创建时间，只刷新更新时间。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @return 返回本次条件判断是否成立。
+     * @param actor 当前操作主体，决定可更新的租户范围
+     * @param id 待更新权限码标识
+     * @param request 更新后的编码、名称等字段
+     * @return 更新成功为 true；权限码不存在或当前租户不可用为 false
+     * @throws IllegalArgumentException 编码为空、超长或与他人重复时
      */
     @Override
     public boolean update(ActorContext actor, Long id, AuthCodeRequest request) {
@@ -164,9 +172,12 @@ public class AuthCodeServiceImpl implements AuthCodeService {
     }
 
     /**
-     * 执行 认证 Code 相关业务操作，并维护必要的状态和协作关系。
+     * 解除权限码与当前租户的绑定；若已无任何租户有效绑定，再逻辑删除权限码本体。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 当前操作主体，决定解除绑定的租户
+     * @param id 待删除权限码标识
+     * @return 删除成功为 true；权限码不存在或当前租户不可用为 false
+     * @throws IllegalStateException 权限码仍分配给角色、须先取消授权时
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -190,9 +201,14 @@ public class AuthCodeServiceImpl implements AuthCodeService {
     }
 
     /**
-     * 执行 认证 Code 相关业务操作，并维护必要的状态和协作关系。
+     * 为角色增量授予权限码：入参去重后须全部是目标租户可用码，否则整体拒绝不写入；
+     * 已授予的跳过，只插入新增授权。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 当前操作主体，决定可管理的租户范围
+     * @param roleId 被授权角色标识
+     * @param tenantId 授权所在的租户
+     * @param authCodeIds 待授予的权限码标识集合，为空或含不可用码时拒绝
+     * @return 授权成功为 true；作用域无效、入参为空或含不可用码为 false
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -236,9 +252,14 @@ public class AuthCodeServiceImpl implements AuthCodeService {
     }
 
     /**
-     * 执行 认证 Code 相关业务操作，并维护必要的状态和协作关系。
+     * 全量替换角色的权限码集合：按编码字符串匹配目标租户可用码，任一编码不存在则整体拒绝不改动；
+     * 先删旧授权再插入新集合，空集合表示清空授权。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 当前操作主体，决定可管理的租户范围
+     * @param roleId 被授权角色标识
+     * @param tenantId 授权所在的租户
+     * @param authCodes 目标权限码字符串集合，null 按空集合处理
+     * @return 替换成功为 true；作用域无效或含不可用编码为 false
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -289,9 +310,13 @@ public class AuthCodeServiceImpl implements AuthCodeService {
     }
 
     /**
-     * 执行 认证 Code 相关业务操作，并维护必要的状态和协作关系。
+     * 撤销角色在目标租户下的单个权限码授权；原本未授予时删除无记录，仍返回成功。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 当前操作主体，决定可管理的租户范围
+     * @param roleId 被撤销授权的角色标识
+     * @param tenantId 授权所在的租户
+     * @param authCodeId 待撤销的权限码标识
+     * @return 撤销成功为 true；作用域无效为 false
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -305,11 +330,12 @@ public class AuthCodeServiceImpl implements AuthCodeService {
     }
 
     /**
-     * 查询 认证 Code 相关业务数据，并返回处理结果。
+     * 在当前租户可用权限码内按编码、名称子串过滤，按标识升序做内存分页；
+     * 页码或页大小缺失/小于 1 时分别默认 1 和 10。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @return 返回 认证 Code 相关操作生成的结果数据。
+     * @param actor 当前操作主体，决定查询的租户
+     * @param request 编码、名称过滤条件与分页参数
+     * @return 当前页权限码选项及过滤后的总数
      */
     @Override
     public PageData<AuthCodeOptionVO> page(ActorContext actor, AuthCodePageRequest request) {

@@ -10,7 +10,7 @@ import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 /**
- * 验证 Threading Auto Configuration 相关功能、边界条件、异常路径和协作行为。
+ * 验证线程自动装配：无可观测后端时只创建一个受管线程池。
  */
 class ThreadingAutoConfigurationTest {
 

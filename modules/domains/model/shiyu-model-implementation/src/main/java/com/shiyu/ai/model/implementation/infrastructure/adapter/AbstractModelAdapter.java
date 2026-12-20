@@ -14,7 +14,10 @@ import lombok.extern.slf4j.Slf4j;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 将 Abstract 模型 在不同层之间进行适配、转换或组装。
+ * 平台适配器基类：统一同步/流式模型实例的缓存与默认模型兜底，平台差异留给子类。
+ *
+ * <p>同步与流式模型各用一个 Caffeine 缓存（上限 50 条、写入后 30 分钟过期），
+ * 以模型名为键；按动态 {@link PlatformConfig} 创建的实例不进缓存。
  */
 @Slf4j
 public abstract class AbstractModelAdapter implements ModelAdapter {
@@ -26,30 +29,31 @@ public abstract class AbstractModelAdapter implements ModelAdapter {
             Caffeine.newBuilder().maximumSize(50).expireAfterWrite(30, TimeUnit.MINUTES).build();
 
     /**
-     * 校验或判断 Abstract 模型 相关业务数据，并返回处理结果。
+     * 判断 API Key 是否已配置（非 null 且去空白后非空）。
      *
-     * @param apiKey 用于完成本次业务处理的 apiKey 参数。
-     * @return 返回本次条件判断是否成立。
+     * @param apiKey 待判断的 API Key，可为 null
+     * @return 已配置时为 true
      */
     protected boolean isApiKeyConfigured(String apiKey) {
         return apiKey != null && !apiKey.trim().isEmpty();
     }
 
     /**
-     * 校验或判断 Abstract 模型 相关业务数据，并返回处理结果。
+     * 判断平台 Base URL 是否已配置（非 null 且去空白后非空）。
      *
-     * @param baseUrl 用于完成本次业务处理的 baseUrl 参数。
-     * @return 返回本次条件判断是否成立。
+     * @param baseUrl 待判断的 Base URL，可为 null
+     * @return 已配置时为 true
      */
     protected boolean isBaseUrlConfigured(String baseUrl) {
         return baseUrl != null && !baseUrl.trim().isEmpty();
     }
 
     /**
-     * 查询 Abstract 模型 相关业务数据，并返回处理结果。
+     * 取同步聊天模型：模型名为空时回退平台默认模型，实例按模型名缓存复用。
      *
-     * @param modelName 用于完成本次业务处理的 modelName 参数。
-     * @return 返回 Abstract 模型 相关操作生成的结果数据。
+     * @param modelName 模型名；为 null 或空白时用 {@link #getDefaultModelName()}
+     * @return 同步聊天模型；子类未配置凭据时可能为 null
+     * @throws IllegalStateException 模型名与默认模型均为空时抛出
      */
     @Override
     public ChatModel getChatModel(String modelName) {
@@ -70,11 +74,14 @@ public abstract class AbstractModelAdapter implements ModelAdapter {
     }
 
     /**
-     * 创建或保存 Abstract 模型 相关业务数据，并返回处理结果。
+     * 按动态平台配置新建同步聊天模型，不走缓存（供租户自带配置时使用）。
      *
-     * @param config 用于完成本次业务处理的 config 参数。
-     * @param modelName 用于完成本次业务处理的 modelName 参数。
-     * @return 返回 Abstract 模型 相关操作生成的结果数据。
+     * <p>配置为 null 时按适配器自身配置创建；配置校验不通过则抛异常。
+     *
+     * @param config 动态平台配置，可为 null
+     * @param modelName 要创建的模型名
+     * @return 新建的同步聊天模型；子类未配置凭据时可能为 null
+     * @throws IllegalStateException 配置校验不通过时抛出
      */
     public ChatModel createChatModel(PlatformConfig config, String modelName) {
         if (config == null) {
@@ -91,10 +98,11 @@ public abstract class AbstractModelAdapter implements ModelAdapter {
     }
 
     /**
-     * 查询 Abstract 模型 相关业务数据，并返回处理结果。
+     * 取流式聊天模型：模型名为空或为 {@code default} 时回退平台默认模型，实例按模型名缓存复用。
      *
-     * @param modelName 用于完成本次业务处理的 modelName 参数。
-     * @return 返回 Abstract 模型 相关操作生成的结果数据。
+     * @param modelName 模型名；为 null、空白或 {@code default} 时用 {@link #getDefaultModelName()}
+     * @return 流式聊天模型；子类未配置凭据时可能为 null
+     * @throws IllegalStateException 模型名与默认模型均为空时抛出
      */
     @Override
     public StreamingChatModel getStreamingChatModel(String modelName) {
@@ -115,11 +123,14 @@ public abstract class AbstractModelAdapter implements ModelAdapter {
     }
 
     /**
-     * 创建或保存 Abstract 模型 相关业务数据，并返回处理结果。
+     * 按动态平台配置新建流式聊天模型，不走缓存（供租户自带配置时使用）。
      *
-     * @param config 用于完成本次业务处理的 config 参数。
-     * @param modelName 用于完成本次业务处理的 modelName 参数。
-     * @return 返回 Abstract 模型 相关操作生成的结果数据。
+     * <p>配置为 null 时按适配器自身配置创建；配置校验不通过则抛异常。
+     *
+     * @param config 动态平台配置，可为 null
+     * @param modelName 要创建的模型名
+     * @return 新建的流式聊天模型；子类未配置凭据时可能为 null
+     * @throws IllegalStateException 配置校验不通过时抛出
      */
     public StreamingChatModel createStreamingChatModel(PlatformConfig config, String modelName) {
         if (config == null) {
@@ -136,45 +147,46 @@ public abstract class AbstractModelAdapter implements ModelAdapter {
     }
 
     /**
-     * 创建或保存 Abstract 模型 相关业务数据，并返回处理结果。
+     * 子类按自身配置（Base URL、凭据、默认参数）构建同步聊天模型。
      *
-     * @param modelName 用于完成本次业务处理的 modelName 参数。
-     * @return 返回 Abstract 模型 相关操作生成的结果数据。
+     * @param modelName 已解析的非空模型名
+     * @return 同步聊天模型；凭据或地址未配置时返回 null
      */
     protected abstract ChatModel createChatModel(String modelName);
 
     /**
-     * 创建或保存 Abstract 模型 相关业务数据，并返回处理结果。
+     * 子类按自身配置构建流式聊天模型，流式 HTTP 客户端须支持取消。
      *
-     * @param modelName 用于完成本次业务处理的 modelName 参数。
-     * @return 返回 Abstract 模型 相关操作生成的结果数据。
+     * @param modelName 已解析的非空模型名
+     * @return 流式聊天模型；凭据或地址未配置时返回 null
      */
     protected abstract StreamingChatModel createStreamingChatModel(String modelName);
 
     /**
-     * 创建或保存 Abstract 模型 相关业务数据，并返回处理结果。
+     * 子类按传入的动态配置构建同步聊天模型（温度、maxTokens、重试次数取自配置）。
      *
-     * @param config 用于完成本次业务处理的 config 参数。
-     * @param modelName 用于完成本次业务处理的 modelName 参数。
-     * @return 返回 Abstract 模型 相关操作生成的结果数据。
+     * @param config 已通过 {@link #validateConfig(PlatformConfig)} 校验的平台配置
+     * @param modelName 要创建的模型名
+     * @return 同步聊天模型；配置缺少凭据或地址时返回 null
      */
     protected abstract ChatModel createChatModelWithConfig(PlatformConfig config, String modelName);
 
     /**
-     * 创建或保存 Abstract 模型 相关业务数据，并返回处理结果。
+     * 子类按传入的动态配置构建流式聊天模型，流式 HTTP 客户端须支持取消。
      *
-     * @param config 用于完成本次业务处理的 config 参数。
-     * @param modelName 用于完成本次业务处理的 modelName 参数。
-     * @return 返回 Abstract 模型 相关操作生成的结果数据。
+     * @param config 已通过 {@link #validateConfig(PlatformConfig)} 校验的平台配置
+     * @param modelName 要创建的模型名
+     * @return 流式聊天模型；配置缺少凭据或地址时返回 null
      */
     protected abstract StreamingChatModel createStreamingChatModelWithConfig(
             PlatformConfig config, String modelName);
 
     /**
-     * 校验或判断 Abstract 模型 相关业务数据，并返回处理结果。
+     * 校验动态配置是否属于本平台：配置的 platformType 须与适配器平台类型一致。
+     * Ollama 等按 adapterType 判定的平台会重写此方法。
      *
-     * @param config 用于完成本次业务处理的 config 参数。
-     * @return 返回本次条件判断是否成立。
+     * @param config 待校验的平台配置，非 null
+     * @return 平台类型匹配时为 true
      */
     protected boolean validateConfig(PlatformConfig config) {
         if (!getPlatformType().equals(config.getPlatformType())) {
@@ -185,7 +197,7 @@ public abstract class AbstractModelAdapter implements ModelAdapter {
     }
 
     /**
-     * 删除或移除 Abstract 模型 相关业务操作，并维护必要的状态和协作关系。
+     * 清空同步与流式模型实例缓存，下次取模型时按最新配置重建。
      */
     public void clearCache() {
         log.info("清空模型缓存：{}", getPlatformType());

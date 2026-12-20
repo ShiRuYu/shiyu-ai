@@ -12,7 +12,7 @@ import com.shiyu.ai.kernel.context.TenantId;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 智能体 Def Repository Impl 相关功能、边界条件、异常路径和协作行为。
+ * 验证 AgentDefRepositoryImpl 按租户计数要求租户上下文并透传 Mapper 结果。
  */
 class AgentDefRepositoryImplTest {
     @Test

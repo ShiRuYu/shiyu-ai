@@ -28,25 +28,26 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * 提供 会话 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 会话与消息树的应用服务：创建/分支会话、追加消息并推进活跃叶、创建生成记录，
+ * 以及幂等创建与准入拒绝后的回滚。
+ *
+ * <p>消息以父链构成树，活跃叶决定当前分支；追加与生成创建都以会话版本做乐观锁，
+ * 并发修改时拒绝而非覆盖。所有操作按会话的租户与所有者隔离。
  */
 @Service
 public class ConversationService {
-    /**
-     * 仓储，表示当前对象中的对应属性。
-     */
+    /** 会话仓储，负责会话与消息的读写及活跃叶维护。 */
     private final ConversationRepository repository;
-    /**
-     * 生成仓储，表示当前对象中的对应属性。
-     */
+
+    /** 生成仓储，负责生成记录的创建与状态推进。 */
     private final GenerationRepository generationRepository;
     private final IdempotencyRepository idempotencyRepository;
 
     /**
-     * 执行 会话 相关业务操作，并维护必要的状态和协作关系。
+     * 创建不带幂等仓储的服务（测试与手工装配用）；幂等创建路径在此装配下不可用。
      *
-     * @param repository 用于完成本次业务处理的 repository 参数。
-     * @param generationRepository 用于完成本次业务处理的 generationRepository 参数。
+     * @param repository 会话仓储
+     * @param generationRepository 生成仓储
      */
     public ConversationService(
             ConversationRepository repository, GenerationRepository generationRepository) {
@@ -64,16 +65,17 @@ public class ConversationService {
     }
 
     /**
-     * 创建或保存 会话 相关业务数据，并返回处理结果。
+     * 创建一个 ACTIVE 会话：标题为空时用默认标题，非空 systemPrompt 作为首条 system
+     * 消息追加并成为活跃叶。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param sceneType 用于完成本次业务处理的 sceneType 参数。
-     * @param title 用于完成本次业务处理的 title 参数。
-     * @param platform 用于完成本次业务处理的 platform 参数。
-     * @param model 用于完成本次业务处理的 model 参数。
-     * @param systemPrompt 用于完成本次业务处理的 systemPrompt 参数。
-     * @return 返回 会话 相关操作生成的结果数据。
+     * @param tenantId 会话所属租户，不可为空
+     * @param ownerUserId 会话所有者
+     * @param sceneType 场景类型（如 general/rag），决定提示词上下文检索
+     * @param title 会话标题，可为空
+     * @param platform 默认模型平台，可为空
+     * @param model 默认模型，可为空
+     * @param systemPrompt 首条 system 消息内容，可为空表示不预置
+     * @return 已落库的会话（预置 system 消息时为回读的最新状态）
      */
     public Conversation create(
             TenantId tenantId,
@@ -167,11 +169,12 @@ public class ConversationService {
     }
 
     /**
-     * 执行 会话 相关业务数据，并返回处理结果。
+     * 从源会话的某条消息分叉出新会话：继承租户、所有者、场景、标题、摘要与模型设置，
+     * 父会话与分叉点指向源会话及该消息，活跃叶即分叉消息；不复制消息本身。
      *
-     * @param source 用于完成本次业务处理的 source 参数。
-     * @param messageId 用于定位message的标识。
-     * @return 返回 会话 相关操作生成的结果数据。
+     * @param source 源会话
+     * @param messageId 分叉点消息标识，须属于源会话（由调用方校验）
+     * @return 已落库的新分支会话
      */
     public Conversation branch(Conversation source, String messageId) {
         Instant now = Instant.now();
@@ -197,11 +200,11 @@ public class ConversationService {
     }
 
     /**
-     * 执行 会话 相关业务数据，并返回处理结果。
+     * 在当前活跃叶之后追加一条用户消息并把活跃叶推进到新消息。
      *
-     * @param conversation 用于完成本次业务处理的 conversation 参数。
-     * @param content 用于完成本次业务处理的 content 参数。
-     * @return 返回 会话 相关操作生成的结果数据。
+     * @param conversation 目标会话，须为 ACTIVE
+     * @param content 用户消息文本
+     * @return 已落库的用户消息
      */
     public ConversationMessage appendUserMessage(Conversation conversation, String content) {
         return appendMessage(
@@ -352,15 +355,16 @@ public class ConversationService {
     }
 
     /**
-     * 执行 会话 相关业务数据，并返回处理结果。
+     * 追加一条消息并把活跃叶推进到它：序号取现有最大序号加一；会话版本乐观锁失败
+     * （并发修改）时删除刚插入的消息并抛 IllegalStateException，不覆盖他人进展。
      *
-     * @param conversation 用于完成本次业务处理的 conversation 参数。
-     * @param parentMessageId 用于定位parent 消息的标识。
-     * @param role 用于完成本次业务处理的 role 参数。
-     * @param content 用于完成本次业务处理的 content 参数。
-     * @param parts 用于完成本次业务处理的 parts 参数。
-     * @param toolCall 用于完成本次业务处理的 toolCall 参数。
-     * @return 返回 会话 相关操作生成的结果数据。
+     * @param conversation 目标会话，须为 ACTIVE
+     * @param parentMessageId 父消息标识，决定消息在树中的位置，可为空表示根消息
+     * @param role 消息角色
+     * @param content 文本内容，parts 为空时包装为单个文本片段
+     * @param parts 多模态内容片段，可为空表示只用 content
+     * @param toolCall 工具调用载荷，可为空
+     * @return 已落库的消息
      */
     public ConversationMessage appendMessage(
             Conversation conversation,
@@ -373,16 +377,17 @@ public class ConversationService {
     }
 
     /**
-     * 执行 会话 相关业务数据，并返回处理结果。
+     * 同 {@link #appendMessage(Conversation, String, MessageRole, String, List,
+     * java.util.Map)}，另记录来源消息（编辑消息时指向被编辑的原消息）。
      *
-     * @param conversation 用于完成本次业务处理的 conversation 参数。
-     * @param parentMessageId 用于定位parent 消息的标识。
-     * @param role 用于完成本次业务处理的 role 参数。
-     * @param content 用于完成本次业务处理的 content 参数。
-     * @param parts 用于完成本次业务处理的 parts 参数。
-     * @param toolCall 用于完成本次业务处理的 toolCall 参数。
-     * @param sourceMessageId 用于定位source 消息的标识。
-     * @return 返回 会话 相关操作生成的结果数据。
+     * @param conversation 目标会话，须为 ACTIVE
+     * @param parentMessageId 父消息标识，决定消息在树中的位置，可为空表示根消息
+     * @param role 消息角色
+     * @param content 文本内容，parts 为空时包装为单个文本片段
+     * @param parts 多模态内容片段，可为空表示只用 content
+     * @param toolCall 工具调用载荷，可为空
+     * @param sourceMessageId 来源消息标识，可为空
+     * @return 已落库的消息
      */
     public ConversationMessage appendMessage(
             Conversation conversation,
@@ -510,13 +515,14 @@ public class ConversationService {
     }
 
     /**
-     * 创建或保存 会话 相关业务数据，并返回处理结果。
+     * 为活跃叶用户消息创建一条 CREATED 状态的生成记录（无指定发言者）；输入不属于
+     * 会话、不是活跃叶、或该消息已有运行中生成时拒绝。仅落记录，不启动执行。
      *
-     * @param conversation 用于完成本次业务处理的 conversation 参数。
-     * @param userMessage 用于完成本次业务处理的 userMessage 参数。
-     * @param platform 用于完成本次业务处理的 platform 参数。
-     * @param model 用于完成本次业务处理的 model 参数。
-     * @return 返回 会话 相关操作生成的结果数据。
+     * @param conversation 目标会话
+     * @param userMessage 作为生成输入的用户消息，须属于该会话且为活跃叶
+     * @param platform 本次生成使用的模型平台（原样存入记录）
+     * @param model 本次生成使用的模型（原样存入记录）
+     * @return 已落库的生成记录
      */
     public GenerationRun createGeneration(
             Conversation conversation,
@@ -527,14 +533,15 @@ public class ConversationService {
     }
 
     /**
-     * 创建或保存 会话 相关业务数据，并返回处理结果。
+     * 同 {@link #createGeneration(Conversation, ConversationMessage, String, String)}，
+     * 另指定群聊发言者。
      *
-     * @param conversation 用于完成本次业务处理的 conversation 参数。
-     * @param userMessage 用于完成本次业务处理的 userMessage 参数。
-     * @param platform 用于完成本次业务处理的 platform 参数。
-     * @param model 用于完成本次业务处理的 model 参数。
-     * @param speakerId 用于定位speaker的标识。
-     * @return 返回 会话 相关操作生成的结果数据。
+     * @param conversation 目标会话
+     * @param userMessage 作为生成输入的用户消息，须属于该会话且为活跃叶
+     * @param platform 本次生成使用的模型平台（原样存入记录）
+     * @param model 本次生成使用的模型（原样存入记录）
+     * @param speakerId 群聊发言者标识，单聊可为空
+     * @return 已落库的生成记录
      */
     public GenerationRun createGeneration(
             Conversation conversation,
@@ -552,7 +559,10 @@ public class ConversationService {
             throw new IllegalStateException("generation input is not the active conversation leaf");
         }
         if (generationRepository.hasRunning(
-                conversation.id(), userMessage.id(), new TenantId(conversation.tenantId()))) {
+                conversation.id(),
+                userMessage.id(),
+                new TenantId(conversation.tenantId()),
+                conversation.ownerUserId())) {
             throw new IllegalStateException("a generation is already running for this message");
         }
         GenerationRun generation =
@@ -590,17 +600,18 @@ public class ConversationService {
     }
 
     /**
-     * 追加completed生成。
+     * 把一次已在外部完成的生成补录进会话：创建生成记录并直接推进到 COMPLETED，
+     * 助手回复作为新消息挂在输入消息之后并成为活跃叶，同时补写 STARTED/DELTA/USAGE
+     * 事件；任一步冲突则把记录落为 FAILED 后原样抛出。
      *
-     * @param conversation conversation 参数。
-     * @param input input 参数。
-     * @param answer answer 参数。
-     * @param platform platform 参数。
-     * @param model model 参数。
-     * @param promptTokens promptTokens 参数。
-     * @param completionTokens completionTokens 参数。
-     *
-     * @return 处理结果。
+     * @param conversation 目标会话（内部回读最新状态）
+     * @param input 作为生成输入的用户消息
+     * @param answer 已生成的助手回复文本，可为空按空串记录
+     * @param platform 实际使用的模型平台
+     * @param model 实际使用的模型
+     * @param promptTokens 实际提示词 token 数
+     * @param completionTokens 实际回复 token 数
+     * @return 已完成的生成记录
      */
     public GenerationRun recordCompletedGeneration(
             Conversation conversation,
@@ -623,19 +634,19 @@ public class ConversationService {
     }
 
     /**
-     * 追加completed生成。
+     * 同上补录已完成生成；runtime 与 runtimeRun 均非空时改为链接 runtime 运行记录，
+     * 事件与用量写入 runtime 而非生成事件表，终态事件随完成一并落定。
      *
-     * @param conversation conversation 参数。
-     * @param input input 参数。
-     * @param answer answer 参数。
-     * @param platform platform 参数。
-     * @param model model 参数。
-     * @param promptTokens promptTokens 参数。
-     * @param completionTokens completionTokens 参数。
-     * @param runtime runtime 参数。
-     * @param runtimeRun runtimeRun 参数。
-     *
-     * @return 处理结果。
+     * @param conversation 目标会话（内部回读最新状态）
+     * @param input 作为生成输入的用户消息
+     * @param answer 已生成的助手回复文本，可为空按空串记录
+     * @param platform 实际使用的模型平台
+     * @param model 实际使用的模型
+     * @param promptTokens 实际提示词 token 数
+     * @param completionTokens 实际回复 token 数
+     * @param runtime Agent runtime 端口，可为空
+     * @param runtimeRun 待链接的 runtime 运行记录，可为空
+     * @return 已完成的生成记录
      */
     public GenerationRun recordCompletedGeneration(
             Conversation conversation,

@@ -5,7 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import java.util.concurrent.*;
 
 /**
- * 实现 Threads 相关的业务处理、协作逻辑或基础设施能力。
+ * 线程工具：可中断的 sleep、线程池两段式优雅关闭与异步异常打印。
  */
 @Slf4j
 public class Threads {

@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 /**
- * 验证 知识 Job Service Impl 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖摄取任务分页与未授权过滤、取消和重试状态流转，并拒绝状态已变更或任务缺失的取消。
  */
 class KnowledgeJobServiceImplTest {
     @Test
@@ -46,8 +46,9 @@ class KnowledgeJobServiceImplTest {
         pending.setLockVersion(6L);
         KnowledgeIngestionJobBO succeeded = job(1L, 7L, IngestionJobStatus.SUCCEEDED);
         KnowledgeIngestionJobBO running = job(1L, 7L, IngestionJobStatus.RUNNING);
-        when(repository.pageJobsByTenant(actor.tenantId(), 1, 10, null, null))
-                .thenReturn(new PageData<>(List.of(visible, hidden), 2));
+        when(spaces.visibleSpaceIds(actor)).thenReturn(List.of(7L));
+        when(repository.pageJobsByVisibleSpaces(actor.tenantId(), 1, 10, List.of(7L), null))
+                .thenReturn(new PageData<>(List.of(visible), 1));
         when(repository.findJob(actor.tenantId(), 1L))
                 .thenReturn(visible, visible, cancelled, pending, succeeded, running);
         when(repository.cancelIngestionJob(actor.tenantId(), visible)).thenReturn(true);
@@ -58,7 +59,9 @@ class KnowledgeJobServiceImplTest {
                 .requireAccess(eq(8L), any(), eq(actor));
         KnowledgeJobServiceImpl service = new KnowledgeJobServiceImpl(
                         repository, mock(KnowledgeIndexRebuildRepository.class), spaces);
-        assertEquals(1, service.page(actor, 1, 10, null, null).getItems().size());
+        var jobPage = service.page(actor, 1, 10, null, null);
+        assertEquals(1, jobPage.getItems().size());
+        assertEquals(1, jobPage.getTotal());
         assertNotNull(service.get(actor, 1L));
         service.cancel(actor, 1L);
         verify(repository).cancelIngestionJob(actor.tenantId(), visible);

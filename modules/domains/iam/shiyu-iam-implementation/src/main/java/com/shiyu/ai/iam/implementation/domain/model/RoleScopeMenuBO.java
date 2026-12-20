@@ -8,24 +8,25 @@ import lombok.EqualsAndHashCode;
 import java.io.Serial;
 
 /**
- * 表示 角色 Scope Menu 领域对象的业务状态和属性。
+ * 角色-菜单授权关系：{@code tenantId}（继承自 TenantModel）为授权发生的作用域租户，
+ * {@code roleId} 指向角色、{@code menuId} 指向菜单节点，表示该角色在该租户作用域下可见此菜单。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class RoleScopeMenuBO extends TenantModel {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号，固定为 1L。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /**
-     * 角色标识，表示当前对象中的对应属性。
+     * 角色标识。
      */
     private Long roleId;
 
     /**
-     * menuId 属性，保存当前对象中的业务数据或协作依赖。
+     * 菜单标识，指向被授予/关联的菜单节点。
      */
     private Long menuId;
 }

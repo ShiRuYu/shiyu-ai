@@ -8,7 +8,8 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.util.List;
 
 /**
- * 负责 Menu 的持久化查询、保存和删除，并维护数据访问边界。
+ * 菜单仓储：菜单按租户隔离，查询以 menu.tenantId 等值过滤且 tenantId 必填；
+ * insert 时同步建立租户-菜单关联，角色可见菜单经角色-菜单关联解析。
  */
 public interface MenuRepository {
     /**
@@ -41,27 +42,27 @@ public interface MenuRepository {
     List<MenuBO> selectAllExcludingType(TenantId tenantId, String type);
 
     /**
-     * 查询 Menu 相关业务数据，并返回处理结果。
+     * 按主键在该租户内查询未删除（delFlag=0）的菜单。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 Menu 相关操作生成的结果数据。
+     * @param tenantId 租户标识，必填
+     * @param id 菜单标识
+     * @return 菜单；不存在、不属于该租户或已删除时返回 null
      */
     MenuBO selectById(TenantId tenantId, Long id);
 
     /**
-     * 创建或保存 Menu 相关业务数据，并返回处理结果。
+     * 插入菜单（选择性插入）；menuBO.tenantId 非空时另插入一条 status=1 的租户-菜单关联。
      *
-     * @param menuBO 用于完成本次业务处理的 menuBO 参数。
-     * @return 返回 Menu 相关操作生成的结果数据。
+     * @param menuBO 待插入的菜单
+     * @return 入参对象本身，主键已回填到其 id
      */
     MenuBO insert(MenuBO menuBO);
 
     /**
-     * 更新或设置 Menu 相关业务数据，并返回处理结果。
+     * 按 menuBO.id 更新菜单一行，未显式加租户条件。
      *
-     * @param menuBO 用于完成本次业务处理的 menuBO 参数。
-     * @return 返回本次条件判断是否成立。
+     * @param menuBO 待更新的菜单，id 必填
+     * @return 更新到一行时返回 true，菜单不存在时返回 false
      */
     boolean update(MenuBO menuBO);
 
@@ -76,16 +77,16 @@ public interface MenuRepository {
     boolean deleteById(TenantId tenantId, Long id);
 
     /**
-     * 查询 Menu 相关业务数据，并返回处理结果。
+     * 分页查询该租户未删除的菜单，按 order、id 升序。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param pageNo 分页页码，从 1 开始。
-     * @param pageSize 每页返回的数据数量。
-     * @param name 用于定位或筛选目标业务对象的业务值。
-     * @param code 用于定位或筛选目标业务对象的业务值。
-     * @param type 用于完成本次业务处理的 type 参数。
-     * @param status 用于完成本次业务处理的 status 参数。
-     * @return 返回总数及当前页数据，左值为总数，右值为数据列表。
+     * @param tenantId 租户标识，必填
+     * @param pageNo 分页页码，从 1 开始；为 null 时按 1 处理
+     * @param pageSize 每页返回的数据数量；为 null 时按 10 处理
+     * @param name 菜单名称模糊匹配；为 null 或空白时不加此条件
+     * @param code 菜单编码模糊匹配；为 null 或空白时不加此条件
+     * @param type 菜单类型，转大写后精确匹配；为 null 或空白时不加此条件
+     * @param status 菜单状态，精确匹配；为 null 时不加此条件
+     * @return 左值为符合条件的总数，右值为当前页列表（无数据时为空列表）
      */
     Pair<Long, List<MenuBO>> selectPage(
             TenantId tenantId,
@@ -97,14 +98,16 @@ public interface MenuRepository {
             Integer status);
 
     /**
-     * 查询 Menu 相关业务数据，并返回处理结果。
+     * 查询用户在该租户下可见的启用且未删除菜单，按 order、id 升序。
+     * parentSuperAdminSwitch 为 true 时忽略 userId，直接取 roleCode 角色在该租户下被授予的菜单（不去重）；
+     * 为 false 时取用户在该租户的角色分配所授予的菜单并去重，roleCode 非空时再限定为该角色。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param userId 当前操作涉及的用户标识。
-     * @param roleCode 用于完成本次业务处理的 roleCode 参数。
-     * @param parentSuperAdminSwitch 用于完成本次业务处理的 parentSuperAdminSwitch 参数。
-     * @param excludeType 用于完成本次业务处理的 excludeType 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 租户标识，必填，为 null 时抛 IllegalArgumentException
+     * @param userId 用户标识，仅 parentSuperAdminSwitch 为 false 时使用
+     * @param roleCode 当前角色编码；为 null 时不限定角色（切换分支下则匹配不到角色）
+     * @param parentSuperAdminSwitch 是否按父租户超管委派方式、仅凭角色编码取菜单
+     * @param excludeType 要排除的菜单类型；为 null 时不排除
+     * @return 菜单列表；无可见菜单时返回空列表
      */
     List<MenuBO> selectMenusByUserId(
             TenantId tenantId,
@@ -114,41 +117,41 @@ public interface MenuRepository {
             String excludeType);
 
     /**
-     * 执行 Menu 相关业务数据，并返回处理结果。
+     * 在该租户内按名称精确查重，未过滤状态与删除标记。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param name 用于定位或筛选目标业务对象的业务值。
-     * @param excludeId 用于定位exclude的标识。
-     * @return 返回本次条件判断是否成立。
+     * @param tenantId 租户标识，必填
+     * @param name 菜单名称
+     * @param excludeId 排除自身的主键，更新查重时传入；为 null 时不排除
+     * @return 存在同名菜单时返回 true
      */
     boolean existsByName(TenantId tenantId, String name, Long excludeId);
 
     /**
-     * 执行 Menu 相关业务数据，并返回处理结果。
+     * 在该租户内按路径精确查重，未过滤状态与删除标记。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param path 用于完成本次业务处理的 path 参数。
-     * @param excludeId 用于定位exclude的标识。
-     * @return 返回本次条件判断是否成立。
+     * @param tenantId 租户标识，必填
+     * @param path 菜单路径
+     * @param excludeId 排除自身的主键，更新查重时传入；为 null 时不排除
+     * @return 存在相同路径的菜单时返回 true
      */
     boolean existsByPath(TenantId tenantId, String path, Long excludeId);
 
     /**
-     * 查询 Menu 相关业务数据，并返回处理结果。
+     * 查询该租户下指定父菜单的启用且未删除子菜单，按 order、id 升序。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param parentId 用于定位parent的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 租户标识，必填
+     * @param parentId 父菜单标识
+     * @return 子菜单列表；无子菜单时返回空列表
      */
     List<MenuBO> selectByParentId(TenantId tenantId, Long parentId);
 
     /**
-     * 查询 Menu 相关业务数据，并返回处理结果。
+     * 查询该租户下指定父菜单、指定类型的子菜单；未过滤状态与删除标记，也无显式排序。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param parentId 用于定位parent的标识。
-     * @param type 用于完成本次业务处理的 type 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 租户标识，必填
+     * @param parentId 父菜单标识
+     * @param type 菜单类型，精确匹配
+     * @return 子菜单列表；无匹配时返回空列表
      */
     List<MenuBO> selectByParentIdAndType(TenantId tenantId, Long parentId, String type);
 }

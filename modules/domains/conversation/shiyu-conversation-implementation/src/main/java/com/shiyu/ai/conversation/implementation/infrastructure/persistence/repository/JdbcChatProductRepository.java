@@ -38,23 +38,25 @@ import java.util.Optional;
 import javax.sql.DataSource;
 
 /**
- * 负责 Jdbc 对话 Product 的持久化查询、保存和删除，并维护数据访问边界。
+ * ChatProductRepository 的 JDBC 实现（agentDataSource）。
+ * 角色卡 / Persona / 世界书条目 / 群聊参与者以 JSON 列整体存取，save 用方言适配的 upsert
+ * 按 id 覆盖；提示词模板版本只追加插入。每次调用先校验租户与当前 TenantScope 一致。
  */
 @Component
 public class JdbcChatProductRepository implements ChatProductRepository {
     /**
-     * JDBC，表示当前对象中的对应属性。
+     * 基于 agent 数据源的 JDBC 访问入口。
      */
     private final JdbcTemplate jdbc;
     /**
-     * dialect 属性，保存当前对象中的业务数据或协作依赖。
+     * 探测得到的数据库方言，用于生成 upsert 语法。
      */
     private final JdbcDialect dialect;
 
     /**
-     * 执行 Jdbc 对话 Product 相关业务操作，并维护必要的状态和协作关系。
+     * 以 agent 数据源建 JdbcTemplate，并探测数据库方言以决定 upsert 语法。
      *
-     * @param dataSource 用于完成本次业务处理的 dataSource 参数。
+     * @param dataSource agent 数据源
      */
     public JdbcChatProductRepository(@Qualifier("agentDataSource") DataSource dataSource) {
         this.jdbc = new JdbcTemplate(dataSource);
@@ -62,14 +64,16 @@ public class JdbcChatProductRepository implements ChatProductRepository {
     }
 
     /**
-     * 创建或保存 Jdbc 对话 Product 相关业务数据，并返回处理结果。
+     * upsert CHAT_CHARACTER_ASSET：卡片序列化为 CARD_JSON，连同可见性与 PNG 数据按 id 覆盖内容列；冲突时先校验既有行租户与属主一致，租户/属主/创建时间不被覆盖；
+     * 资产租户须与当前上下文一致。
      *
-     * @param asset 用于完成本次业务处理的 asset 参数。
-     * @return 返回 Jdbc 对话 Product 相关操作生成的结果数据。
+     * @param asset 待保存的角色卡资产
+     * @return 入参资产本身（不回读）
      */
     @Override
     public CharacterAsset saveCharacter(CharacterAsset asset) {
         tenant(new TenantId(asset.tenantId()));
+        requireSameOwner("CHAT_CHARACTER_ASSET", asset.id(), asset.tenantId(), asset.ownerUserId());
         jdbc.update(
                 dialect.upsert(
                         "CHAT_CHARACTER_ASSET",
@@ -85,12 +89,9 @@ public class JdbcChatProductRepository implements ChatProductRepository {
                         "?, ?, ?, ?, ?, ?, ?, ?",
                         List.of("ID"),
                         List.of(
-                                "TENANT_ID",
-                                "OWNER_USER_ID",
                                 "CARD_JSON",
                                 "VISIBILITY",
                                 "PNG_DATA",
-                                "CREATED_AT",
                                 "UPDATED_AT")),
                 asset.id(),
                 asset.tenantId(),
@@ -104,12 +105,12 @@ public class JdbcChatProductRepository implements ChatProductRepository {
     }
 
     /**
-     * 查询 Jdbc 对话 Product 相关业务数据，并返回处理结果。
+     * 按租户 + 属主 + id 查 CHAT_CHARACTER_ASSET，CARD_JSON 反序列化为角色卡。
      *
-     * @param tenant 当前操作涉及的租户标识。
-     * @param owner 用于完成本次业务处理的 owner 参数。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param tenant 资产所属租户
+     * @param owner 资产属主用户 id
+     * @param id 角色卡资产 id
+     * @return 命中的角色卡；不存在或非属主时为空
      */
     @Override
     public Optional<CharacterAsset> findCharacter(TenantId tenant, long owner, String id) {
@@ -127,12 +128,13 @@ public class JdbcChatProductRepository implements ChatProductRepository {
     }
 
     /**
-     * 查询 Jdbc 对话 Product 相关业务数据，并返回处理结果。
+     * 按租户 + id 查卡，放行属主本人或可见性为 PUBLIC / TENANT 的卡；
+     * 返回资产的属主取行内真实属主，他人 PRIVATE 卡不可见。
      *
-     * @param tenant 当前操作涉及的租户标识。
-     * @param requester 用于完成本次业务处理的 requester 参数。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param tenant 资产所属租户
+     * @param requester 发起访问的用户 id
+     * @param id 角色卡资产 id
+     * @return 可访问的角色卡；不存在或无权访问时为空
      */
     @Override
     public Optional<CharacterAsset> findCharacterForAccess(
@@ -151,11 +153,11 @@ public class JdbcChatProductRepository implements ChatProductRepository {
     }
 
     /**
-     * 查询 Jdbc 对话 Product 相关业务数据，并返回处理结果。
+     * 查属主自己的全部角色卡（不含他人公开卡），按 UPDATED_AT 倒序、ID 升序。
      *
-     * @param tenant 当前操作涉及的租户标识。
-     * @param owner 用于完成本次业务处理的 owner 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenant 资产所属租户
+     * @param owner 资产属主用户 id
+     * @return 角色卡列表，无数据时为空列表
      */
     @Override
     public List<CharacterAsset> listCharacters(TenantId tenant, long owner) {
@@ -169,11 +171,11 @@ public class JdbcChatProductRepository implements ChatProductRepository {
     }
 
     /**
-     * 删除或移除 Jdbc 对话 Product 相关业务操作，并维护必要的状态和协作关系。
+     * 按租户 + 属主 + id 物理删除角色卡行；未命中时静默无操作。
      *
-     * @param tenant 当前操作涉及的租户标识。
-     * @param owner 用于完成本次业务处理的 owner 参数。
-     * @param id 用于定位目标业务对象的标识。
+     * @param tenant 资产所属租户
+     * @param owner 资产属主用户 id
+     * @param id 角色卡资产 id
      */
     @Override
     public void deleteCharacter(TenantId tenant, long owner, String id) {
@@ -185,14 +187,16 @@ public class JdbcChatProductRepository implements ChatProductRepository {
     }
 
     /**
-     * 创建或保存 Jdbc 对话 Product 相关业务数据，并返回处理结果。
+     * upsert CHAT_PERSONA_ASSET：Persona 序列化为 PERSONA_JSON，按 id 覆盖内容列；冲突时先校验既有行租户与属主一致，租户/属主/创建时间不被覆盖；
+     * 资产租户须与当前上下文一致。
      *
-     * @param asset 用于完成本次业务处理的 asset 参数。
-     * @return 返回 Jdbc 对话 Product 相关操作生成的结果数据。
+     * @param asset 待保存的 Persona 资产
+     * @return 入参资产本身（不回读）
      */
     @Override
     public PersonaAsset savePersona(PersonaAsset asset) {
         tenant(new TenantId(asset.tenantId()));
+        requireSameOwner("CHAT_PERSONA_ASSET", asset.id(), asset.tenantId(), asset.ownerUserId());
         jdbc.update(
                 dialect.upsert(
                         "CHAT_PERSONA_ASSET",
@@ -206,10 +210,7 @@ public class JdbcChatProductRepository implements ChatProductRepository {
                         "?, ?, ?, ?, ?, ?",
                         List.of("ID"),
                         List.of(
-                                "TENANT_ID",
-                                "OWNER_USER_ID",
                                 "PERSONA_JSON",
-                                "CREATED_AT",
                                 "UPDATED_AT")),
                 asset.id(),
                 asset.tenantId(),
@@ -221,12 +222,12 @@ public class JdbcChatProductRepository implements ChatProductRepository {
     }
 
     /**
-     * 查询 Jdbc 对话 Product 相关业务数据，并返回处理结果。
+     * 按租户 + 属主 + id 查 CHAT_PERSONA_ASSET，PERSONA_JSON 反序列化为 Persona。
      *
-     * @param tenant 当前操作涉及的租户标识。
-     * @param owner 用于完成本次业务处理的 owner 参数。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param tenant 资产所属租户
+     * @param owner 资产属主用户 id
+     * @param id Persona 资产 id
+     * @return 命中的 Persona；不存在或非属主时为空
      */
     @Override
     public Optional<PersonaAsset> findPersona(TenantId tenant, long owner, String id) {
@@ -252,11 +253,11 @@ public class JdbcChatProductRepository implements ChatProductRepository {
     }
 
     /**
-     * 查询 Jdbc 对话 Product 相关业务数据，并返回处理结果。
+     * 查属主的全部 Persona，按 UPDATED_AT 倒序、ID 升序。
      *
-     * @param tenant 当前操作涉及的租户标识。
-     * @param owner 用于完成本次业务处理的 owner 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenant 资产所属租户
+     * @param owner 资产属主用户 id
+     * @return Persona 列表，无数据时为空列表
      */
     @Override
     public List<PersonaAsset> listPersonas(TenantId tenant, long owner) {
@@ -277,11 +278,11 @@ public class JdbcChatProductRepository implements ChatProductRepository {
     }
 
     /**
-     * 删除或移除 Jdbc 对话 Product 相关业务操作，并维护必要的状态和协作关系。
+     * 按租户 + 属主 + id 物理删除 Persona 行；未命中时静默无操作。
      *
-     * @param tenant 当前操作涉及的租户标识。
-     * @param owner 用于完成本次业务处理的 owner 参数。
-     * @param id 用于定位目标业务对象的标识。
+     * @param tenant 资产所属租户
+     * @param owner 资产属主用户 id
+     * @param id Persona 资产 id
      */
     @Override
     public void deletePersona(TenantId tenant, long owner, String id) {
@@ -293,14 +294,16 @@ public class JdbcChatProductRepository implements ChatProductRepository {
     }
 
     /**
-     * 创建或保存 Jdbc 对话 Product 相关业务数据，并返回处理结果。
+     * upsert CHAT_LOREBOOK_ASSET：条目序列化为 ENTRY_JSON，按 id 覆盖内容列；冲突时先校验既有行租户与属主一致，租户/属主/创建时间不被覆盖；
+     * 资产租户须与当前上下文一致。
      *
-     * @param asset 用于完成本次业务处理的 asset 参数。
-     * @return 返回 Jdbc 对话 Product 相关操作生成的结果数据。
+     * @param asset 待保存的世界书条目资产
+     * @return 入参资产本身（不回读）
      */
     @Override
     public LorebookAsset saveLorebook(LorebookAsset asset) {
         tenant(new TenantId(asset.tenantId()));
+        requireSameOwner("CHAT_LOREBOOK_ASSET", asset.id(), asset.tenantId(), asset.ownerUserId());
         jdbc.update(
                 dialect.upsert(
                         "CHAT_LOREBOOK_ASSET",
@@ -314,10 +317,7 @@ public class JdbcChatProductRepository implements ChatProductRepository {
                         "?, ?, ?, ?, ?, ?",
                         List.of("ID"),
                         List.of(
-                                "TENANT_ID",
-                                "OWNER_USER_ID",
                                 "ENTRY_JSON",
-                                "CREATED_AT",
                                 "UPDATED_AT")),
                 asset.id(),
                 asset.tenantId(),
@@ -329,12 +329,12 @@ public class JdbcChatProductRepository implements ChatProductRepository {
     }
 
     /**
-     * 查询 Jdbc 对话 Product 相关业务数据，并返回处理结果。
+     * 按租户 + 属主 + id 查 CHAT_LOREBOOK_ASSET，ENTRY_JSON 反序列化为世界书条目。
      *
-     * @param tenant 当前操作涉及的租户标识。
-     * @param owner 用于完成本次业务处理的 owner 参数。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param tenant 资产所属租户
+     * @param owner 资产属主用户 id
+     * @param id 世界书条目资产 id
+     * @return 命中的世界书条目；不存在或非属主时为空
      */
     @Override
     public Optional<LorebookAsset> findLorebook(TenantId tenant, long owner, String id) {
@@ -360,11 +360,11 @@ public class JdbcChatProductRepository implements ChatProductRepository {
     }
 
     /**
-     * 查询 Jdbc 对话 Product 相关业务数据，并返回处理结果。
+     * 查属主的全部世界书条目，按 UPDATED_AT 倒序、ID 升序。
      *
-     * @param tenant 当前操作涉及的租户标识。
-     * @param owner 用于完成本次业务处理的 owner 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenant 资产所属租户
+     * @param owner 资产属主用户 id
+     * @return 世界书条目列表，无数据时为空列表
      */
     @Override
     public List<LorebookAsset> listLorebooks(TenantId tenant, long owner) {
@@ -386,11 +386,11 @@ public class JdbcChatProductRepository implements ChatProductRepository {
     }
 
     /**
-     * 删除或移除 Jdbc 对话 Product 相关业务操作，并维护必要的状态和协作关系。
+     * 按租户 + 属主 + id 物理删除世界书条目行；未命中时静默无操作。
      *
-     * @param tenant 当前操作涉及的租户标识。
-     * @param owner 用于完成本次业务处理的 owner 参数。
-     * @param id 用于定位目标业务对象的标识。
+     * @param tenant 资产所属租户
+     * @param owner 资产属主用户 id
+     * @param id 世界书条目资产 id
      */
     @Override
     public void deleteLorebook(TenantId tenant, long owner, String id) {
@@ -402,12 +402,13 @@ public class JdbcChatProductRepository implements ChatProductRepository {
     }
 
     /**
-     * 创建或保存 Jdbc 对话 Product 相关业务数据，并返回处理结果。
+     * 向 CHAT_PROMPT_TEMPLATE 插入一条新版本（不做 upsert，id 重复抛 DuplicateKeyException）；
+     * 变量模式与测试用例序列化为 JSON，publishedAt 可为空；租户与属主取自参数。
      *
-     * @param version 用于完成本次业务处理的 version 参数。
-     * @param tenant 当前操作涉及的租户标识。
-     * @param owner 用于完成本次业务处理的 owner 参数。
-     * @return 返回 Jdbc 对话 Product 相关操作生成的结果数据。
+     * @param version 待追加的模板版本
+     * @param tenant 版本所属租户
+     * @param owner 版本属主用户 id
+     * @return 入参版本本身（不回读）
      */
     @Override
     public PromptTemplateVersion savePrompt(
@@ -432,12 +433,12 @@ public class JdbcChatProductRepository implements ChatProductRepository {
     }
 
     /**
-     * 查询 Jdbc 对话 Product 相关业务数据，并返回处理结果。
+     * 查属主的模板版本，按 TEMPLATE_ID 升序、VERSION 倒序、ID 升序。
      *
-     * @param tenant 当前操作涉及的租户标识。
-     * @param owner 用于完成本次业务处理的 owner 参数。
-     * @param templateId 用于定位template的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenant 版本所属租户
+     * @param owner 版本属主用户 id
+     * @param templateId 只看该模板；为 null 时不按模板过滤
+     * @return 版本列表，无数据时为空列表
      */
     @Override
     public List<PromptTemplateVersion> listPrompts(TenantId tenant, long owner, String templateId) {
@@ -469,14 +470,17 @@ public class JdbcChatProductRepository implements ChatProductRepository {
     }
 
     /**
-     * 创建或保存 Jdbc 对话 Product 相关业务数据，并返回处理结果。
+     * upsert CHAT_GROUP_CHAT：参与者序列化为 PARTICIPANTS_JSON，发言策略存枚举名，
+     * 最大轮次与 token 预算存独立列，按 id 覆盖内容列；冲突时先校验既有行租户与属主一致，
+     * 租户/属主/创建时间不被覆盖；资产租户须与当前上下文一致。
      *
-     * @param asset 用于完成本次业务处理的 asset 参数。
-     * @return 返回 Jdbc 对话 Product 相关操作生成的结果数据。
+     * @param asset 待保存的群聊资产
+     * @return 入参资产本身（不回读）
      */
     @Override
     public GroupChatAsset saveGroup(GroupChatAsset asset) {
         tenant(new TenantId(asset.tenantId()));
+        requireSameOwner("CHAT_GROUP_CHAT", asset.id(), asset.tenantId(), asset.ownerUserId());
         jdbc.update(
                 dialect.upsert(
                         "CHAT_GROUP_CHAT",
@@ -494,14 +498,11 @@ public class JdbcChatProductRepository implements ChatProductRepository {
                         "?, ?, ?, ?, ?, ?, ?, ?, ?, ?",
                         List.of("ID"),
                         List.of(
-                                "TENANT_ID",
-                                "OWNER_USER_ID",
                                 "NAME",
                                 "PARTICIPANTS_JSON",
                                 "SPEAKER_POLICY",
                                 "MAX_TURNS",
                                 "TOKEN_BUDGET",
-                                "CREATED_AT",
                                 "UPDATED_AT")),
                 asset.id(),
                 asset.tenantId(),
@@ -517,12 +518,12 @@ public class JdbcChatProductRepository implements ChatProductRepository {
     }
 
     /**
-     * 查询 Jdbc 对话 Product 相关业务数据，并返回处理结果。
+     * 按租户 + 属主 + id 查 CHAT_GROUP_CHAT，参与者 JSON 与发言策略枚举名还原为群聊配置。
      *
-     * @param tenant 当前操作涉及的租户标识。
-     * @param owner 用于完成本次业务处理的 owner 参数。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param tenant 资产所属租户
+     * @param owner 资产属主用户 id
+     * @param id 群聊资产 id
+     * @return 命中的群聊配置；不存在或非属主时为空
      */
     @Override
     public Optional<GroupChatAsset> findGroup(TenantId tenant, long owner, String id) {
@@ -540,11 +541,11 @@ public class JdbcChatProductRepository implements ChatProductRepository {
     }
 
     /**
-     * 查询 Jdbc 对话 Product 相关业务数据，并返回处理结果。
+     * 查属主的全部群聊配置，按 UPDATED_AT 倒序、ID 升序。
      *
-     * @param tenant 当前操作涉及的租户标识。
-     * @param owner 用于完成本次业务处理的 owner 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenant 资产所属租户
+     * @param owner 资产属主用户 id
+     * @return 群聊配置列表，无数据时为空列表
      */
     @Override
     public List<GroupChatAsset> listGroups(TenantId tenant, long owner) {
@@ -558,11 +559,11 @@ public class JdbcChatProductRepository implements ChatProductRepository {
     }
 
     /**
-     * 删除或移除 Jdbc 对话 Product 相关业务操作，并维护必要的状态和协作关系。
+     * 按租户 + 属主 + id 物理删除群聊配置行；未命中时静默无操作。
      *
-     * @param tenant 当前操作涉及的租户标识。
-     * @param owner 用于完成本次业务处理的 owner 参数。
-     * @param id 用于定位目标业务对象的标识。
+     * @param tenant 资产所属租户
+     * @param owner 资产属主用户 id
+     * @param id 群聊资产 id
      */
     @Override
     public void deleteGroup(TenantId tenant, long owner, String id) {
@@ -600,6 +601,28 @@ public class JdbcChatProductRepository implements ChatProductRepository {
                 chat,
                 instant(r.getTimestamp("CREATED_AT")),
                 instant(r.getTimestamp("UPDATED_AT")));
+    }
+
+    /**
+     * upsert 前校验同 id 既有行（若有）的租户与属主与待保存资产一致，
+     * 防止以他人资产 id 冲突写入劫持或覆盖其内容；不一致时抛错且不写入。
+     * 与更新列不含租户/属主/创建时间共同保证属主不可被冲突覆盖。
+     *
+     * @param table 资产表名（内部常量，非外部输入）
+     * @param id 资产 id
+     * @param tenantId 待保存资产的租户
+     * @param ownerUserId 待保存资产的属主
+     */
+    private void requireSameOwner(String table, String id, long tenantId, long ownerUserId) {
+        List<long[]> existing =
+                jdbc.query(
+                        "SELECT TENANT_ID,OWNER_USER_ID FROM " + table + " WHERE ID=?",
+                        (r, n) -> new long[] {r.getLong("TENANT_ID"), r.getLong("OWNER_USER_ID")},
+                        id);
+        if (!existing.isEmpty()
+                && (existing.get(0)[0] != tenantId || existing.get(0)[1] != ownerUserId)) {
+            throw new IllegalStateException("asset belongs to another owner");
+        }
     }
 
     private static Timestamp ts(Instant i) {

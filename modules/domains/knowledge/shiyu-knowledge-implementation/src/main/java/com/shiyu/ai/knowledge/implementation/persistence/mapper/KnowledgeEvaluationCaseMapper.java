@@ -9,7 +9,7 @@ import com.shiyu.ai.knowledge.implementation.persistence.dataobject.KnowledgeEva
 
 
 /**
- * 负责 知识 Evaluation Case 的持久化查询、保存和删除，并维护数据访问边界。
+ * knowledge_evaluation_case 的映射器（agent 数据源，继承 MyBatis-Flex BaseMapperFlex）；仅用通用增删查，无自定义 SQL。
  */
 @Mapper
 @UseDataSource("agent")

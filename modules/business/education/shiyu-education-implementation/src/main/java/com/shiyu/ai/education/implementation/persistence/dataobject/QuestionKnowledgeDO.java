@@ -12,7 +12,9 @@ import lombok.EqualsAndHashCode;
 import java.io.Serial;
 
 /**
- * 表示 题目 知识 对应的持久化数据对象及其数据库字段。
+ * {@code edu_question_knowledge} 行：题目与知识点的关联，无独立主键。
+ * questionId + knowledgeId 构成关联，weight 为该知识点在这道题中的权重，
+ * 权重最高者视为题目的主知识点。
  */
 @Data
 @Table("edu_question_knowledge")
@@ -21,20 +23,20 @@ import java.io.Serial;
 public class QuestionKnowledgeDO extends TenantEntity {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本标识。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /**
-     * 题目标识，表示当前对象中的对应属性。
+     * 题目标识，关联 edu_question，与 knowledgeId 构成关联。
      */
     private Long questionId;
     /**
-     * knowledgeId 属性，保存当前对象中的业务数据或协作依赖。
+     * 知识点标识，与 questionId 构成关联。
      */
     private Long knowledgeId;
     /**
-     * 权重，表示当前对象中的对应属性。
+     * 该知识点在这道题中的考查权重，越大越能代表该知识点（默认 1.0），权重最高者为主知识点。
      */
     private Double weight;
 }

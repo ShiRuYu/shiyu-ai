@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 /**
- * 负责 AI 平台 的持久化查询、保存和删除，并维护数据访问边界。
+ * AI 平台仓储实现：以 QueryWrapper 拼租户与删除/状态条件查 model_ai_platform，DO 与 BO 同名映射；apiKey 写入前经 PlatformCredentialCipher 加密、读出时解密，分页先查总数再按偏移取页。
  */
 @SuppressWarnings("unchecked")
 @Component
@@ -36,7 +36,7 @@ public class AiPlatformRepositoryImpl
     }
 
     /**
-     * aiPlatformMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * 平台表 Mapper（agent 数据源）。
      */
     @Resource private AiPlatformMapper aiPlatformMapper;
 

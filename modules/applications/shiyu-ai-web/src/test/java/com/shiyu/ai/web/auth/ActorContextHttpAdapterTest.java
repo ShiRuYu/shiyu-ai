@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 Actor Context Http Adapter 相关功能、边界条件、异常路径和协作行为。
+ * 验证 HTTP 认证上下文到强类型 ActorContext 的适配：缺失认证被拒、可选遥测适配不把匿名请求变成失败、租户/用户/角色正确拷贝。
  */
 @Tag("dev")
 class ActorContextHttpAdapterTest {

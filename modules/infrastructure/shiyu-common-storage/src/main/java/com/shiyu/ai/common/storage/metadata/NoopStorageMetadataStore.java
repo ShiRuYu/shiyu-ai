@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 管理 Noop Storage Metadata 相关的运行时状态、注册信息或临时数据。
+ * 元数据仓储的空实现（单例）：不落库，写操作忽略、查询恒空、persistent()=false；调用方据此跳过元数据校验、纯走文件后端。
  */
 public final class NoopStorageMetadataStore implements StorageMetadataStore {
     public static final NoopStorageMetadataStore INSTANCE = new NoopStorageMetadataStore();
@@ -19,10 +19,10 @@ public final class NoopStorageMetadataStore implements StorageMetadataStore {
     private NoopStorageMetadataStore() {}
 
     /**
-     * 创建或保存 Noop Storage Metadata 相关业务数据，并返回处理结果。
+     * 不落库，恒返回 0。
      *
-     * @param command 本次流程携带的事件或业务数据。
-     * @return 返回 Noop Storage Metadata 相关操作生成的结果数据。
+     * @param command 新建对象命令，忽略
+     * @return 0
      */
     @Override
     public long createObject(CreateObject command) {
@@ -30,14 +30,16 @@ public final class NoopStorageMetadataStore implements StorageMetadataStore {
     }
 
     /**
-     * 执行 Noop Storage Metadata 相关业务操作，并维护必要的状态和协作关系。
+     * 空操作：不记录可用状态。
      *
-     * @param objectId 用于定位object的标识。
-     * @param objectKey 用于完成本次业务处理的 objectKey 参数。
-     * @param provider 用于完成本次业务处理的 provider 参数。
-     * @param size 每页返回的数据数量。
-     * @param contentType 用于完成本次业务处理的 contentType 参数。
-     * @param checksum 用于完成本次业务处理的 checksum 参数。
+     * @param objectId 对象 id，忽略
+     * @param objectKey 对象键，忽略
+     *
+     * @param provider 后端，忽略
+     * @param size 字节数，忽略
+     *
+     * @param contentType 类型，忽略
+     * @param checksum 校验和，忽略
      */
     @Override
     public void markObjectAvailable(
@@ -49,29 +51,30 @@ public final class NoopStorageMetadataStore implements StorageMetadataStore {
             String checksum) {}
 
     /**
-     * 执行 Noop Storage Metadata 相关业务操作，并维护必要的状态和协作关系。
+     * 空操作：不记录失败状态。
      *
-     * @param objectId 用于定位object的标识。
-     * @param message 本次流程携带的事件或业务数据。
+     * @param objectId 对象 id，忽略
+     * @param message 失败原因，忽略
      */
     @Override
     public void markObjectFailed(long objectId, String message) {}
 
     /**
-     * 执行 Noop Storage Metadata 相关业务操作，并维护必要的状态和协作关系。
+     * 空操作：不记录删除标记。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param objectKey 用于完成本次业务处理的 objectKey 参数。
+     * @param tenantId 租户 id，忽略
+     * @param objectKey 对象键，忽略
      */
     @Override
     public void markObjectDeleted(long tenantId, String objectKey) {}
 
     /**
-     * 查询 Noop Storage Metadata 相关业务数据，并返回处理结果。
+     * 恒查不到对象记录。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param objectKey 用于完成本次业务处理的 objectKey 参数。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param tenantId 租户 id，忽略
+     * @param objectKey 对象键，忽略
+     *
+     * @return 空
      */
     @Override
     public Optional<StorageObjectRecord> findObjectByKey(long tenantId, String objectKey) {
@@ -79,13 +82,15 @@ public final class NoopStorageMetadataStore implements StorageMetadataStore {
     }
 
     /**
-     * 查询 Noop Storage Metadata 相关业务数据，并返回处理结果。
+     * 恒返回空列表。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param namespace 用于完成本次业务处理的 namespace 参数。
-     * @param offset 用于完成本次业务处理的 offset 参数。
-     * @param limit 每页返回的数据数量。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 租户 id，忽略
+     * @param namespace 命名空间，忽略
+     *
+     * @param offset 偏移，忽略
+     * @param limit 条数，忽略
+     *
+     * @return 空列表
      */
     @Override
     public List<StorageObjectRecord> listObjects(
@@ -94,10 +99,10 @@ public final class NoopStorageMetadataStore implements StorageMetadataStore {
     }
 
     /**
-     * 创建或保存 Noop Storage Metadata 相关业务数据，并返回处理结果。
+     * 不落库，恒返回 0（会话进度不持久化）。
      *
-     * @param command 本次流程携带的事件或业务数据。
-     * @return 返回 Noop Storage Metadata 相关操作生成的结果数据。
+     * @param command 新建会话命令，忽略
+     * @return 0
      */
     @Override
     public long createUploadSession(CreateUploadSession command) {
@@ -105,11 +110,12 @@ public final class NoopStorageMetadataStore implements StorageMetadataStore {
     }
 
     /**
-     * 查询 Noop Storage Metadata 相关业务数据，并返回处理结果。
+     * 恒查不到上传会话。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param sessionId 用于定位session的标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param tenantId 租户 id，忽略
+     * @param sessionId 会话 id，忽略
+     *
+     * @return 空
      */
     @Override
     public Optional<UploadSessionRecord> findUploadSession(long tenantId, String sessionId) {
@@ -117,21 +123,22 @@ public final class NoopStorageMetadataStore implements StorageMetadataStore {
     }
 
     /**
-     * 执行 Noop Storage Metadata 相关业务操作，并维护必要的状态和协作关系。
+     * 空操作：不记录已传分片。
      *
-     * @param sessionId 用于定位session的标识。
-     * @param chunkIndex 用于完成本次业务处理的 chunkIndex 参数。
-     * @param size 每页返回的数据数量。
-     * @param checksum 用于完成本次业务处理的 checksum 参数。
+     * @param sessionId 会话 id，忽略
+     * @param chunkIndex 分片序号，忽略
+     *
+     * @param size 分片字节数，忽略
+     * @param checksum 分片校验和，忽略
      */
     @Override
     public void markChunkUploaded(String sessionId, int chunkIndex, long size, String checksum) {}
 
     /**
-     * 执行 Noop Storage Metadata 相关业务数据，并返回处理结果。
+     * 恒返回空列表（无已传分片记录）。
      *
-     * @param sessionId 用于定位session的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param sessionId 会话 id，忽略
+     * @return 空列表
      */
     @Override
     public List<Integer> uploadedChunks(String sessionId) {
@@ -139,27 +146,28 @@ public final class NoopStorageMetadataStore implements StorageMetadataStore {
     }
 
     /**
-     * 更新或设置 Noop Storage Metadata 相关业务操作，并维护必要的状态和协作关系。
+     * 空操作：不记录会话状态。
      *
-     * @param sessionId 用于定位session的标识。
-     * @param status 用于完成本次业务处理的 status 参数。
-     * @param errorMessage 用于完成本次业务处理的 errorMessage 参数。
+     * @param sessionId 会话 id，忽略
+     * @param status 状态，忽略
+     *
+     * @param errorMessage 错误信息，忽略
      */
     @Override
     public void updateUploadSessionStatus(String sessionId, String status, String errorMessage) {}
 
     /**
-     * 删除或移除 Noop Storage Metadata 相关业务操作，并维护必要的状态和协作关系。
+     * 空操作：无会话记录可删。
      *
-     * @param sessionId 用于定位session的标识。
+     * @param sessionId 会话 id，忽略
      */
     @Override
     public void deleteUploadSession(String sessionId) {}
 
     /**
-     * 执行 Noop Storage Metadata 相关业务数据，并返回处理结果。
+     * 声明不落库。
      *
-     * @return 返回本次条件判断是否成立。
+     * @return false
      */
     @Override
     public boolean persistent() {

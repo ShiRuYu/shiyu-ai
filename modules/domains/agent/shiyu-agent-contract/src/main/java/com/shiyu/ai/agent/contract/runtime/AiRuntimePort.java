@@ -5,98 +5,105 @@ import com.shiyu.ai.kernel.context.TenantId;
 import java.util.List;
 
 /**
- * 定义 AI Runtime 领域与外部能力交互的端口契约。
+ * AI 运行（{@link AiRun}）生命周期端口：创建运行并转入 RUNNING、追加事件、
+ * 记录 token 用量、置终态，以及按（租户、所有者用户）隔离查询；
+ * 只做运行台账，不执行模型调用本身。
  */
 public interface AiRuntimePort {
     /**
-     * 执行 AI Runtime 相关业务数据，并返回处理结果。
+     * 创建运行记录并转入 RUNNING，同时追加 RUN_STARTED 事件；
+     * 事件写入失败时把运行置为 FAILED 后向上抛错。提示词只保存 SHA-256 哈希。
      *
-     * @param context 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param source 用于完成本次业务处理的 source 参数。
-     * @param sourceId 用于定位source的标识。
-     * @param model 用于完成本次业务处理的 model 参数。
-     * @param prompt 用于完成本次业务处理的 prompt 参数。
-     * @return 返回 AI Runtime 相关操作生成的结果数据。
+     * @param context 租户、所有者及应用/会话/生成/执行关联；appId 与 appVersionId
+     *                须同时提供且版本可运行，traceId 为空时自动生成
+     * @param source 运行来源（对话、生成、Agent、知识、记忆、工具、API）
+     * @param sourceId 来源侧业务标识，可为空
+     * @param model 拟使用的模型名，可为空
+     * @param prompt 本次提示词，仅用于计算哈希，为 null 时按空串处理
+     * @return 已进入 RUNNING 的运行记录
      */
     AiRun startRun(
             AiRunContext context, AiRunSource source, String sourceId, String model, String prompt);
 
     /**
-     * 执行 AI Runtime 相关业务数据，并返回处理结果。
+     * 把运行置为终态并追加对应终态事件；重复置同一终态幂等，
+     * 已是不同终态时抛 {@link IllegalStateException}。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param terminal 用于完成本次业务处理的 terminal 参数。
-     * @param errorCode 用于完成本次业务处理的 errorCode 参数。
-     * @return 返回 AI Runtime 相关操作生成的结果数据。
+     * @param id 运行记录标识
+     * @param tenantId 租户标识
+     * @param ownerUserId 所有者用户标识
+     * @param terminal 目标终态，只能是 COMPLETED/FAILED/CANCELLED，否则抛 {@link IllegalArgumentException}
+     * @param errorCode 失败或取消原因码，可为空
+     * @return 置终态后的运行记录
      */
     AiRun finish(
             String id, TenantId tenantId, long ownerUserId, AiRunStatus terminal, String errorCode);
 
     /**
-     * 执行 AI Runtime 相关业务数据，并返回处理结果。
+     * 增量拉取运行事件，供断点续读或流式回放。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param afterSeq 用于完成本次业务处理的 afterSeq 参数。
-     * @param limit 每页返回的数据数量。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param id 运行记录标识
+     * @param tenantId 租户标识
+     * @param ownerUserId 所有者用户标识
+     * @param afterSeq 只返回序号严格大于此值的事件，首次拉取传 0
+     * @param limit 最多返回条数，实现内收敛到 1..1000
+     * @return 按 seq 升序的事件列表，无新事件时为空列表
      */
     List<AiRunEvent> events(
             String id, TenantId tenantId, long ownerUserId, long afterSeq, int limit);
 
     /**
-     * 获取并校验 AI Runtime 相关业务数据，并返回处理结果。
+     * 按运行记录标识查询运行记录，不存在或不属于该租户/用户时抛 {@link IllegalArgumentException}。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回 AI Runtime 相关操作生成的结果数据。
+     * @param id 运行记录标识
+     * @param tenantId 租户标识
+     * @param ownerUserId 所有者用户标识
+     * @return 命中的运行记录
      */
     AiRun requireRun(String id, TenantId tenantId, long ownerUserId);
 
     /**
-     * 获取并校验 AI Runtime 相关业务数据，并返回处理结果。
+     * 按关联的生成记录标识查询运行记录，不存在或不属于该租户/用户时抛 {@link IllegalArgumentException}。
      *
-     * @param generationId 用于定位generation的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回 AI Runtime 相关操作生成的结果数据。
+     * @param generationId 关联的生成记录标识
+     * @param tenantId 租户标识
+     * @param ownerUserId 所有者用户标识
+     * @return 命中的运行记录
      */
     AiRun requireGenerationRun(String generationId, TenantId tenantId, long ownerUserId);
 
     /**
-     * 执行 AI Runtime 相关业务数据，并返回处理结果。
+     * 把运行记录关联到生成记录；已关联同一生成时幂等，
+     * 已关联其他生成时抛 {@link IllegalStateException}。
      *
-     * @param run 用于完成本次业务处理的 run 参数。
-     * @param generationId 用于定位generation的标识。
-     * @return 返回 AI Runtime 相关操作生成的结果数据。
+     * @param run 运行记录，不能为 null
+     * @param generationId 生成记录标识，不能为空白
+     * @return 关联后重新读到的运行记录
      */
     AiRun linkGeneration(AiRun run, String generationId);
 
     /**
-     * 获取并校验 AI Runtime 相关业务数据，并返回处理结果。
+     * 按关联的 Agent 执行记录标识查询运行记录，不存在或不属于该租户/用户时抛 {@link IllegalArgumentException}。
      *
-     * @param executionId 用于定位execution的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回 AI Runtime 相关操作生成的结果数据。
+     * @param executionId 关联的 Agent 执行记录标识
+     * @param tenantId 租户标识
+     * @param ownerUserId 所有者用户标识
+     * @return 命中的运行记录
      */
     AiRun requireExecutionRun(String executionId, TenantId tenantId, long ownerUserId);
 
     /**
-     * 执行 AI Runtime 相关业务数据，并返回处理结果。
+     * 覆盖写入本次运行的 token 用量与成本快照（非累加）；
+     * 运行已置终态时抛 {@link IllegalStateException}。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param promptTokens 用于完成本次业务处理的 promptTokens 参数。
-     * @param completionTokens 用于完成本次业务处理的 completionTokens 参数。
-     * @param estimated 用于完成本次业务处理的 estimated 参数。
-     * @param costSnapshot 用于完成本次业务处理的 costSnapshot 参数。
-     * @return 返回 AI Runtime 相关操作生成的结果数据。
+     * @param id 运行记录标识
+     * @param tenantId 租户标识
+     * @param ownerUserId 所有者用户标识
+     * @param promptTokens 输入 token 数，负数按 0 处理
+     * @param completionTokens 输出 token 数，负数按 0 处理
+     * @param estimated 用量是否为估算值（非供应商回执）
+     * @param costSnapshot 成本快照文本，可为空
+     * @return 更新用量后的运行记录
      */
     AiRun recordUsage(
             String id,
@@ -108,27 +115,27 @@ public interface AiRuntimePort {
             String costSnapshot);
 
     /**
-     * 执行 AI Runtime 相关业务数据，并返回处理结果。
+     * 向运行事件流追加一条事件。
      *
-     * @param run 用于完成本次业务处理的 run 参数。
-     * @param type 用于完成本次业务处理的 type 参数。
-     * @param payload 本次流程携带的事件或业务数据。
-     * @param redacted 用于完成本次业务处理的 redacted 参数。
-     * @return 返回 AI Runtime 相关操作生成的结果数据。
+     * @param run 运行记录，提供标识、租户与所有者
+     * @param type 事件类型
+     * @param payload 事件载荷 JSON，为 null 时按空对象写入
+     * @param redacted 载荷是否已脱敏
+     * @return 分配的事件序号（该运行内单调递增）
      */
     long append(AiRun run, AiRunEventType type, String payload, boolean redacted);
 
     /**
-     * 执行 AI Runtime 相关业务数据，并返回处理结果。
+     * 向运行事件流追加一条带轮次/步骤/供应商请求关联标识的事件。
      *
-     * @param run 用于完成本次业务处理的 run 参数。
-     * @param type 用于完成本次业务处理的 type 参数。
-     * @param payload 本次流程携带的事件或业务数据。
-     * @param redacted 用于完成本次业务处理的 redacted 参数。
-     * @param turnId 用于定位turn的标识。
-     * @param stepId 用于定位step的标识。
-     * @param providerRequestId 用于定位provider的标识。
-     * @return 返回 AI Runtime 相关操作生成的结果数据。
+     * @param run 运行记录，提供标识、租户与所有者
+     * @param type 事件类型
+     * @param payload 事件载荷 JSON，为 null 时按空对象写入
+     * @param redacted 载荷是否已脱敏
+     * @param turnId 所属对话轮次标识，可为空
+     * @param stepId 所属执行步骤标识，可为空
+     * @param providerRequestId 模型供应商请求标识，可为空
+     * @return 分配的事件序号（该运行内单调递增）
      */
     long append(
             AiRun run,

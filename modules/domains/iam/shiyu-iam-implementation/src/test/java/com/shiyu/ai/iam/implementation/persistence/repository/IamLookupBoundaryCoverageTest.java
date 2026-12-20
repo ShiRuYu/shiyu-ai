@@ -19,7 +19,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.util.List;
 
 /**
- * 验证 Iam Lookup Boundary Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖作用域角色仓储的查询与变更，以及认证上下文和 Sa-Token 查找在记录缺失时的边界。
  */
 class IamLookupBoundaryCoverageTest {
     @Test

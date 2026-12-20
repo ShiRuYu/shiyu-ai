@@ -14,28 +14,25 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * 提供 插件 Market 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 插件市场发布服务：发布前校验 manifest 签名、发布者信任与校验和，
+ * 通过后以当前时间、{@code enabled=true} 落库；列表/查询/禁用直接委托存储端口。
  */
 @Service
 public class PluginMarketService {
-    /**
-     * 存储，表示当前对象中的对应属性。
-     */
+    /** 市场条目存储端口，缺省为内存实现。 */
     private final PluginMarketStore store;
-    /**
-     * publishers 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 可信发布者公钥注册表，签名发布时据此放行。 */
     private final TrustedPublisherRegistry publishers;
-    /**
-     * developmentMode 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 配置开关 {@code shiyu.plugins.development-mode}，与发布入参同为 true 才允许未签名发布。 */
     private final boolean developmentMode;
 
     /**
-     * 执行 插件 Market 相关业务操作，并维护必要的状态和协作关系。
+     * 容器中已有 {@link PluginMarketStore} Bean（如 JDBC 实现）时使用它，
+     * 否则新建 {@link InMemoryPluginMarketStore} 兜底。
      *
-     * @param stores 用于完成本次业务处理的 stores 参数。
-     * @param developmentMode 用于完成本次业务处理的 developmentMode 参数。
+     * @param stores 存储端口的延迟提供者
+     * @param developmentMode 配置 {@code shiyu.plugins.development-mode}，默认 false；
+     *                        与 {@link #publish} 入参同为 true 才允许未签名发布
      */
     public PluginMarketService(
             ObjectProvider<PluginMarketStore> stores,
@@ -46,11 +43,16 @@ public class PluginMarketService {
     }
 
     /**
-     * 发布或发送 插件 Market 相关业务数据，并返回处理结果。
+     * 校验后发布一个插件版本。放行规则：未签名或签名无效时，仅当配置与入参的
+     * 开发模式同为 true 才允许；已签名且非开发放行时，发布者公钥必须在可信注册表中；
+     * 入参校验和非空时必须与 manifest 的 SHA-256 一致（忽略大小写）。
+     * 落库条目的校验和以服务端计算值为准，{@code publishedAt} 取当前时间、
+     * {@code enabled} 置 true，其余字段沿用入参；同 id + version 重复发布由存储拒绝。
      *
-     * @param entry 用于完成本次业务处理的 entry 参数。
-     * @param developmentMode 用于完成本次业务处理的 developmentMode 参数。
-     * @return 返回 插件 Market 相关操作生成的结果数据。
+     * @param entry 待发布条目，含 manifest、签名与发布者公钥
+     * @param developmentMode 本次发布是否请求开发模式放行，需与配置开关同为 true 才生效
+     * @return 已落库的条目
+     * @throws SecurityException 签名无效、发布者不受信或校验和不一致时抛出
      */
     public PluginMarketEntry publish(PluginMarketEntry entry, boolean developmentMode) {
         boolean allowUnsigned = this.developmentMode && developmentMode;
@@ -85,28 +87,28 @@ public class PluginMarketService {
     }
 
     /**
-     * 查询 插件 Market 相关业务数据，并返回处理结果。
+     * 列出市场全部条目，含已禁用与同 id 的多个版本。
      *
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @return 全部市场条目，无数据时为空列表
      */
     public List<PluginMarketEntry> list() {
         return store.list();
     }
 
     /**
-     * 查询 插件 Market 相关业务数据，并返回处理结果。
+     * 取该 id 最新发布的一版，不区分是否已禁用。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 插件 Market 相关操作生成的结果数据。
+     * @param id 插件 id
+     * @return 最新发布版条目；该 id 无任何版本时返回 {@code null}
      */
     public PluginMarketEntry find(String id) {
         return store.find(id).orElse(null);
     }
 
     /**
-     * 更新或设置 插件 Market 相关业务操作，并维护必要的状态和协作关系。
+     * 软下线该 id 的全部版本（{@code enabled=false}），不删除记录。
      *
-     * @param id 用于定位目标业务对象的标识。
+     * @param id 插件 id
      */
     public void disable(String id) {
         store.disable(id);

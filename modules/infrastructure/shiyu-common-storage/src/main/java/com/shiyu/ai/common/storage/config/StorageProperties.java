@@ -15,14 +15,14 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * 定义 Storage 基础设施或应用能力的配置项及装配规则。
+ * 文件存储配置（shiyu.storage）：type 选默认后端，local 为本地根目录，providers 为按名注册的 S3 兼容后端（s3/minio 等）。
  */
 @Data
 @ConfigurationProperties(prefix = "shiyu.storage")
 public class StorageProperties {
 
     /**
-     * 类型，表示当前对象中的对应属性。
+     * 默认存储后端类型，如 local/s3/minio。
      */
     private String type = "local";
 
@@ -31,44 +31,44 @@ public class StorageProperties {
     private Map<String, S3Provider> providers = new LinkedHashMap<>();
 
     /**
-     * 实现 Local 相关的业务处理、协作逻辑或基础设施能力。
+     * 本地磁盘后端配置。
      */
     @Data
     public static class Local {
         /**
-         * 路径，表示当前对象中的对应属性。
+         * 本地存储根目录，文件按 namespace/key 落在其下；默认 ${app.home}/data/uploads。
          */
         private String path = "${app.home}/data/uploads";
     }
 
     /**
-     * 创建或提供 S 3 相关的业务组件和运行时能力。
+     * 单个 S3 兼容后端配置，providers 的键即 provider 名。
      */
     @Data
     public static class S3Provider {
         private String endpoint;
         /**
-         * region 属性，保存当前对象中的业务数据或协作依赖。
+         * S3 region，默认 us-east-1（MinIO 等通常忽略但签名需要）。
          */
         private String region = "us-east-1";
         /**
-         * bucket 属性，保存当前对象中的业务数据或协作依赖。
+         * 目标 bucket 名。
          */
         private String bucket;
         /**
-         * accessKey 属性，保存当前对象中的业务数据或协作依赖。
+         * 访问密钥 id。
          */
         private String accessKey;
         /**
-         * secretKey 属性，保存当前对象中的业务数据或协作依赖。
+         * 访问密钥 secret。
          */
         private String secretKey;
         /**
-         * pathStyleAccess 属性，保存当前对象中的业务数据或协作依赖。
+         * 是否用 path-style 寻址（endpoint/bucket/key），MinIO 等自建服务通常需开启。
          */
         private boolean pathStyleAccess;
         /**
-         * publicBaseUrl 属性，保存当前对象中的业务数据或协作依赖。
+         * 对外访问的公开基础 URL，用于拼直链；为空则不生成公开链接。
          */
         private String publicBaseUrl;
     }

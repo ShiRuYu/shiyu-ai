@@ -12,7 +12,8 @@ import lombok.EqualsAndHashCode;
 import java.io.Serial;
 
 /**
- * 表示 角色 Scope Menu 对应的持久化数据对象及其数据库字段。
+ * 角色-菜单关系表 {@code auth_role_scope_menu} 的持久化对象，与 {@link RoleScopeMenuBO} 双向映射：
+ * {@code tenantId}（继承自 ScopeTenantEntity）为授权作用域租户，{@code roleId}/{@code menuId} 分别指向角色与菜单节点。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -21,17 +22,17 @@ import java.io.Serial;
 public class RoleScopeMenuDO extends ScopeTenantEntity {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号，固定为 1L。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /**
-     * 角色标识，表示当前对象中的对应属性。
+     * 角色标识。
      */
     private Long roleId;
 
     /**
-     * menuId 属性，保存当前对象中的业务数据或协作依赖。
+     * 菜单标识，指向被授予/关联的菜单节点。
      */
     private Long menuId;
 }

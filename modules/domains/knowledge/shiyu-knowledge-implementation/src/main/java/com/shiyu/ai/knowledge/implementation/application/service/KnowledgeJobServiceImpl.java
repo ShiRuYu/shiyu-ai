@@ -20,31 +20,33 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 提供 知识 Job 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 任务管理实现：查询摄取与索引重建任务并控制其取消/重试；按任务所属空间做 VIEWER/EDITOR 权限校验，取
+ * 消按任务类型分发到索引重建或摄取仓储做状态条件更新。
  */
 @Service
 @RequiredArgsConstructor
 public class KnowledgeJobServiceImpl implements KnowledgeJobService {
 
     /**
-     * 仓储，表示当前对象中的对应属性。
+     * 摄取任务仓储，分页、查找、取消与重试落库。
      */
     private final KnowledgeIngestionJobRepository jobRepository;
     private final KnowledgeIndexRebuildRepository indexRebuildRepository;
     /**
-     * spaceService 属性，保存当前对象中的业务数据或协作依赖。
+     * 空间服务，按任务所属空间做权限校验。
      */
     private final KnowledgeSpaceService spaceService;
 
     /**
-     * 查询 知识 Job 相关业务数据，并返回处理结果。
+     * 按租户分页查任务，可按空间与状态过滤；指定空间时先校验 VIEWER，未指定时按可见空间
+     * 标识集合在数据库层过滤（平台管理员不限定），总条数为过滤后计数。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param pageNum 用于完成本次业务处理的 pageNum 参数。
-     * @param pageSize 每页返回的数据数量。
-     * @param spaceId 用于定位space的标识。
-     * @param status 用于完成本次业务处理的 status 参数。
-     * @return 返回 知识 Job 相关操作生成的结果数据。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param pageNum 页码，从 1 开始
+     * @param pageSize 每页条数
+     * @param spaceId 知识空间标识过滤条件，为空时查全租户
+     * @param status 任务状态编码，解析为枚举过滤，未知时不过滤
+     * @return 当前页任务视图与总条数
      */
     @Override
     public PageData<JobView> page(
@@ -54,26 +56,29 @@ public class KnowledgeJobServiceImpl implements KnowledgeJobService {
             spaceService.requireAccess(spaceId, KnowledgeSpaceService.SpaceRole.VIEWER, actor);
         }
         PageData<KnowledgeIngestionJobBO> page =
-                jobRepository.pageJobsByTenant(
-                        actor.tenantId(),
-                        pageNum,
-                        pageSize,
-                        spaceId,
-                        IngestionJobStatus.fromCode(status));
+                spaceId != null
+                        ? jobRepository.pageJobsByTenant(
+                                actor.tenantId(),
+                                pageNum,
+                                pageSize,
+                                spaceId,
+                                IngestionJobStatus.fromCode(status))
+                        : jobRepository.pageJobsByVisibleSpaces(
+                                actor.tenantId(),
+                                pageNum,
+                                pageSize,
+                                spaceService.visibleSpaceIds(actor),
+                                IngestionJobStatus.fromCode(status));
         return new PageData<>(
-                page.getItems().stream()
-                        .filter(job -> canView(actor, job.getSpaceId()))
-                        .map(this::toView)
-                        .toList(),
-                page.getTotal());
+                page.getItems().stream().map(this::toView).toList(), page.getTotal());
     }
 
     /**
-     * 查询 知识 Job 相关业务数据，并返回处理结果。
+     * 按租户定位任务并校验其空间 VIEWER 权限后返回视图；任务不存在时抛业务异常。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 知识 Job 相关操作生成的结果数据。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param id 任务标识
+     * @return 任务视图
      */
     @Override
     public JobView get(ActorContext actor, Long id) {
@@ -83,9 +88,11 @@ public class KnowledgeJobServiceImpl implements KnowledgeJobService {
     }
 
     /**
-     * 执行 知识 Job 相关业务操作，并维护必要的状态和协作关系。
+     * 事务内取消任务：校验 EDITOR 权限，已成功或已取消的任务拒绝取消；其余按类型做条件更新置取消，状
+     * 态已被并发改动时抛错提示刷新。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param id 任务标识
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -106,9 +113,11 @@ public class KnowledgeJobServiceImpl implements KnowledgeJobService {
     }
 
     /**
-     * 执行 知识 Job 相关业务操作，并维护必要的状态和协作关系。
+     * 事务内重试任务：校验 EDITOR 权限，仅 FAILED/CANCELLED 可重试；重置为 PENDING/QUEUED、进度清零
+     * 、清错误与完成时间、锁版本加一，等待调度重新领取。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param id 任务标识
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -133,15 +142,6 @@ public class KnowledgeJobServiceImpl implements KnowledgeJobService {
         KnowledgeIngestionJobBO job = jobRepository.findJob(actor.tenantId(), id);
         if (job == null) throw new ServiceException("任务不存在: " + id);
         return job;
-    }
-
-    private boolean canView(ActorContext actor, Long spaceId) {
-        try {
-            spaceService.requireAccess(spaceId, KnowledgeSpaceService.SpaceRole.VIEWER, actor);
-            return true;
-        } catch (ServiceException ignored) {
-            return false;
-        }
     }
 
     private void requireActor(ActorContext actor) {

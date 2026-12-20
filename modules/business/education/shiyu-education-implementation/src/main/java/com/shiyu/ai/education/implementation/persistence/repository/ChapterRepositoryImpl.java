@@ -14,14 +14,17 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 负责 章节 的持久化查询、保存和删除，并维护数据访问边界。
+ * 教材章节的仓储实现，读写 edu_chapter 并在 ChapterBO/ChapterDO 间转换。
+ * 查询均限定 tenant_id：按 id 取单条、按教材取全部、取根章节（parent_id=0）、按父章节取子级，
+ * 列表均按 chapter_order 升序；更新与删除以 tenant_id + id 为条件。
+ * 写入统一经 EducationWriteGuard 校验影响行数，零行即抛 IllegalStateException。
  */
 @Component
 public class ChapterRepositoryImpl
         implements com.shiyu.ai.education.implementation.domain.port.repository.ChapterRepository {
 
     /**
-     * 章节映射器，表示当前对象中的对应属性。
+     * edu_chapter 表的数据访问 Mapper。
      */
     @Resource private ChapterMapper chapterMapper;
 

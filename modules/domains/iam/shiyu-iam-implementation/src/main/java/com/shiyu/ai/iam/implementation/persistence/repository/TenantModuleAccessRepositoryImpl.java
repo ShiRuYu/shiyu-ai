@@ -13,7 +13,8 @@ import java.util.Objects;
 import java.util.Collection;
 
 /**
- * 负责 租户 Module Access 的持久化查询、保存和删除，并维护数据访问边界。
+ * 租户业务模块开通仓储实现：经 TenantModuleAccessMapper 按租户与 moduleId 查开通记录判断模块是否启用
+ * （status=1），并为新建租户批量初始化默认开通模块（已存在的跳过）；操作前校验租户作用域一致。
  */
 @Component
 public final class TenantModuleAccessRepositoryImpl implements TenantModuleAccessRepository {

@@ -34,9 +34,7 @@ import org.springframework.stereotype.Component;
         havingValue = "postgres-outbox")
 public class UsageMeasurementOutboxRelayListener {
 
-    /**
-     * usageGovernance 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 用量治理服务，relay 事件解析出的用量信封经其 record() 幂等落库。 */
     private final UsageGovernance usageGovernance;
 
     /**

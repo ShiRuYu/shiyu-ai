@@ -7,24 +7,26 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * 表示 Execution 相关流程中的状态、关系或执行数据。
+ * 一次 Agent 图执行的内存状态：输入、输出、节点执行记录与暂停/接管标志。
+ * 状态流转在此收口（暂停只置信号、节点边界协作停止，取消才定终态），
+ * 持久化由调用方经仓储以状态条件更新完成。
  */
 public class Execution {
 
     /**
-     * 执行标识，表示当前对象中的对应属性。
+     * 本次执行唯一标识；新建时生成无连字符 UUID。
      */
     private final String executionId;
     /**
-     * agentId 属性，保存当前对象中的业务数据或协作依赖。
+     * 被执行的 Agent 标识。
      */
     private final String agentId;
     /**
-     * 版本，表示当前对象中的对应属性。
+     * 执行所用的 Agent 版本号。
      */
     private final String version;
     /**
-     * 状态，表示当前对象中的对应属性。
+     * 当前生命周期状态，工作线程与控制线程间可见。
      */
     private volatile ExecutionStatus status;
     /** 人工暂停信号已到达，工作线程应在下一节点边界停下。 */
@@ -35,52 +37,52 @@ public class Execution {
     private volatile boolean yieldAfterCheckpoint;
     private volatile Runnable stateRefresh = () -> {};
     /**
-     * 输入，表示当前对象中的对应属性。
+     * 启动图执行的初始输入状态。
      */
     private final Map<String, Object> input;
     /**
-     * 输出，表示当前对象中的对应属性。
+     * 完成时保存的最终图状态，未完成时为 null。
      */
     private Map<String, Object> output;
     /**
-     * 错误消息，表示当前对象中的对应属性。
+     * 失败原因，未失败时为 null。
      */
     private String errorMessage;
     /**
-     * 用户标识，表示当前对象中的对应属性。
+     * 发起执行的用户标识，可为空。
      */
     private Long userId;
     /**
-     * sessionId 属性，保存当前对象中的业务数据或协作依赖。
+     * 所属会话标识，可为空。
      */
     private String sessionId;
     /**
-     * startTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 首次启动时间，恢复续跑不重置。
      */
     private LocalDateTime startTime;
     /**
-     * endTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 进入终态的时间，未结束时为 null。
      */
     private LocalDateTime endTime;
     /**
-     * durationMs 属性，保存当前对象中的业务数据或协作依赖。
+     * 从启动到终态的毫秒数；未结束或无启动时间时为 null。
      */
     private Long durationMs;
     /**
-     * nodeExecutions 属性，保存当前对象中的业务数据或协作依赖。
+     * 各节点执行记录，按追加顺序排列。
      */
     private final List<NodeExecution> nodeExecutions;
     /**
-     * lastCheckpointId 属性，保存当前对象中的业务数据或协作依赖。
+     * 最近保存的检查点标识，恢复时据此定位续跑点，可为空。
      */
     private String lastCheckpointId;
 
     /**
-     * 执行 Execution 相关业务操作，并维护必要的状态和协作关系。
+     * 新建待执行（PENDING）的执行并生成随机标识。
      *
-     * @param agentId 用于定位agent的标识。
-     * @param version 用于完成本次业务处理的 version 参数。
-     * @param input 用于完成本次业务处理的 input 参数。
+     * @param agentId 被执行的 Agent 标识
+     * @param version Agent 版本号
+     * @param input 图执行的初始输入状态
      */
     public Execution(String agentId, String version, Map<String, Object> input) {
         this(
@@ -106,22 +108,22 @@ public class Execution {
     }
 
     /**
-     * 处理restore。
+     * 从持久化记录重建执行对象：不生成新标识、不改变状态，
+     * 供多实例协调时与本地副本对账或恢复续跑前加载。
      *
-     * @param executionId 执行记录标识。
-     * @param agentId agentId 参数。
-     * @param version version 参数。
-     * @param status 状态。
-     * @param input input 参数。
-     * @param output output 参数。
-     * @param errorMessage errorMessage 参数。
-     * @param userId 用户标识。
-     * @param sessionId sessionId 参数。
-     * @param startTime startTime 参数。
-     * @param endTime endTime 参数。
-     * @param durationMs durationMs 参数。
-     *
-     * @return 处理结果。
+     * @param executionId 执行标识
+     * @param agentId 被执行的 Agent 标识
+     * @param version Agent 版本号
+     * @param status 持久化的状态，为 null 时按待执行处理
+     * @param input 初始输入状态
+     * @param output 已保存的最终图状态，未完成时为 null
+     * @param errorMessage 已保存的失败原因，未失败时为 null
+     * @param userId 发起执行的用户标识，可为 null
+     * @param sessionId 所属会话标识，可为 null
+     * @param startTime 首次启动时间，未启动时为 null
+     * @param endTime 进入终态的时间，未结束时为 null
+     * @param durationMs 已结算的耗时毫秒数，未结束时为 null
+     * @return 重建的执行对象；节点执行记录为空，待调用方补齐
      */
     public static Execution restore(
             String executionId,
@@ -154,7 +156,8 @@ public class Execution {
     }
 
     /**
-     * 执行 Execution 相关业务操作，并维护必要的状态和协作关系。
+     * 将非终态执行置为运行中；首次启动时记录开始时间，
+     * 恢复续跑时保留原开始时间。终态调用抛 IllegalStateException。
      */
     public synchronized void start() {
         requireNonTerminal();
@@ -348,9 +351,9 @@ public class Execution {
     }
 
     /**
-     * 创建或保存 Execution 相关业务操作，并维护必要的状态和协作关系。
+     * 追加一条节点执行记录。
      *
-     * @param nodeExecution 用于完成本次业务处理的 nodeExecution 参数。
+     * @param nodeExecution 节点开始或完成时产生的记录
      */
     public void addNodeExecution(NodeExecution nodeExecution) {
         this.nodeExecutions.add(nodeExecution);
@@ -358,153 +361,153 @@ public class Execution {
 
     // Getters
     /**
-     * 查询 Execution 相关业务数据，并返回处理结果。
+     * 读取执行标识。
      *
-     * @return 返回 Execution 相关操作生成的结果数据。
+     * @return 本次执行唯一标识
      */
     public String getExecutionId() {
         return executionId;
     }
 
     /**
-     * 查询 Execution 相关业务数据，并返回处理结果。
+     * 读取被执行的 Agent。
      *
-     * @return 返回 Execution 相关操作生成的结果数据。
+     * @return Agent 标识
      */
     public String getAgentId() {
         return agentId;
     }
 
     /**
-     * 查询 Execution 相关业务数据，并返回处理结果。
+     * 读取执行所用的 Agent 版本。
      *
-     * @return 返回 Execution 相关操作生成的结果数据。
+     * @return Agent 版本号
      */
     public String getVersion() {
         return version;
     }
 
     /**
-     * 查询 Execution 相关业务数据，并返回处理结果。
+     * 读取当前生命周期状态。
      *
-     * @return 返回 Execution 相关操作生成的结果数据。
+     * @return 当前状态
      */
     public ExecutionStatus getStatus() {
         return status;
     }
 
     /**
-     * 查询 Execution 相关业务数据，并返回处理结果。
+     * 读取初始输入状态。
      *
-     * @return 返回 Execution 相关操作生成的结果数据。
+     * @return 启动图执行的输入
      */
     public Map<String, Object> getInput() {
         return input;
     }
 
     /**
-     * 查询 Execution 相关业务数据，并返回处理结果。
+     * 读取最终图状态。
      *
-     * @return 返回 Execution 相关操作生成的结果数据。
+     * @return 完成时的输出；未完成时为 null
      */
     public Map<String, Object> getOutput() {
         return output;
     }
 
     /**
-     * 查询 Execution 相关业务数据，并返回处理结果。
+     * 读取失败原因。
      *
-     * @return 返回 Execution 相关操作生成的结果数据。
+     * @return 错误信息；未失败时为 null
      */
     public String getErrorMessage() {
         return errorMessage;
     }
 
     /**
-     * 查询 Execution 相关业务数据，并返回处理结果。
+     * 读取发起执行的用户。
      *
-     * @return 返回 Execution 相关操作生成的结果数据。
+     * @return 用户标识；未记录时为 null
      */
     public Long getUserId() {
         return userId;
     }
 
     /**
-     * 查询 Execution 相关业务数据，并返回处理结果。
+     * 读取所属会话。
      *
-     * @return 返回 Execution 相关操作生成的结果数据。
+     * @return 会话标识；未记录时为 null
      */
     public String getSessionId() {
         return sessionId;
     }
 
     /**
-     * 查询 Execution 相关业务数据，并返回处理结果。
+     * 读取首次启动时间。
      *
-     * @return 返回 Execution 相关操作生成的结果数据。
+     * @return 开始时间；未启动时为 null
      */
     public LocalDateTime getStartTime() {
         return startTime;
     }
 
     /**
-     * 查询 Execution 相关业务数据，并返回处理结果。
+     * 读取进入终态的时间。
      *
-     * @return 返回 Execution 相关操作生成的结果数据。
+     * @return 结束时间；未结束时为 null
      */
     public LocalDateTime getEndTime() {
         return endTime;
     }
 
     /**
-     * 查询 Execution 相关业务数据，并返回处理结果。
+     * 读取已结算的耗时。
      *
-     * @return 返回 Execution 相关操作生成的结果数据。
+     * @return 启动到终态的毫秒数；未结束时为 null
      */
     public Long getDurationMs() {
         return durationMs;
     }
 
     /**
-     * 查询 Execution 相关业务数据，并返回处理结果。
+     * 读取各节点执行记录（内部列表本身，调用方不应直接增删）。
      *
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @return 按追加顺序排列的节点记录；尚无节点执行时为空列表
      */
     public List<NodeExecution> getNodeExecutions() {
         return nodeExecutions;
     }
 
     /**
-     * 查询 Execution 相关业务数据，并返回处理结果。
+     * 读取最近检查点指针，恢复时据此重载。
      *
-     * @return 返回 Execution 相关操作生成的结果数据。
+     * @return 最新检查点标识；尚无检查点时为 null
      */
     public String getLastCheckpointId() {
         return lastCheckpointId;
     }
 
     /**
-     * 更新或设置 Execution 相关业务操作，并维护必要的状态和协作关系。
+     * 记录发起执行的用户。
      *
-     * @param userId 当前操作涉及的用户标识。
+     * @param userId 用户标识，可为 null
      */
     public void setUserId(Long userId) {
         this.userId = userId;
     }
 
     /**
-     * 更新或设置 Execution 相关业务操作，并维护必要的状态和协作关系。
+     * 记录所属会话。
      *
-     * @param sessionId 用于定位session的标识。
+     * @param sessionId 会话标识，可为 null
      */
     public void setSessionId(String sessionId) {
         this.sessionId = sessionId;
     }
 
     /**
-     * 更新或设置 Execution 相关业务操作，并维护必要的状态和协作关系。
+     * 更新最近检查点指针，暂停恢复时据此定位续跑点。
      *
-     * @param lastCheckpointId 用于定位last Checkpoint的标识。
+     * @param lastCheckpointId 最新检查点标识，可为 null
      */
     public void setLastCheckpointId(String lastCheckpointId) {
         this.lastCheckpointId = lastCheckpointId;

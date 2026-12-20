@@ -9,40 +9,27 @@ import java.io.Serial;
 import java.math.BigDecimal;
 
 /**
- * 表示 考试 题目 领域对象的业务状态和属性。
+ * 试卷选题关联：某大题下选了哪道题、排第几、本题满分多少。
+ * 各题 score 之和应等于 ExamBO.totalScore，发布校验要求每题 score 大于 0。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class ExamQuestionBO extends TenantModel {
 
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本标识。 */
     @Serial private static final long serialVersionUID = 1L;
 
-    /**
-     * 标识，表示当前对象中的对应属性。
-     */
+    /** 主键。 */
     private Long id;
 
-    /**
-     * 考试标识，表示当前对象中的对应属性。
-     */
+    /** 所属考试。 */
     private Long examId;
-    /**
-     * 小节标识，表示当前对象中的对应属性。
-     */
+    /** 所属大题（ExamSectionBO 的主键）。 */
     private Long sectionId;
-    /**
-     * 题目标识，表示当前对象中的对应属性。
-     */
+    /** 所选题目。 */
     private Long questionId;
-    /**
-     * 序号，表示当前对象中的对应属性。
-     */
+    /** 在本大题内的题序。 */
     private Integer orderNo;
-    /**
-     * 分数，表示当前对象中的对应属性。
-     */
+    /** 本题满分分值。 */
     private BigDecimal score;
 }

@@ -30,7 +30,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 验证 知识 文档 Controller Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖文档生命周期与上传端点、续传和预览端点映射，并拒绝非法版本与空或不可读上传。
  */
 class KnowledgeDocumentControllerCoverageTest {
     private final EnterpriseDocumentService documents = mock(EnterpriseDocumentService.class);

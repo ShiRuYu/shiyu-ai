@@ -27,7 +27,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 /**
- * 验证 模型 Manager Deep Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 深覆盖 ModelManager：通用与 Ollama 数据库适配器加载与回退字段、空数据库与空适配器回退、注册表刷新替换、配置重载与懒缓存生命周期、数据库加载失败回退。
  */
 class ModelManagerDeepCoverageTest {
     @Test

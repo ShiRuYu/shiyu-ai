@@ -20,59 +20,61 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 /**
- * 负责 租户 的持久化查询、保存和删除，并维护数据访问边界。
+ * 租户仓储实现：经 TenantMapper 分页/全量查租户及按 ID/根租户/后代租户查询、增改租户与 code 唯一性校验；
+ * 新建租户时按来源租户初始化其菜单与权限码可用范围及管理员角色/账号，删除时级联清理该租户下的
+ * 用户角色归属、角色授权与租户可用范围等关系数据。
  */
 @Component
 public class TenantRepositoryImpl
         implements com.shiyu.ai.iam.implementation.port.repository.TenantRepository {
 
     /**
-     * 租户映射器，表示当前对象中的对应属性。
+     * 租户表 MyBatis 映射器。
      */
     @Resource private TenantMapper tenantMapper;
 
     /**
-     * 用户映射器，表示当前对象中的对应属性。
+     * 用户表 MyBatis 映射器。
      */
     @Resource private UserMapper userMapper;
 
     /**
-     * 角色映射器，表示当前对象中的对应属性。
+     * 角色表 MyBatis 映射器。
      */
     @Resource private RoleMapper roleMapper;
 
     /**
-     * menuMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * 菜单表 MyBatis 映射器。
      */
     @Resource private MenuMapper menuMapper;
 
     /**
-     * authCodeMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * 权限码表 MyBatis 映射器。
      */
     @Resource private AuthCodeMapper authCodeMapper;
 
     /**
-     * userScopeRoleMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * 用户-角色范围关系表 MyBatis 映射器。
      */
     @Resource private UserScopeRoleMapper userScopeRoleMapper;
 
     /**
-     * roleScopeMenuMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * 角色-菜单关系表 MyBatis 映射器。
      */
     @Resource private RoleScopeMenuMapper roleScopeMenuMapper;
 
     /**
-     * roleScopeAuthCodeMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * 角色-权限码关系表 MyBatis 映射器。
      */
     @Resource private RoleScopeAuthCodeMapper roleScopeAuthCodeMapper;
 
     /**
-     * tenantMenuMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * 租户-菜单关系表 MyBatis 映射器。
      */
     @Resource private TenantMenuMapper tenantMenuMapper;
 
     /**
-     * tenantAuthCodeMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * 租户-权限码关系表 MyBatis 映射器。
      */
     @Resource private TenantAuthCodeMapper tenantAuthCodeMapper;
 

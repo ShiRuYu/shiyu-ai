@@ -8,7 +8,8 @@ import org.springframework.context.annotation.ComponentScan;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
- * 定义 教育 Module Auto 基础设施或应用能力的配置项及装配规则。
+ * 教育业务模块的自动配置：模块开关为 education（缺省开启）时扫描
+ * {@code com.shiyu.ai.education.implementation} 包注册全部组件，并启用定时任务。
  */
 @AutoConfiguration
 @ConditionalOnBusinessModule(value = "education", matchIfMissing = true)

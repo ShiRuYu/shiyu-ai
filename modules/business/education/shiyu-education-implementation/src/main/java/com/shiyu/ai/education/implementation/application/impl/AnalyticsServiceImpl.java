@@ -23,28 +23,32 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 /**
- * 提供 分析 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 学习记录落库与学情聚合：能力雷达、学习总览、薄弱知识点、近七天趋势。
+ * <p>聚合在内存中基于学习记录与能力分计算，不写回；薄弱判定为综合掌握度低于 60。所有查询以 actor 的租户标识限定范围，本层不做额外权限校验。
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class AnalyticsServiceImpl implements AnalyticsService {
 
+    /** 综合掌握度达到该值视为已掌握，与薄弱判定线（低于 60 为薄弱）互补。 */
+    private static final double MASTERED_THRESHOLD = 60.0;
+
     /**
-     * studyRecordRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 学习记录仓储，按租户与学生（可再限定知识点）查询、插入记录。
      */
     private final StudyRecordRepository studyRecordRepository;
     /**
-     * abilityRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 能力分仓储，供雷达图与薄弱知识点读取六维分数和综合掌握度。
      */
     private final AbilityRepository abilityRepository;
 
     /**
-     * 查询 分析 相关业务数据，并返回处理结果。
+     * 列出某学生的全部学习记录，顺序由仓储决定。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param studentId 用于定位student的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 操作主体上下文，取其租户标识限定查询范围
+     * @param studentId 学生主键
+     * @return 该学生的学习记录响应列表
      */
     @Override
     public List<StudyRecordResponse> listRecordsByStudent(ActorContext actor, Long studentId) {
@@ -54,12 +58,12 @@ public class AnalyticsServiceImpl implements AnalyticsService {
     }
 
     /**
-     * 查询 分析 相关业务数据，并返回处理结果。
+     * 列出某学生在单个知识点上的学习记录。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param studentId 用于定位student的标识。
-     * @param knowledgeId 用于定位knowledge的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 操作主体上下文，取其租户标识限定查询范围
+     * @param studentId 学生主键
+     * @param knowledgeId 知识点主键
+     * @return 同时匹配学生与知识点的学习记录响应列表
      */
     @Override
     public List<StudyRecordResponse> listRecordsByStudentAndKnowledge(
@@ -71,9 +75,12 @@ public class AnalyticsServiceImpl implements AnalyticsService {
     }
 
     /**
-     * 执行 分析 相关业务操作，并维护必要的状态和协作关系。
+     * 新增一条学习记录并落库，事务内完成。
+     * <p>记录类型编码经严格解析，未知编码抛 {@code ServiceException}（学习记录类型无效）且不落库；其余字段原样写入，不补默认值。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 操作主体上下文，取其租户标识作为记录归属租户
+     * @param request 学生、知识点、记录类型编码、题目、得分、正确率与耗时秒数
+     * @return 落库后的学习记录响应
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -91,12 +98,13 @@ public class AnalyticsServiceImpl implements AnalyticsService {
     }
 
     /**
-     * 查询 分析 相关业务数据，并返回处理结果。
+     * 组装某知识点上的六维能力雷达数据。
+     * <p>维度键依次为 remember、understand、apply、analyze、evaluate、create；无能力记录或单项分数为空时该项按 0 计，不抛不存在异常。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param studentId 用于定位student的标识。
-     * @param knowledgeId 用于定位knowledge的标识。
-     * @return 返回 分析 相关操作生成的结果数据。
+     * @param actor 操作主体上下文，取其租户标识限定查询范围
+     * @param studentId 学生主键
+     * @param knowledgeId 知识点主键
+     * @return 六维分数映射与综合掌握度
      */
     @Override
     public AbilityRadarResponse getAbilityRadar(
@@ -119,58 +127,96 @@ public class AnalyticsServiceImpl implements AnalyticsService {
     }
 
     /**
-     * 查询 分析 相关业务数据，并返回处理结果。
+     * 汇总某学生的学习总览，指标由其学习记录与能力画像现算。
+     * <p>学习天数按记录创建时间去重日期计；知识点数按记录中去重知识点计；
+     * {@code masteredKnowledge} 为综合掌握度达到 60（非薄弱线）的去重知识点数，
+     * 取自能力画像、无画像或掌握度为空不计；题量为练习记录条数（不按题目去重）；
+     * 正确率为非空正确率均值换算成百分制并保留一位小数；{@code weeklyHours} 只累计
+     * 含今天在内近 7 天记录的耗时秒数、换算成小时并保留一位小数，无创建时间或
+     * 超出该窗口的记录不计；{@code streakDays} 为连续学习天数，自今天（今天无记录
+     * 则自昨天）起向前数连续有记录的日期，昨天与今天都无记录时为 0。
+     * 无记录且无能力画像时各指标为零。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param studentId 用于定位student的标识。
-     * @return 返回 分析 相关操作生成的结果数据。
+     * @param actor 操作主体上下文，取其租户标识限定查询范围
+     * @param studentId 学生主键
+     * @return 学习天数、知识点数、已掌握知识点数、练习条数、平均正确率、
+     *         近 7 天学习小时数与连续学习天数
      */
     @Override
     public OverviewResponse getOverview(ActorContext actor, Long studentId) {
         List<StudyRecordBO> records =
                 studyRecordRepository.selectByStudent(actor.tenantId(), studentId);
-        if (records.isEmpty()) {
-            return new OverviewResponse(0, 0, 0, 0, 0.0, 0.0, 0);
-        }
+        LocalDate today = LocalDate.now();
+        LocalDate weekStart = today.minusDays(6);
         Set<Long> knowledgeLearned = new HashSet<>();
-        Set<Long> knowledgePracticed = new HashSet<>();
         int totalQuestions = 0;
         double totalAccuracy = 0;
         int accuracyCount = 0;
-        long totalDurationSec = 0;
-        Set<String> studyDays = new HashSet<>();
+        long weeklyDurationSec = 0;
+        Set<LocalDate> studyDays = new HashSet<>();
         for (StudyRecordBO r : records) {
             if (r.getKnowledgeId() != null) knowledgeLearned.add(r.getKnowledgeId());
             if (r.getRecordType() == RecordType.PRACTICE) {
-                if (r.getKnowledgeId() != null) knowledgePracticed.add(r.getKnowledgeId());
                 totalQuestions++;
             }
             if (r.getAccuracy() != null) {
                 totalAccuracy += r.getAccuracy();
                 accuracyCount++;
             }
-            if (r.getDurationSec() != null) totalDurationSec += r.getDurationSec();
-            if (r.getCreateTime() != null)
-                studyDays.add(r.getCreateTime().toLocalDate().toString());
+            if (r.getCreateTime() != null) {
+                LocalDate day = r.getCreateTime().toLocalDate();
+                studyDays.add(day);
+                if (r.getDurationSec() != null
+                        && !day.isBefore(weekStart)
+                        && !day.isAfter(today)) {
+                    weeklyDurationSec += r.getDurationSec();
+                }
+            }
         }
+        long masteredKnowledge =
+                abilityRepository.selectByStudent(actor.tenantId(), studentId).stream()
+                        .filter(
+                                ability ->
+                                        ability.getKnowledgeId() != null
+                                                && ability.getOverallMastery() != null
+                                                && ability.getOverallMastery()
+                                                        >= MASTERED_THRESHOLD)
+                        .map(AbilityBO::getKnowledgeId)
+                        .distinct()
+                        .count();
         double avgAccuracy = accuracyCount > 0 ? totalAccuracy / accuracyCount * 100 : 0.0;
-        double weeklyHours = totalDurationSec / 3600.0;
+        double weeklyHours = weeklyDurationSec / 3600.0;
         return new OverviewResponse(
                 studyDays.size(),
                 knowledgeLearned.size(),
-                knowledgePracticed.size(),
+                (int) masteredKnowledge,
                 totalQuestions,
                 Math.round(avgAccuracy * 10.0) / 10.0,
                 Math.round(weeklyHours * 10.0) / 10.0,
-                studyDays.size());
+                streakDays(studyDays, today));
     }
 
     /**
-     * 查询 分析 相关业务数据，并返回处理结果。
+     * 数连续学习天数：自今天起（今天无记录则自昨天起）向前逐日回溯，
+     * 遇到无记录的日期即停；昨天与今天都无记录时连续天数已断、返回 0。
+     */
+    private static int streakDays(Set<LocalDate> studyDays, LocalDate today) {
+        LocalDate day = studyDays.contains(today) ? today : today.minusDays(1);
+        int streak = 0;
+        while (studyDays.contains(day)) {
+            streak++;
+            day = day.minusDays(1);
+        }
+        return streak;
+    }
+
+    /**
+     * 列出综合掌握度低于 60 的薄弱知识点，按掌握度升序排列。
+     * <p>知识点名称未回填，恒为 null。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param studentId 用于定位student的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 操作主体上下文，取其租户标识限定查询范围
+     * @param studentId 学生主键
+     * @return 薄弱知识点主键与掌握度列表，最薄弱的在前
      */
     @Override
     public List<WeakPointResponse> getWeakPoints(ActorContext actor, Long studentId) {
@@ -183,11 +229,12 @@ public class AnalyticsServiceImpl implements AnalyticsService {
     }
 
     /**
-     * 查询 分析 相关业务数据，并返回处理结果。
+     * 统计含今天在内近七天每天的学习记录条数。
+     * <p>日期由六天前到今天升序排列，无记录的日期条数为 0。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param studentId 用于定位student的标识。
-     * @return 返回 分析 相关操作生成的结果数据。
+     * @param actor 操作主体上下文，取其租户标识限定查询范围
+     * @param studentId 学生主键
+     * @return 七个日期字符串与对应的记录条数（双精度）
      */
     @Override
     public TrendResponse getTrend(ActorContext actor, Long studentId) {

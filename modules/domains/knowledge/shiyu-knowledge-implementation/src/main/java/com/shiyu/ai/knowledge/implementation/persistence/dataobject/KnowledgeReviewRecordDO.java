@@ -12,7 +12,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * 表示 知识 复习 Record 对应的持久化数据对象及其数据库字段。
+ * knowledge_review_record 表映射：文档版本的一次审核记录，action 为审核动作编码、comment_text 为审核意见。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -22,25 +22,25 @@ import lombok.EqualsAndHashCode;
 public class KnowledgeReviewRecordDO extends TenantEntity {
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 主键标识，自增生成。
      */
     @Id(keyType = KeyType.Auto)
     private Long id;
 
     /**
-     * documentId 属性，保存当前对象中的业务数据或协作依赖。
+     * 所属文档标识。
      */
     private Long documentId;
     /**
-     * 版本标识，表示当前对象中的对应属性。
+     * 所属文档版本标识。
      */
     private Long versionId;
     /**
-     * action 属性，保存当前对象中的业务数据或协作依赖。
+     * 审核动作编码。
      */
     private String action;
     /**
-     * commentText 属性，保存当前对象中的业务数据或协作依赖。
+     * 审核意见文本。
      */
     private String commentText;
 }

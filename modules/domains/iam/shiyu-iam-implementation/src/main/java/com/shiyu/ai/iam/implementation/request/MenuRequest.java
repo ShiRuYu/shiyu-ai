@@ -14,7 +14,8 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * 封装 Menu 操作所需的请求条件和输入数据。
+ * 菜单创建/更新请求：{@code type} 区分目录、路由菜单、外链与内嵌页，
+ * {@code parentId} 为空表示根节点；路径、组件、布局与缓存等字段供前端动态路由生成。
  */
 @Data
 @AutoMapper(target = MenuBO.class, reverseConvertGenerate = false)
@@ -22,99 +23,99 @@ import java.io.Serializable;
 public class MenuRequest implements Serializable {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 菜单名称，前端菜单与面包屑展示文本。
      */
     @NotBlank(message = "菜单名称不能为空")
     @Schema(description = "菜单名称")
     private String name;
 
     /**
-     * 编码，表示当前对象中的对应属性。
+     * 菜单编码，租户内唯一标识。
      */
     @Schema(description = "菜单编码（唯一标识）")
     private String code;
 
     /**
-     * 类型，表示当前对象中的对应属性。
+     * 菜单类型：CATALOG 目录、MENU 路由菜单、LINK 外链、EMBEDDED 内嵌页。
      */
     @NotBlank(message = "菜单类型不能为空")
     @Schema(description = "菜单类型：CATALOG（目录）/ MENU（路由菜单）/ LINK（外链）/ EMBEDDED（内嵌）")
     private String type;
 
     /**
-     * 父级标识，表示当前对象中的对应属性。
+     * 父菜单 ID，为空表示根节点；JSON 字段名为 {@code pid}。
      */
     @JsonProperty("pid")
     @Schema(description = "父菜单ID（null表示为根节点）")
     private Long parentId;
 
     /**
-     * 路径，表示当前对象中的对应属性。
+     * 前端路由路径，外链时为跳转地址。
      */
     @Schema(description = "路由路径")
     private String path;
 
     /**
-     * redirect 属性，保存当前对象中的业务数据或协作依赖。
+     * 路由重定向地址，可为空。
      */
     @Schema(description = "重定向地址")
     private String redirect;
 
     /**
-     * icon 属性，保存当前对象中的业务数据或协作依赖。
+     * 菜单图标标识。
      */
     @Schema(description = "菜单图标")
     private String icon;
 
     /**
-     * component 属性，保存当前对象中的业务数据或协作依赖。
+     * 前端组件路径，路由菜单据此加载页面。
      */
     @Schema(description = "组件路径")
     private String component;
 
     /**
-     * layout 属性，保存当前对象中的业务数据或协作依赖。
+     * 页面布局标识，可为空表示默认布局。
      */
     @Schema(description = "布局")
     private String layout;
 
     /**
-     * keepAlive 属性，保存当前对象中的业务数据或协作依赖。
+     * 是否缓存页面组件状态（KeepAlive）。
      */
     @Schema(description = "是否缓存")
     private Boolean keepAlive;
 
     /**
-     * method 属性，保存当前对象中的业务数据或协作依赖。
+     * 关联的请求方法，用于接口型菜单的权限匹配，可为空。
      */
     @Schema(description = "请求方法")
     private String method;
 
     /**
-     * 描述，表示当前对象中的对应属性。
+     * 菜单描述。
      */
     @Schema(description = "菜单描述")
     private String description;
 
     /**
-     * show 属性，保存当前对象中的业务数据或协作依赖。
+     * 是否在菜单中显示，隐藏菜单仍可通过路由访问。
      */
     @Schema(description = "是否显示")
     private Boolean show;
 
     /**
-     * 状态，表示当前对象中的对应属性。
+     * 状态："1" 正常，"0" 停用。
      */
     @Schema(description = "状态（0停用 1正常）")
     private String status;
 
     /**
-     * 顺序，表示当前对象中的对应属性。
+     * 同级排序号，越小越靠前。
      */
     @Schema(description = "排序号")
     private Integer order;

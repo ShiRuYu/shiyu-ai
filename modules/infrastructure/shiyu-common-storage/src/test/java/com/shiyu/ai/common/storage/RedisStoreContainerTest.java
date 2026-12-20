@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.shiyu.ai.common.storage.config.RedisInfrastructureProperties;
 import com.shiyu.ai.common.storage.idempotency.RedisIdempotencyStore;
 import com.shiyu.ai.common.storage.lease.RedisLeaseStore;
+import com.shiyu.ai.common.storage.rate.RedisRateLimitStore;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -18,7 +19,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import java.time.Duration;
 
 /**
- * 验证 Redis Store Container 相关功能、边界条件、异常路径和协作行为。
+ * Redis 容器测试：租约续期/释放、过期租约拒绝续租、限流超限不累计与幂等键行为。
  */
 @Testcontainers(disabledWithoutDocker = true)
 class RedisStoreContainerTest {
@@ -56,5 +57,25 @@ class RedisStoreContainerTest {
         assertThat(idempotency.putIfAbsent("request-1", Duration.ofSeconds(10))).isTrue();
         assertThat(idempotency.putIfAbsent("request-1", Duration.ofSeconds(10))).isFalse();
         assertThat(idempotency.contains("request-1")).isTrue();
+    }
+
+    @Test
+    void expiredLeaseCannotBeRenewedAndRateLimitRejectionDoesNotAccumulate() throws Exception {
+        RedisInfrastructureProperties properties = new RedisInfrastructureProperties();
+        properties.setKeyPrefix("container-test-2");
+        RedisLeaseStore lease = new RedisLeaseStore(redis, properties);
+        RedisRateLimitStore rateLimit = new RedisRateLimitStore(redis, properties);
+
+        assertThat(lease.tryAcquire("job", "owner-a", Duration.ofMillis(100))).isTrue();
+        Thread.sleep(300);
+        assertThat(lease.renew("job", "owner-a", Duration.ofSeconds(10))).isFalse();
+        assertThat(lease.tryAcquire("job", "owner-b", Duration.ofSeconds(10))).isTrue();
+
+        Duration window = Duration.ofMinutes(1);
+        assertThat(rateLimit.consume("tenant-1", 6, 10, window)).isTrue();
+        assertThat(rateLimit.consume("tenant-1", 6, 10, window)).isFalse();
+        // 被拒的 6 未累计，剩余 4 仍可放行。
+        assertThat(rateLimit.consume("tenant-1", 4, 10, window)).isTrue();
+        assertThat(rateLimit.consume("tenant-1", 1, 10, window)).isFalse();
     }
 }

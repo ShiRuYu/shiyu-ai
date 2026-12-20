@@ -7,66 +7,66 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 封装 Dict 操作向调用方返回的传输数据。
+ * 字典项返回视图：含所属租户、类型、标签、值、排序、前端样式与默认标记，供下拉选项与标签渲染。
  */
 @Data
 public class DictVO implements Serializable {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 字典项 ID。
      */
     private Long id;
     /**
-     * 租户标识，表示当前对象中的对应属性。
+     * 字典项所属租户 ID，字典按租户隔离。
      */
     private Long tenantId;
     /**
-     * dictType 属性，保存当前对象中的业务数据或协作依赖。
+     * 字典类型编码，同类型字典项构成一组选项。
      */
     private String dictType;
     /**
-     * dictLabel 属性，保存当前对象中的业务数据或协作依赖。
+     * 选项展示文本。
      */
     private String dictLabel;
     /**
-     * dictValue 属性，保存当前对象中的业务数据或协作依赖。
+     * 选项实际存储值。
      */
     private String dictValue;
     /**
-     * dictSort 属性，保存当前对象中的业务数据或协作依赖。
+     * 同类型内排序号，越小越靠前。
      */
     private Integer dictSort;
     /**
-     * cssClass 属性，保存当前对象中的业务数据或协作依赖。
+     * 前端标签样式类名，可为空。
      */
     private String cssClass;
     /**
-     * listClass 属性，保存当前对象中的业务数据或协作依赖。
+     * 前端列表/标签配色类名，可为空。
      */
     private String listClass;
     /**
-     * isDefault 属性，保存当前对象中的业务数据或协作依赖。
+     * 是否默认选项标记。
      */
     private String isDefault;
     /**
-     * 状态，表示当前对象中的对应属性。
+     * 启用状态："1" 启用，"0" 停用。
      */
     private String status;
     /**
-     * remark 属性，保存当前对象中的业务数据或协作依赖。
+     * 备注。
      */
     private String remark;
     /**
-     * createTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 创建时间。
      */
     private LocalDateTime createTime;
     /**
-     * updateTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 最近更新时间。
      */
     private LocalDateTime updateTime;
 }

@@ -14,18 +14,24 @@ import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadPoolExecutor;
 
 /**
- * 定义 Thread Pool 基础设施或应用能力的配置项及装配规则。
+ * Spring 任务执行器装配：按 {@code thread-pool.*} 配置注册名为
+ * {@code threadPoolTaskExecutor} 的 {@link ThreadPoolTaskExecutor}（仅
+ * {@code thread-pool.enabled=true} 时）与名为 {@code scheduledExecutorService}
+ * 的调度执行器。两者队列满时都由提交线程自己执行（CallerRuns），不丢任务。
+ *
+ * <p>与 {@link ThreadingAutoConfiguration} 的托管线程池相互独立：本类服务于
+ * Spring 的 {@code @Async}/调度注入，那边服务于按名取池的业务代码。
  */
 @Configuration
 @EnableConfigurationProperties(ThreadPoolProperties.class)
 public class ThreadPoolConfig {
 
     /**
-     * {@code threadPoolTaskExecutor} 执行当前类型定义的业务操作。
+     * 注册 Spring 异步任务执行器；核心/最大线程数未配置（非正数）时分别按
+     * CPU 核数+1 与其两倍推导，队列容量与空闲回收时间直接取配置。
      *
-     * @param threadPoolProperties 参数值，用于执行当前操作。
-     *
-     * @return 返回当前操作产生的结果。
+     * @param threadPoolProperties {@code thread-pool.*} 配置
+     * @return 尚未初始化的执行器，由 Spring 容器完成初始化与关闭
      */
     @Bean(name = "threadPoolTaskExecutor")
     @ConditionalOnProperty(prefix = "thread-pool", name = "enabled", havingValue = "true")
@@ -47,7 +53,11 @@ public class ThreadPoolConfig {
         return executor;
     }
 
-    /** 执行周期性或定时任务 */
+    /**
+     * 注册调度执行器：核心线程数未配置时取 CPU 核数+1，线程为守护线程、
+     * 名以 {@code schedule-pool-} 开头；任务异常经 {@code afterExecute} 打印日志，
+     * 避免周期任务静默失败。
+     */
     @Bean(name = "scheduledExecutorService")
     protected ScheduledExecutorService scheduledExecutorService(
             ThreadPoolProperties threadPoolProperties) {
@@ -61,10 +71,11 @@ public class ThreadPoolConfig {
         return new ScheduledThreadPoolExecutor(
                 scheduledCoreSize, threadFactory, new ThreadPoolExecutor.CallerRunsPolicy()) {
             /**
-             * {@code afterExecute} 执行当前类型定义的业务操作。
+             * 任务执行后钩子：把任务抛出的异常（或 Future 中包装的异常）打印到日志，
+             * 否则提交后无人取结果的调度任务失败了也无迹可查。
              *
-             * @param r 参数值，用于执行当前操作。
-             * @param t 参数值，用于执行当前操作。
+             * @param r 刚执行完的任务
+             * @param t 任务抛出的异常，无异常时为 {@code null}
              */
             @Override
             protected void afterExecute(Runnable r, Throwable t) {

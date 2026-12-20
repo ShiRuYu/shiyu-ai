@@ -19,34 +19,33 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
- * 管理 智能体 Cache 相关的运行时状态、注册信息或临时数据。
+ * 按租户与用户隔离缓存已构建的 {@code AgentDefinition}（Caffeine，上限 1000 条、写入后 30 分钟过期）。
+ * 系统级定义单独存放作回退：仅当某租户确无自有定义时才允许命中，判定结果缓存在
+ * {@code systemFallbacks} 中以免每次查库。同租户同 Agent 的读写由 64 个分段锁串行化，
+ * 防止并发加载与失效互相覆盖。
  */
 @Slf4j
 @Component
 public class AgentCacheManager {
 
     /**
-     * cache 属性，保存当前对象中的业务数据或协作依赖。
+     * 租户/用户条目与系统级条目共用的主缓存，键分别为 {@code tenant:<租户>:user:<用户>:<agentId>} 与 {@code system:<agentId>}。
      */
     private final Cache<String, AgentDefinition> cache;
     private final Cache<String, Boolean> systemFallbacks;
 
-    /**
-     * agentAdminRepository 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 查询租户自有 Agent 定义是否存在，用于判定能否回退系统级定义。 */
     private final AgentAdminRepository agentAdminRepository;
 
-    /**
-     * agentLoader 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 缓存未命中时从数据库加载并构建 Agent 定义。 */
     private final AgentLoader agentLoader;
     private final Object[] tenantAgentLocks = new Object[64];
 
     /**
-     * 执行 智能体 Cache 相关业务操作，并维护必要的状态和协作关系。
+     * 创建缓存管理器并初始化主缓存、系统回退判定缓存与分段锁。
      *
-     * @param agentAdminRepository 用于完成本次业务处理的 agentAdminRepository 参数。
-     * @param agentLoader 用于完成本次业务处理的 agentLoader 参数。
+     * @param agentAdminRepository 查询租户自有 Agent 定义的仓储
+     * @param agentLoader {@link #listAll} 逐个加载启用中定义时使用的加载器
      */
     public AgentCacheManager(AgentAdminRepository agentAdminRepository, AgentLoader agentLoader) {
         this.agentAdminRepository = agentAdminRepository;
@@ -88,11 +87,12 @@ public class AgentCacheManager {
     }
 
     /**
-     * 查询 智能体 Cache 相关业务数据，并返回处理结果。
+     * 只读缓存查询，不触发数据库加载：先查该租户该用户的条目，未命中再查系统级定义。
+     * 注意此处不校验系统回退判定，系统级定义存在即返回；需要严格隔离判定请用 {@link #getOrLoad}。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param agentId 用于定位agent的标识。
-     * @return 返回 智能体 Cache 相关操作生成的结果数据。
+     * @param actor 操作者上下文，提供租户与用户标识以拼缓存键
+     * @param agentId Agent 标识
+     * @return 命中的 Agent 定义；租户条目与系统级条目均未命中时返回 {@code null}
      */
     public AgentDefinition get(ActorContext actor, String agentId) {
         AgentDefinition scoped = cache.getIfPresent(key(actor, agentId));
@@ -103,11 +103,11 @@ public class AgentCacheManager {
     }
 
     /**
-     * 执行 智能体 Cache 相关业务操作，并维护必要的状态和协作关系。
+     * 写入该租户该用户的 Agent 定义，并清除该租户的系统回退判定（已有自有定义后不再回退）。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param agentId 用于定位agent的标识。
-     * @param agent 用于完成本次业务处理的 agent 参数。
+     * @param actor 操作者上下文，提供租户与用户标识
+     * @param agentId Agent 标识
+     * @param agent 已构建完成的 Agent 定义
      */
     public void put(ActorContext actor, String agentId, AgentDefinition agent) {
         synchronized (lockFor(actor.tenantId(), agentId)) {
@@ -122,9 +122,10 @@ public class AgentCacheManager {
     }
 
     /**
-     * 执行 智能体 Cache 相关业务操作，并维护必要的状态和协作关系。
+     * 以 {@code agent.getAgentId()} 为键写入系统级定义，供无自有定义的租户回退使用；
+     * 不清除已有回退判定，判定过期或被失效后才重新评估。
      *
-     * @param agent 用于完成本次业务处理的 agent 参数。
+     * @param agent 系统级 Agent 定义
      */
     public void putSystem(AgentDefinition agent) {
         cache.put(systemKey(agent.getAgentId()), agent);
@@ -132,12 +133,15 @@ public class AgentCacheManager {
     }
 
     /**
-     * 查询 智能体 Cache 相关业务数据，并返回处理结果。
+     * 取 Agent 定义，缓存未命中时加载：先查租户条目；系统级定义存在且回退判定已缓存时
+     * 直接按判定返回系统级定义或 {@code null}；否则经 {@code loader} 查库，加载成功入缓存并清除判定，
+     * 加载不到且有系统级定义时再查库确认该租户是否确无自有定义，缓存判定后决定回退或返回 {@code null}。
+     * 整个过程在该租户该 Agent 的分段锁内执行，避免并发重复加载。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param agentId 用于定位agent的标识。
-     * @param loader 用于完成本次业务处理的 loader 参数。
-     * @return 返回 智能体 Cache 相关操作生成的结果数据。
+     * @param actor 操作者上下文，提供租户与用户标识
+     * @param agentId Agent 标识
+     * @param loader 缓存未命中时从数据库加载定义的加载器
+     * @return 租户自有定义、允许回退时的系统级定义；均不可得时返回 {@code null}
      */
     public AgentDefinition getOrLoad(ActorContext actor, String agentId, AgentLoader loader) {
         synchronized (lockFor(actor.tenantId(), agentId)) {
@@ -179,9 +183,10 @@ public class AgentCacheManager {
     }
 
     /**
-     * 执行 智能体 Cache 相关业务操作，并维护必要的状态和协作关系。
+     * 按 {@code :<agentId>} 后缀删除所有租户、所有用户及系统级的该 Agent 条目与回退判定，
+     * 即全租户失效，适用于 Agent 下线或系统级定义变更。
      *
-     * @param agentId 用于定位agent的标识。
+     * @param agentId Agent 标识
      */
     public void evict(String agentId) {
         cache.asMap().keySet().removeIf(k -> k.endsWith(":" + agentId));
@@ -201,10 +206,11 @@ public class AgentCacheManager {
     }
 
     /**
-     * 执行 智能体 Cache 相关业务操作，并维护必要的状态和协作关系。
+     * 只删除该租户该用户的条目，并清除该租户的系统回退判定，下次 {@link #getOrLoad} 重新加载与判定；
+     * 其他用户与系统级定义不受影响。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param agentId 用于定位agent的标识。
+     * @param actor 操作者上下文，提供租户与用户标识
+     * @param agentId Agent 标识
      */
     public void evict(ActorContext actor, String agentId) {
         synchronized (lockFor(actor.tenantId(), agentId)) {
@@ -218,9 +224,7 @@ public class AgentCacheManager {
                 agentId != null);
     }
 
-    /**
-     * 执行 智能体 Cache 相关业务操作，并维护必要的状态和协作关系。
-     */
+    /** 清空全部租户条目、系统级条目与回退判定。 */
     public void evictAll() {
         cache.invalidateAll();
         systemFallbacks.invalidateAll();
@@ -228,21 +232,22 @@ public class AgentCacheManager {
     }
 
     /**
-     * 执行 智能体 Cache 相关业务数据，并返回处理结果。
+     * 判断该租户该用户的条目是否在缓存中，不含系统级回退条目。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param agentId 用于定位agent的标识。
-     * @return 返回本次条件判断是否成立。
+     * @param actor 操作者上下文，提供租户与用户标识
+     * @param agentId Agent 标识
+     * @return 租户条目存在时返回 {@code true}
      */
     public boolean containsKey(ActorContext actor, String agentId) {
         return cache.getIfPresent(key(actor, agentId)) != null;
     }
 
     /**
-     * 查询 智能体 Cache 相关业务数据，并返回处理结果。
+     * 列出该租户全部启用中 Agent 的定义：先查库得到启用清单，再逐个 {@link #getOrLoad}
+     * （命中缓存、查库加载或系统回退），加载不到的过滤掉。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 操作者上下文，提供租户与用户标识
+     * @return 启用中且可加载的 Agent 定义列表
      */
     public List<AgentDefinition> listAll(ActorContext actor) {
         List<AgentDefBO> activeDefs = agentAdminRepository.selectAllActive(actor.tenantId());
@@ -257,9 +262,9 @@ public class AgentCacheManager {
     }
 
     /**
-     * 执行 智能体 Cache 相关业务数据，并返回处理结果。
+     * 清理已过期条目后返回主缓存的估算条目数（含系统级条目）。
      *
-     * @return 返回 智能体 Cache 相关操作生成的结果数据。
+     * @return 估算条目数
      */
     public long estimatedSize() {
         cache.cleanUp();

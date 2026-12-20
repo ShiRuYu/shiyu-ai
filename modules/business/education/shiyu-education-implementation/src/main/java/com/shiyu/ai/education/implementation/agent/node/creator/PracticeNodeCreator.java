@@ -12,24 +12,22 @@ import com.shiyu.ai.model.contract.api.ChatEngine;
 import org.springframework.stereotype.Component;
 
 /**
- * 根据输入配置创建 Practice Node 相关的流程节点或业务组件。
+ * 教育出题节点的创建器：图配置引用 EducationNodeTypes.EDUCATION_PRACTICE 类型时，由它用注入的依赖新建节点实例。
  */
 @Component
 public class PracticeNodeCreator implements NodeCreator {
 
-    /**
-     * chatEngine 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 对话引擎，透传给新建的出题节点。 */
     private final ChatEngine chatEngine;
 
     /** 题目仓储，用于落库练习题。 */
     private final QuestionRepository questionRepository;
 
     /**
-     * 执行 Practice Node 相关业务操作，并维护必要的状态和协作关系。
+     * 注入出题节点所需的对话引擎与题目仓储，每次创建节点时透传。
      *
-     * @param chatEngine 用于完成本次业务处理的 chatEngine 参数。
-     * @param questionRepository 用于完成本次业务处理的 questionRepository 参数。
+     * @param chatEngine 出题用的对话引擎
+     * @param questionRepository 题目仓储，出题节点用它落库练习题
      */
     public PracticeNodeCreator(ChatEngine chatEngine, QuestionRepository questionRepository) {
         this.chatEngine = chatEngine;
@@ -37,9 +35,9 @@ public class PracticeNodeCreator implements NodeCreator {
     }
 
     /**
-     * 查询 Practice Node 相关业务数据，并返回处理结果。
+     * 声明本创建器负责的节点类型。
      *
-     * @return 返回 Practice Node 相关操作生成的结果数据。
+     * @return EducationNodeTypes.EDUCATION_PRACTICE 类型常量
      */
     @Override
     public NodeType getType() {
@@ -47,10 +45,10 @@ public class PracticeNodeCreator implements NodeCreator {
     }
 
     /**
-     * 创建或保存 Practice Node 相关业务数据，并返回处理结果。
+     * 新建 PracticeNode 并套用图配置，覆盖构造时写入的默认节点名与类型。
      *
-     * @param config 用于完成本次业务处理的 config 参数。
-     * @return 返回 Practice Node 相关操作生成的结果数据。
+     * @param config 图配置中该节点的配置
+     * @return 已套用图配置的新节点实例
      */
     @Override
     public BaseNode create(NodeConfig config) {

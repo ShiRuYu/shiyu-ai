@@ -24,7 +24,7 @@ import reactor.core.publisher.Flux;
 import java.util.Map;
 
 /**
- * 验证 Execution Controller 相关功能、边界条件、异常路径和协作行为。
+ * 验证执行控制器：流式事件暴露真实 executionId，暂停/恢复/取消等变更操作要求执行权限。
  */
 @Tag("dev")
 class ExecutionControllerTest {

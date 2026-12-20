@@ -14,21 +14,21 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 表示 用量 Record 对应的持久化数据对象及其数据库字段。
+ * {@code governance_usage_record} 表的持久化对象，与 {@link UsageRecordBO} 自动互转。
+ *
+ * <p>tenantId 标注为租户列参与 MyBatis-Flex 租户隔离；表中
+ * (tenant_id, source_type, source_id) 唯一约束是用量写入幂等去重的依据，
+ * 重复写入同一业务事件会触发唯一键冲突。
  */
 @Data
 @Table("governance_usage_record")
 @AutoMapper(target = UsageRecordBO.class, reverseConvertGenerate = true)
 public class UsageRecordDO implements Serializable {
 
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本标识。 */
     @Serial private static final long serialVersionUID = 1L;
 
-    /**
-     * 标识，表示当前对象中的对应属性。
-     */
+    /** 记录主键。 */
     @Id private String id;
 
     /** 用量类型：LLM / EMBEDDING */
@@ -44,33 +44,19 @@ public class UsageRecordDO implements Serializable {
     @Column(tenantId = true)
     private Long tenantId;
 
-    /**
-     * 来源类型，表示当前对象中的对应属性。
-     */
+    /** 产生用量的业务来源类型，与 tenantId、sourceId 组成幂等唯一键。 */
     private String sourceType;
-    /**
-     * 来源标识，表示当前对象中的对应属性。
-     */
+    /** 产生用量的业务来源标识，与 tenantId、sourceType 组成幂等唯一键。 */
     private String sourceId;
-    /**
-     * correlationId 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 关联同一业务事件的链路标识。 */
     private String correlationId;
-    /**
-     * inputTokens 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 本次调用消耗的输入 token 数。 */
     private Long inputTokens;
-    /**
-     * outputTokens 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 本次调用产生的输出 token 数。 */
     private Long outputTokens;
-    /**
-     * 成本，表示当前对象中的对应属性。
-     */
+    /** 本次调用费用；费用未知时落 0，是否已知以 extInfo 的 costKnown 为准。 */
     private java.math.BigDecimal cost;
-    /**
-     * occurredAt 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 用量事件发生时间（UTC）。 */
     private LocalDateTime occurredAt;
 
     /** 会话 ID */

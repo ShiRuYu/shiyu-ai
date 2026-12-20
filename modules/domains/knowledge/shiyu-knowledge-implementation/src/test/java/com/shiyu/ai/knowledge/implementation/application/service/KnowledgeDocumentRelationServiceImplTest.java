@@ -27,7 +27,7 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * 验证 知识 文档 关系 Service Impl 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖知识点与文档关系的列表和整体替换、租户空间校验、非法关系类型拒绝，以及过滤跨空间关系行。
  */
 class KnowledgeDocumentRelationServiceImplTest {
     private static final ActorContext ACTOR =

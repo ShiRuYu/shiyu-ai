@@ -3,7 +3,8 @@ package com.shiyu.ai.iam.contract.module;
 import com.shiyu.ai.kernel.context.TenantId;
 
 /**
- * 定义 租户 Module Access 领域与外部能力交互的端口契约。
+ * 租户业务模块开关的查询端口：其他领域据此判断某租户是否已开通指定模块。
+ * <p>只读查询，不负责开通或关闭模块；无启用记录时视为未开通。
  */
 public interface TenantModuleAccessPort {
 

@@ -24,7 +24,7 @@ import java.util.UUID;
 import javax.sql.DataSource;
 
 /**
- * 验证 数据库 Initializer 相关功能、边界条件、异常路径和协作行为。
+ * 验证数据库初始化：完整 baseline 安装且二次运行跳过、旧 baseline 迁移保留数据、种子模型与样本应用升级不覆盖定制、权限对齐升级、缺教育表或含已移除表时拒绝启动。
  */
 class DatabaseInitializerTest {
 
@@ -367,8 +367,9 @@ class DatabaseInitializerTest {
 
         initializer.initialize();
 
+        // 含 2026-12-20 新增的 AGENT_PROMPT_TEMPLATE 表。
         assertEquals(
-                95,
+                96,
                 scalar(
                         dataSource,
                         "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES "

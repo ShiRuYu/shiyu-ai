@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.Queue;
 
 /**
- * 验证 Login Rate Limiter 相关功能、边界条件、异常路径和协作行为。
+ * 验证登录限流五次尝试后锁定、重置后恢复，并覆盖经传输适配器与各级代理头解析客户端 IP 及过期条目清理。
  */
 class LoginRateLimiterTest {
     @Test

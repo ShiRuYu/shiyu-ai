@@ -22,7 +22,17 @@ import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 执行 工具 Call 相关流程节点的输入处理和状态转移。
+ * 工具调用节点：每个实例按配置的 toolName 调用一个工具，参数由上游状态经
+ * slot 展平、参数映射与默认值补齐后传入。
+ *
+ * <p>有执行管线且有运行上下文时经管线执行（参数脱敏后供审批），否则直接调用工具服务；
+ * 高风险工具缺少管线或运行标识时拒绝执行。构造时强制禁用重试并将错误策略设为 THROW，
+ * 避免已产生外部副作用的调用被重放。
+ *
+ * <p>本节点不缓存工具结果，也不提供缓存开关：工具契约没有只读/幂等标记，无法区分
+ * 可安全复用的调用；缓存命中会跳过副作用、审批与审计并返回可能过期的数据，
+ * 且参数含上游状态、跨租户/用户复用有串扰风险。旧图配置中的 enableCache 已无对应
+ * 配置字段，解析时按未知属性忽略。
  *
  * @author shiyu-ai
  */
@@ -52,17 +62,13 @@ public class ToolCallNode extends BaseNode {
     private static final java.util.regex.Pattern API_KEY_VALUE =
             java.util.regex.Pattern.compile("(?i)\\bsk-[a-z0-9_-]{16,}\\b");
 
-    /**
-     * 配置，表示当前对象中的对应属性。
-     */
+    /** 节点配置，提供工具名与风险类型；为空时构造器补默认值。 */
     private ToolCallConfig config;
 
     /** 工具调用服务（必须依赖） */
     private final ToolService toolService;
 
-    /**
-     * executionPipeline 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 工具执行管线，负责高风险工具审批与带运行上下文的执行；可为 null，此时只能直调非高风险工具。 */
     private final ToolExecutionPipeline executionPipeline;
 
     /**
@@ -94,18 +100,12 @@ public class ToolCallNode extends BaseNode {
         return new Builder();
     }
 
-    /**
-     * 构建 Builder 相关的对象、流程或运行时配置。
-     */
+    /** ToolCallNode 的构建器：toolService 必填，config 与 executionPipeline 可选。 */
     public static class Builder {
         private ToolCallConfig config;
-        /**
-         * toolService 属性，保存当前对象中的业务数据或协作依赖。
-         */
+        /** 待注入的工具调用服务，build() 时校验非空。 */
         private ToolService toolService;
-        /**
-         * executionPipeline 属性，保存当前对象中的业务数据或协作依赖。
-         */
+        /** 待注入的工具执行管线，可为 null。 */
         private ToolExecutionPipeline executionPipeline;
 
         /**
@@ -131,10 +131,10 @@ public class ToolCallNode extends BaseNode {
         }
 
         /**
-         * 执行 Builder 相关业务数据，并返回处理结果。
+         * 设置工具执行管线；高风险工具必须同时具备管线与运行上下文才能执行。
          *
-         * @param executionPipeline 用于完成本次业务处理的 executionPipeline 参数。
-         * @return 返回 Builder 相关操作生成的结果数据。
+         * @param executionPipeline 执行管线，可为 null（则只能直调非高风险工具）
+         * @return 当前构建器，便于链式调用
          */
         public Builder executionPipeline(ToolExecutionPipeline executionPipeline) {
             this.executionPipeline = executionPipeline;
@@ -159,10 +159,16 @@ public class ToolCallNode extends BaseNode {
     }
 
     /**
-     * 执行 工具 Call 相关业务数据，并返回处理结果。
+     * 调用配置指定的工具并输出结果。
      *
-     * @param input 用于完成本次业务处理的 input 参数。
-     * @return 返回 工具 Call 相关操作生成的结果数据。
+     * <p>工具名取自配置，为空时返回失败输出。toolType 为 HIGH、HIGH_RISK 或工具服务
+     * 要求审批时视为高风险：缺少执行管线或运行标识（AI_RUN、AI_RUN_ID）时返回失败，
+     * 审批未决时抛 NodeApprovalRequiredException，运行归属与认证主体不一致时抛异常。
+     * 工具失败或其它异常统一抛 IllegalStateException，标记副作用结果不确定、禁止自动重放。
+     *
+     * @param input 上游状态，含 slot 参数及可选的运行标识与审批 ID
+     * @return 成功时 data 含 TOOL_NAME 与经 JSON 归一化的 TOOL_RESULT
+     * @throws NodeApprovalRequiredException 高风险工具等待审批时
      */
     @Override
     protected NodeOutput doExecute(NodeInput input) throws Exception {
@@ -466,15 +472,14 @@ public class ToolCallNode extends BaseNode {
     }
 
     /**
-     * 查询 工具 Call 相关业务数据，并返回处理结果。
+     * 声明工具名配置与前序工具结果输入；工具结果不缓存，故无缓存开关声明。
      *
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @return 输入参数声明列表
      */
     @Override
     public java.util.List<NodeInputParam> getRequiredInputs() {
         return java.util.List.of(
                 NodeInputParam.config("toolName", "string", "工具名称"),
-                NodeInputParam.config("enableCache", "boolean", "是否启用缓存"),
                 NodeInputParam.previous("toolResult", "object", "前序工具结果（工具链场景）"));
     }
 }

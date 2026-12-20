@@ -42,14 +42,16 @@ public class AiRuntimeService implements AiRuntimePort {
     }
 
     /**
-     * 执行 AI Runtime 相关业务数据，并返回处理结果。
+     * 创建 Run 并推进到 RUNNING：先校验应用版本准入，落库后追加 RUN_STARTED 事件；
+     * 事件写入失败则尝试把 Run 置 FAILED 并抛原异常。
      *
-     * @param context 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param source 用于完成本次业务处理的 source 参数。
-     * @param sourceId 用于定位source的标识。
-     * @param model 用于完成本次业务处理的 model 参数。
-     * @param prompt 用于完成本次业务处理的 prompt 参数。
-     * @return 返回 AI Runtime 相关操作生成的结果数据。
+     * @param context 租户、所有者及应用/会话/generation/execution/trace 关联；
+     *                appId 与 appVersionId 必须同时提供或同时为空，traceId 为空时自动生成
+     * @param source 触发来源类型
+     * @param sourceId 来源对象标识
+     * @param model 本次使用的模型名
+     * @param prompt 原始提示词，仅 SHA-256 哈希落库
+     * @return 已进入 RUNNING 的 Run
      */
     public AiRun startRun(
             AiRunContext context,
@@ -120,14 +122,14 @@ public class AiRuntimeService implements AiRuntimePort {
     }
 
     /**
-     * 执行 AI Runtime 相关业务数据，并返回处理结果。
+     * 把 Run 推进到终态（不更新用量与成本，委托仓储完成状态迁移）。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param terminal 用于完成本次业务处理的 terminal 参数。
-     * @param errorCode 用于完成本次业务处理的 errorCode 参数。
-     * @return 返回 AI Runtime 相关操作生成的结果数据。
+     * @param id Run 标识
+     * @param tenantId 租户校验条件
+     * @param ownerUserId 所有者校验条件
+     * @param terminal 目标终态，仅允许 COMPLETED/FAILED/CANCELLED，否则抛 IllegalArgumentException
+     * @param errorCode 失败或取消的错误码，可为空
+     * @return 终态 Run
      */
     public AiRun finish(
             String id,
@@ -152,14 +154,14 @@ public class AiRuntimeService implements AiRuntimePort {
     }
 
     /**
-     * 执行 AI Runtime 相关业务数据，并返回处理结果。
+     * 按事件序号增量拉取 Run 事件，供断线续读。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param afterSeq 用于完成本次业务处理的 afterSeq 参数。
-     * @param limit 每页返回的数据数量。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param id Run 标识
+     * @param tenantId 租户校验条件
+     * @param ownerUserId 所有者校验条件
+     * @param afterSeq 增量游标，只返回序号大于该值的事件
+     * @param limit 最大返回条数，钳制到 1..1000
+     * @return 事件列表
      */
     public List<AiRunEvent> events(
             String id, TenantId tenantId, long ownerUserId, long afterSeq, int limit) {
@@ -168,24 +170,24 @@ public class AiRuntimeService implements AiRuntimePort {
     }
 
     /**
-     * 查询 AI Runtime 相关业务数据，并返回处理结果。
+     * 列出该租户下所有者的 Run。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param limit 每页返回的数据数量。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 租户校验条件
+     * @param ownerUserId 所有者用户标识
+     * @param limit 最大返回条数，由仓储截断
+     * @return Run 列表
      */
     public List<AiRun> listRuns(TenantId tenantId, long ownerUserId, int limit) {
         return runs.list(tenant(tenantId), ownerUserId, limit);
     }
 
     /**
-     * 获取并校验 AI Runtime 相关业务数据，并返回处理结果。
+     * 按租户与所有者校验查询 Run，不存在时抛 IllegalArgumentException。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回 AI Runtime 相关操作生成的结果数据。
+     * @param id Run 标识
+     * @param tenantId 租户校验条件
+     * @param ownerUserId 所有者校验条件
+     * @return 匹配的 Run
      */
     public AiRun requireRun(String id, TenantId tenantId, long ownerUserId) {
         return runs.find(id, tenant(tenantId), ownerUserId)
@@ -193,12 +195,12 @@ public class AiRuntimeService implements AiRuntimePort {
     }
 
     /**
-     * 获取并校验 AI Runtime 相关业务数据，并返回处理结果。
+     * 按 generationId 反查关联的 Run，不存在时抛 IllegalArgumentException。
      *
-     * @param generationId 用于定位generation的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回 AI Runtime 相关操作生成的结果数据。
+     * @param generationId 生成记录标识
+     * @param tenantId 租户校验条件
+     * @param ownerUserId 所有者校验条件
+     * @return 关联的 Run
      */
     public AiRun requireGenerationRun(String generationId, TenantId tenantId, long ownerUserId) {
         return runs.findByGeneration(generationId, tenant(tenantId), ownerUserId)
@@ -206,11 +208,12 @@ public class AiRuntimeService implements AiRuntimePort {
     }
 
     /**
-     * 执行 AI Runtime 相关业务数据，并返回处理结果。
+     * 把 generation 关联到 Run：已关联同一标识时幂等返回，
+     * 已关联其他标识或并发更新冲突时抛 IllegalStateException。
      *
-     * @param run 用于完成本次业务处理的 run 参数。
-     * @param generationId 用于定位generation的标识。
-     * @return 返回 AI Runtime 相关操作生成的结果数据。
+     * @param run 目标 Run，不可为空
+     * @param generationId 待关联的生成记录标识，不可为空白
+     * @return 重新查询的 Run；查不到时回退入参 run
      */
     public AiRun linkGeneration(AiRun run, String generationId) {
         if (run == null || generationId == null || generationId.isBlank())
@@ -227,12 +230,12 @@ public class AiRuntimeService implements AiRuntimePort {
     }
 
     /**
-     * 获取并校验 AI Runtime 相关业务数据，并返回处理结果。
+     * 按 executionId 反查关联的 Run，不存在时抛 IllegalArgumentException。
      *
-     * @param executionId 用于定位execution的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回 AI Runtime 相关操作生成的结果数据。
+     * @param executionId Agent 执行标识
+     * @param tenantId 租户校验条件
+     * @param ownerUserId 所有者校验条件
+     * @return 关联的 Run
      */
     public AiRun requireExecutionRun(String executionId, TenantId tenantId, long ownerUserId) {
         return runs.findByExecution(executionId, tenant(tenantId), ownerUserId)
@@ -240,16 +243,17 @@ public class AiRuntimeService implements AiRuntimePort {
     }
 
     /**
-     * 执行 AI Runtime 相关业务数据，并返回处理结果。
+     * 覆盖记录 Run 的 token 用量与成本快照：终态 Run 拒绝写入，
+     * 负数钳为 0，乐观锁版本递增、冲突时抛 IllegalStateException。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param promptTokens 用于完成本次业务处理的 promptTokens 参数。
-     * @param completionTokens 用于完成本次业务处理的 completionTokens 参数。
-     * @param estimated 用于完成本次业务处理的 estimated 参数。
-     * @param costSnapshot 用于完成本次业务处理的 costSnapshot 参数。
-     * @return 返回 AI Runtime 相关操作生成的结果数据。
+     * @param id Run 标识
+     * @param tenantId 租户校验条件
+     * @param ownerUserId 所有者校验条件
+     * @param promptTokens 输入 token 数
+     * @param completionTokens 输出 token 数
+     * @param estimated 用量是否为估算值（而非供应商回传）
+     * @param costSnapshot 成本快照文本
+     * @return 更新后的 Run
      */
     public AiRun recordUsage(
             String id,
@@ -297,13 +301,13 @@ public class AiRuntimeService implements AiRuntimePort {
     }
 
     /**
-     * 执行 AI Runtime 相关业务数据，并返回处理结果。
+     * 为 Run 追加下一序号事件。
      *
-     * @param run 用于完成本次业务处理的 run 参数。
-     * @param type 用于完成本次业务处理的 type 参数。
-     * @param payload 本次流程携带的事件或业务数据。
-     * @param redacted 用于完成本次业务处理的 redacted 参数。
-     * @return 返回 AI Runtime 相关操作生成的结果数据。
+     * @param run 目标 Run，取其租户与所有者做校验
+     * @param type 事件类型
+     * @param payload 事件 JSON 文本，为空时存 "{}"
+     * @param redacted payload 是否已脱敏
+     * @return 分配的事件序号
      */
     public long append(AiRun run, AiRunEventType type, String payload, boolean redacted) {
         long seq =
@@ -319,16 +323,16 @@ public class AiRuntimeService implements AiRuntimePort {
     }
 
     /**
-     * 执行 AI Runtime 相关业务数据，并返回处理结果。
+     * 为 Run 追加下一序号事件，并记录轮次、步骤与供应商请求关联标识便于追踪。
      *
-     * @param run 用于完成本次业务处理的 run 参数。
-     * @param type 用于完成本次业务处理的 type 参数。
-     * @param payload 本次流程携带的事件或业务数据。
-     * @param redacted 用于完成本次业务处理的 redacted 参数。
-     * @param turnId 用于定位turn的标识。
-     * @param stepId 用于定位step的标识。
-     * @param providerRequestId 用于定位provider的标识。
-     * @return 返回 AI Runtime 相关操作生成的结果数据。
+     * @param run 目标 Run，取其租户与所有者做校验
+     * @param type 事件类型
+     * @param payload 事件 JSON 文本，为空时存 "{}"
+     * @param redacted payload 是否已脱敏
+     * @param turnId 对话轮次标识
+     * @param stepId 步骤标识
+     * @param providerRequestId 供应商请求标识
+     * @return 分配的事件序号
      */
     public long append(
             AiRun run,

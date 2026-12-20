@@ -15,14 +15,15 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 负责 Dict 的持久化查询、保存和删除，并维护数据访问边界。
+ * 字典仓储实现：经 DictMapper 按租户过滤字典项，提供分页与全量查询、按 ID 与按 dictType 查询、
+ * 新增/更新/按 ID（集合）删除，DO 与 DictBO 互转后返回；租户上下文必填，缺失直接抛 IllegalArgumentException。
  */
 @Component
 public class DictRepositoryImpl
         implements com.shiyu.ai.iam.implementation.port.repository.DictRepository {
 
     /**
-     * dictMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * 字典表 MyBatis 映射器。
      */
     @Resource private DictMapper dictMapper;
 

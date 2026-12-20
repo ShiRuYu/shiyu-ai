@@ -14,25 +14,26 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * 提供 Log Retention 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 定时清理 {app.home}/data/log/history 下的历史日志：先删超过保留天数的文件，总量仍超上限时
+ * 再按最后修改时间从旧到新删至上限内；目录不存在则跳过，IO 失败只记 warn 不中断调度。
  */
 @Slf4j
 @Service
 public class LogRetentionService {
 
     /**
-     * 配置属性，表示当前对象中的对应属性。
+     * 保留天数、总量上限与启用开关。
      */
     private final LogRetentionProperties properties;
     /**
-     * historyRoot 属性，保存当前对象中的业务数据或协作依赖。
+     * 历史日志根目录，构造时由 app.home 固定推导。
      */
     private final Path historyRoot;
 
     /**
-     * 执行 Log Retention 相关业务操作，并维护必要的状态和协作关系。
+     * 注入保留配置，并把历史日志根目录固定为 {app.home}/data/log/history。
      *
-     * @param properties 用于完成本次业务处理的 properties 参数。
+     * @param properties 日志保留配置（启用开关、保留天数、总量上限）。
      */
     public LogRetentionService(LogRetentionProperties properties) {
         this.properties = properties;
@@ -43,7 +44,7 @@ public class LogRetentionService {
    }
 
     /**
-     * {@code scheduledCleanup} 执行当前类型定义的业务操作。
+     * 按配置间隔（默认每小时、启动后延迟 2 分钟）触发清理；enabled 关闭时直接跳过。
      */
    @Scheduled(
            fixedDelayString = "${shiyu.retention.logs.interval-ms:3600000}",

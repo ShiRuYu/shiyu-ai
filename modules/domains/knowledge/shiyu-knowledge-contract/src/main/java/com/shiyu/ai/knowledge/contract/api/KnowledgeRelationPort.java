@@ -6,7 +6,7 @@ import com.shiyu.ai.knowledge.contract.model.KnowledgeResponse;
 import java.util.List;
 
 /**
- * 定义 知识 关系 领域与外部能力交互的端口契约。
+ * 跨域只读获取知识点直接前置知识（PRE 关系指向的知识点）的端口。
  */
 public interface KnowledgeRelationPort {
 

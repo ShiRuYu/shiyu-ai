@@ -17,3 +17,7 @@ db/updates/postgresql/governance/20261024_quota_state.sql
 db/updates/postgresql/conversation/20261024_idempotency_fingerprint.sql
 db/updates/postgresql/conversation/20261024_generation_postprocessing.sql
 db/updates/postgresql/agent/20261027_version_numeric_delete_flag.sql
+db/updates/postgresql/iam/20261127_email_verified.sql
+db/updates/postgresql/agent/20261220_agent_prompt_template.sql
+db/updates/postgresql/education/20261220_review_task_unique.sql
+db/updates/postgresql/education/20261220_wrong_question_correct_times.sql

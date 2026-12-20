@@ -20,17 +20,17 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import java.net.URI;
 
 /**
- * 定义 Redis Infrastructure 基础设施或应用能力的配置项及装配规则。
+ * Redis 基础设施装配：provider=redis 时创建 Lettuce 连接与租约/限流/幂等三个 Redis 实现；disabled 时仅做配置校验、不建连接。
  */
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(RedisInfrastructureProperties.class)
 public class RedisInfrastructureConfiguration {
 
     /**
-     * 执行 Redis Infrastructure 相关业务数据，并返回处理结果。
+     * 启动即校验 Redis 配置（provider 取值、redis 时 url 必填），校验不过阻止启动。
      *
-     * @param properties 用于完成本次业务处理的 properties 参数。
-     * @return 返回 Redis Infrastructure 相关操作生成的结果数据。
+     * @param properties Redis 配置
+     * @return 校验标记 Bean（无状态）
      */
     @Bean
     public RedisProviderValidator redisProviderValidator(RedisInfrastructureProperties properties) {
@@ -38,13 +38,12 @@ public class RedisInfrastructureConfiguration {
         return new RedisProviderValidator();
    }
 
-   /**
-    * {@code redisConnectionFactory} 执行当前类型定义的业务操作。
+    /**
+     * 按配置 URL 建 Lettuce 连接工厂：解析 host/port（缺省 6379）与 database，密码优先取配置项、其次取 URL userInfo；容器关闭时 destroy。
      *
-     * @param properties 参数值，用于执行当前操作。
-     *
-    * @return 返回当前操作产生的结果。
-    */
+     * @param properties Redis 配置
+     * @return Lettuce 连接工厂
+     */
     @Bean(destroyMethod = "destroy")
     @ConditionalOnRedisProvider
    public LettuceConnectionFactory redisConnectionFactory(
@@ -66,13 +65,12 @@ public class RedisInfrastructureConfiguration {
         return new LettuceConnectionFactory(configuration);
    }
 
-   /**
-    * 执行 Redis Infrastructure 相关业务操作，并维护必要的状态和协作关系。
-    *
-    * @param redis 用于完成本次业务处理的 redis 参数。
-    * @param provider 用于完成本次业务处理的 provider 参数。
-    * @param redis 用于完成本次业务处理的 redis 参数。
-    */
+    /**
+     * 创建字符串 Redis 模板，供租约/限流/幂等实现共用。
+     *
+     * @param connectionFactory Lettuce 连接工厂
+     * @return StringRedisTemplate
+     */
    @Bean
     @ConditionalOnRedisProvider
     public StringRedisTemplate stringRedisTemplate(LettuceConnectionFactory connectionFactory) {
@@ -80,11 +78,12 @@ public class RedisInfrastructureConfiguration {
     }
 
     /**
-     * 执行 Redis Infrastructure 相关业务操作，并维护必要的状态和协作关系。
+     * 注册 Redis 分布式租约存储。
      *
-     * @param redis 用于完成本次业务处理的 redis 参数。
-     * @param provider 用于完成本次业务处理的 provider 参数。
-     * @param redis 用于完成本次业务处理的 redis 参数。
+     * @param redis 字符串 Redis 模板
+     * @param properties Redis 配置（key 前缀）
+     *
+     * @return Redis 租约存储
      */
     @Bean
     @ConditionalOnRedisProvider
@@ -94,11 +93,12 @@ public class RedisInfrastructureConfiguration {
    }
 
     /**
-     * 执行 Redis Infrastructure 相关业务操作，并维护必要的状态和协作关系。
+     * 注册 Redis 限流计数存储。
      *
-     * @param redis 用于完成本次业务处理的 redis 参数。
-     * @param provider 用于完成本次业务处理的 provider 参数。
-     * @param redis 用于完成本次业务处理的 redis 参数。
+     * @param redis 字符串 Redis 模板
+     * @param properties Redis 配置（key 前缀）
+     *
+     * @return Redis 限流存储
      */
     @Bean
     @ConditionalOnRedisProvider
@@ -108,11 +108,12 @@ public class RedisInfrastructureConfiguration {
    }
 
     /**
-     * 执行 Redis Infrastructure 相关业务操作，并维护必要的状态和协作关系。
+     * 注册 Redis 幂等键存储。
      *
-     * @param redis 用于完成本次业务处理的 redis 参数。
-     * @param provider 用于完成本次业务处理的 provider 参数。
-     * @param redis 用于完成本次业务处理的 redis 参数。
+     * @param redis 字符串 Redis 模板
+     * @param properties Redis 配置（key 前缀）
+     *
+     * @return Redis 幂等存储
      */
     @Bean
     @ConditionalOnRedisProvider
@@ -122,7 +123,7 @@ public class RedisInfrastructureConfiguration {
     }
 
     /**
-     * 封装 Redis Provider 相关的不可变数据及其字段约束。
+     * 配置校验已执行的标记 Bean，无状态，仅为让校验随容器启动发生。
      */
     public record RedisProviderValidator() {}
 }

@@ -13,7 +13,8 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 负责 In 记忆 Evaluation 的持久化查询、保存和删除，并维护数据访问边界。
+ * 评测存储的内存实现：数据集、用例、运行记录分别存在三个 {@code ConcurrentHashMap} 中，
+ * 进程重启即丢失。查询按租户（数据集与运行还按属主用户）过滤，跨归属视为不存在。
  */
 public class InMemoryEvaluationRepository implements EvaluationRepository {
     private final Map<String, EvalDataset> datasets = new ConcurrentHashMap<>();
@@ -21,9 +22,10 @@ public class InMemoryEvaluationRepository implements EvaluationRepository {
     private final Map<String, EvalRun> runs = new ConcurrentHashMap<>();
 
     /**
-     * 创建或保存 In 记忆 Evaluation 相关业务操作，并维护必要的状态和协作关系。
+     * 新增数据集，标识已存在时拒绝。
      *
-     * @param value 用于完成本次业务处理的 value 参数。
+     * @param value 待保存的数据集
+     * @throws IllegalStateException 数据集标识已存在时抛出
      */
     @Override
     public void insertDataset(EvalDataset value) {
@@ -32,12 +34,12 @@ public class InMemoryEvaluationRepository implements EvaluationRepository {
     }
 
     /**
-     * 查询 In 记忆 Evaluation 相关业务数据，并返回处理结果。
+     * 按标识取数据集，再按租户与属主用户过滤。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param id 数据集标识
+     * @param tenantId 数据集所属租户，不得为空
+     * @param ownerUserId 属主用户标识
+     * @return 匹配的数据集；不存在或归属不符时返回空
      */
     @Override
     public Optional<EvalDataset> findDataset(String id, TenantId tenantId, long ownerUserId) {
@@ -47,9 +49,9 @@ public class InMemoryEvaluationRepository implements EvaluationRepository {
     }
 
     /**
-     * 创建或保存 In 记忆 Evaluation 相关业务操作，并维护必要的状态和协作关系。
+     * 把用例追加到其所属数据集的列表（按数据集标识分组，追加时对该列表加锁）。
      *
-     * @param value 用于完成本次业务处理的 value 参数。
+     * @param value 待保存的用例
      */
     @Override
     public void insertCase(EvalCase value) {
@@ -61,11 +63,11 @@ public class InMemoryEvaluationRepository implements EvaluationRepository {
     }
 
     /**
-     * 查询 In 记忆 Evaluation 相关业务数据，并返回处理结果。
+     * 取数据集用例列表的快照，再按租户过滤返回。
      *
-     * @param datasetId 用于定位dataset的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param datasetId 数据集标识
+     * @param tenantId 用例所属租户，不得为空
+     * @return 该租户下该数据集的用例列表；无用例时返回空列表
      */
     @Override
     public List<EvalCase> listCases(String datasetId, TenantId tenantId) {
@@ -80,9 +82,10 @@ public class InMemoryEvaluationRepository implements EvaluationRepository {
     }
 
     /**
-     * 创建或保存 In 记忆 Evaluation 相关业务操作，并维护必要的状态和协作关系。
+     * 新增运行记录，标识已存在时拒绝。
      *
-     * @param value 用于完成本次业务处理的 value 参数。
+     * @param value 待保存的运行记录，逐条结果随记录保存在内存中
+     * @throws IllegalStateException 运行记录标识已存在时抛出
      */
     @Override
     public void insertRun(EvalRun value) {
@@ -92,12 +95,12 @@ public class InMemoryEvaluationRepository implements EvaluationRepository {
     }
 
     /**
-     * 查询 In 记忆 Evaluation 相关业务数据，并返回处理结果。
+     * 按标识取运行记录，再按租户与属主用户过滤。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param id 运行记录标识
+     * @param tenantId 运行记录所属租户，不得为空
+     * @param ownerUserId 属主用户标识
+     * @return 匹配的运行记录；不存在或归属不符时返回空
      */
     @Override
     public Optional<EvalRun> findRun(String id, TenantId tenantId, long ownerUserId) {

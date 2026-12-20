@@ -27,7 +27,7 @@ import java.util.Map;
 import javax.sql.DataSource;
 
 /**
- * 验证 Jdbc Magma 记忆 Repository 相关功能、边界条件、异常路径和协作行为。
+ * 验证 MAGMA JDBC 仓储：租户范围事件/实体/边/轨迹操作委托、行映射与空 JSON 载荷处理。
  */
 class JdbcMagmaMemoryRepositoryTest {
     private static final TenantId TENANT = new TenantId(7L);

@@ -9,7 +9,7 @@ import java.security.KeyPairGenerator;
 import java.util.Base64;
 
 /**
- * 验证 插件 Signature Verifier 相关功能、边界条件、异常路径和协作行为。
+ * 验证插件签名校验：Ed25519 验签与篡改检出、可信发布者按指纹或精确公钥匹配。
  */
 class PluginSignatureVerifierTest {
     @Test

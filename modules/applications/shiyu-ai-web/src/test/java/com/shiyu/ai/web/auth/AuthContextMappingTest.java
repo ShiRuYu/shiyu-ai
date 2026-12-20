@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 认证 Context Mapping 相关功能、边界条件、异常路径和协作行为。
+ * 验证请求上下文拦截器所需的全部 MapStruct 映射都已生成。
  */
 @Tag("dev")
 class AuthContextMappingTest {

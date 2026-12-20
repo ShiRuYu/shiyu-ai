@@ -6,63 +6,60 @@ import com.shiyu.ai.kernel.context.TenantId;
 import java.util.List;
 
 /**
- * 负责 Study Plan 的持久化查询、保存和删除，并维护数据访问边界。
+ * 学习计划的存取端口：按学生列计划（新建在前）、只取进行中计划，及计划的增删改。
  */
 public interface StudyPlanRepository {
     /**
-     * 查询 Study Plan 相关业务数据，并返回处理结果。
+     * 按主键取单个学习计划。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 Study Plan 相关操作生成的结果数据。
+     * @param tenantId 学习计划所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param id 学习计划主键。
+     * @return 命中的学习计划；该租户下不存在时返回 null。
      */
     StudyPlanBO selectById(TenantId tenantId, Long id);
 
     /**
-     * 根据条件查询并返回所需数据。
+     * 列出该学生的全部学习计划，按创建时间倒序，不限 status。
      *
-     * @param tenantId 租户标识。
-     * @param studentId 学生标识。
-     *
-     * @return 符合条件的结果集合。
+     * @param tenantId 学习计划所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param studentId 学生。
+     * @return 计划列表；该学生无计划时返回空列表。
      */
     List<StudyPlanBO> selectByStudentId(TenantId tenantId, Long studentId);
 
     /**
-     * 根据条件查询并返回所需数据。
+     * 列出该学生进行中（status 为 ACTIVE，即 0）的学习计划。
      *
-     * @param tenantId 租户标识。
-     * @param studentId 学生标识。
-     *
-     * @return 符合条件的结果集合。
+     * @param tenantId 学习计划所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param studentId 学生。
+     * @return 进行中计划列表；无进行中计划时返回空列表。
      */
     List<StudyPlanBO> selectActiveByStudent(TenantId tenantId, Long studentId);
 
     /**
-     * 创建或保存 Study Plan 相关业务数据，并返回处理结果。
+     * 新增一条学习计划记录，租户以 tenantId 为准写入。成功后把数据库生成的主键回填到 entity.id；影响 0 行时抛 IllegalStateException。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param entity 用于完成本次业务处理的 entity 参数。
-     * @return 返回 Study Plan 相关操作生成的结果数据。
+     * @param tenantId 学习计划所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param entity 待新增的学习计划，主键无需预填。
+     * @return 影响行数，正常为 1。
      */
     int insert(TenantId tenantId, StudyPlanBO entity);
 
     /**
-     * 更新或设置 Study Plan 相关业务数据，并返回处理结果。
+     * 按租户与 entity.id 定位并更新学习计划字段。记录不存在或不属于该租户时影响 0 行并抛 IllegalStateException。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param entity 用于完成本次业务处理的 entity 参数。
-     * @return 返回 Study Plan 相关操作生成的结果数据。
+     * @param tenantId 学习计划所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param entity 待更新的学习计划，id 必须指向已有记录。
+     * @return 影响行数，正常为 1。
      */
     int update(TenantId tenantId, StudyPlanBO entity);
 
     /**
-     * 删除指定业务对象或关联数据。
+     * 删除该租户下 id 对应的学习计划。记录不存在或不属于该租户时影响 0 行并抛 IllegalStateException。
      *
-     * @param tenantId 租户标识。
-     * @param id 目标对象标识。
-     *
-     * @return 操作影响的记录数或状态码。
+     * @param tenantId 学习计划所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param id 待删除的学习计划主键。
+     * @return 影响行数，正常为 1。
      */
     int deleteById(TenantId tenantId, Long id);
 }

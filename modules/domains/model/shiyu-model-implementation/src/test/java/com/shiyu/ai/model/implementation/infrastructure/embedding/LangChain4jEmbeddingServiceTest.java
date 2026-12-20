@@ -26,7 +26,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import java.util.List;
 
 /**
- * 验证 Lang Chain 4 j 嵌入 Service 相关功能、边界条件、异常路径和协作行为。
+ * 验证 LangChain4j embedding 服务：本地模型在基础包可选、离线 BGE profile 产出向量、单条与批量带 actor 归属、缺租户 actor 与模型被拒。
  */
 class LangChain4jEmbeddingServiceTest {
 

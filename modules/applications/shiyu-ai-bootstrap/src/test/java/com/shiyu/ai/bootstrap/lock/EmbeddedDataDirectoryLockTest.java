@@ -8,7 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * 验证 Embedded Data Directory Lock 相关功能、边界条件、异常路径和协作行为。
+ * 验证嵌入式数据目录解析：显式 home 优先、无配置时用本地 runtime 目录、从嵌套打包 jar 目录也能定位。
  */
 class EmbeddedDataDirectoryLockTest {
 

@@ -24,29 +24,30 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 负责 认证 用户 Lookup 的持久化查询、保存和删除，并维护数据访问边界。
+ * 鉴权侧用户查阅仓储实现：按 ID 查用户（含 extInfo 乐观更新）、查用户在各租户下的角色归属、
+ * 按 ID/ID 集合查角色、查租户的超级角色与租户本身，供登录与会话恢复时组装身份信息。
  */
 @Component
 public class AuthUserLookupRepositoryImpl
         implements com.shiyu.ai.iam.implementation.port.repository.AuthUserLookupRepository {
 
     /**
-     * 用户映射器，表示当前对象中的对应属性。
+     * 用户表 MyBatis 映射器。
      */
     @Resource private UserMapper userMapper;
 
     /**
-     * userScopeRoleMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * 用户-角色范围关系表 MyBatis 映射器。
      */
     @Resource private UserScopeRoleMapper userScopeRoleMapper;
 
     /**
-     * 角色映射器，表示当前对象中的对应属性。
+     * 角色表 MyBatis 映射器。
      */
     @Resource private RoleMapper roleMapper;
 
     /**
-     * 租户映射器，表示当前对象中的对应属性。
+     * 租户表 MyBatis 映射器。
      */
     @Resource private TenantMapper tenantMapper;
 

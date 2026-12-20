@@ -10,7 +10,6 @@ import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.knowledge.contract.api.KnowledgePathPort;
 import com.shiyu.ai.knowledge.contract.api.KnowledgePointPort;
 import com.shiyu.ai.knowledge.contract.model.KnowledgeResponse;
-import com.shiyu.ai.model.contract.api.ChatEngine;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -23,32 +22,21 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 编排 Planner 相关的智能体任务和模型协作。
+ * 学习计划生成器：取目标知识点的前置学习路径，把路径上的知识点按天摊到起止日期内，
+ * 落库计划与每日明细。不调用 LLM，排期是纯日期均分。
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class PlannerAgent {
 
-    /**
-     * chatEngine 属性，保存当前对象中的业务数据或协作依赖。
-     */
-    private final ChatEngine chatEngine;
-    /**
-     * knowledgePointService 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 知识点查询端口，校验目标知识点存在并取其名称。 */
     private final KnowledgePointPort knowledgePointService;
-    /**
-     * knowledgePathService 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 学习路径端口，生成目标知识点的前置知识拓扑路径。 */
     private final KnowledgePathPort knowledgePathService;
-    /**
-     * studyPlanRepository 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 学习计划仓储，落库计划本体。 */
     private final StudyPlanRepository studyPlanRepository;
-    /**
-     * studyPlanItemRepository 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 计划明细仓储，批量落库按天分配的知识点任务。 */
     private final StudyPlanItemRepository studyPlanItemRepository;
 
     /**
@@ -88,30 +76,25 @@ public class PlannerAgent {
         plan.setStartDate(startDate);
         plan.setEndDate(endDate);
         plan.setStatus(StudyPlanStatus.ACTIVE.getCode());
-        StudyPlanBO savedPlan = new StudyPlanBO();
-        savedPlan.setStudentId(studentId);
-        savedPlan.setName("学习计划");
-        savedPlan.setStartDate(startDate);
-        savedPlan.setEndDate(endDate);
-        savedPlan.setStatus(StudyPlanStatus.ACTIVE.getCode());
-        studyPlanRepository.insert(actor.tenantId(), savedPlan);
+        // 落库上面构造的 plan 本体（含 targetKnowledgeId 与带目标名的计划名），主键回填到 plan.id。
+        studyPlanRepository.insert(actor.tenantId(), plan);
 
         // 4. 生成每日任务
         List<StudyPlanItemBO> items =
                 generatePlanItems(
-                        savedPlan.getId(),
+                        plan.getId(),
                         path.size() > 0 ? path : List.of(targetKnowledgeId),
                         startDate,
                         endDate);
-        // 保存每日任务（当前仅创建计划本身，items 持久化后续扩展）
+        // 批量落库每日任务明细
         studyPlanItemRepository.insertBatch(actor.tenantId(), items);
         log.info("PlannerAgent: {} 条计划明细已持久化", items.size());
 
         log.info(
                 "PlannerAgent.generatePlan: 计划创建完成, planIdPresent={}, totalDays={}",
-                savedPlan.getId() != null,
+                plan.getId() != null,
                 ChronoUnit.DAYS.between(startDate, endDate));
-        return savedPlan;
+        return plan;
     }
 
     /** 根据总天数和知识点数量，生成按天分配的学习计划 */

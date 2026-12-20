@@ -8,14 +8,16 @@ import lombok.EqualsAndHashCode;
 import java.io.Serial;
 
 /**
- * 表示 认证 Code 领域对象的业务状态和属性。
+ * 权限码领域对象：{@code code} 为鉴权时比对的权限编码、{@code name} 为展示名。
+ * 权限码本身全局定义、不带租户归属；某租户可用的权限码范围由 {@link TenantAuthCodeBO} 表达，
+ * 某角色实际持有的权限码由 {@link RoleScopeAuthCodeBO} 表达。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class AuthCodeBO extends BaseEntity {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号，固定为 1L。
      */
     @Serial private static final long serialVersionUID = 1L;
 

@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 Page Request 相关功能、边界条件、异常路径和协作行为。
+ * 验证分页请求：页码从 1 起、页大小有界、数据库偏移计算无歧义。
  */
 class PageRequestTest {
 

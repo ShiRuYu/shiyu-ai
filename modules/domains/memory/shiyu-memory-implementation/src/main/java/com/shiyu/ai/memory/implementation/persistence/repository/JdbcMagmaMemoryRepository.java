@@ -28,23 +28,26 @@ import java.util.Optional;
 import javax.sql.DataSource;
 
 /**
- * 负责 Jdbc Magma 记忆 的持久化查询、保存和删除，并维护数据访问边界。
+ * MagmaMemoryRepository 的 JDBC 实现，基于 agentDataSource。每个方法先校验
+ * 传入租户与当前租户上下文一致，SQL 全部带 TENANT_ID 条件；JSON 列
+ * （attributes、追踪的集合字段）经 JSONUtils 序列化；upsert 等方言差异
+ * 由 JdbcDialect 处理。
  */
 @Component
 public class JdbcMagmaMemoryRepository implements MagmaMemoryRepository {
     /**
-     * JDBC，表示当前对象中的对应属性。
+     * 基于 agentDataSource 的 JdbcTemplate。
      */
     private final JdbcTemplate jdbc;
     /**
-     * dialect 属性，保存当前对象中的业务数据或协作依赖。
+     * 启动时探测的数据库方言，用于生成 upsert 等方言 SQL。
      */
     private final JdbcDialect dialect;
 
     /**
-     * 执行 Jdbc Magma 记忆 相关业务操作，并维护必要的状态和协作关系。
+     * 注入 agent 数据源并探测数据库方言。
      *
-     * @param dataSource 用于完成本次业务处理的 dataSource 参数。
+     * @param dataSource agent 数据源（agentDataSource）
      */
     public JdbcMagmaMemoryRepository(@Qualifier("agentDataSource") DataSource dataSource) {
         this.jdbc = new JdbcTemplate(dataSource);
@@ -52,9 +55,10 @@ public class JdbcMagmaMemoryRepository implements MagmaMemoryRepository {
     }
 
     /**
-     * 创建或保存 Jdbc Magma 记忆 相关业务操作，并维护必要的状态和协作关系。
+     * 向 MEMORY_EVENT 插入一行，attributes 序列化为 JSON；标识重复时抛数据访问
+     * 异常，不做冲突覆盖。
      *
-     * @param e 用于完成本次业务处理的 e 参数。
+     * @param e 待插入事件，其 tenantId 须与当前租户上下文一致
      */
     public void insertEvent(MemoryEvent e) {
         requireTenant(e.tenantId());
@@ -82,11 +86,11 @@ public class JdbcMagmaMemoryRepository implements MagmaMemoryRepository {
     }
 
     /**
-     * 查询 Jdbc Magma 记忆 相关业务数据，并返回处理结果。
+     * 按 TENANT_ID 与 ID 查 MEMORY_EVENT 单行，不限状态。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param tenantId 事件所属租户
+     * @param id 事件标识
+     * @return 事件；不存在或不属于该租户时为空
      */
     public Optional<MemoryEvent> findEvent(TenantId tenantId, String id) {
         requireTenant(tenantId);
@@ -127,13 +131,14 @@ public class JdbcMagmaMemoryRepository implements MagmaMemoryRepository {
     }
 
     /**
-     * 查询 Jdbc Magma 记忆 相关业务数据，并返回处理结果。
+     * 查同租户、同命名空间、同主体最新一条 ACTIVE 或 CANDIDATE 事件，
+     * 按 OCCURRED_AT、CREATED_AT 倒序、ID 正序取第一条。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ns 用于完成本次业务处理的 ns 参数。
-     * @param st 用于完成本次业务处理的 st 参数。
-     * @param sid 用于定位s的标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param tenantId 事件所属租户
+     * @param ns 记忆命名空间
+     * @param st 主体类型
+     * @param sid 主体标识
+     * @return 最新事件；无符合状态的事件时为空
      */
     public Optional<MemoryEvent> findLatestEvent(
             TenantId tenantId, String ns, String st, String sid) {
@@ -154,14 +159,15 @@ public class JdbcMagmaMemoryRepository implements MagmaMemoryRepository {
     }
 
     /**
-     * 查询 Jdbc Magma 记忆 相关业务数据，并返回处理结果。
+     * 查 OCCURRED_AT 不晚于 occurredAt 的最近一条 ACTIVE 或 CANDIDATE 事件
+     * （同租户、同命名空间、同主体），含与 occurredAt 相等者。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ns 用于完成本次业务处理的 ns 参数。
-     * @param st 用于完成本次业务处理的 st 参数。
-     * @param sid 用于定位s的标识。
-     * @param occurredAt 用于完成本次业务处理的 occurredAt 参数。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param tenantId 事件所属租户
+     * @param ns 记忆命名空间
+     * @param st 主体类型
+     * @param sid 主体标识
+     * @param occurredAt 时间上界（含）
+     * @return 前驱事件；无则为空
      */
     @Override
     public Optional<MemoryEvent> findPreviousEvent(
@@ -184,14 +190,15 @@ public class JdbcMagmaMemoryRepository implements MagmaMemoryRepository {
     }
 
     /**
-     * 查询 Jdbc Magma 记忆 相关业务数据，并返回处理结果。
+     * 查 OCCURRED_AT 严格晚于 occurredAt 的最早一条 ACTIVE 或 CANDIDATE 事件
+     * （同租户、同命名空间、同主体）。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ns 用于完成本次业务处理的 ns 参数。
-     * @param st 用于完成本次业务处理的 st 参数。
-     * @param sid 用于定位s的标识。
-     * @param occurredAt 用于完成本次业务处理的 occurredAt 参数。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param tenantId 事件所属租户
+     * @param ns 记忆命名空间
+     * @param st 主体类型
+     * @param sid 主体标识
+     * @param occurredAt 时间下界（不含）
+     * @return 后继事件；无则为空
      */
     @Override
     public Optional<MemoryEvent> findNextEvent(
@@ -214,14 +221,14 @@ public class JdbcMagmaMemoryRepository implements MagmaMemoryRepository {
     }
 
     /**
-     * 查询 Jdbc Magma 记忆 相关业务数据，并返回处理结果。
+     * 按 OCCURRED_AT 倒序、ID 正序取同主体最近的 ACTIVE 或 CANDIDATE 事件。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ns 用于完成本次业务处理的 ns 参数。
-     * @param st 用于完成本次业务处理的 st 参数。
-     * @param sid 用于定位s的标识。
-     * @param limit 每页返回的数据数量。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 事件所属租户
+     * @param ns 记忆命名空间
+     * @param st 主体类型
+     * @param sid 主体标识
+     * @param limit 最多返回条数，归一化到 1~200
+     * @return 事件列表，发生时间倒序；无则为空列表
      */
     public List<MemoryEvent> findCandidates(
             TenantId tenantId, String ns, String st, String sid, int limit) {
@@ -239,12 +246,13 @@ public class JdbcMagmaMemoryRepository implements MagmaMemoryRepository {
     }
 
     /**
-     * 查询 Jdbc Magma 记忆 相关业务数据，并返回处理结果。
+     * 按 OCCURRED_AT、ID 正序扫描命名空间内 STATUS 不为 REVOKED 的事件，
+     * 供关键词召回；CANDIDATE、SUPERSEDED 也在内，由调用方再过滤。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ns 用于完成本次业务处理的 ns 参数。
-     * @param limit 每页返回的数据数量。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 事件所属租户
+     * @param ns 记忆命名空间
+     * @param limit 最多返回条数，归一化到 1~100000
+     * @return 事件列表，发生时间正序；无则为空列表
      */
     @Override
     public List<MemoryEvent> findByNamespace(TenantId tenantId, String ns, int limit) {
@@ -281,11 +289,12 @@ public class JdbcMagmaMemoryRepository implements MagmaMemoryRepository {
     }
 
     /**
-     * 更新或设置 Jdbc Magma 记忆 相关业务操作，并维护必要的状态和协作关系。
+     * 更新 MEMORY_EVENT 的 STATUS 并把 UPDATED_AT 刷新为当前时间；
+     * 无匹配行时静默无操作。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @param status 用于完成本次业务处理的 status 参数。
+     * @param tenantId 事件所属租户
+     * @param id 事件标识
+     * @param status 新状态，存枚举名
      */
     public void updateEventStatus(TenantId tenantId, String id, MemoryEventStatus status) {
         requireTenant(tenantId);
@@ -298,10 +307,10 @@ public class JdbcMagmaMemoryRepository implements MagmaMemoryRepository {
     }
 
     /**
-     * 执行 Jdbc Magma 记忆 相关业务操作，并维护必要的状态和协作关系。
+     * 把 MEMORY_EDGE 中以该节点为源或目标的边全部置 ACTIVE=FALSE，不物理删除。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param nodeId 用于定位node的标识。
+     * @param tenantId 边所属租户
+     * @param nodeId 节点标识（事件或实体标识）
      */
     @Override
     public void deactivateEdgesForNode(TenantId tenantId, String nodeId) {
@@ -315,9 +324,11 @@ public class JdbcMagmaMemoryRepository implements MagmaMemoryRepository {
     }
 
     /**
-     * 执行 Jdbc Magma 记忆 相关业务操作，并维护必要的状态和协作关系。
+     * 向 MEMORY_ENTITY 插入或更新实体，冲突键为（TENANT_ID、ENTITY_TYPE、
+     * EXTERNAL_REF），冲突时覆盖 ID、展示名、归一化名、属性与 ACTIVE；
+     * upsert 语法按方言生成。
      *
-     * @param e 用于完成本次业务处理的 e 参数。
+     * @param e 待写入实体，attributes 序列化为 JSON
      */
     public void upsertEntity(MemoryEntity e) {
         requireTenant(e.tenantId());
@@ -347,9 +358,10 @@ public class JdbcMagmaMemoryRepository implements MagmaMemoryRepository {
     }
 
     /**
-     * 创建或保存 Jdbc Magma 记忆 相关业务操作，并维护必要的状态和协作关系。
+     * 向 MEMORY_EDGE 插入一行：图类型与来源存枚举名，关系类型存关系码。
+     * 不查重，重复边由调用方先查避免。
      *
-     * @param e 用于完成本次业务处理的 e 参数。
+     * @param e 待插入的关系边
      */
     public void insertEdge(MemoryEdge e) {
         requireTenant(e.tenantId());
@@ -373,13 +385,14 @@ public class JdbcMagmaMemoryRepository implements MagmaMemoryRepository {
     }
 
     /**
-     * 查询 Jdbc Magma 记忆 相关业务数据，并返回处理结果。
+     * 查 MEMORY_EDGE 中 ACTIVE=TRUE、图类型匹配且源或目标为该节点的边，
+     * 按 CONFIDENCE 倒序、ID 正序返回。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param nodeId 用于定位node的标识。
-     * @param graphType 用于完成本次业务处理的 graphType 参数。
-     * @param limit 每页返回的数据数量。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 边所属租户
+     * @param nodeId 节点标识（事件或实体标识）
+     * @param graphType 图类型（TEMPORAL、SEMANTIC、CAUSAL、ENTITY）
+     * @param limit 最多返回边数，归一化到 1~200
+     * @return 启用中的关系边；无则为空列表
      */
     public List<MemoryEdge> findEdges(
             TenantId tenantId, String nodeId, GraphType graphType, int limit) {
@@ -397,10 +410,11 @@ public class JdbcMagmaMemoryRepository implements MagmaMemoryRepository {
     }
 
     /**
-     * 执行 Jdbc Magma 记忆 相关业务操作，并维护必要的状态和协作关系。
+     * 向 MEMORY_CONSOLIDATION_JOB 插入一条 PENDING 任务：尝试次数 0，
+     * AVAILABLE_AT 为当前时间，立即可被 worker 领取。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param eventId 用于定位event的标识。
+     * @param tenantId 事件所属租户
+     * @param eventId 待整理事件标识
      */
     public void enqueueConsolidation(TenantId tenantId, String eventId) {
         requireTenant(tenantId);
@@ -417,9 +431,10 @@ public class JdbcMagmaMemoryRepository implements MagmaMemoryRepository {
     }
 
     /**
-     * 执行 Jdbc Magma 记忆 相关业务操作，并维护必要的状态和协作关系。
+     * 向 MEMORY_RETRIEVAL_TRACE 插入一行：锚点、关系路径、被过滤与结果事件标识
+     * 序列化为 JSON，图权重以图类型名为键序列化。
      *
-     * @param trace 用于完成本次业务处理的 trace 参数。
+     * @param trace 待记录的检索追踪
      */
     @Override
     public void recordRetrievalTrace(MemoryRetrievalTrace trace) {
@@ -446,11 +461,12 @@ public class JdbcMagmaMemoryRepository implements MagmaMemoryRepository {
     }
 
     /**
-     * 查询 Jdbc Magma 记忆 相关业务数据，并返回处理结果。
+     * 按 TENANT_ID 与 ID 查 MEMORY_RETRIEVAL_TRACE 单行，反序列化 JSON 列
+     * 重组追踪记录。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param tenantId 追踪所属租户
+     * @param id 追踪标识
+     * @return 追踪记录；不存在或不属于该租户时为空
      */
     @Override
     public Optional<MemoryRetrievalTrace> findRetrievalTrace(TenantId tenantId, String id) {

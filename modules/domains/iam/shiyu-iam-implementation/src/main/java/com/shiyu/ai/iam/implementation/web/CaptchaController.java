@@ -14,7 +14,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
 /**
- * 处理 Captcha 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 图形验证码端点，前缀 {@code /api/iam/auth/captcha}：生成验证码并校验用户输入，供登录、注册等流程前置校验；未标注权限码。
  */
 @Slf4j
 @Tag(name = "Captcha", description = "Captcha")
@@ -23,14 +23,14 @@ import org.springframework.web.bind.annotation.*;
 public class CaptchaController {
 
     /**
-     * captchaService 属性，保存当前对象中的业务数据或协作依赖。
+     * 验证码服务，生成与校验图形验证码。
      */
     private final CaptchaService captchaService;
 
     /**
-     * 执行 Captcha 相关业务操作，并维护必要的状态和协作关系。
+     * 注入图形验证码服务，负责验证码的生成与校验。
      *
-     * @param captchaService 用于完成本次业务处理的 captchaService 参数。
+     * @param captchaService 图形验证码生成与校验服务
      */
     public CaptchaController(CaptchaService captchaService) {
         this.captchaService = captchaService;
@@ -91,7 +91,7 @@ public class CaptchaController {
     }
 
     /**
-     * 封装 Validate Captcha 操作所需的请求条件和输入数据。
+     * 验证码校验请求体：{@code key} 为生成验证码时返回的标识，{@code code} 为用户输入的验证码内容。
      */
     @lombok.Getter
     @lombok.Setter
@@ -105,7 +105,7 @@ public class CaptchaController {
     }
 
     /**
-     * 封装 Validate Captcha 操作向调用方返回的传输数据。
+     * 验证码校验响应体：{@code success} 表示是否校验通过，{@code message} 为通过或错误提示。
      */
     @lombok.Getter
     @lombok.Setter

@@ -7,7 +7,7 @@ import com.shiyu.ai.model.implementation.persistence.dataobject.AiPlatformDO;
 import org.apache.ibatis.annotations.Mapper;
 
 /**
- * 负责 AI 平台 的持久化查询、保存和删除，并维护数据访问边界。
+ * model_ai_platform 表的 MyBatis-Flex Mapper，使用 agent 数据源，通用增删改查由 BaseMapperFlex 提供。
  */
 @Mapper
 @UseDataSource("agent")

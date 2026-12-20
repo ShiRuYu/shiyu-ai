@@ -11,7 +11,8 @@ import org.apache.ibatis.annotations.Mapper;
 import java.util.List;
 
 /**
- * 负责 用户 Scope 角色 的持久化查询、保存和删除，并维护数据访问边界。
+ * 用户-角色关系表 {@code auth_user_scope_role} 的 MyBatis-Flex Mapper（AGENT 数据源），
+ * 在 BaseMapperFlex 通用增删改查之外提供按单个/多个 userId 查角色归属的默认方法。
  */
 @Mapper
 @UseDataSource(DataSourceConfig.AGENT)
@@ -30,10 +31,11 @@ public interface UserScopeRoleMapper extends BaseMapperFlex<UserScopeRoleDO> {
     }
 
     /**
-     * 查询 用户 Scope 角色 相关业务数据，并返回处理结果。
+     * 按多个用户 ID 批量查角色归属：以 user_id IN (userIds) 为条件，不限租户作用域，
+     * 返回这些用户在各租户下的全部归属行。
      *
-     * @param userIds 待处理的业务对象标识集合。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param userIds 用户 ID 集合；为 null 或空时直接返回空列表、不查库。
+     * @return 匹配的用户-角色归属行；无匹配时为空列表。
      */
     default List<UserScopeRoleDO> selectByUserIds(List<Long> userIds) {
         if (userIds == null || userIds.isEmpty()) return List.of();

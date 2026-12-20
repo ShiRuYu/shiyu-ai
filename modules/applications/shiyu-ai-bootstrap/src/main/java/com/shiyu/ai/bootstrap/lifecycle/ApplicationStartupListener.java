@@ -8,22 +8,23 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.ClassUtils;
 
 /**
- * 处理 Application Startup 相关事件或请求，并推进后续业务流程。
+ * 应用就绪后打印本地访问地址：OpenAPI JSON 与 H2 控制台；classpath 含 springdoc UI 时
+ * 另打印 Swagger UI 地址，否则提示该 UI 仅在启用 api-docs-ui profile 时提供。
  */
 @Slf4j
 @Component
 public class ApplicationStartupListener implements CommandLineRunner {
 
     /**
-     * 服务端口，表示当前对象中的对应属性。
+     * HTTP 服务端口（server.port，默认 8080），仅用于拼装日志中的地址。
      */
     @Value("${server.port:8080}")
     private Integer serverPort;
 
     /**
-     * 执行 Application Startup 相关业务操作，并维护必要的状态和协作关系。
+     * 打印启动成功横幅与各本地地址；是否打印 Swagger UI 地址取决于 SwaggerUiHome 是否在 classpath。
      *
-     * @param args 用于完成本次业务处理的 args 参数。
+     * @param args 命令行参数，本方法不使用。
      */
     @Override
     public void run(String... args) {

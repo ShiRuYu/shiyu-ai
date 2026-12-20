@@ -19,7 +19,10 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 实现 Login Rate Limiter 相关的业务处理、协作逻辑或基础设施能力。
+ * 按客户端 IP 的登录频率限流：60 秒滑动窗口内同一 IP 最多尝试
+ * 5 次，超限后临时封禁约 60 秒（带 ±10 秒随机抖动，避免封禁
+ * 到期时刻可预测）。状态保存在本机内存中，仅对单实例有效；
+ * 过期条目由后台线程每 5 分钟清理。
  */
 @Slf4j
 @Component
@@ -73,7 +76,8 @@ public class LoginRateLimiter {
     }
 
     /**
-     * 执行 Login Rate Limiter 相关业务操作，并维护必要的状态和协作关系。
+     * 容器初始化后启动过期条目清理：首次延迟 5 分钟，之后每
+     * 5 分钟清理一次封禁已过期或窗口内无记录的 IP 条目。
      */
     @PostConstruct
     public void init() {
@@ -87,7 +91,8 @@ public class LoginRateLimiter {
     }
 
     /**
-     * 执行 Login Rate Limiter 相关业务操作，并维护必要的状态和协作关系。
+     * 容器销毁时关闭清理线程池，最多等待 5 秒其正常结束；
+     * 等待被中断时恢复当前线程的中断标记。
      */
     @PreDestroy
     public void destroy() {
@@ -104,10 +109,14 @@ public class LoginRateLimiter {
     }
 
     /**
-     * 校验或判断 Login Rate Limiter 相关业务数据，并返回处理结果。
+     * 判断该 IP 本次登录尝试是否放行，并把本次尝试计入窗口
+     * （调用即计数，与登录成败无关）。封禁期内直接拒绝且不计数；
+     * 窗口内尝试超过 5 次时触发约 60 秒（±10 秒抖动）封禁并拒绝
+     * 本次尝试。
      *
-     * @param ip 用于完成本次业务处理的 ip 参数。
-     * @return 返回本次条件判断是否成立。
+     * @param ip 客户端 IP
+     * @return 允许本次尝试返回 {@code true}；处于封禁期或本次超限
+     *         触发封禁时返回 {@code false}
      */
     public boolean isAllowed(String ip) {
         long now = System.currentTimeMillis();
@@ -146,9 +155,10 @@ public class LoginRateLimiter {
     }
 
     /**
-     * 执行 Login Rate Limiter 相关业务操作，并维护必要的状态和协作关系。
+     * 清除该 IP 的尝试记录与封禁状态，之后按全新 IP 计数。
+     * 供登录成功后重置限流时调用。
      *
-     * @param ip 用于完成本次业务处理的 ip 参数。
+     * @param ip 要重置限流状态的客户端 IP
      */
     public void reset(String ip) {
         attempts.remove(ip);
@@ -178,16 +188,18 @@ public class LoginRateLimiter {
     }
 
     /**
-     * 查询 Login Rate Limiter 相关业务数据，并返回处理结果。
+     * 取当前请求的客户端 IP，作为限流计数的键。
      *
-     * @return 返回 Login Rate Limiter 相关操作生成的结果数据。
+     * @return 当前请求解析出的客户端 IP；无请求上下文时由解析器
+     *         返回其兜底值
      */
     public String getClientIp() {
         return clientIpResolver.currentClientIp();
     }
 
     /**
-     * 表示 Rate Limit 相关流程中的状态、关系或执行数据。
+     * 单个 IP 的限流状态：窗口内尝试时间戳队列与封禁截止时刻。
+     * 读写均在该对象上同步，保证计数与封禁判定原子。
      */
     private static class RateLimitEntry {
         /** 尝试时间戳 EvictingQueue（自动淘汰最旧记录，容量=maxAttempts+1） */

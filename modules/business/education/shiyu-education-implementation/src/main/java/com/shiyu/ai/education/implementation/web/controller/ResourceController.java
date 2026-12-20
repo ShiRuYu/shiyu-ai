@@ -19,7 +19,10 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * 处理 资源 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 学习资源接口（{@code /api/education/resource}）：资源条目（名称、类型、链接等元数据）
+ * 的增删改查与按学科/类型筛选；文件内容本身经教育资源内容接口打开。
+ * 读操作要求 {@code edu:resource:list}，新建与修改要求 {@code edu:resource:upload}，
+ * 删除要求 {@code edu:resource:delete}；数据限于登录租户。
  */
 @Slf4j
 @RestController
@@ -27,15 +30,14 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ResourceController {
 
-    /**
-     * 资源服务，表示当前对象中的对应属性。
-     */
+    /** 学习资源服务。 */
     private final ResourceService resourceService;
 
     /**
-     * 查询 资源 相关业务操作，并维护必要的状态和协作关系。
+     * 按 ID 取资源详情，限当前租户。
      *
-     * @param detail 用于完成本次业务处理的 detail 参数。
+     * @param id 资源 ID
+     * @return 资源信息；不存在时服务层返回空数据
      */
     @SaCheckPermission("edu:resource:list")
     @GetMapping("/{id}")
@@ -44,10 +46,11 @@ public class ResourceController {
     }
 
     /**
-     * 查询 资源 相关业务数据，并返回处理结果。
+     * 分页列出当前租户的学习资源。
      *
-     * @param list 用于完成本次业务处理的 list 参数。
-     * @return 返回 资源 相关操作生成的结果数据。
+     * @param pageNum 页码，从 1 开始，默认 1
+     * @param pageSize 每页条数，默认 10
+     * @return 资源分页数据（含总数）
      */
     @SaCheckPermission("edu:resource:list")
     @GetMapping
@@ -59,9 +62,10 @@ public class ResourceController {
     }
 
     /**
-     * 查询 资源 相关业务操作，并维护必要的状态和协作关系。
+     * 按学科编码列出资源，不分页。
      *
-     * @param subject 用于完成本次业务处理的 subject 参数。
+     * @param subjectCode 学科编码，如 {@code MATH}
+     * @return 该学科下的资源列表
      */
     @SaCheckPermission("edu:resource:list")
     @GetMapping("/subject")
@@ -72,9 +76,10 @@ public class ResourceController {
     }
 
     /**
-     * 查询 资源 相关业务操作，并维护必要的状态和协作关系。
+     * 按资源类型列出资源，不分页；类型口径与资源 type 字段一致。
      *
-     * @param type 用于完成本次业务处理的 type 参数。
+     * @param type 资源类型编码
+     * @return 该类型的资源列表
      */
     @SaCheckPermission("edu:resource:list")
     @GetMapping("/type")
@@ -84,9 +89,11 @@ public class ResourceController {
     }
 
     /**
-     * 执行 资源 相关业务操作，并维护必要的状态和协作关系。
+     * 新建资源条目，名称、类型与链接必填，状态为空时默认 1；
+     * 本接口只登记元数据，不接收文件上传。
      *
-     * @param create 用于完成本次业务处理的 create 参数。
+     * @param request 名称、类型、学科年级、难度、封面、链接与描述等字段
+     * @return 新建的资源（含生成的 ID）
      */
     @PostMapping
     @SaCheckPermission("edu:resource:upload")
@@ -96,9 +103,11 @@ public class ResourceController {
     }
 
     /**
-     * 执行 资源 相关业务操作，并维护必要的状态和协作关系。
+     * 修改资源条目；路径 ID 覆盖请求体 id，资源不存在时抛业务异常。
      *
-     * @param update 用于完成本次业务处理的 update 参数。
+     * @param id 资源 ID
+     * @param request 修改后的资源字段，名称、类型与链接必填
+     * @return 无业务数据，成功时仅返回成功状态
      */
     @PutMapping("/{id}")
     @SaCheckPermission("edu:resource:upload")
@@ -109,9 +118,10 @@ public class ResourceController {
     }
 
     /**
-     * 执行 资源 相关业务操作，并维护必要的状态和协作关系。
+     * 删除资源条目并级联清理知识点关联，限当前租户；资源不存在时抛业务异常，不删除存储中的文件内容。
      *
-     * @param delete 用于完成本次业务处理的 delete 参数。
+     * @param id 资源 ID
+     * @return 无业务数据，成功时仅返回成功状态
      */
     @DeleteMapping("/{id}")
     @SaCheckPermission("edu:resource:delete")

@@ -29,7 +29,7 @@ import java.lang.reflect.Field;
 import java.util.List;
 
 /**
- * 验证 模型 Catalog Service 相关功能、边界条件、异常路径和协作行为。
+ * 验证模型目录服务：平台配置缺 code 被拒与默认值解析、平台查询租户范围与 API key 处理、更新时保留或显式清除已存 key、模型创建更新填平台并清默认。
  */
 class ModelCatalogServiceTest {
     private static final ActorContext ACTOR =

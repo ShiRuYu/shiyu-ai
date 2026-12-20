@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
 import java.util.Map;
 
 /**
- * 封装 智能体 操作向调用方返回的传输数据。
+ * Agent 摘要响应，用于分页列表与新增/修改后的回显，不含版本列表。
  */
 @Data
 @Builder
@@ -18,32 +18,32 @@ import java.util.Map;
 public class AgentVO {
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * Agent 定义主键 ID。
      */
     private Long id;
 
     /**
-     * agentId 属性，保存当前对象中的业务数据或协作依赖。
+     * Agent 业务标识，执行与版本接口以此定位。
      */
     private String agentId;
 
     /**
-     * 名称，表示当前对象中的对应属性。
+     * Agent 展示名称。
      */
     private String name;
 
     /**
-     * 描述，表示当前对象中的对应属性。
+     * Agent 用途说明。
      */
     private String description;
 
     /**
-     * currentVersion 属性，保存当前对象中的业务数据或协作依赖。
+     * 当前激活版本号；未激活过版本时为空。
      */
     private String currentVersion;
 
     /**
-     * 状态，表示当前对象中的对应属性。
+     * 启停状态：1 表示启用，其他值视为停用。
      */
     private Integer status;
 
@@ -51,12 +51,12 @@ public class AgentVO {
     private Map<String, Object> extInfo;
 
     /**
-     * createTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 创建时间。
      */
     private LocalDateTime createTime;
 
     /**
-     * updateTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 最近修改时间。
      */
     private LocalDateTime updateTime;
 }

@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 验证 会话 提示词 Service 相关功能、边界条件、异常路径和协作行为。
+ * 验证会话提示词服务：预览与执行组装包含同一可选上下文消息、普通聊天不调用上下文 provider。
  */
 class ConversationPromptServiceTest {
     @Test

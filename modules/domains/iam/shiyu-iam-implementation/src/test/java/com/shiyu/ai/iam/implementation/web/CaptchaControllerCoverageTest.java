@@ -10,7 +10,7 @@ import com.shiyu.ai.iam.implementation.vo.CaptchaVO;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 Captcha Controller Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖验证码生成与校验结果的映射，以及失败时返回稳定结果。
  */
 class CaptchaControllerCoverageTest {
     private final CaptchaService service = mock(CaptchaService.class);

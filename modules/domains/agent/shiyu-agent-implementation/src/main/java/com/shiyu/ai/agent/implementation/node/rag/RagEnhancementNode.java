@@ -16,16 +16,17 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 /**
- * 执行 Rag Enhancement 相关流程节点的输入处理和状态转移。
+ * RAG 增强节点：对上游检索文档按 score 降序处理，支持 SUMMARIZATION（摘要合并）、
+ * RE_RANK（重排序）、FILTER（相似度阈值过滤）三种策略，
+ * 产出增强文档列表与截断到 maxLength 内的上下文文本。
+ * 无输入文档时跳过增强，并按需透传原上下文。
  */
 @Setter
 @Getter
 @Slf4j
 public class RagEnhancementNode extends BaseNode {
 
-    /**
-     * 配置，表示当前对象中的对应属性。
-     */
+    /** 节点配置，提供增强策略与长度、阈值等默认值；为空时构造器补默认值。 */
     private RagEnhancementConfig config;
 
     private RagEnhancementNode(RagEnhancementConfig config) {
@@ -35,28 +36,24 @@ public class RagEnhancementNode extends BaseNode {
     }
 
     /**
-     * 构建或转换 Rag Enhancement 相关业务数据，并返回处理结果。
+     * 创建构建器，用于注入节点配置。
      *
-     * @return 返回 Rag Enhancement 相关操作生成的结果数据。
+     * @return 新的构建器实例
      */
     public static Builder builder() {
         return new Builder();
     }
 
-    /**
-     * 构建 Builder 相关的对象、流程或运行时配置。
-     */
+    /** RagEnhancementNode 的构建器，仅需可选的节点配置。 */
     public static class Builder {
-        /**
-         * 配置，表示当前对象中的对应属性。
-         */
+        /** 待注入的节点配置，可为 null，节点构造时补默认值。 */
         private RagEnhancementConfig config;
 
         /**
-         * 执行 Builder 相关业务数据，并返回处理结果。
+         * 设置节点配置；传 null 时节点构造时使用默认配置。
          *
-         * @param config 用于完成本次业务处理的 config 参数。
-         * @return 返回 Builder 相关操作生成的结果数据。
+         * @param config RAG 增强节点配置，可为 null
+         * @return 当前构建器，便于链式调用
          */
         public Builder config(RagEnhancementConfig config) {
             this.config = config;
@@ -64,9 +61,9 @@ public class RagEnhancementNode extends BaseNode {
         }
 
         /**
-         * 构建或转换 Builder 相关业务数据，并返回处理结果。
+         * 创建节点，未设置配置时使用默认配置。
          *
-         * @return 返回 Builder 相关操作生成的结果数据。
+         * @return RAG 增强节点实例
          */
         public RagEnhancementNode build() {
             return new RagEnhancementNode(config);
@@ -74,10 +71,16 @@ public class RagEnhancementNode extends BaseNode {
     }
 
     /**
-     * 执行 Rag Enhancement 相关业务数据，并返回处理结果。
+     * 按策略增强检索文档并拼装上下文文本。
      *
-     * @param input 用于完成本次业务处理的 input 参数。
-     * @return 返回 Rag Enhancement 相关操作生成的结果数据。
+     * <p>策略、窗口、长度、阈值与 addContext 优先取 input、缺省回退到配置；
+     * 策略缺省为 SUMMARIZATION，未知策略同样按摘要合并处理。
+     * 文档为空时返回成功并跳过（addContext 为真时透传原上下文）；
+     * 正常执行时 addContext 为真才写入 CONTEXT，ENHANCED_DOCUMENTS、
+     * ENHANCED_COUNT 与 ENHANCEMENT_STRATEGY 始终写入。异常收敛为失败输出。
+     *
+     * @param input 含 documents、context 及可选的策略覆盖项
+     * @return 增强后的文档、数量、实际策略与可选上下文；异常时为失败输出
      */
     @Override
     protected NodeOutput doExecute(NodeInput input) throws Exception {
@@ -302,14 +305,17 @@ public class RagEnhancementNode extends BaseNode {
     }
 
     /**
-     * 封装 Enhanced 相关的不可变数据及其字段约束。
+     * 增强策略的产物。
+     *
+     * @param documents 策略保留的文档列表
+     * @param context 由保留文档拼成的上下文文本
      */
     private record EnhancedResult(List<Map<String, Object>> documents, String context) {}
 
     /**
-     * 查询 Rag Enhancement 相关业务数据，并返回处理结果。
+     * 声明上游文档列表及增强策略、上下文窗口、最大长度三项配置。
      *
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @return 输入参数声明列表
      */
     @Override
     public java.util.List<NodeInputParam> getRequiredInputs() {

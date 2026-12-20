@@ -30,7 +30,9 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * 处理 知识 文档 关系 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 知识点与文档、文档与文档之间关联的维护端点。
+ * 读取要求 knowledge:list，整体替换要求 knowledge:edit；服务层另按空间角色 VIEWER/EDITOR 校验，
+ * 且被关联双方须属于同一空间（文档间关联还须同一租户）。
  */
 @RestController
 @RequestMapping("/api/knowledge")
@@ -39,15 +41,16 @@ import java.util.List;
 public class KnowledgeDocumentRelationController {
 
     /**
-     * 服务，表示当前对象中的对应属性。
+     * 文档关联的查询与整体替换服务。
      */
     private final KnowledgeDocumentRelationService service;
 
     /**
-     * 查询 知识 文档 关系 相关业务数据，并返回处理结果。
+     * 列出与知识点关联的同空间文档摘要；需知识点所在空间 VIEWER。
      *
-     * @param documents 用于完成本次业务处理的 documents 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param pointId 知识点 ID
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 关联文档摘要列表，无关联时为空列表
      */
     @SaCheckPermission("knowledge:list")
     @GetMapping("/points/{pointId}/documents")
@@ -62,10 +65,12 @@ public class KnowledgeDocumentRelationController {
     }
 
     /**
-     * 执行 知识 文档 关系 相关业务数据，并返回处理结果。
+     * 整体替换知识点关联的文档集合：先删旧关联再按给定集合重建，空集合即清空；需空间 EDITOR。
      *
-     * @param documents 用于完成本次业务处理的 documents 参数。
-     * @return 返回 知识 文档 关系 相关操作生成的结果数据。
+     * @param pointId 知识点 ID
+     * @param request 目标文档 ID 集合（去重、忽略空值）与统一的关系类型
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 空结果，成功即表示操作完成
      */
     @PutMapping("/points/{pointId}/documents")
     @SaCheckPermission("knowledge:edit")
@@ -83,10 +88,11 @@ public class KnowledgeDocumentRelationController {
     }
 
     /**
-     * 查询 知识 文档 关系 相关业务数据，并返回处理结果。
+     * 列出文档已关联的知识点 ID；需文档所在空间 VIEWER。
      *
-     * @param points 用于完成本次业务处理的 points 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param documentId 文档 ID
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 已关联的知识点 ID 列表，无关联时为空列表
      */
     @SaCheckPermission("knowledge:list")
     @GetMapping("/documents/{documentId}/points")
@@ -101,10 +107,12 @@ public class KnowledgeDocumentRelationController {
     }
 
     /**
-     * 执行 知识 文档 关系 相关业务数据，并返回处理结果。
+     * 整体替换文档关联的知识点集合：先删旧关联再按给定集合重建，空集合即清空；需空间 EDITOR。
      *
-     * @param points 用于完成本次业务处理的 points 参数。
-     * @return 返回 知识 文档 关系 相关操作生成的结果数据。
+     * @param documentId 文档 ID
+     * @param request 目标知识点 ID 集合（去重、忽略空值）与统一的关系类型
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 空结果，成功即表示操作完成
      */
     @PutMapping("/documents/{documentId}/points")
     @SaCheckPermission("knowledge:edit")
@@ -121,6 +129,13 @@ public class KnowledgeDocumentRelationController {
         return Result.success();
     }
 
+    /**
+     * 列出文档指向其他文档的关联（含目标文档标识与关系类型）；需文档所在空间 VIEWER。
+     *
+     * @param documentId 源文档 ID
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 文档间关联视图列表，无关联时为空列表
+     */
     @SaCheckPermission("knowledge:list")
     @GetMapping("/documents/{documentId}/relations")
     public Result<List<KnowledgeDocumentRelationService.DocumentRelationView>>
@@ -135,10 +150,12 @@ public class KnowledgeDocumentRelationController {
     }
 
     /**
-     * 执行 知识 文档 关系 相关业务数据，并返回处理结果。
+     * 整体替换文档指向其他文档的关联集合；目标不得为文档自身，且须与源文档同租户、同空间，需空间 EDITOR。
      *
-     * @param relations 用于完成本次业务处理的 relations 参数。
-     * @return 返回 知识 文档 关系 相关操作生成的结果数据。
+     * @param documentId 源文档 ID
+     * @param request 目标文档 ID 与各自关系类型的列表，空列表即清空
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 空结果，成功即表示操作完成
      */
     @PutMapping("/documents/{documentId}/relations")
     @SaCheckPermission("knowledge:edit")
@@ -155,17 +172,17 @@ public class KnowledgeDocumentRelationController {
     }
 
     /**
-     * 封装 Replace 相关的不可变数据及其字段约束。
+     * 按知识点替换关联文档的请求：documentIds 为目标文档集合，relationType 为统一关系类型。
      */
     public record ReplaceRequest(@NotNull List<Long> documentIds, String relationType) {}
 
     /**
-     * 封装 Replace Points 相关的不可变数据及其字段约束。
+     * 按文档替换关联知识点的请求：pointIds 为目标知识点集合，relationType 为统一关系类型。
      */
     public record ReplacePointsRequest(@NotNull List<Long> pointIds, String relationType) {}
 
     /**
-     * 封装 Replace 文档 Relations 相关的不可变数据及其字段约束。
+     * 替换文档间关联的请求：relations 为目标文档 ID 与关系类型的列表。
      */
     public record ReplaceDocumentRelationsRequest(
             @NotNull List<KnowledgeDocumentRelationService.DocumentRelationRequest> relations) {}

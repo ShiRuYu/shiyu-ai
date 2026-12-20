@@ -65,8 +65,13 @@ class NodeTypeRegistryTest {
                         "candidateTopK",
                         "topK",
                         "scoreThreshold",
-                        "enableRerank"),
+                        "enableRerank",
+                        "rerankTopK"),
                 keys(NodeTypeRegistry.fieldMetas(NodeType.RAG_RETRIEVAL)));
+        // 工具结果不缓存，注册表不再提供 enableCache 字段。
+        assertEquals(
+                List.of("toolName", "toolType", "toolTimeout"),
+                keys(NodeTypeRegistry.fieldMetas(NodeType.TOOL_CALL)));
         assertEquals(9, NodeTypeRegistry.fieldMetas(NodeType.LLM_CALL).size());
         assertEquals(4, NodeTypeRegistry.fieldMetas(NodeType.INTENT).size());
         // 原 buildFieldMetas default 分支：无字段元数据

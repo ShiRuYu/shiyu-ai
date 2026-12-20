@@ -50,7 +50,7 @@ import java.util.Map;
 import javax.sql.DataSource;
 
 /**
- * 验证 Jdbc 对话 Product Repository 相关功能、边界条件、异常路径和协作行为。
+ * 验证聊天产品 JDBC 仓储：全部资产带租户过滤持久化与读取。
  */
 class JdbcChatProductRepositoryTest {
     @BeforeEach
@@ -182,6 +182,36 @@ class JdbcChatProductRepositoryTest {
                 "Study",
                 repository.findGroup(new TenantId(7), 8, "g1").orElseThrow().group().name());
         assertEquals(1, repository.listGroups(new TenantId(7), 8).size());
+    }
+
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void saveRejectsAssetIdOwnedByAnotherUser() throws Exception {
+        JdbcChatProductRepository repository =
+                new JdbcChatProductRepository(newDataSource());
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        Field field = JdbcChatProductRepository.class.getDeclaredField("jdbc");
+        field.setAccessible(true);
+        field.set(repository, jdbc);
+        // 既有行属主为 99，与待保存资产属主 8 不一致
+        when(jdbc.query(
+                        startsWith("SELECT TENANT_ID,OWNER_USER_ID FROM CHAT_GROUP_CHAT"),
+                        any(RowMapper.class),
+                        any(Object[].class)))
+                .thenReturn(List.of(new long[] {7L, 99L}));
+        Instant now = Instant.parse("2025-01-01T00:00:00Z");
+        GroupChat group =
+                new GroupChat(
+                        "g1",
+                        "Study",
+                        List.of(new GroupChat.Participant("ava", "Ava", "ch1")),
+                        SpeakerPolicy.MANUAL,
+                        3,
+                        100);
+        GroupChatAsset asset = new GroupChatAsset("g1", 7, 8, group, now, now);
+
+        assertThrows(IllegalStateException.class, () -> repository.saveGroup(asset));
+        verify(jdbc, never()).update(anyString(), any(Object[].class));
     }
 
     private static DataSource newDataSource() throws Exception {

@@ -15,7 +15,7 @@ import lombok.ToString;
 import java.io.Serial;
 
 /**
- * 表示 AI 平台 对应的持久化数据对象及其数据库字段。
+ * AI 平台表 model_ai_platform 的持久化对象，与 AiPlatformBO 双向同名映射；apiKey 以密文保存且不进 toString，租户、状态、删除标记等公共字段继承自 TenantEntity。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -24,7 +24,7 @@ import java.io.Serial;
 public class AiPlatformDO extends TenantEntity {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号。
      */
     @Serial private static final long serialVersionUID = 1L;
 
@@ -48,7 +48,9 @@ public class AiPlatformDO extends TenantEntity {
     @ToString.Exclude
     private String apiKey;
 
-    /** 模型调用的默认温度参数。 */
+    /**
+     * 模型调用的默认温度参数。
+     */
     private Double temperature;
 
     /** 默认最大 Token 数 */

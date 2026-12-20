@@ -7,7 +7,9 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 负责 AI 运行 的持久化查询、保存和删除，并维护数据访问边界。
+ * AI 运行记录（{@link AiRun}）及其事件流的持久化端口。所有读写都以
+ * （租户、所有者用户）为隔离边界，跨租户或跨用户一律视为不存在；
+ * 事件按单调递增的 seq 追加，运行记录更新走 version 乐观锁。
  */
 public interface AiRunRepository {
     /**
@@ -20,7 +22,7 @@ public interface AiRunRepository {
     /**
      * 根据运行标识、租户和所有者查询 AI 运行记录。
      *
-     * @param id 目标对象标识。
+     * @param id 运行记录标识
      * @param tenantId 租户标识。
      * @param ownerUserId 所有者用户标识。
      *
@@ -29,12 +31,12 @@ public interface AiRunRepository {
     Optional<AiRun> find(String id, TenantId tenantId, long ownerUserId);
 
     /**
-     * 查询 AI 运行 相关业务数据，并返回处理结果。
+     * 列出该用户最近的运行记录，按创建时间倒序。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param limit 每页返回的数据数量。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 租户标识
+     * @param ownerUserId 所有者用户标识
+     * @param limit 最多返回条数，实现内收敛到 1..500
+     * @return 运行记录列表，无记录时为空列表
      */
     List<AiRun> list(TenantId tenantId, long ownerUserId, int limit);
 
@@ -57,7 +59,7 @@ public interface AiRunRepository {
      * @param ownerUserId 所有者用户标识。
      * @param generationId 生成记录标识。
      *
-     * @return 受影响的记录数或生成的序号。
+     * @return 更新行数；记录不存在或不属于该租户/用户时为 0
      */
     int linkGeneration(String runId, TenantId tenantId, long ownerUserId, String generationId);
 
@@ -78,20 +80,19 @@ public interface AiRunRepository {
      * @param run 运行记录。
      * @param expectedVersion 期望版本号。
      *
-     * @return 受影响的记录数或生成的序号。
+     * @return 更新行数；版本不匹配（已被并发修改）时为 0
      */
     int update(AiRun run, long expectedVersion);
 
     /**
      * 更新终态运行记录并追加对应事件。
      *
-     * @param run 运行记录。
-     * @param expectedVersion 期望版本号。
-     * @param eventType eventType 参数。
-     * @param payload 事件载荷。
-     * @param redacted redacted 参数。
-     *
-     * @return 处理结果。
+     * @param run 已置为终态的运行记录
+     * @param expectedVersion 期望的当前版本号，乐观锁校验用
+     * @param eventType 终态事件类型（RUN_COMPLETED/RUN_FAILED/RUN_CANCELLED）
+     * @param payload 事件载荷 JSON，为 null 时按空对象写入
+     * @param redacted 载荷是否已脱敏
+     * @return lastEventSeq 已更新为终态事件序号的运行记录
      */
     default AiRun updateTerminalAndAppend(
             AiRun run,
@@ -118,9 +119,13 @@ public interface AiRunRepository {
      * @param id 运行记录标识。
      * @param tenantId 租户标识。
      * @param ownerUserId 所有者用户标识。
-     * @param terminal 目标终态。
-     * @param errorCode 失败或取消原因。
-     * @return 已完成的运行记录。
+     * @param terminal 目标终态（COMPLETED/FAILED/CANCELLED）
+     * @param errorCode 失败或取消原因码，写入记录与终态事件载荷，可为空
+     * @param precedingEvents 置终态前先追加的事件类型（如模型完成），可为空
+     * @param turnId 终态及前置事件所属轮次标识，可为空
+     * @param stepId 终态及前置事件所属步骤标识，可为空
+     * @return 已置终态的运行记录；已是同一终态且终态事件一致时幂等返回原记录，
+     *         已是不同终态时抛 {@link IllegalStateException}
      */
     default AiRun finishGenerationRun(
             String id,
@@ -217,15 +222,15 @@ public interface AiRunRepository {
     /**
      * 为运行记录追加下一个事件并分配序号。
      *
-     * @param runId 运行记录标识。
-     * @param tenantId 租户标识。
-     * @param ownerUserId 所有者用户标识。
-     * @param type 数据类型。
-     * @param payload 事件载荷。
-     * @param redacted redacted 参数。
-     * @param createdAt createdAt 参数。
-     *
-     * @return 受影响的记录数或生成的序号。
+     * @param runId 运行记录标识
+     * @param tenantId 租户标识
+     * @param ownerUserId 所有者用户标识
+     * @param type 事件类型
+     * @param payload 事件载荷 JSON，为 null 时按空对象写入
+     * @param redacted 载荷是否已脱敏
+     * @param createdAt 事件发生时间
+     * @return 分配的事件序号；默认实现未接数据库序号分配时抛
+     *         {@link UnsupportedOperationException}，由持久化实现覆写
      */
     default long appendNextEvent(
             String runId,
@@ -240,19 +245,21 @@ public interface AiRunRepository {
     }
 
     /**
-     * 执行 AI 运行 相关业务数据，并返回处理结果。
+     * 为运行记录追加下一个事件并分配序号，附带轮次/步骤/供应商请求关联标识。
+     * 已有终态事件时拒绝再追加非终态事件；重复追加同一终态事件幂等返回原序号。
+     * 默认实现转调七参版本并丢弃三个关联标识，持久化实现应覆写以落库。
      *
-     * @param runId 用于定位run的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param type 用于完成本次业务处理的 type 参数。
-     * @param payload 本次流程携带的事件或业务数据。
-     * @param redacted 用于完成本次业务处理的 redacted 参数。
-     * @param createdAt 用于完成本次业务处理的 createdAt 参数。
-     * @param turnId 用于定位turn的标识。
-     * @param stepId 用于定位step的标识。
-     * @param providerRequestId 用于定位provider的标识。
-     * @return 返回 AI 运行 相关操作生成的结果数据。
+     * @param runId 运行记录标识，不存在或不属于该租户/用户时抛 {@link IllegalArgumentException}
+     * @param tenantId 租户标识
+     * @param ownerUserId 所有者用户标识
+     * @param type 事件类型
+     * @param payload 事件载荷 JSON，为 null 时按空对象写入
+     * @param redacted 载荷是否已脱敏
+     * @param createdAt 事件发生时间
+     * @param turnId 所属对话轮次标识，可为空
+     * @param stepId 所属执行步骤标识，可为空
+     * @param providerRequestId 模型供应商请求标识，可为空
+     * @return 分配的事件序号（该运行内从 1 单调递增）
      */
     default long appendNextEvent(
             String runId,
@@ -269,23 +276,23 @@ public interface AiRunRepository {
     }
 
     /**
-     * 追加事件。
+     * 按事件自带的 seq 追加事件（回放/迁移用），同 seq 已有相同事件时幂等，
+     * 内容不一致时抛 {@link IllegalStateException}。
      *
-     * @param event 领域事件。
-     *
-     * @return 受影响的记录数或生成的序号。
+     * @param event 待追加事件，含运行标识、租户与序号
+     * @return 事件序号
      */
     long appendEvent(AiRunEvent event);
 
     /**
-     * 执行 AI 运行 相关业务数据，并返回处理结果。
+     * 增量拉取运行事件，供断点续读或流式回放。
      *
-     * @param runId 用于定位run的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param afterSeq 用于完成本次业务处理的 afterSeq 参数。
-     * @param limit 每页返回的数据数量。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param runId 运行记录标识，不存在或不属于该租户/用户时抛 {@link IllegalArgumentException}
+     * @param tenantId 租户标识
+     * @param ownerUserId 所有者用户标识
+     * @param afterSeq 只返回序号严格大于此值的事件，首次拉取传 0
+     * @param limit 最多返回条数
+     * @return 按 seq 升序的事件列表，无新事件时为空列表
      */
     List<AiRunEvent> events(
             String runId, TenantId tenantId, long ownerUserId, long afterSeq, int limit);

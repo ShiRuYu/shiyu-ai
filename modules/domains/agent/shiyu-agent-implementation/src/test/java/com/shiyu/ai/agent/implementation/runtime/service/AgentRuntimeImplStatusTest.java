@@ -10,7 +10,7 @@ import com.shiyu.ai.agent.implementation.execution.ExecutionStatus;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 智能体 Runtime Impl Status 相关功能、边界条件、异常路径和协作行为。
+ * 验证运行时状态与持久化编码的双向映射稳定。
  */
 class AgentRuntimeImplStatusTest {
 

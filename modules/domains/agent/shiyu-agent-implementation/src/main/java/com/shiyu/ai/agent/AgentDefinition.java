@@ -9,7 +9,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * 表示 智能体 相关流程中的状态、关系或执行数据。
+ * 内存中的 Agent 定义：基本信息、当前版本与已加载的版本表，图结构挂在各版本上。
  */
 @Data
 @Builder
@@ -17,46 +17,52 @@ import java.util.Map;
 @AllArgsConstructor
 public class AgentDefinition {
     /**
-     * agentId 属性，保存当前对象中的业务数据或协作依赖。
+     * Agent 业务标识。
      */
     private String agentId;
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 展示名称。
      */
     private String name;
     /**
-     * 描述，表示当前对象中的对应属性。
+     * 用途说明。
      */
     private String description;
     /**
-     * extInfo 属性，保存当前对象中的业务数据或协作依赖。
+     * 扩展属性键值，由定义记录的 extInfo JSON 解析而来。
      */
     private Map<String, Object> extInfo;
     /**
-     * currentVersion 属性，保存当前对象中的业务数据或协作依赖。
+     * 当前生效版本号；getVersion 未指定版本时取此版本。
      */
     private String currentVersion;
     /**
-     * 创建时间，表示当前对象中的对应属性。
+     * 创建时间，毫秒时间戳。
      */
     private long createdAt;
     /**
-     * 更新时间，表示当前对象中的对应属性。
+     * 最近更新时间，毫秒时间戳。
      */
     private long updatedAt;
     /**
-     * startNodeId 属性，保存当前对象中的业务数据或协作依赖。
+     * 图起始节点标识。
      */
     private String startNodeId;
 
-    /**
-     * 创建或保存 智能体 相关业务操作，并维护必要的状态和协作关系。
-     *
-     * @param version 用于完成本次业务处理的 version 参数。
-     */
+    /** 已加载的版本表，键为版本号。 */
     @Builder.Default private Map<String, AgentVersion> versions = new HashMap<>();
 
 
+    /**
+     * 将版本加入版本表，同版本号覆盖旧版本；版本表为空时先初始化。
+     *
+     * @param version 待加入的版本，以其版本号为键
+     */
+    /**
+     * 将版本加入版本表，同版本号覆盖旧版本；版本表为空时先初始化。
+     *
+     * @param version 待加入的版本，以其版本号为键
+     */
     public void addVersion(AgentVersion version) {
         if (versions == null) {
             versions = new HashMap<>();
@@ -65,10 +71,10 @@ public class AgentDefinition {
     }
 
     /**
-     * 查询 智能体 相关业务数据，并返回处理结果。
+     * 按版本号取已加载版本；版本号为空时取当前版本。
      *
-     * @param versionNumber 用于完成本次业务处理的 versionNumber 参数。
-     * @return 返回 智能体 相关操作生成的结果数据。
+     * @param versionNumber 版本号，为 null 或空白时表示当前版本
+     * @return 版本；未加载或无当前版本时为 null
      */
     public AgentVersion getVersion(String versionNumber) {
         if (versions == null) return null;

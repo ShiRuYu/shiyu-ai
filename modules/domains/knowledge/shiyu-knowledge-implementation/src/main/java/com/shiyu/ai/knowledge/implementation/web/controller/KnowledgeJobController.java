@@ -24,7 +24,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 处理 知识 Job 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 文档摄取与索引重建任务端点（/api/knowledge/ingestion-jobs）：分页、详情、取消与重试。
+ * 读取要求 knowledge:document:list，取消/重试要求 knowledge:edit；服务层另按空间角色 VIEWER/EDITOR 校验。
  */
 @RestController
 @RequestMapping("/api/knowledge/ingestion-jobs")
@@ -33,19 +34,19 @@ import org.springframework.web.bind.annotation.RestController;
 public class KnowledgeJobController {
 
     /**
-     * 服务，表示当前对象中的对应属性。
+     * 摄取/重建任务的查询、取消与重试服务。
      */
     private final KnowledgeJobService service;
 
     /**
-     * 查询 知识 Job 相关业务数据，并返回处理结果。
+     * 分页列出当前租户的摄取与索引重建任务，可按空间与任务状态过滤；pageSize 上限 100。
      *
-     * @param pageNum 用于完成本次业务处理的 pageNum 参数。
-     * @param pageSize 每页返回的数据数量。
-     * @param spaceId 用于定位space的标识。
-     * @param status 用于完成本次业务处理的 status 参数。
-     * @param version 用于完成本次业务处理的 version 参数。
-     * @return 返回 知识 Job 相关操作生成的结果数据。
+     * @param pageNum 页码，从 1 开始，缺省 1
+     * @param pageSize 每页条数，缺省 20，上限截断为 100
+     * @param spaceId 知识空间 ID，为空时不限空间
+     * @param status 任务状态编码，为空时不过滤
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 任务视图分页
      */
     @SaCheckPermission("knowledge:document:list")
     @GetMapping
@@ -64,10 +65,11 @@ public class KnowledgeJobController {
     }
 
     /**
-     * 查询 知识 Job 相关业务数据，并返回处理结果。
+     * 按 ID 读取任务详情（阶段、进度与错误信息）；需任务所在空间 VIEWER。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 知识 Job 相关操作生成的结果数据。
+     * @param id 任务 ID
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 任务视图
      */
     @SaCheckPermission("knowledge:document:list")
     @GetMapping("/{id}")
@@ -82,10 +84,11 @@ public class KnowledgeJobController {
     }
 
     /**
-     * 校验或判断 知识 Job 相关业务数据，并返回处理结果。
+     * 取消未终结的任务，需任务所在空间 EDITOR；已成功或已取消的任务拒绝取消，状态并发变化时提示刷新。
      *
-     * @param cancel 用于完成本次业务处理的 cancel 参数。
-     * @return 返回 知识 Job 相关操作生成的结果数据。
+     * @param id 任务 ID
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 空结果，成功即表示操作完成
      */
     @PostMapping("/{id}/cancel")
     @SaCheckPermission("knowledge:edit")
@@ -101,10 +104,11 @@ public class KnowledgeJobController {
     }
 
     /**
-     * 执行 知识 Job 相关业务数据，并返回处理结果。
+     * 重试失败或已取消的任务：重置为 PENDING/QUEUED 并清进度与错误，需任务所在空间 EDITOR；其他状态拒绝。
      *
-     * @param retry 用于完成本次业务处理的 retry 参数。
-     * @return 返回 知识 Job 相关操作生成的结果数据。
+     * @param id 任务 ID
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 空结果，成功即表示操作完成
      */
     @PostMapping("/{id}/retry")
     @SaCheckPermission("knowledge:edit")

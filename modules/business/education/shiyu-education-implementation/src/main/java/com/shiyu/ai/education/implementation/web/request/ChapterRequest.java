@@ -10,47 +10,31 @@ import lombok.Data;
 import java.io.Serial;
 import java.io.Serializable;
 
-/**
- * 封装 章节 操作所需的请求条件和输入数据。
- */
+/** 新建/修改教材章节的请求体：所属教材、名称、父章节、排序与状态。 */
 @Data
 public class ChapterRequest implements Serializable {
 
-    /**
-     * 标识，表示当前对象中的对应属性。
-     */
+    /** 章节 ID；新建时不传，修改时以路径 ID 为准。 */
     private Long id;
 
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本号。 */
     @Serial private static final long serialVersionUID = 1L;
 
-    /**
-     * textbookId 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 所属教材 ID，必填。 */
     @NotNull(message = "教材ID不能为空")
     private Long textbookId;
 
-    /**
-     * 名称，表示当前对象中的对应属性。
-     */
+    /** 章节名称，必填。 */
     @NotBlank(message = "章节名称不能为空")
     private String name;
 
-    /**
-     * 父级标识，表示当前对象中的对应属性。
-     */
+    /** 父章节 ID；为空或 0 表示根章节。 */
     private Long parentId;
 
-    /**
-     * 章节顺序，表示当前对象中的对应属性。
-     */
+    /** 同级排序号，越小越靠前；为空默认 0，兼容入参别名 {@code sort}。 */
     @JsonAlias("sort")
     private Integer chapterOrder;
 
-    /**
-     * 状态，表示当前对象中的对应属性。
-     */
+    /** 状态编码；为空默认 1。 */
     private Integer status;
 }

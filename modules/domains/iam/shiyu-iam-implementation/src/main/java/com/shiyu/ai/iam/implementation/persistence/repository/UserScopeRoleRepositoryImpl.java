@@ -16,14 +16,15 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 负责 用户 Scope 角色 的持久化查询、保存和删除，并维护数据访问边界。
+ * 用户-角色归属仓储实现：经 UserScopeRoleMapper 按单个/多个 userId 查归属关系、新增归属，
+ * 并可按用户+租户、或用户+角色+租户精确删除归属；结果转 UserScopeRoleBO 返回。
  */
 @Component
 public class UserScopeRoleRepositoryImpl
         implements com.shiyu.ai.iam.implementation.port.repository.UserScopeRoleRepository {
 
     /**
-     * userScopeRoleMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * 用户-角色范围关系表 MyBatis 映射器。
      */
     @Resource private UserScopeRoleMapper userScopeRoleMapper;
 

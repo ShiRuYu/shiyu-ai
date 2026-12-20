@@ -9,82 +9,81 @@ import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeDocumentBO;
 import java.util.List;
 
 /**
- * 负责 知识 文档 的持久化查询、保存和删除，并维护数据访问边界。
+ * 知识文档仓储端口：文档的增删改查、标题/正文关键词检索、按知识点反查、
+ * 按空间与校验和查重，以及历史无空间文档的默认空间归位。
  */
 public interface KnowledgeDocumentRepository {
     /**
-     * 查询 知识 文档 相关业务数据，并返回处理结果。
+     * 按主键读取租户内一篇未删除文档。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 知识 文档 相关操作生成的结果数据。
+     * @param tenantId 租户标识，所有查询与写入都限定在该租户内
+     * @param id 文档标识
+     * @return 文档；不存在或已删除时返回 null
      */
     KnowledgeDocumentBO selectById(TenantId tenantId, Long id);
 
     /**
-     * 根据条件查询并返回所需数据。
+     * 读取租户内全部未删除文档（不限空间）。
      *
-     * @param tenantId 租户标识。
-     *
-     * @return 符合条件的结果集合。
+     * @param tenantId 租户标识，所有查询与写入都限定在该租户内
+     * @return 文档列表；无文档时返回空列表
      */
     List<KnowledgeDocumentBO> selectAll(TenantId tenantId);
 
     /**
-     * 创建或保存 知识 文档 相关业务数据，并返回处理结果。
+     * 插入一篇文档，租户以 tenantId 为准覆盖 bo 中的租户字段，生成的主键回填到 bo。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param bo 用于完成本次业务处理的 bo 参数。
-     * @return 返回 知识 文档 相关操作生成的结果数据。
+     * @param tenantId 租户标识，所有查询与写入都限定在该租户内
+     * @param bo 待插入的文档
+     * @return 插入行数，成功为 1
      */
     int insert(TenantId tenantId, KnowledgeDocumentBO bo);
 
     /**
-     * 更新或设置 知识 文档 相关业务数据，并返回处理结果。
+     * 按 bo 的主键更新租户内一篇未删除文档，租户以 tenantId 为准覆盖。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param bo 用于完成本次业务处理的 bo 参数。
-     * @return 返回 知识 文档 相关操作生成的结果数据。
+     * @param tenantId 租户标识，所有查询与写入都限定在该租户内
+     * @param bo 待更新的文档，主键决定更新哪一行
+     * @return 更新行数；文档不存在或已删除时返回 0
      */
     int update(TenantId tenantId, KnowledgeDocumentBO bo);
 
     /**
-     * 删除指定业务对象或关联数据。
+     * 删除租户内一篇文档（逻辑删除）。
      *
-     * @param tenantId 租户标识。
-     * @param id 目标对象标识。
-     *
-     * @return 操作影响的记录数或状态码。
+     * @param tenantId 租户标识，所有查询与写入都限定在该租户内
+     * @param id 文档标识
+     * @return 删除行数；文档不存在时返回 0
      */
     int deleteById(TenantId tenantId, Long id);
 
     /**
-     * 查询 知识 文档 相关业务数据，并返回处理结果。
+     * 在租户全部未删除文档中按关键词检索标题或正文包含该词的文档（不限空间）。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param keyword 用于完成本次业务处理的 keyword 参数。
-     * @param topK 用于完成本次业务处理的 topK 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 租户标识，所有查询与写入都限定在该租户内
+     * @param keyword 关键词，子串匹配标题或正文
+     * @param topK 最多返回的文档数
+     * @return 命中的文档列表；无命中时返回空列表
      */
     List<KnowledgeDocumentBO> searchByKeyword(TenantId tenantId, String keyword, int topK);
 
     /**
-     * 根据条件查询并返回所需数据。
+     * 经文档—知识点关联反查关联到某知识点的全部未删除文档（不限空间）。
      *
-     * @param tenantId 租户标识。
-     * @param knowledgeId 知识点标识。
-     *
-     * @return 符合条件的结果集合。
+     * @param tenantId 租户标识，所有查询与写入都限定在该租户内
+     * @param knowledgeId 知识点标识
+     * @return 文档列表；无关联文档时返回空列表
      */
     List<KnowledgeDocumentBO> selectByKnowledgeId(TenantId tenantId, Long knowledgeId);
 
     /**
-     * 查询 知识 文档 相关业务数据，并返回处理结果。
+     * 经文档—知识点关联反查指定空间内关联到某知识点的未删除文档，
+     * 关联与文档本身都限定在该空间。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @param knowledgeId 用于定位knowledge的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 租户标识，所有查询与写入都限定在该租户内
+     * @param spaceId 知识空间标识
+     * @param knowledgeId 知识点标识
+     * @return 文档列表；无关联文档时返回空列表
      */
     List<KnowledgeDocumentBO> selectByKnowledgeId(
             TenantId tenantId, Long spaceId, Long knowledgeId);
@@ -111,29 +110,29 @@ public interface KnowledgeDocumentRepository {
             DocumentParseStatus parseStatus);
 
     /**
-     * 查询 知识 文档 相关业务数据，并返回处理结果。
+     * 按空间与内容校验和查找未删除文档，用于识别同一空间内的重复上传。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @param checksum 用于完成本次业务处理的 checksum 参数。
-     * @return 返回 知识 文档 相关操作生成的结果数据。
+     * @param tenantId 租户标识，所有查询与写入都限定在该租户内
+     * @param spaceId 知识空间标识
+     * @param checksum 原文件内容校验和
+     * @return 命中的文档；无相同校验和时返回 null
      */
     KnowledgeDocumentBO findBySpaceAndChecksum(TenantId tenantId, Long spaceId, String checksum);
 
     /**
-     * 查询 知识 文档 相关业务数据，并返回处理结果。
+     * 读取某空间内全部未删除文档，按文档标识升序。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 租户标识，所有查询与写入都限定在该租户内
+     * @param spaceId 知识空间标识
+     * @return 文档列表；空间内无文档时返回空列表
      */
     List<KnowledgeDocumentBO> findBySpace(TenantId tenantId, Long spaceId);
 
     /**
-     * 更新或设置 知识 文档 相关业务操作，并维护必要的状态和协作关系。
+     * 把租户内 spaceId 为空的历史文档批量归入指定默认空间，已有空间的文档不受影响。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
+     * @param tenantId 租户标识，所有查询与写入都限定在该租户内
+     * @param spaceId 默认知识空间标识
      */
     void assignDefaultSpace(TenantId tenantId, Long spaceId);
 }

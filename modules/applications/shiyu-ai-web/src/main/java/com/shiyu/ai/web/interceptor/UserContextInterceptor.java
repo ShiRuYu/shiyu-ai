@@ -26,7 +26,8 @@ import org.springframework.web.servlet.AsyncHandlerInterceptor;
 import java.io.IOException;
 
 /**
- * 校验或约束 用户 Context 相关的请求、状态和访问规则。
+ * 请求用户上下文编排拦截器：校验登录、复用或重载 Session 中的用户/租户/角色作用域并绑定
+ * 线程上下文，失败统一写 401 并拦截。
  *
  * <p>本类只做请求编排：登录检查、缓存 / 重载两条路径的分发、异常翻译为 401、
  * 线程上下文的绑定与清理。具体职责已拆出：
@@ -44,11 +45,11 @@ import java.io.IOException;
 public class UserContextInterceptor implements AsyncHandlerInterceptor {
 
     /**
-     * authContextService 属性，保存当前对象中的业务数据或协作依赖。
+     * 作用域数据加载服务（用户、租户与角色）。
      */
     private final AuthContextService authContextService;
     /**
-     * clientIpResolver 属性，保存当前对象中的业务数据或协作依赖。
+     * 客户端 IP 解析器，供上下文组装记录来源 IP。
      */
     private final ClientIpResolver clientIpResolver;
     /** 登录检查与 session 上下文缓存读写的会话入口。 */
@@ -73,12 +74,14 @@ public class UserContextInterceptor implements AsyncHandlerInterceptor {
     }
 
     /**
-     * 执行 用户 Context 相关业务数据，并返回处理结果。
+     * 非 REQUEST 派发直接放行；先清线程上下文残留，OPTIONS 放行；未登录写 401 拦截。Session
+     * 缓存上下文经作用域校验有效则刷新复用，失效则清除后从持久层重载并回写 Session；成功后
+     * 绑定 UserContext、TenantScope 与请求 actor 属性，任何异常清上下文并写 401。
      *
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @param response 用于完成本次业务处理的 response 参数。
-     * @param handler 用于完成本次业务处理的 handler 参数。
-     * @return 返回本次条件判断是否成立。
+     * @param request 当前 HTTP 请求，提供派发类型、方法与 URI。
+     * @param response 拦截时写入 401 统一结果体。
+     * @param handler 目标处理器，本方法不使用。
+     * @return 放行返回 true；未登录或上下文加载失败返回 false。
      */
     @Override
     public boolean preHandle(
@@ -204,12 +207,12 @@ public class UserContextInterceptor implements AsyncHandlerInterceptor {
     }
 
     /**
-     * 执行 用户 Context 相关业务操作，并维护必要的状态和协作关系。
+     * 请求结束后清理 UserContext 与 TenantScope 线程上下文，防止工作线程复用串话。
      *
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @param response 用于完成本次业务处理的 response 参数。
-     * @param handler 用于完成本次业务处理的 handler 参数。
-     * @param ex 用于完成本次业务处理的 ex 参数。
+     * @param request 当前 HTTP 请求，本方法不使用。
+     * @param response 当前 HTTP 响应，本方法不使用。
+     * @param handler 目标处理器，本方法不使用。
+     * @param ex 处理器抛出的异常，本方法不使用，清理无条件执行。
      */
     @Override
     public void afterCompletion(

@@ -44,14 +44,19 @@ public enum UserLockManager {
     }
 
     /**
-     * 定义 Lock Supplier 相关的协作契约和调用边界。
+     * 在单个用户的锁内执行的带返回值操作，供 executeWithLock 调用；
+     * 操作抛出的异常原样向上传播，锁由 executeWithLock 在 finally
+     * 中释放。
+     *
+     * @param <T> 操作返回值类型
      */
     @FunctionalInterface
     public interface LockSupplier<T> {
         /**
-         * 查询 Lock Supplier 相关业务数据，并返回处理结果。
+         * 执行临界区操作。调用时已持有该用户的锁，同一用户的操作
+         * 串行执行，不同用户互不阻塞。
          *
-         * @return 返回 Lock Supplier 相关操作生成的结果数据。
+         * @return 操作的返回值，原样作为 executeWithLock 的结果
          */
         T get();
     }

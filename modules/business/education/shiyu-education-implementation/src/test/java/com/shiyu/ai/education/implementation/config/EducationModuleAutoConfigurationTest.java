@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 验证 教育 Module Auto Configuration 相关功能、边界条件、异常路径和协作行为。
+ * 验证教育模块自动配置条件装配、仅扫描自身实现边界并登记为 Boot 自动配置，禁用时不发布描述符。
  */
 class EducationModuleAutoConfigurationTest {
 

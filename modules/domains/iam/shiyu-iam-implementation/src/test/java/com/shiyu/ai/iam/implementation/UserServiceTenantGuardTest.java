@@ -11,7 +11,7 @@ import com.shiyu.ai.kernel.context.UserId;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 用户 Service 租户 Guard 相关功能、边界条件、异常路径和协作行为。
+ * 验证 UserService 创建、更新用户时先校验目标租户存在，缺失则不落库直接拒绝。
  */
 class UserServiceTenantGuardTest {
 

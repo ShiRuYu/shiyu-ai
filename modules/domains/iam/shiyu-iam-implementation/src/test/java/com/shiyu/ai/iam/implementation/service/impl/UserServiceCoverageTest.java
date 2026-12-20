@@ -25,7 +25,7 @@ import org.mockito.MockedStatic;
 import java.util.List;
 
 /**
- * 验证 用户 Service Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖用户详情与列表的租户作用域、密码与租户指派治理、委托标记不可越权、弱密码全路径拒绝，以及部分更新保留原字段。
  */
 @SuppressWarnings({"rawtypes", "unchecked"})
 class UserServiceCoverageTest {

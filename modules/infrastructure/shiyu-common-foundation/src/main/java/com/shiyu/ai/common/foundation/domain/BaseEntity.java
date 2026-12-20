@@ -7,14 +7,12 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 表示 Base 领域对象的业务状态和属性。
+ * 实体公共字段基类：创建/更新审计信息、状态与逻辑删除标志。
  */
 @Data
 public class BaseEntity implements Serializable {
 
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本号。 */
     @Serial private static final long serialVersionUID = 1L;
 
     /** 创建者 */

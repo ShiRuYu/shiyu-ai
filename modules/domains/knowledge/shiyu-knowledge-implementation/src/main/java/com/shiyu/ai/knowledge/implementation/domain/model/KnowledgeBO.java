@@ -8,39 +8,40 @@ import lombok.EqualsAndHashCode;
 import java.io.Serial;
 
 /**
- * 表示 知识 领域对象的业务状态和属性。
+ * 知识点（知识图谱节点）的领域对象：归属一个知识空间，以编码在空间内唯一标识，
+ * 带难度等级、分类与标签；租户标识继承自 TenantModel。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class KnowledgeBO extends TenantModel {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本标识。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 知识点主键。
      */
     private Long id;
     /**
-     * spaceId 属性，保存当前对象中的业务数据或协作依赖。
+     * 所属知识空间标识；为空表示尚未归入默认空间的历史数据。
      */
     private Long spaceId;
     /**
-     * 编码，表示当前对象中的对应属性。
+     * 知识点编码，同一知识空间内唯一。
      */
     private String code;
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 知识点名称，名称检索与关键词检索均匹配此字段。
      */
     private String name;
     /**
-     * 描述，表示当前对象中的对应属性。
+     * 知识点描述，空间内关键词检索同时匹配名称与描述。
      */
     private String description;
     /**
-     * difficulty 属性，保存当前对象中的业务数据或协作依赖。
+     * 旧版难度值，仅为兼容旧教育数据保留，新代码以 difficultyLevel 为准。
      */
     private Integer difficulty;
 
@@ -48,14 +49,14 @@ public class KnowledgeBO extends TenantModel {
     private Integer difficultyLevel;
 
     /**
-     * category 属性，保存当前对象中的业务数据或协作依赖。
+     * 知识点分类编码，分页与计数可按此精确过滤。
      */
     private String category;
     /**
-     * tags 属性，保存当前对象中的业务数据或协作依赖。
+     * 标签文本，多个标签的分隔方式由写入方约定。
      */
     private String tags;
 
-    /** 状态（依据业务灵活定义） */
+    /** 启用状态：1 为启用，查询默认只返回启用行。 */
     private Integer status;
 }

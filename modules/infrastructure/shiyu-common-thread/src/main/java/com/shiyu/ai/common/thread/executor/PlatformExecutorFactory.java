@@ -14,37 +14,39 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 创建或提供 平台 Executor 相关的业务组件和运行时能力。
+ * 平台线程执行器工厂：按类型档位建 {@link ThreadPoolExecutor}（默认/CPU 密集/
+ * IO 密集/调度/优先级，自定义类型按默认档位），档位参数可被命名池配置逐项覆盖，
+ * 未覆盖项按 CPU 核数推导。虚拟类型在此显式抛异常，不静默降级为平台线程。
  */
 public class PlatformExecutorFactory implements ExecutorFactory {
 
-    /**
-     * 配置属性，表示当前对象中的对应属性。
-     */
+    /** 托管线程池配置；为 {@code null} 时全部按类型档位推导。 */
     private final ThreadingProperties properties;
 
-    /**
-     * {@code PlatformExecutorFactory} 创建并初始化当前类型实例。
-     */
+    /** 无配置构造：各池参数全部按类型档位推导。 */
     public PlatformExecutorFactory() {
         this(null);
     }
 
     /**
-     * 执行 平台 Executor 相关业务操作，并维护必要的状态和协作关系。
+     * 以托管线程池配置构造平台线程工厂，建池时按池名查参数覆盖项。
      *
-     * @param properties 用于完成本次业务处理的 properties 参数。
+     * @param properties 托管线程池配置；可为 {@code null}，表示全部按类型档位推导
      */
     public PlatformExecutorFactory(ThreadingProperties properties) {
         this.properties = properties;
     }
 
     /**
-     * 创建或保存 平台 Executor 相关业务数据，并返回处理结果。
+     * 按类型档位新建平台线程池：CPU 密集型核心/最大均为核数、队列 50；
+     * IO 密集型最大为核心两倍、队列 200；调度型为可移除已取消任务的调度池；
+     * 优先级型用优先级阻塞队列；默认与自定义型核心为核数一半（至少 2）、队列 100。
+     * 以上均可被该池名的配置覆盖。
      *
-     * @param poolType 用于完成本次业务处理的 poolType 参数。
-     * @param name 用于定位或筛选目标业务对象的业务值。
-     * @return 返回 平台 Executor 相关操作生成的结果数据。
+     * @param poolType 线程池类型
+     * @param name 池名，用于查配置覆盖项与线程命名
+     * @return 新建的执行器，关闭由调用方负责
+     * @throws UnsupportedOperationException 类型为虚拟线程池时，本工厂不做静默降级
      */
     @Override
     public ExecutorService createExecutor(PoolType poolType, String name) {
@@ -234,13 +236,12 @@ public class PlatformExecutorFactory implements ExecutorFactory {
     }
 
     /**
-     * 创建或提供 Named Thread 相关的业务组件和运行时能力。
+     * 命名线程工厂：线程名为 {@code shiyu-<池名>-thread-<序号>}，序号从 1 递增；
+     * 线程为非守护、普通优先级，池不关闭会阻止 JVM 退出。
      */
     private static class NamedThreadFactory implements ThreadFactory {
         private final AtomicInteger threadNumber = new AtomicInteger(1);
-        /**
-         * namePrefix 属性，保存当前对象中的业务数据或协作依赖。
-         */
+        /** 线程名前缀，已拼为 {@code shiyu-<池名>-thread-}。 */
         private final String namePrefix;
 
         NamedThreadFactory(String namePrefix) {
@@ -248,10 +249,10 @@ public class PlatformExecutorFactory implements ExecutorFactory {
         }
 
         /**
-         * 执行 Named Thread 相关业务数据，并返回处理结果。
+         * 新建一个带递增序号命名的非守护线程，尚未启动。
          *
-         * @param r 用于完成本次业务处理的 r 参数。
-         * @return 返回 Named Thread 相关操作生成的结果数据。
+         * @param r 线程要执行的任务
+         * @return 新建线程
          */
         @Override
         public Thread newThread(Runnable r) {

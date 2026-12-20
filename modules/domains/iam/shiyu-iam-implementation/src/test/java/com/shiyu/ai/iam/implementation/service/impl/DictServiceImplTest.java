@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 /**
- * 验证 Dict Service Impl 相关功能、边界条件、异常路径和协作行为。
+ * 验证字典按类型缓存并以租户为界增删改查，缺操作者或字典不存在时拒绝，并覆盖空结果与租户不匹配分支。
  */
 class DictServiceImplTest {
     private static final ActorContext ACTOR =
@@ -81,5 +81,25 @@ class DictServiceImplTest {
         assertThrows(IllegalArgumentException.class, () -> service.update(ACTOR, 10L, request));
         when(repository.selectById(ACTOR.tenantId(), 11L)).thenReturn(null);
         service.deleteByIds(ACTOR, List.of(11L));
+    }
+
+    @Test
+    void changingDictTypeInvalidatesOldTypeCache() {
+        DictBO existing = new DictBO();
+        existing.setId(4L);
+        existing.setTenantId(3L);
+        existing.setDictType("level");
+        when(repository.selectByDictType(ACTOR.tenantId(), "level")).thenReturn(List.of(existing));
+        when(repository.selectById(ACTOR.tenantId(), 4L)).thenReturn(existing);
+        when(repository.update(any(DictBO.class))).thenReturn(existing);
+        assertEquals(1, service.byTypeView(ACTOR, "level").size());
+        assertEquals(1, service.byTypeView(ACTOR, "level").size());
+        verify(repository, times(1)).selectByDictType(ACTOR.tenantId(), "level");
+        DictRequest request = new DictRequest();
+        request.setDictType("grade");
+        assertNotNull(service.update(ACTOR, 4L, request));
+        // 旧类型缓存已失效，再查须回源而不是残留旧列表
+        service.byTypeView(ACTOR, "level");
+        verify(repository, times(2)).selectByDictType(ACTOR.tenantId(), "level");
     }
 }

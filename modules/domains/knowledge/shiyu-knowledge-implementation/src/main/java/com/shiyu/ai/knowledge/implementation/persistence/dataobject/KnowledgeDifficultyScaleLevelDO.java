@@ -12,7 +12,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * 表示 知识 Difficulty Scale Level 对应的持久化数据对象及其数据库字段。
+ * knowledge_difficulty_scale_level 表映射：难度量表的一个等级，scale_id 指向量表，level 为等级序号、label 为显示名。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -22,25 +22,25 @@ import lombok.EqualsAndHashCode;
 public class KnowledgeDifficultyScaleLevelDO extends TenantEntity {
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 主键标识，自增生成。
      */
     @Id(keyType = KeyType.Auto)
     private Long id;
 
     /**
-     * scaleId 属性，保存当前对象中的业务数据或协作依赖。
+     * 所属难度量表标识。
      */
     private Long scaleId;
     /**
-     * 级别，表示当前对象中的对应属性。
+     * 等级序号。
      */
     private Integer level;
     /**
-     * label 属性，保存当前对象中的业务数据或协作依赖。
+     * 等级显示名。
      */
     private String label;
     /**
-     * 描述，表示当前对象中的对应属性。
+     * 该等级的适用说明。
      */
     private String description;
 }

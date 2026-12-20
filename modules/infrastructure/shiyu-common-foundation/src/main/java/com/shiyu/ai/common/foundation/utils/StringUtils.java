@@ -12,14 +12,13 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * 提供 String 相关的通用辅助操作，供业务和基础设施复用。
+ * 字符串工具：在 Commons Lang StringUtils 之上补判空、拆分、命名转换与路径匹配，
+ * 多数方法委托 Hutool StrUtil；默认分隔符为逗号。
  */
 @SuppressWarnings("deprecation")
 public class StringUtils extends org.apache.commons.lang3.StringUtils {
 
-    /**
-     * SEPARATOR 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 默认分隔符：逗号。 */
     public static final String SEPARATOR = ",";
 
     /**
@@ -81,12 +80,11 @@ public class StringUtils extends org.apache.commons.lang3.StringUtils {
     }
 
     /**
-     * 处理format。
+     * 按 {} 占位符格式化字符串（Hutool StrUtil.format）。
      *
-     * @param template template 参数。
-     * @param params params 参数。
-     *
-     * @return 处理结果。
+     * @param template 带占位符的模板
+     * @param params 占位符参数
+     * @return 格式化结果
      */
     public static String format(String template, Object... params) {
         return StrUtil.format(template, params);
@@ -306,11 +304,11 @@ public class StringUtils extends org.apache.commons.lang3.StringUtils {
     }
 
     /**
-     * 执行 String 相关业务数据，并返回处理结果。
+     * 判断字符串是否与任一候选相等（忽略大小写）；任一入参为 null 返回 false。
      *
-     * @param value 用于完成本次业务处理的 value 参数。
-     * @param candidates 用于完成本次业务处理的 candidates 参数。
-     * @return 返回本次条件判断是否成立。
+     * @param value 待比较字符串
+     * @param candidates 候选字符串
+     * @return 命中任一候选时为 true
      */
     public static boolean equalsAnyIgnoreCase(String value, String... candidates) {
         if (value == null || candidates == null) return false;

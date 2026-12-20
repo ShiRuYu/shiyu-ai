@@ -28,22 +28,24 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 /**
- * 提供 推荐 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 以综合掌握度低于 60 的薄弱知识点为依据，生成知识点、题目、学习资源与到期复习四类推荐，并可打包为混合推荐。
+ * <p>知识点推荐与题目推荐只依赖能力分；资源推荐另行校验学生状态、年级与学科匹配，任一前置条件不满足时返回空列表。轻量构造（仅能力仓储、题目服务、复习服务）下资源推荐恒为空。所有查询以
+ * actor 的租户标识限定范围。
  */
 @Slf4j
 @Service
 public class RecommendationServiceImpl implements RecommendationService {
 
     /**
-     * abilityRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 能力分仓储，提供学生各知识点的综合掌握度，薄弱判定与排序都以它为准。
      */
     private final AbilityRepository abilityRepository;
     /**
-     * 题目服务，表示当前对象中的对应属性。
+     * 题目服务，按知识点取题供题目推荐挑选。
      */
     private final QuestionService questionService;
     /**
-     * reviewService 属性，保存当前对象中的业务数据或协作依赖。
+     * 复习服务，提供今日到期复习任务供复习推荐转换。
      */
     private final ReviewService reviewService;
     private final ResourceService resourceService;
@@ -78,12 +80,13 @@ public class RecommendationServiceImpl implements RecommendationService {
     }
 
     /**
-     * 执行 推荐 相关业务数据，并返回处理结果。
+     * 推荐掌握度最低的薄弱知识点。
+     * <p>只取综合掌握度低于 60 的知识点，按掌握度升序截取；推荐理由固定为 WEAK_POINT，分数为 100 减掌握度整数部分且不低于 0；知识点名称未回填，恒为 null。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param studentId 用于定位student的标识。
-     * @param topK 用于完成本次业务处理的 topK 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 操作主体上下文，取其租户标识限定查询范围
+     * @param studentId 学生主键
+     * @param topK 最多返回条数
+     * @return 薄弱知识点推荐列表，最薄弱的在前
      */
     @Override
     public List<KnowledgeRecommendResponse> recommendKnowledge(
@@ -106,12 +109,15 @@ public class RecommendationServiceImpl implements RecommendationService {
     }
 
     /**
-     * 执行 推荐 相关业务数据，并返回处理结果。
+     * 为薄弱知识点推荐练习题，按知识点薄弱程度依次凑满条数。
+     * <p>只取真正关联该薄弱知识点的题，某知识点下无题时不拿其它知识点的题充数，因此结果可能少于期望条数甚至为空。目标难度为掌握度低于 40 时取 1、否则取 2，
+     * 题目按与目标难度的接近程度排序，题目难度为空时按目标难度计；推荐分数为 100 减目标难度乘 20，理由固定为 WEAK_POINT_PRACTICE。
+     * 同一题关联多个薄弱知识点时可能重复出现，不去重。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param studentId 用于定位student的标识。
-     * @param count 用于完成本次业务处理的 count 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 操作主体上下文，取其租户标识限定查询范围
+     * @param studentId 学生主键
+     * @param count 期望返回条数，凑满即停
+     * @return 题目推荐列表，薄弱知识点越靠前其题目越靠前
      */
     @Override
     public List<QuestionRecommendResponse> recommendQuestions(
@@ -158,12 +164,16 @@ public class RecommendationServiceImpl implements RecommendationService {
     }
 
     /**
-     * 执行 推荐 相关业务数据，并返回处理结果。
+     * 为薄弱知识点推荐学习资源，并做年级与学科的双重匹配。
+     * <p>条数非正、学生主键或 actor 或租户为空、任一可选依赖缺失（轻量构造）时返回空列表；学生不存在、状态不为 1 或年级为空时同样返回空。薄弱知识点取综合掌握度低于 60
+     * 者，同一知识点多条能力记录取最低掌握度；知识点须出现在学生的教育知识点清单中且分类非空。候选资源须经状态为 1 且未删除的关联挂到薄弱知识点上，年级与学生年级相等，
+     * 学科编码与知识点分类在去空白、转大写后相等。候选按掌握度升序、关联排序号升序（空值靠后）、资源主键、知识点主键排序，同一资源只保留首次出现；分数为 100
+     * 减掌握度四舍五入后截断到 0 至 100，理由固定为 WEAK_POINT_RESOURCE。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param studentId 用于定位student的标识。
-     * @param topK 用于完成本次业务处理的 topK 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 操作主体上下文，取其租户标识限定查询范围
+     * @param studentId 学生主键
+     * @param topK 最多返回条数
+     * @return 学习资源推荐列表，最薄弱知识点对应的资源在前；前置条件不满足时为空列表
      */
     @Override
     public List<ResourceRecommendResponse> recommendResources(
@@ -304,12 +314,13 @@ public class RecommendationServiceImpl implements RecommendationService {
             Integer sortOrder) {}
 
     /**
-     * 执行 推荐 相关业务数据，并返回处理结果。
+     * 把今日到期复习任务转成推荐条目。
+     * <p>取今日任务的前若干条，理由固定为 REVIEW、分数固定为 80；条目的首字段填的是知识点主键而非题目主键，题干、题型、难度与知识点字段均为空。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param studentId 用于定位student的标识。
-     * @param count 用于完成本次业务处理的 count 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 操作主体上下文，取其租户标识限定查询范围
+     * @param studentId 学生主键
+     * @param count 最多转换的今日任务条数
+     * @return 由今日复习任务转换的推荐列表
      */
     @Override
     public List<QuestionRecommendResponse> recommendReviewTasks(
@@ -333,12 +344,13 @@ public class RecommendationServiceImpl implements RecommendationService {
     }
 
     /**
-     * 执行 推荐 相关业务数据，并返回处理结果。
+     * 打包四类推荐：薄弱知识点 5 条、练习题 10 条、学习资源 5 条、到期复习 5 条。
+     * <p>总体建议原样透传，本方法不生成建议文案；生成时间为当前毫秒时间戳。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param studentId 用于定位student的标识。
-     * @param overallAdvice 用于完成本次业务处理的 overallAdvice 参数。
-     * @return 返回 推荐 相关操作生成的结果数据。
+     * @param actor 操作主体上下文，取其租户标识限定查询范围
+     * @param studentId 学生主键
+     * @param overallAdvice 总体建议文案，原样放入结果
+     * @return 含四类推荐、总体建议与生成时间的混合推荐
      */
     @Override
     public HybridRecommendResponse hybridRecommend(
@@ -359,11 +371,12 @@ public class RecommendationServiceImpl implements RecommendationService {
     }
 
     /**
-     * 查询 推荐 相关业务数据，并返回处理结果。
+     * 列出综合掌握度低于 60 的薄弱知识点主键。
+     * <p>不排序、不去重，顺序与重复情况取决于能力记录本身。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param studentId 用于定位student的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 操作主体上下文，取其租户标识限定查询范围
+     * @param studentId 学生主键
+     * @return 薄弱知识点主键列表
      */
     @Override
     public List<Long> getWeakKnowledgeIds(ActorContext actor, Long studentId) {

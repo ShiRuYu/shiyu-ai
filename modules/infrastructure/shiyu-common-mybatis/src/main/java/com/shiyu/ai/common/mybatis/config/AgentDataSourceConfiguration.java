@@ -10,16 +10,18 @@ import org.springframework.context.annotation.Primary;
 import javax.sql.DataSource;
 
 /**
- * 定义 智能体 Data Source 基础设施或应用能力的配置项及装配规则。
+ * 装配主数据源 {@code agentDataSource}：绑定 {@code mybatis-flex.datasource.agent}
+ * 配置并以 {@code @Primary} 供 MyBatis-Flex 使用；已有同名 bean 时整类不装配。
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnMissingBean(name = "agentDataSource")
 public class AgentDataSourceConfiguration {
 
     /**
-     * 执行 智能体 Data Source 相关业务操作，并维护必要的状态和协作关系。
+     * 创建绑定 {@code mybatis-flex.datasource.agent} 的数据源属性对象，
+     * url、用户名、驱动等具体值由激活 profile 的 yml 提供。
      *
-     * @param agent 用于完成本次业务处理的 agent 参数。
+     * @return 待绑定配置的数据源属性
      */
     @Bean
     @ConfigurationProperties(prefix = "mybatis-flex.datasource.agent")
@@ -28,9 +30,10 @@ public class AgentDataSourceConfiguration {
     }
 
     /**
-     * 执行 智能体 Data Source 相关业务操作，并维护必要的状态和协作关系。
+     * 用绑定后的属性构建数据源，注册为 {@code @Primary} 的 agentDataSource。
      *
-     * @param agentDataSource 用于完成本次业务处理的 agentDataSource 参数。
+     * @param agentDataSourceProperties 已绑定 agent 配置块的数据源属性
+     * @return 主数据源
      */
     @Bean(name = "agentDataSource")
     @Primary

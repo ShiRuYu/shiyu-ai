@@ -12,15 +12,16 @@ import java.util.regex.Pattern;
 import javax.sql.DataSource;
 
 /**
- * 实现 Jdbc Dialect 相关的业务处理、协作逻辑或基础设施能力。
+ * 数据库 SQL 方言适配：识别 PostgreSQL/MySQL/H2，生成各方言的 upsert 与重试时间表达式。
+ *
+ * <p>表名/列名只接受 {@code [A-Za-z][A-Za-z0-9_]*} 标识符，防止拼接 SQL 注入；
+ * 未识别的产品按 H2/UNKNOWN 的 MERGE 语法兜底。
  */
 public final class JdbcDialect {
 
     private static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z][A-Za-z0-9_]*");
 
-    /**
-     * kind 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 识别出的数据库种类。 */
     private final Kind kind;
 
     private JdbcDialect(Kind kind) {
@@ -49,10 +50,10 @@ public final class JdbcDialect {
     }
 
     /**
-     * 执行 Jdbc Dialect 相关业务数据，并返回处理结果。
+     * 按数据库产品名识别方言（小写后子串匹配 postgres/mysql/h2）。
      *
-     * @param product 用于完成本次业务处理的 product 参数。
-     * @return 返回 Jdbc Dialect 相关操作生成的结果数据。
+     * @param product JDBC 元数据中的数据库产品名，可为 null
+     * @return 对应方言，未识别时为 UNKNOWN
      */
     public static JdbcDialect fromProduct(String product) {
         String normalized = product == null ? "" : product.toLowerCase(Locale.ROOT);
@@ -62,24 +63,23 @@ public final class JdbcDialect {
         return new JdbcDialect(Kind.UNKNOWN);
     }
 
-    /**
-     * 执行 Jdbc Dialect 相关业务数据，并返回处理结果。
-     *
-     * @return 返回 Jdbc Dialect 相关操作生成的结果数据。
-     */
+    /** 本方言的数据库种类。 */
     public Kind kind() {
         return kind;
     }
 
     /**
-     * 执行 Jdbc Dialect 相关业务数据，并返回处理结果。
+     * 生成“插入或冲突更新”SQL：PostgreSQL 用 ON CONFLICT、MySQL 用 ON DUPLICATE KEY
+     * UPDATE、其余用 MERGE INTO ... KEY。PostgreSQL 无更新列时 DO NOTHING，
+     * MySQL 无更新列时以 {@code 1=1} 占位实现忽略冲突。
      *
-     * @param table 用于完成本次业务处理的 table 参数。
-     * @param columns 用于完成本次业务处理的 columns 参数。
-     * @param valuesSql 用于完成本次业务处理的 valuesSql 参数。
-     * @param conflictColumns 用于完成本次业务处理的 conflictColumns 参数。
-     * @param updateColumns 用于完成本次业务处理的 updateColumns 参数。
-     * @return 返回 Jdbc Dialect 相关操作生成的结果数据。
+     * @param table 表名，须为合法标识符
+     * @param columns 插入列名列表，须为合法标识符
+     * @param valuesSql VALUES 括号内的值表达式，如 {@code ?, ?}，原样拼接
+     * @param conflictColumns 冲突判定列（唯一键列）
+     * @param updateColumns 冲突时用新值覆盖的列，可为空
+     * @return 拼装好的 upsert SQL
+     * @throws IllegalArgumentException 表名/列名不是合法标识符时抛出
      */
     public String upsert(
             String table,
@@ -149,11 +149,10 @@ public final class JdbcDialect {
     }
 
     /**
-     * 处理retrytimestampexpression。
+     * 生成指数退避的下次重试时间表达式：当前时间加 2^attempts 秒，各方言语法不同。
      *
-     * @param attemptsColumn attemptsColumn 参数。
-     *
-     * @return 处理结果。
+     * @param attemptsColumn 记录已重试次数的列名，须为合法标识符
+     * @return 可直接嵌入 UPDATE SET 的时间表达式
      */
     public String retryTimestampExpression(String attemptsColumn) {
         identifier(attemptsColumn);
@@ -179,7 +178,7 @@ public final class JdbcDialect {
     }
 
     /**
-     * 定义 Kind 可用的枚举值及其业务语义。
+     * 支持识别的数据库种类，未识别为 UNKNOWN。
      */
     public enum Kind {
         H2,

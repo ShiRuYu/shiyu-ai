@@ -3,7 +3,8 @@ package com.shiyu.ai.iam.implementation.service;
 import com.shiyu.ai.iam.implementation.vo.CaptchaVO;
 
 /**
- * 提供 Captcha 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 图形验证码服务：生成、校验与销毁验证码，答案只存进程内存
+ * （6 位字符、5 分钟过期、最多尝试 3 次、校验成功即销毁），多实例部署时不共享。
  */
 public interface CaptchaService {
 

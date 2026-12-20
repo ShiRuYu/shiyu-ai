@@ -10,24 +10,25 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * 将 模型 Catalog 在不同层之间进行适配、转换或组装。
+ * 模型目录计数端口的持久化实现：直接查平台/模型表统计启用条目，
+ * 供目录概览使用，不经 ModelManager 的运行时注册表。
  */
 @Component
 @RequiredArgsConstructor
 public class ModelCatalogAdapter implements ModelCatalogPort {
     /**
-     * platformMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * AI 平台表 Mapper。
      */
     private final AiPlatformMapper platformMapper;
     /**
-     * modelMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * AI 模型表 Mapper。
      */
     private final AiModelMapper modelMapper;
 
     /**
-     * 执行 模型 Catalog 相关业务数据，并返回处理结果。
+     * 统计启用且未删除的平台数（status=1 且 del_flag=0）。
      *
-     * @return 返回 模型 Catalog 相关操作生成的结果数据。
+     * @return 启用平台数量
      */
     @Override
     public long countEnabledPlatforms() {
@@ -36,9 +37,9 @@ public class ModelCatalogAdapter implements ModelCatalogPort {
     }
 
     /**
-     * 执行 模型 Catalog 相关业务数据，并返回处理结果。
+     * 统计启用且未删除的模型数（status=1 且 del_flag=0）。
      *
-     * @return 返回 模型 Catalog 相关操作生成的结果数据。
+     * @return 启用模型数量
      */
     @Override
     public long countEnabledModels() {

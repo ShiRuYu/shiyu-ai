@@ -24,28 +24,28 @@ import java.util.Optional;
 import javax.sql.DataSource;
 
 /**
- * 负责 Jdbc Evaluation 的持久化查询、保存和删除，并维护数据访问边界。
+ * 评测存储的 JDBC 实现，读写 {@code AGENT_EVAL_DATASET}、{@code AGENT_EVAL_CASE}、{@code AGENT_EVAL_RUN} 三张表。
+ * 写入前校验记录租户与当前租户作用域一致，查询同样校验传入租户；用例元数据与逐条结果以 JSON 列保存，
+ * 指标以枚举名保存。
  */
 @Repository
 public class JdbcEvaluationRepository implements EvaluationRepository {
-    /**
-     * JDBC，表示当前对象中的对应属性。
-     */
+    /** 基于 {@code agentDataSource} 的 JDBC 模板。 */
     private final JdbcTemplate jdbc;
 
     /**
-     * 执行 Jdbc Evaluation 相关业务操作，并维护必要的状态和协作关系。
+     * 创建仓储。
      *
-     * @param dataSource 用于完成本次业务处理的 dataSource 参数。
+     * @param dataSource 名为 {@code agentDataSource} 的数据源
      */
     public JdbcEvaluationRepository(@Qualifier("agentDataSource") DataSource dataSource) {
         this.jdbc = new JdbcTemplate(dataSource);
     }
 
     /**
-     * 创建或保存 Jdbc Evaluation 相关业务操作，并维护必要的状态和协作关系。
+     * 把数据集插入 {@code AGENT_EVAL_DATASET}；记录租户与当前租户作用域不一致时拒绝写入。
      *
-     * @param d 用于完成本次业务处理的 d 参数。
+     * @param d 待保存的数据集
      */
     @Override
     public void insertDataset(EvalDataset d) {
@@ -63,12 +63,12 @@ public class JdbcEvaluationRepository implements EvaluationRepository {
     }
 
     /**
-     * 查询 Jdbc Evaluation 相关业务数据，并返回处理结果。
+     * 按标识、租户与属主用户从 {@code AGENT_EVAL_DATASET} 查询数据集。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param id 数据集标识
+     * @param tenantId 数据集所属租户，须与当前租户作用域一致
+     * @param ownerUserId 属主用户标识
+     * @return 匹配的数据集；不存在或归属不符时返回空
      */
     @Override
     public Optional<EvalDataset> findDataset(String id, TenantId tenantId, long ownerUserId) {
@@ -93,9 +93,9 @@ public class JdbcEvaluationRepository implements EvaluationRepository {
     }
 
     /**
-     * 创建或保存 Jdbc Evaluation 相关业务操作，并维护必要的状态和协作关系。
+     * 把用例插入 {@code AGENT_EVAL_CASE}，元数据序列化为 JSON 列；租户作用域不一致时拒绝写入。
      *
-     * @param c 用于完成本次业务处理的 c 参数。
+     * @param c 待保存的用例
      */
     @Override
     public void insertCase(EvalCase c) {
@@ -114,11 +114,11 @@ public class JdbcEvaluationRepository implements EvaluationRepository {
     }
 
     /**
-     * 查询 Jdbc Evaluation 相关业务数据，并返回处理结果。
+     * 从 {@code AGENT_EVAL_CASE} 按数据集与租户查询全部用例，按创建时间、标识排序，元数据 JSON 反序列化为 Map。
      *
-     * @param datasetId 用于定位dataset的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param datasetId 数据集标识
+     * @param tenantId 用例所属租户，须与当前租户作用域一致
+     * @return 该数据集的用例列表
      */
     @Override
     public List<EvalCase> listCases(String datasetId, TenantId tenantId) {
@@ -140,9 +140,10 @@ public class JdbcEvaluationRepository implements EvaluationRepository {
     }
 
     /**
-     * 创建或保存 Jdbc Evaluation 相关业务操作，并维护必要的状态和协作关系。
+     * 把运行记录插入 {@code AGENT_EVAL_RUN}：指标存枚举名，逐条结果序列化为 JSON 列，
+     * 通过率原样保存；租户作用域不一致时拒绝写入。
      *
-     * @param r 用于完成本次业务处理的 r 参数。
+     * @param r 待保存的运行记录
      */
     @Override
     public void insertRun(EvalRun r) {
@@ -165,12 +166,12 @@ public class JdbcEvaluationRepository implements EvaluationRepository {
     }
 
     /**
-     * 查询 Jdbc Evaluation 相关业务数据，并返回处理结果。
+     * 按标识、租户与属主用户从 {@code AGENT_EVAL_RUN} 查询运行记录，逐条结果从 JSON 列反序列化。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param id 运行记录标识
+     * @param tenantId 运行记录所属租户，须与当前租户作用域一致
+     * @param ownerUserId 属主用户标识
+     * @return 匹配的运行记录；不存在或归属不符时返回空
      */
     @Override
     public Optional<EvalRun> findRun(String id, TenantId tenantId, long ownerUserId) {
@@ -227,7 +228,9 @@ public class JdbcEvaluationRepository implements EvaluationRepository {
         return value == null || value.isBlank() ? Map.of() : JSONUtils.parseMap(value);
     }
 
-    private double number(Object value) {
+    /** 结果分数映射：不可用结果的分数为 {@code null}，原样保留不折算为 0。 */
+    private Double number(Object value) {
+        if (value == null) return null;
         return value instanceof Number n
                 ? n.doubleValue()
                 : Double.parseDouble(String.valueOf(value));

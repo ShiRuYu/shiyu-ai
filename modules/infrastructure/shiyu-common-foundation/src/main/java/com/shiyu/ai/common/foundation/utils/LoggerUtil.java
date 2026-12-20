@@ -8,7 +8,8 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.helpers.MessageFormatter;
 
 /**
- * 定义 Logger 可用的枚举值及其业务语义。
+ * 按用途分类的日志器枚举：通用/Web/系统/业务/审计/安全/AI/工具/知识/任务/集成/性能/数据库/错误，
+ * 各自绑定同名 SLF4J Logger，消息支持 {} 占位符。
  */
 @Getter
 @AllArgsConstructor
@@ -29,85 +30,75 @@ public enum LoggerUtil {
     ERROR_LOGGER(LoggerFactory.getLogger("ERROR_LOGGER")),
     ;
 
-    /**
-     * normalLogger 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 本分类绑定的 SLF4J Logger。 */
     private final Logger normalLogger;
 
-    /**
-     * 执行 Logger 相关业务操作，并维护必要的状态和协作关系。
+    /** 以 INFO 级别记录已拼好的消息。
      *
-     * @param message 本次流程携带的事件或业务数据。
+     * @param message 日志消息
      */
     public void info(String message) {
         normalLogger.info(message);
     }
 
-    /**
-     * 执行 Logger 相关业务操作，并维护必要的状态和协作关系。
+    /** 以 INFO 级别记录消息，{} 占位符由参数填充。
      *
-     * @param message 本次流程携带的事件或业务数据。
-     * @param objects 用于完成本次业务处理的 objects 参数。
+     * @param message 带占位符的日志模板
+     * @param objects 占位符参数
      */
     public void info(String message, Object... objects) {
         normalLogger.info(msgHandle(message, objects));
     }
 
-    /**
-     * 执行 Logger 相关业务操作，并维护必要的状态和协作关系。
+    /** 以 WARN 级别记录已拼好的消息。
      *
-     * @param message 本次流程携带的事件或业务数据。
+     * @param message 日志消息
      */
     public void warn(String message) {
         normalLogger.warn(message);
     }
 
-    /**
-     * 执行 Logger 相关业务操作，并维护必要的状态和协作关系。
+    /** 以 WARN 级别记录消息，{} 占位符由参数填充。
      *
-     * @param message 本次流程携带的事件或业务数据。
-     * @param objects 用于完成本次业务处理的 objects 参数。
+     * @param message 带占位符的日志模板
+     * @param objects 占位符参数
      */
     public void warn(String message, Object... objects) {
         normalLogger.warn(msgHandle(message, objects));
     }
 
-    /**
-     * 执行 Logger 相关业务操作，并维护必要的状态和协作关系。
+    /** 以 DEBUG 级别记录消息，{} 占位符由参数填充。
      *
-     * @param message 本次流程携带的事件或业务数据。
-     * @param objects 用于完成本次业务处理的 objects 参数。
+     * @param message 带占位符的日志模板
+     * @param objects 占位符参数
      */
     public void debug(String message, Object... objects) {
         normalLogger.debug(msgHandle(message, objects));
     }
 
-    /**
-     * 执行 Logger 相关业务操作，并维护必要的状态和协作关系。
+    /** 以 ERROR 级别记录已拼好的消息。
      *
-     * @param message 本次流程携带的事件或业务数据。
+     * @param message 日志消息
      */
     public void error(String message) {
         normalLogger.error(message);
     }
 
-    /**
-     * 执行 Logger 相关业务操作，并维护必要的状态和协作关系。
+    /** 以 ERROR 级别记录消息；参数中若含 Throwable，取最后一个一并打印堆栈。
      *
-     * @param message 本次流程携带的事件或业务数据。
-     * @param objects 用于完成本次业务处理的 objects 参数。
+     * @param message 带 {} 占位符的日志模板
+     * @param objects 占位符参数，可含异常
      */
     public void error(String message, Object... objects) {
         Throwable throwable = getThrowable(objects);
         normalLogger.error(msgHandle(message, objects), throwable);
     }
 
-    /**
-     * 执行 Logger 相关业务操作，并维护必要的状态和协作关系。
+    /** 以 ERROR 级别记录消息并打印指定异常堆栈。
      *
-     * @param throwable 用于完成本次业务处理的 throwable 参数。
-     * @param message 本次流程携带的事件或业务数据。
-     * @param objects 用于完成本次业务处理的 objects 参数。
+     * @param throwable 要打印堆栈的异常
+     * @param message 带 {} 占位符的日志模板
+     * @param objects 占位符参数
      */
     public void error(Throwable throwable, String message, Object... objects) {
         normalLogger.error(msgHandle(message, objects), throwable);

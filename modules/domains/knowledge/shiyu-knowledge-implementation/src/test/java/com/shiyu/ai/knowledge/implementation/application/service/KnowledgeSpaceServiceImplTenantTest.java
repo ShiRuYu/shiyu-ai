@@ -34,7 +34,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 /**
- * 验证 知识 空间 Service Impl 租户 相关功能、边界条件、异常路径和协作行为。
+ * 验证空间列表、分页与详情按操作者租户收窄，成员创建替换校验租户归属与角色，并覆盖默认空间初始化和设置更新。
  */
 class KnowledgeSpaceServiceImplTenantTest {
 
@@ -51,13 +51,15 @@ class KnowledgeSpaceServiceImplTenantTest {
     @Test
     void scopesSpacePageQueryToActorTenant() {
         KnowledgeSpaceRepository repository = mock(KnowledgeSpaceRepository.class);
-        when(repository.pageSpacesByTenant(new TenantId(7L), 1, 20, null, null))
+        when(repository.findVisibleSpaceIds(eq(new TenantId(7L)), eq(8L), eq(9L), any()))
+                .thenReturn(List.of(50L));
+        when(repository.pageSpacesByTenant(new TenantId(7L), 1, 20, null, null, List.of(50L)))
                 .thenReturn(new PageData<>(java.util.List.of(), 0));
         KnowledgeSpaceServiceImpl service = service(repository);
 
         service.page(actor(7L), 1, 20, null, null);
 
-        verify(repository).pageSpacesByTenant(new TenantId(7L), 1, 20, null, null);
+        verify(repository).pageSpacesByTenant(new TenantId(7L), 1, 20, null, null, List.of(50L));
     }
 
     @Test

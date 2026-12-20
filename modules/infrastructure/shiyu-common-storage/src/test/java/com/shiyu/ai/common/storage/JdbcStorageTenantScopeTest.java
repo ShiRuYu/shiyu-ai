@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.*;
 
 /**
- * 验证 Jdbc Storage 租户 Scope 相关功能、边界条件、异常路径和协作行为。
+ * 验证 JDBC 存储租户范围：缺失或不匹配的租户范围在访问对象前即被拒。
  */
 class JdbcStorageTenantScopeTest {
     @Test

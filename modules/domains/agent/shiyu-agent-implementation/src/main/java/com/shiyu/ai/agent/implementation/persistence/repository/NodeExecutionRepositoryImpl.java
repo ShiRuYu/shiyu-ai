@@ -15,14 +15,15 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 负责 Node Execution 的持久化查询、保存和删除，并维护数据访问边界。
+ * agent_node_execution 表仓储：节点运行记录的写入、更新与按执行查询。
+ * 每个方法先经 TenantScope.requireMatches 校验租户上下文并强制覆写 tenantId；insert 回填自增 id，update 按 tenant_id+id 条件更新（不校验影响行数），selectByExecutionId 按 tenant_id+execution_id 查询并按 startTime 升序返回。
  */
 @Component
 public class NodeExecutionRepositoryImpl
         implements com.shiyu.ai.agent.implementation.port.repository.NodeExecutionRepository {
 
     /**
-     * nodeExecutionMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * agent_node_execution 表 Mapper，节点记录写入、条件更新与查询经此执行。
      */
     @Resource private NodeExecutionMapper nodeExecutionMapper;
 

@@ -12,7 +12,8 @@ import lombok.EqualsAndHashCode;
 import java.io.Serial;
 
 /**
- * 表示 课程 知识 对应的持久化数据对象及其数据库字段。
+ * {@code edu_course_knowledge} 行：课程小节与知识点的关联，无独立主键。
+ * courseId + sectionId 定位小节、knowledgeId 指向知识点，sortOrder 为知识点在小节内的排序号。
  */
 @Data
 @Table("edu_course_knowledge")
@@ -21,24 +22,24 @@ import java.io.Serial;
 public class CourseKnowledgeDO extends TenantEntity {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本标识。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /**
-     * 课程标识，表示当前对象中的对应属性。
+     * 课程标识，关联 edu_course，与 sectionId、knowledgeId 共同构成关联。
      */
     private Long courseId;
     /**
-     * knowledgeId 属性，保存当前对象中的业务数据或协作依赖。
+     * 知识点标识，与 courseId、sectionId 共同构成关联。
      */
     private Long knowledgeId;
     /**
-     * 小节标识，表示当前对象中的对应属性。
+     * 知识点所在的课程小节标识，关联 edu_course_section；未细化到小节时为空。
      */
     private Long sectionId;
     /**
-     * sortOrder 属性，保存当前对象中的业务数据或协作依赖。
+     * 知识点在小节内的排序号。
      */
     private Integer sortOrder;
 }

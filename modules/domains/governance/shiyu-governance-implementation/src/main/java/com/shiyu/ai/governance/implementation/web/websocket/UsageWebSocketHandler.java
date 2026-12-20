@@ -12,7 +12,8 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
 
 /**
- * 处理 用量 Web Socket 相关事件或请求，并推进后续业务流程。
+ * 用量推送的 WebSocket 处理器：维护在线会话集合，只向客户端广播用量消息，
+ * 不处理客户端上行消息；会话关闭或传输出错时将其移除。
  */
 @Slf4j
 public class UsageWebSocketHandler extends TextWebSocketHandler {
@@ -21,9 +22,9 @@ public class UsageWebSocketHandler extends TextWebSocketHandler {
     private final Set<WebSocketSession> sessions = new CopyOnWriteArraySet<>();
 
     /**
-     * 执行 用量 Web Socket 相关业务操作，并维护必要的状态和协作关系。
+     * 连接建立后登记会话，后续广播会包含它。
      *
-     * @param session 用于完成本次业务处理的 session 参数。
+     * @param session 新建立的 WebSocket 会话。
      */
     @Override
     public void afterConnectionEstablished(WebSocketSession session) {
@@ -35,10 +36,10 @@ public class UsageWebSocketHandler extends TextWebSocketHandler {
     }
 
     /**
-     * 执行 用量 Web Socket 相关业务操作，并维护必要的状态和协作关系。
+     * 连接关闭后移除会话，停止向其广播。
      *
-     * @param session 用于完成本次业务处理的 session 参数。
-     * @param status 用于完成本次业务处理的 status 参数。
+     * @param session 已关闭的会话。
+     * @param status 关闭状态码与原因。
      */
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
@@ -51,10 +52,10 @@ public class UsageWebSocketHandler extends TextWebSocketHandler {
     }
 
     /**
-     * 处理 用量 Web Socket 相关业务操作，并维护必要的状态和协作关系。
+     * 忽略客户端上行文本（本通道只做服务端推送），仅记录调试日志。
      *
-     * @param session 用于完成本次业务处理的 session 参数。
-     * @param message 本次流程携带的事件或业务数据。
+     * @param session 发送消息的会话。
+     * @param message 客户端文本消息，内容不做处理。
      */
     @Override
     protected void handleTextMessage(WebSocketSession session, TextMessage message) {
@@ -66,10 +67,10 @@ public class UsageWebSocketHandler extends TextWebSocketHandler {
     }
 
     /**
-     * 处理 用量 Web Socket 相关业务操作，并维护必要的状态和协作关系。
+     * 传输出错时记录警告并移除会话，避免继续向坏连接广播。
      *
-     * @param session 用于完成本次业务处理的 session 参数。
-     * @param exception 用于完成本次业务处理的 exception 参数。
+     * @param session 出错的会话。
+     * @param exception 传输层异常。
      */
     @Override
     public void handleTransportError(WebSocketSession session, Throwable exception) {

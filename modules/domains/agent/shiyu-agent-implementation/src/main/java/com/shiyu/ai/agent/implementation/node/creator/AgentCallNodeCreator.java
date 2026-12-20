@@ -12,19 +12,19 @@ import com.shiyu.ai.agent.implementation.runtime.port.AgentRuntime;
 import org.springframework.stereotype.Component;
 
 /**
- * 根据输入配置创建 智能体 Call Node 相关的流程节点或业务组件。
+ * 子 Agent 调用节点创建器：把 Agent 运行时注入每个新建节点，节点类型为 AGENT_CALL。
  */
 @Component
 public class AgentCallNodeCreator implements NodeCreator {
     /**
-     * agentRuntime 属性，保存当前对象中的业务数据或协作依赖。
+     * 注入每个新建节点的 Agent 运行时。
      */
     private final AgentRuntime agentRuntime;
 
     /**
-     * 执行 智能体 Call Node 相关业务操作，并维护必要的状态和协作关系。
+     * 创建子 Agent 调用节点创建器；运行时以 @Lazy 注入，避免与运行时装配形成循环依赖。
      *
-     * @param agentRuntime 用于完成本次业务处理的 agentRuntime 参数。
+     * @param agentRuntime Agent 运行时，构造注入后传给每个新建节点
      */
     public AgentCallNodeCreator(
             @org.springframework.context.annotation.Lazy AgentRuntime agentRuntime) {
@@ -32,9 +32,9 @@ public class AgentCallNodeCreator implements NodeCreator {
     }
 
     /**
-     * 查询 智能体 Call Node 相关业务数据，并返回处理结果。
+     * 返回本创建器负责的节点类型。
      *
-     * @return 返回 智能体 Call Node 相关操作生成的结果数据。
+     * @return AGENT_CALL
      */
     @Override
     public NodeType getType() {
@@ -42,10 +42,10 @@ public class AgentCallNodeCreator implements NodeCreator {
     }
 
     /**
-     * 创建或保存 智能体 Call Node 相关业务数据，并返回处理结果。
+     * 按配置创建子 Agent 调用节点实例并注入 Agent 运行时。
      *
-     * @param config 用于完成本次业务处理的 config 参数。
-     * @return 返回 智能体 Call Node 相关操作生成的结果数据。
+     * @param config 节点配置，创建前已由工厂转换为本类型配置类
+     * @return 子 Agent 调用节点实例
      */
     @Override
     public BaseNode create(NodeConfig config) {

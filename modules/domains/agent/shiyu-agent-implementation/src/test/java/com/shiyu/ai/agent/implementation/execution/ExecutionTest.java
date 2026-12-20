@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
 import java.util.Map;
 
 /**
- * 验证 Execution 相关功能、边界条件、异常路径和协作行为。
+ * 验证 Execution 恢复保留持久化状态、暂停记录信号且恢复清除信号不阻塞、完成与取消竞态时首个终态获胜。
  */
 class ExecutionTest {
 

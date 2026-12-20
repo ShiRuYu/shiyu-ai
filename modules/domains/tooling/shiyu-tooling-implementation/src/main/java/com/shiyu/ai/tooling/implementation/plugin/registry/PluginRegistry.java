@@ -14,32 +14,35 @@ import java.nio.file.Path;
 import java.util.List;
 
 /**
- * 管理 插件 相关的运行时状态、注册信息或临时数据。
+ * 插件子系统对外门面：组合 PluginLoader（目录扫描与类加载）与 PluginManager
+ * （生命周期），并以 in-process 开关作安全门——未启用时扫描跳过，安装、启停、
+ * 卸载与取实例抛 {@link SecurityException}，仅描述符查询可用。
  */
 @Slf4j
 public class PluginRegistry {
 
     /**
-     * pluginManager 属性，保存当前对象中的业务数据或协作依赖。
+     * 插件生命周期管理器，负责安装/启停/卸载的内部执行。
      */
     private final PluginManager pluginManager;
     /**
-     * pluginLoader 属性，保存当前对象中的业务数据或协作依赖。
+     * 插件加载器，从目录/jar 读清单并建类加载器。
      */
     private final PluginLoader pluginLoader;
     /**
-     * pluginsDir 属性，保存当前对象中的业务数据或协作依赖。
+     * 插件根目录，子目录/jar 按插件组织。
      */
     private final String pluginsDir;
     /**
-     * inProcessEnabled 属性，保存当前对象中的业务数据或协作依赖。
+     * 是否允许同进程加载与运行插件；关闭时安装/启动一律拒绝。
      */
     private final boolean inProcessEnabled;
 
     /**
-     * 执行 插件 相关业务操作，并维护必要的状态和协作关系。
+     * 构造注册表；in-process 开关读系统属性 shiyu.plugins.in-process（默认 false，
+     * 即默认不加载同进程插件）。
      *
-     * @param pluginsDir 用于完成本次业务处理的 pluginsDir 参数。
+     * @param pluginsDir 插件目录路径
      */
     public PluginRegistry(String pluginsDir) {
         this(
@@ -48,10 +51,11 @@ public class PluginRegistry {
     }
 
     /**
-     * 执行 插件 相关业务操作，并维护必要的状态和协作关系。
+     * 显式指定 in-process 开关构造注册表；只建管理器与加载器，不扫描目录，
+     * 扫描发生在 {@link #init()}。
      *
-     * @param pluginsDir 用于完成本次业务处理的 pluginsDir 参数。
-     * @param inProcessEnabled 用于完成本次业务处理的 inProcessEnabled 参数。
+     * @param pluginsDir 插件目录路径
+     * @param inProcessEnabled 是否允许同进程加载与运行插件
      */
     public PluginRegistry(String pluginsDir, boolean inProcessEnabled) {
         this.pluginsDir = pluginsDir;
@@ -61,7 +65,7 @@ public class PluginRegistry {
     }
 
     /**
-     * 执行 插件 相关业务操作，并维护必要的状态和协作关系。
+     * Bean 初始化后扫描插件目录并自动启动发现的插件；in-process 未启用时跳过扫描。
      */
     @PostConstruct
     public void init() {
@@ -100,7 +104,8 @@ public class PluginRegistry {
     }
 
     /**
-     * 执行 插件 相关业务操作，并维护必要的状态和协作关系。
+     * Bean 销毁时卸载全部插件并关闭残留 ClassLoader；in-process 未启用时无操作，
+     * 重复调用不重复销毁。
      */
     @PreDestroy
     public void shutdown() {
@@ -115,10 +120,11 @@ public class PluginRegistry {
     }
 
     /**
-     * 执行 插件 相关业务操作，并维护必要的状态和协作关系。
+     * 安装已加载的插件实例（不启动）。in-process 未启用抛 {@link SecurityException}，
+     * id 与已安装插件重复时由管理器抛 IllegalStateException。
      *
-     * @param descriptor 用于完成本次业务处理的 descriptor 参数。
-     * @param plugin 用于完成本次业务处理的 plugin 参数。
+     * @param descriptor 插件描述符
+     * @param plugin 插件实例
      */
     public void install(PluginDescriptor descriptor, Plugin plugin) {
         if (!inProcessEnabled)
@@ -127,9 +133,10 @@ public class PluginRegistry {
     }
 
     /**
-     * 执行 插件 相关业务操作，并维护必要的状态和协作关系。
+     * 启动插件（init 后 start，成功后状态 ACTIVE）。in-process 未启用抛
+     * {@link SecurityException}；启动失败状态置 FAILED 并抛 RuntimeException。
      *
-     * @param pluginId 用于定位plugin的标识。
+     * @param pluginId 要启动的插件 id
      */
     public void start(String pluginId) {
         requireInProcess();
@@ -137,9 +144,10 @@ public class PluginRegistry {
     }
 
     /**
-     * 执行 插件 相关业务操作，并维护必要的状态和协作关系。
+     * 停止插件（成功后状态 STOPPED）；未安装时静默无操作，in-process 未启用抛
+     * {@link SecurityException}。
      *
-     * @param pluginId 用于定位plugin的标识。
+     * @param pluginId 要停止的插件 id
      */
     public void stop(String pluginId) {
         requireInProcess();
@@ -158,20 +166,20 @@ public class PluginRegistry {
     }
 
     /**
-     * 查询 插件 相关业务数据，并返回处理结果。
+     * 按 id 查插件描述符；in-process 未启用时也可查。
      *
-     * @param pluginId 用于定位plugin的标识。
-     * @return 返回 插件 相关操作生成的结果数据。
+     * @param pluginId 插件 id
+     * @return 描述符，未安装时为 null
      */
     public PluginDescriptor getDescriptor(String pluginId) {
         return pluginManager.getDescriptor(pluginId);
     }
 
     /**
-     * 查询 插件 相关业务数据，并返回处理结果。
+     * 按 id 取插件实例；in-process 未启用抛 {@link SecurityException}。
      *
-     * @param pluginId 用于定位plugin的标识。
-     * @return 返回 插件 相关操作生成的结果数据。
+     * @param pluginId 插件 id
+     * @return 插件实例，未安装时为 null
      */
     public Plugin getPlugin(String pluginId) {
         requireInProcess();
@@ -179,9 +187,9 @@ public class PluginRegistry {
     }
 
     /**
-     * 查询 插件 相关业务数据，并返回处理结果。
+     * 列出全部已安装插件的描述符；in-process 未启用时也可查。
      *
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @return 描述符列表快照，无插件时为空列表
      */
     public List<PluginDescriptor> listPlugins() {
         return pluginManager.listPlugins();

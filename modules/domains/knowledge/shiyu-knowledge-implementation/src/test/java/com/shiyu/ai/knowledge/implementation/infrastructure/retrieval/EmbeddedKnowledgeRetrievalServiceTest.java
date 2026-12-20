@@ -31,7 +31,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 验证 Embedded 知识 Retrieval Service 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖嵌入式检索的安全上下文校验、文档与条目去重排序、指定空间与空来源处理，以及条目分数不压过强相关文档。
  */
 class EmbeddedKnowledgeRetrievalServiceTest {
     private static final ActorContext ACTOR =

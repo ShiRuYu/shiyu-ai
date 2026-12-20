@@ -10,36 +10,37 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 /**
- * 管理 In 记忆 向量 相关的运行时状态、注册信息或临时数据。
+ * 纯内存向量存储：记录保存在 ConcurrentHashMap 中，检索时逐条算余弦相似度并排序（精确扫描）。
+ *
+ * <p>分数由余弦值映射到 0~1（{@code (1+cos)/2}）后写入结果元数据的 {@code _score}；
+ * 进程重启数据即失，适合测试与小规模场景。维度大于 0 时严格校验向量长度，不大于 0 时不校验。
  */
 public class InMemoryVectorStore implements VectorStore {
 
-    /**
-     * 维度，表示当前对象中的对应属性。
-     */
+    /** 期望的向量维度；不大于 0 表示不校验长度。 */
     private final int dimension;
     private final Map<String, InternalRecord> store = new ConcurrentHashMap<>();
 
     /**
-     * {@code InMemoryVectorStore} 创建并初始化当前类型实例。
+     * 创建不校验向量维度的内存存储；检索按查询向量长度逐位计算，混存不同长度向量可能越界。
      */
     public InMemoryVectorStore() {
         this(-1);
     }
 
     /**
-     * 执行 In 记忆 向量 相关业务操作，并维护必要的状态和协作关系。
+     * 创建固定维度的内存存储。
      *
-     * @param dimension 用于完成本次业务处理的 dimension 参数。
+     * @param dimension 向量维度；不大于 0 表示不校验长度。
      */
     public InMemoryVectorStore(int dimension) {
         this.dimension = dimension;
     }
 
     /**
-     * 执行 In 记忆 向量 相关业务数据，并返回处理结果。
+     * 返回后端类型标识。
      *
-     * @return 返回 In 记忆 向量 相关操作生成的结果数据。
+     * @return 固定为 {@code inmemory}。
      */
     @Override
     public String type() {
@@ -47,9 +48,9 @@ public class InMemoryVectorStore implements VectorStore {
     }
 
     /**
-     * 执行 In 记忆 向量 相关业务操作，并维护必要的状态和协作关系。
+     * 按 id 写入或覆盖一条记录，元数据复制保存（null 视为空）。
      *
-     * @param record 用于完成本次业务处理的 record 参数。
+     * @param record 向量记录，不可为 null；维度已固定时向量长度须与之相等。
      */
     @Override
     public void upsert(VectorRecord record) {
@@ -61,11 +62,11 @@ public class InMemoryVectorStore implements VectorStore {
     }
 
     /**
-     * 查询 In 记忆 向量 相关业务数据，并返回处理结果。
+     * 精确扫描全部记录，按余弦相似度降序返回前 topK 条，分数写入元数据 {@code _score}。
      *
-     * @param queryVector 用于完成本次业务处理的 queryVector 参数。
-     * @param topK 用于完成本次业务处理的 topK 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param queryVector 查询向量，维度已固定时长度须与之相等。
+     * @param topK 最多返回条数；不大于 0 或库为空时返回空列表。
+     * @return 按分数降序的记录列表。
      */
     @Override
     public List<VectorRecord> search(float[] queryVector, int topK) {
@@ -94,10 +95,11 @@ public class InMemoryVectorStore implements VectorStore {
     }
 
     /**
-     * 查询 In 记忆 向量 相关业务数据，并返回处理结果。
+     * 在精确扫描基础上先按元数据等值过滤、再按 minScore 过滤，最后降序取前 topK 条；
+     * 数字型元数据按数值相等比较（1 与 1.0 视为相等），searchType 在此实现中不区分。
      *
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param request 检索请求，不可为 null。
+     * @return 按分数（元数据 {@code _score}，0~1）降序的记录列表。
      */
     @Override
     public List<VectorRecord> search(VectorSearchRequest request) {
@@ -148,9 +150,9 @@ public class InMemoryVectorStore implements VectorStore {
     }
 
     /**
-     * 删除或移除 In 记忆 向量 相关业务操作，并维护必要的状态和协作关系。
+     * 按 id 批量删除记录，不存在的 id 忽略。
      *
-     * @param ids 待处理的业务对象标识集合。
+     * @param ids 待删除的记录 id 集合。
      */
     @Override
     public void deleteBatch(List<String> ids) {
@@ -158,7 +160,7 @@ public class InMemoryVectorStore implements VectorStore {
     }
 
     /**
-     * 执行 In 记忆 向量 相关业务操作，并维护必要的状态和协作关系。
+     * 清空全部记录（内存实现无索引可重建，语义即删空）。
      */
     @Override
     public void rebuild() {
@@ -166,9 +168,9 @@ public class InMemoryVectorStore implements VectorStore {
     }
 
     /**
-     * 执行 In 记忆 向量 相关业务数据，并返回处理结果。
+     * 返回当前记录数。
      *
-     * @return 返回 In 记忆 向量 相关操作生成的结果数据。
+     * @return 已存记录条数。
      */
     @Override
     public int size() {
@@ -226,7 +228,7 @@ public class InMemoryVectorStore implements VectorStore {
     }
 
     /**
-     * 封装 Internal 相关的不可变数据及其字段约束。
+     * 内部存储行：id、向量与已复制的元数据。
      */
     private record InternalRecord(String id, float[] vector, Map<String, Object> metadata) {}
 }

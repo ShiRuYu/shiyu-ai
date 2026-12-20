@@ -28,7 +28,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 验证 认证 用户 Lookup Repository Impl 相关功能、边界条件、异常路径和协作行为。
+ * 验证用户、角色与租户查找的映射和显式租户绕过路径，并覆盖更新校验与空角色输入。
  */
 class AuthUserLookupRepositoryImplTest {
     private UserMapper users;

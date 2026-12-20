@@ -6,51 +6,39 @@ import com.shiyu.ai.agent.contract.node.NodeType;
 import com.shiyu.ai.education.contract.agent.EducationNodeTypes;
 import com.shiyu.ai.agent.contract.node.creator.NodeCreator;
 import com.shiyu.ai.education.implementation.agent.graph.ReviewScheduleNode;
-import com.shiyu.ai.education.implementation.application.ReviewService;
 import com.shiyu.ai.education.implementation.domain.ReviewScheduler;
 import com.shiyu.ai.education.implementation.domain.port.repository.ReviewTaskRepository;
 
 import org.springframework.stereotype.Component;
 
 /**
- * 根据输入配置创建 复习 Schedule Node 相关的流程节点或业务组件。
+ * 复习安排节点的创建器：图配置引用 EducationNodeTypes.REVIEW_SCHEDULE 类型时，由它用注入的依赖新建节点实例。
  */
 @Component
 public class ReviewScheduleNodeCreator implements NodeCreator {
 
-    /**
-     * reviewScheduler 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 复习排期器，透传给新建的复习安排节点。 */
     private final ReviewScheduler reviewScheduler;
-    /**
-     * reviewService 属性，保存当前对象中的业务数据或协作依赖。
-     */
-    private final ReviewService reviewService;
-    /**
-     * reviewTaskRepository 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 复习任务仓储，透传给新建的复习安排节点。 */
     private final ReviewTaskRepository reviewTaskRepository;
 
     /**
-     * 执行 复习 Schedule Node 相关业务操作，并维护必要的状态和协作关系。
+     * 注入复习安排节点所需的排期器与仓储，每次创建节点时透传。
      *
-     * @param reviewScheduler 用于完成本次业务处理的 reviewScheduler 参数。
-     * @param reviewService 用于完成本次业务处理的 reviewService 参数。
-     * @param reviewTaskRepository 用于完成本次业务处理的 reviewTaskRepository 参数。
+     * @param reviewScheduler 按遗忘曲线计算复习日期的排期器
+     * @param reviewTaskRepository 复习任务仓储
      */
     public ReviewScheduleNodeCreator(
             ReviewScheduler reviewScheduler,
-            ReviewService reviewService,
             ReviewTaskRepository reviewTaskRepository) {
         this.reviewScheduler = reviewScheduler;
-        this.reviewService = reviewService;
         this.reviewTaskRepository = reviewTaskRepository;
     }
 
     /**
-     * 查询 复习 Schedule Node 相关业务数据，并返回处理结果。
+     * 声明本创建器负责的节点类型。
      *
-     * @return 返回 复习 Schedule Node 相关操作生成的结果数据。
+     * @return EducationNodeTypes.REVIEW_SCHEDULE 类型常量
      */
     @Override
     public NodeType getType() {
@@ -58,15 +46,15 @@ public class ReviewScheduleNodeCreator implements NodeCreator {
     }
 
     /**
-     * 创建或保存 复习 Schedule Node 相关业务数据，并返回处理结果。
+     * 新建 ReviewScheduleNode 并套用图配置，覆盖构造时写入的默认节点名与类型。
      *
-     * @param config 用于完成本次业务处理的 config 参数。
-     * @return 返回 复习 Schedule Node 相关操作生成的结果数据。
+     * @param config 图配置中该节点的配置
+     * @return 已套用图配置的新节点实例
      */
     @Override
     public BaseNode create(NodeConfig config) {
         ReviewScheduleNode node =
-                new ReviewScheduleNode(reviewScheduler, reviewService, reviewTaskRepository);
+                new ReviewScheduleNode(reviewScheduler, reviewTaskRepository);
         node.setConfig(config);
         return node;
     }

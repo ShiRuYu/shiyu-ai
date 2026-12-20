@@ -21,7 +21,8 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * 提供 工具 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 工具执行服务：注册内置工具（天气、计算器、时间、随机数、文本统计），
+ * 执行前校验参数；非内置或未知工具视为需要审批。
  *
  * <p>工具描述符的唯一事实来源是 {@link #descriptorRegistry}（即 MCP 工具市场看到
  * 的同一注册表）：注册/注销同时写描述符与执行器，查询直接读注册表，不再另维护
@@ -44,7 +45,7 @@ public class ToolServiceImpl implements ToolService {
     }
 
     /**
-     * 执行 工具 相关业务操作，并维护必要的状态和协作关系。
+     * 容器启动后注册全部内置工具到描述符注册表与执行器表。
      */
     @PostConstruct
     public void init() {
@@ -56,7 +57,8 @@ public class ToolServiceImpl implements ToolService {
     // ======================== 兼容旧接口的工具定义包装 ========================
 
     /**
-     * 封装 工具 相关的不可变数据及其字段约束。
+     * 兼容旧接口的工具定义视图，由 {@link McpToolDescriptor} 投影而来，
+     * 仅保留名称、描述、参数与是否内置。
      */
     public record ToolDefinition(
             String name,
@@ -65,7 +67,7 @@ public class ToolServiceImpl implements ToolService {
             boolean builtin) {}
 
     /**
-     * 封装 Parameter Def 相关的不可变数据及其字段约束。
+     * 旧接口的参数定义视图：类型、说明与是否必填，不含默认值。
      */
     public record ParameterDef(String type, String description, boolean required) {}
 
@@ -139,11 +141,14 @@ public class ToolServiceImpl implements ToolService {
     }
 
     /**
-     * 调用 工具 相关业务数据，并返回处理结果。
+     * 以空执行上下文执行工具，参数校验与结果包装见三参重载。
      *
-     * @param toolName 用于完成本次业务处理的 toolName 参数。
-     * @param parameters 用于完成本次业务处理的 parameters 参数。
-     * @return 返回 工具 相关操作生成的结果数据。
+     * @param toolName 工具名称
+     * @param parameters 工具参数，可空
+     * @return 执行结果；成功时结果为含 {@code tool}/{@code result}/{@code executed_at}
+     *         的 Map（执行器直接返回 {@link ToolExecutionResult} 时原样透传），
+     *         未知工具、参数校验失败、无执行器或执行异常时 {@code success=false}
+     *         并带错误信息，不抛异常
      */
     @Override
     public ToolExecutionResult execute(String toolName, Map<String, Object> parameters) {
@@ -405,13 +410,12 @@ public class ToolServiceImpl implements ToolService {
     }
 
     /**
-     * 解析或编解码 Expr 相关的外部内容和领域数据。
+     * 计算器工具的递归下降表达式解析器：支持加、减、乘、除、括号与一元负号，
+     * 乘除先于加减；除零、缺右括号或非法字符抛异常，由调用方转成错误结果。
      */
     private static class ExprParser {
         private final String input;
-        /**
-         * pos 属性，保存当前对象中的业务数据或协作依赖。
-         */
+        /** 当前解析位置（字符下标）。 */
         private int pos;
 
         ExprParser(String input) {

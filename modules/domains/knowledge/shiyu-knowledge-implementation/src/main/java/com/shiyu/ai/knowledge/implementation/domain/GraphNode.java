@@ -11,7 +11,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 执行 Graph 相关流程节点的输入处理和状态转移。
+ * 知识图谱节点，对应一个知识点：除名称、编码外，按关系类型预先分好
+ * 父级（前置/包含方）、子级（后续）与相关知识点标识，并保留全部出边。
  */
 @Data
 @Builder
@@ -21,52 +22,52 @@ import java.util.List;
 public class GraphNode implements Serializable {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本标识。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 知识点标识。
      */
     private Long id;
 
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 知识点名称。
      */
     private String name;
 
     /**
-     * 编码，表示当前对象中的对应属性。
+     * 知识点编码，同一知识空间内唯一。
      */
     private String code;
 
     /**
-     * parentIds 属性，保存当前对象中的业务数据或协作依赖。
+     * 父级知识点标识：以本节点为源端的前置（PRE）与包含（INCLUDE）关系的目标端。
      */
     private List<Long> parentIds;
 
     /**
-     * childIds 属性，保存当前对象中的业务数据或协作依赖。
+     * 子级知识点标识：后续（NEXT）关系的目标端，以及前置关系的源端。
      */
     private List<Long> childIds;
 
     /**
-     * relatedIds 属性，保存当前对象中的业务数据或协作依赖。
+     * 相关知识点标识：相关（RELATED）、相似（SIMILAR）、属于（BELONG）关系的目标端。
      */
     private List<Long> relatedIds;
 
     /**
-     * edges 属性，保存当前对象中的业务数据或协作依赖。
+     * 本节点的全部出边，含目标、关系类型与权重。
      */
     private List<GraphEdge> edges;
 
     /**
-     * 执行 Graph 相关业务数据，并返回处理结果。
+     * 创建尚无任何关系的图谱节点，父级、子级、相关标识与出边均初始化为空列表。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param name 用于定位或筛选目标业务对象的业务值。
-     * @param code 用于定位或筛选目标业务对象的业务值。
-     * @return 返回 Graph 相关操作生成的结果数据。
+     * @param id 知识点标识
+     * @param name 知识点名称
+     * @param code 知识点编码
+     * @return 关系集合为空的新节点
      */
     public static GraphNode of(Long id, String name, String code) {
         return GraphNode.builder()

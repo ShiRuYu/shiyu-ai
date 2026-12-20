@@ -6,14 +6,14 @@ import lombok.Data;
 import java.io.Serializable;
 
 /**
- * 封装 租户 Context 操作向调用方返回的传输数据。
+ * 子租户上下文项：用户可进入的某个子租户及其在该租户内的角色编码，用于租户切换列表。
  */
 @Data
 @Builder
 public class TenantContextVO implements Serializable {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号。
      */
     private static final long serialVersionUID = 1L;
 

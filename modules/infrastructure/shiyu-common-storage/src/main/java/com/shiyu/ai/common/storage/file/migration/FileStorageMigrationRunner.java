@@ -21,31 +21,32 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * 实现 文件 Storage Migration 相关的业务处理、协作逻辑或基础设施能力。
+ * 启动时存量文件迁移（shiyu.storage.migration.enabled 开启时）：把本地 sourcePath/namespace 下文件按原 key 复制到目标 s3/minio 后端，并把元数据 provider 改指新后端；不删源文件，可重复执行覆盖。
  */
 @Component
 @Slf4j
 public class FileStorageMigrationRunner implements ApplicationRunner {
 
     /**
-     * migration 属性，保存当前对象中的业务数据或协作依赖。
+     * 迁移配置（开关、源路径、目标 provider、命名空间）。
      */
     private final StorageMigrationProperties migration;
     /**
-     * storageProperties 属性，保存当前对象中的业务数据或协作依赖。
+     * 存储配置，复用其 providers 建目标后端。
      */
     private final StorageProperties storageProperties;
     /**
-     * 元数据存储，表示当前对象中的对应属性。
+     * 元数据仓储，用于迁移后更新 provider；无实现时 Noop。
      */
     private final StorageMetadataStore metadataStore;
 
     /**
-     * 执行 文件 Storage Migration 相关业务操作，并维护必要的状态和协作关系。
+     * 注入迁移/存储配置与元数据仓储（可缺失）。
      *
-     * @param migration 用于完成本次业务处理的 migration 参数。
-     * @param storageProperties 用于完成本次业务处理的 storageProperties 参数。
-     * @param metadataStores 用于完成本次业务处理的 metadataStores 参数。
+     * @param migration 迁移配置
+     * @param storageProperties 存储配置
+     *
+     * @param metadataStores 元数据仓储提供者
      */
     public FileStorageMigrationRunner(
             StorageMigrationProperties migration,
@@ -57,9 +58,9 @@ public class FileStorageMigrationRunner implements ApplicationRunner {
     }
 
     /**
-     * 执行 文件 Storage Migration 相关业务操作，并维护必要的状态和协作关系。
+     * 应用启动后执行：先校验配置，未启用直接返回；启用则逐个复制 namespace 下文件到目标后端（保留原 key），每复制一个就在对应租户上下文里更新元数据 provider，最后记 copied 日志。任一文件失败抛异常中断启动。
      *
-     * @param args 用于完成本次业务处理的 args 参数。
+     * @param args 启动参数，未使用
      */
     @Override
     public void run(ApplicationArguments args) throws Exception {

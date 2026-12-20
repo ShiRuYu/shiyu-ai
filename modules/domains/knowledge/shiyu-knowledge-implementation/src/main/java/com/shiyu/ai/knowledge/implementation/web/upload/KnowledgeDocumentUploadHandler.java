@@ -23,26 +23,26 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * 处理 知识 文档 Upload 相关事件或请求，并推进后续业务流程。
+ * 知识文档的断点续传回调：上传前校验空间 EDITOR，按租户+空间生成存储命名空间，分片合并后把已存文件登记为文档并触发摄取。
  */
 @Component
 @RequiredArgsConstructor
 public class KnowledgeDocumentUploadHandler implements ResumableUploadHandler {
 
     /**
-     * documentService 属性，保存当前对象中的业务数据或协作依赖。
+     * 把已落存储的文件登记为文档并触发摄取的服务。
      */
     private final EnterpriseDocumentIngestionService documentIngestionService;
     /**
-     * spaceService 属性，保存当前对象中的业务数据或协作依赖。
+     * 上传授权时的空间角色校验服务。
      */
     private final KnowledgeSpaceService spaceService;
 
     /**
-     * 执行 知识 文档 Upload 相关业务操作，并维护必要的状态和协作关系。
+     * 校验上传者对目标空间有 EDITOR 及以上权限，无权时抛 ServiceException。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param spaceId 用于定位space的标识。
+     * @param actor 上传者身份（租户、用户、角色与平台管理员标记）
+     * @param spaceId 目标知识空间 ID
      */
     @Override
     public void authorize(UploadActor actor, Long spaceId) {
@@ -51,11 +51,11 @@ public class KnowledgeDocumentUploadHandler implements ResumableUploadHandler {
     }
 
     /**
-     * 执行 知识 文档 Upload 相关业务数据，并返回处理结果。
+     * 生成分片与原件的存储命名空间，按租户与空间隔离。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @return 返回 知识 文档 Upload 相关操作生成的结果数据。
+     * @param tenantId 租户标识
+     * @param spaceId 知识空间 ID
+     * @return 形如 knowledge/{tenantId}/{spaceId} 的命名空间
      */
     @Override
     public String namespace(TenantId tenantId, Long spaceId) {
@@ -63,11 +63,11 @@ public class KnowledgeDocumentUploadHandler implements ResumableUploadHandler {
     }
 
     /**
-     * 创建或保存 知识 文档 Upload 相关业务数据，并返回处理结果。
+     * 分片合并落存储后登记为知识文档：先复检空间 EDITOR 与租户一致性，再登记并触发摄取。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @return 返回 知识 文档 Upload 相关操作生成的结果数据。
+     * @param actor 上传者身份（租户、用户、角色与平台管理员标记）
+     * @param request 已存文件的空间、标题、原名、objectKey、存储方、类型、大小与校验和
+     * @return 登记结果，含 UploadResult 与内容是否重复的标记
      */
     @Override
     public RegistrationResult register(UploadActor actor, UploadRegistration request) {

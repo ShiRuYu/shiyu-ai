@@ -44,7 +44,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 处理 文件 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 文件管理接口（/api/iam/files）：按当前租户 namespace=tenant/{tenantId} 隔离列举/上传，下载/删除校验 key 以本租户前缀开头；各接口需对应 file:* 权限，下载一律 attachment 不内联渲染。
  */
 @Slf4j
 @Tag(name = "File", description = "文件管理")
@@ -54,7 +54,7 @@ import java.util.Map;
 public class FileController {
 
     /**
-     * storageManager 属性，保存当前对象中的业务数据或协作依赖。
+     * 文件存储门面，执行列举/上传/打开/删除。
      */
     private final FileStorageManager storageManager;
     /**
@@ -65,9 +65,9 @@ public class FileController {
     private final ContentSecurityScanner securityScanner;
 
     /**
-     * 执行 文件 相关业务操作，并维护必要的状态和协作关系。
+     * GET /config：返回当前后端类型与支持类型集合。需 file:list 权限。
      *
-     * @param summary 用于完成本次业务处理的 summary 参数。
+     * @return {currentType, supportedTypes}
      */
     @Operation(summary = "获取文件存储配置")
     @SaCheckPermission("file:list")
@@ -82,9 +82,9 @@ public class FileController {
     }
 
     /**
-     * 执行 文件 相关业务操作，并维护必要的状态和协作关系。
+     * GET /：列举当前租户 namespace 下文件，url 为带鉴权的下载接口地址；IO 失败返回失败结果。需 file:list 权限。
      *
-     * @param summary 用于完成本次业务处理的 summary 参数。
+     * @return 文件视图列表
      */
     @Operation(summary = "获取文件列表")
     @SaCheckPermission("file:list")
@@ -103,9 +103,10 @@ public class FileController {
     }
 
     /**
-     * 执行 文件 相关业务操作，并维护必要的状态和协作关系。
+     * POST /upload：空文件直接失败；内容读入内存先过安全扫描（拒绝时返回扫描原因、不落盘），再存入当前租户 namespace。需 file:upload 权限。
      *
-     * @param summary 用于完成本次业务处理的 summary 参数。
+     * @param file 上传的 multipart 文件
+     * @return 已存文件视图
      */
     @Operation(summary = "上传文件")
     @SaCheckPermission("file:upload")
@@ -150,9 +151,10 @@ public class FileController {
     }
 
     /**
-     * 执行 文件 相关业务操作，并维护必要的状态和协作关系。
+     * GET /download：校验 key 属当前租户（否则 403），不存在 404；以 attachment 流式返回并带类型与长度。需 file:download 权限。
      *
-     * @param summary 用于完成本次业务处理的 summary 参数。
+     * @param key 存储键
+     * @return 文件流响应
      */
     @Operation(summary = "下载文件")
     @SaCheckPermission("file:download")
@@ -178,9 +180,10 @@ public class FileController {
     }
 
     /**
-     * 执行 文件 相关业务操作，并维护必要的状态和协作关系。
+     * DELETE /：校验 key 属当前租户（否则 403）后删除；IO 失败返回失败结果。需 file:delete 权限。
      *
-     * @param summary 用于完成本次业务处理的 summary 参数。
+     * @param key 存储键
+     * @return 成功为 true
      */
     @Operation(summary = "删除文件")
     @SaCheckPermission("file:delete")
@@ -234,7 +237,7 @@ public class FileController {
     }
 
     /**
-     * 封装 文件 View 相关的不可变数据及其字段约束。
+     * 文件视图：url 为鉴权下载地址（非后端直链），storageType 为实际后端。
      */
     public record FileView(
             String key,

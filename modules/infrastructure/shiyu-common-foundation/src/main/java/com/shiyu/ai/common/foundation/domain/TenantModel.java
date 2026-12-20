@@ -6,19 +6,16 @@ import lombok.EqualsAndHashCode;
 import java.io.Serial;
 
 /**
- * 实现 租户 模型 所属领域的业务规则和状态变化。
+ * 带租户归属的实体基类：在 {@link BaseEntity} 审计字段之上增加 tenantId，
+ * 租户内数据查询与写入均按此字段隔离。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class TenantModel extends BaseEntity {
 
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本号。 */
     @Serial private static final long serialVersionUID = 1L;
 
-    /**
-     * 租户标识，表示当前对象中的对应属性。
-     */
+    /** 所属租户 ID，数据按此隔离。 */
     private Long tenantId;
 }

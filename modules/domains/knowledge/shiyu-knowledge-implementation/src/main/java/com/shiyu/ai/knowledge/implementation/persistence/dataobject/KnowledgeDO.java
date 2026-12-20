@@ -14,7 +14,7 @@ import lombok.EqualsAndHashCode;
 import java.io.Serial;
 
 /**
- * 表示 知识 对应的持久化数据对象及其数据库字段。
+ * knowledge_base 表映射：空间内的知识点，含编码、名称、分类、标签与难度值/难度等级。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -23,53 +23,53 @@ import java.io.Serial;
 public class KnowledgeDO extends TenantEntity {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本标识。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 主键标识，自增生成。
      */
     @Id(keyType = KeyType.Auto)
     private Long id;
 
     /**
-     * spaceId 属性，保存当前对象中的业务数据或协作依赖。
+     * 所属知识空间标识。
      */
     private Long spaceId;
 
     /**
-     * 编码，表示当前对象中的对应属性。
+     * 知识点编码，租户内按编码定位。
      */
     private String code;
 
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 知识点名称。
      */
     private String name;
 
     /**
-     * 描述，表示当前对象中的对应属性。
+     * 知识点描述。
      */
     private String description;
 
     /**
-     * difficulty 属性，保存当前对象中的业务数据或协作依赖。
+     * 难度值。
      */
     private Integer difficulty;
 
     /**
-     * difficultyLevel 属性，保存当前对象中的业务数据或协作依赖。
+     * 难度等级。
      */
     private Integer difficultyLevel;
 
     /**
-     * category 属性，保存当前对象中的业务数据或协作依赖。
+     * 分类。
      */
     private String category;
 
     /**
-     * tags 属性，保存当前对象中的业务数据或协作依赖。
+     * 标签文本。
      */
     private String tags;
 }

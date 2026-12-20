@@ -1,7 +1,7 @@
 package com.shiyu.ai.common.foundation.enums;
 
 /**
- * 定义 Int Enum 相关的协作契约和调用边界。
+ * 整型编码枚举的统一契约：code 落库，desc 面向前端展示。
  */
 public interface IntEnum {
 

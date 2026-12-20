@@ -15,7 +15,8 @@ import java.io.Serial;
 import java.time.LocalDateTime;
 
 /**
- * 表示 课程 章节 对应的持久化数据对象及其数据库字段。
+ * {@code edu_course_chapter} 行：课程下的一章，与教材章节 ChapterDO 相互独立。
+ * courseId 指向所属课程，orderNo 为章在课程内的排序号，其下小节见 CourseSectionDO。
  */
 @Data
 @Table("edu_course_chapter")
@@ -24,30 +25,30 @@ import java.time.LocalDateTime;
 public class CourseChapterDO extends TenantEntity {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本标识。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 主键（自增），课程章标识。
      */
     @Id(keyType = KeyType.Auto)
     private Long id;
 
     /**
-     * 课程标识，表示当前对象中的对应属性。
+     * 所属课程标识，关联 edu_course。
      */
     private Long courseId;
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 章名称，为课程目录的一级标题。
      */
     private String name;
     /**
-     * 序号，表示当前对象中的对应属性。
+     * 章在所属课程内的排序号，升序排列。
      */
     private Integer orderNo;
     /**
-     * 创建时间，表示当前对象中的对应属性。
+     * 本章记录的创建时间。
      */
     private LocalDateTime createdAt;
 }

@@ -18,14 +18,14 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 负责 知识 文档 关系 的持久化查询、保存和删除，并维护数据访问边界。
+ * 文档间关联仓储实现：按租户与空间查询源/目标文档的未删除关联，整体替换某源文档的出边，或删除文档的全部入边与出边。
  */
 @Component
 public class KnowledgeDocumentRelationRepositoryImpl
         implements com.shiyu.ai.knowledge.implementation.domain.port.repository
                 .KnowledgeDocumentRelationRepository {
     /**
-     * 映射器，表示当前对象中的对应属性。
+     * knowledge_document_relation 映射器。
      */
     @Resource private KnowledgeDocumentRelationMapper mapper;
 

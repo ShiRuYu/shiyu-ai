@@ -6,50 +6,54 @@ import com.shiyu.ai.kernel.context.ActorContext;
 import java.time.LocalDateTime;
 
 /**
- * 提供 知识 Job 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 摄取与索引重建任务契约：分页/单查任务状态，并对失败、取消等任务做取消与重试的生命周期控制。
  */
 public interface KnowledgeJobService {
 
     /**
-     * 查询 知识 Job 相关业务数据，并返回处理结果。
+     * 分页列出当前租户的任务，可按空间与状态过滤；指定空间时要求 VIEWER 权限，未指定时逐条过滤掉操作
+     * 者无权查看的空间的任务（总条数仍为过滤前计数）。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param pageNum 用于完成本次业务处理的 pageNum 参数。
-     * @param pageSize 每页返回的数据数量。
-     * @param spaceId 用于定位space的标识。
-     * @param status 用于完成本次业务处理的 status 参数。
-     * @return 返回 知识 Job 相关操作生成的结果数据。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param pageNum 页码，从 1 开始
+     * @param pageSize 每页条数
+     * @param spaceId 知识空间标识过滤条件，为空时查全租户
+     * @param status 任务状态编码（如 PENDING/FAILED/CANCELLED），为空或未知时不过滤
+     * @return 当前页任务视图与总条数
      */
     PageData<JobView> page(
             ActorContext actor, int pageNum, int pageSize, Long spaceId, String status);
 
     /**
-     * 查询 知识 Job 相关业务数据，并返回处理结果。
+     * 读取单个任务详情，要求对任务所属空间有 VIEWER 权限；任务不存在时抛业务异常。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 知识 Job 相关操作生成的结果数据。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param id 任务标识
+     * @return 任务视图，含类型、阶段、进度、尝试次数与错误信息
      */
     JobView get(ActorContext actor, Long id);
 
     /**
-     * 判断当前条件是否满足。
+     * 取消任务：EDITOR 权限下已成功或已取消的任务拒绝取消，其余置为取消；状态被并发改动时抛错提示刷
+     * 新。
      *
-     * @param actor 当前操作主体上下文。
-     * @param id 目标对象标识。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param id 任务标识
      */
     void cancel(ActorContext actor, Long id);
 
     /**
-     * 执行 知识 Job 相关业务操作，并维护必要的状态和协作关系。
+     * 重试任务：EDITOR 权限下仅失败（FAILED）或已取消（CANCELLED）的任务可重试，重置为待处理（
+     * PENDING/QUEUED）、进度清零、清除错误与完成时间并递增锁版本，等待调度重新领取。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param id 任务标识
      */
     void retry(ActorContext actor, Long id);
 
     /**
-     * 封装 Job View 相关的不可变数据及其字段约束。
+     * 任务视图：任务标识/键/类型、空间与文档/版本标识、状态与阶段、进度、尝试次数、错误信息及心跳与
+     * 起止时间。
      */
     record JobView(
             Long id,

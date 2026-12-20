@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 验证 模型 Router Deep Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 深覆盖 ModelRouter：策略归属与能力过滤校验、空结果 fallback 与失败策略 honoring。
  */
 class ModelRouterDeepCoverageTest {
     @Test

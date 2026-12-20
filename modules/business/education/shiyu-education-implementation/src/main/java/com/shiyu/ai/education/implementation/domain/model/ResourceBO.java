@@ -7,81 +7,54 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 表示 资源 领域对象的业务状态和属性。
+ * 学习资源（视频、文档、动画等）的元数据，文件本体在 url 指向的存储中。
+ * 列表与分页查询只返回启用（status=1）的资源。
  */
 @Data
 public class ResourceBO implements Serializable {
 
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本标识。 */
     @Serial private static final long serialVersionUID = 1L;
 
-    /**
-     * 标识，表示当前对象中的对应属性。
-     */
+    /** 主键。 */
     private Long id;
 
-    /**
-     * 名称，表示当前对象中的对应属性。
-     */
+    /** 资源名称。 */
     private String name;
 
-    /**
-     * 类型，表示当前对象中的对应属性。
-     */
+    /** 资源类型：VIDEO/PDF/PPT/IMAGE/AUDIO/ANIMATION/QUIZ/EXPERIMENT/GAME。 */
     private String type;
 
-    /**
-     * 地址，表示当前对象中的对应属性。
-     */
+    /** 资源访问地址。 */
     private String url;
 
-    /**
-     * sizeBytes 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 文件大小，单位字节。 */
     private Long sizeBytes;
 
-    /**
-     * durationSec 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 音视频时长，单位秒；非音视频资源可为空。 */
     private Integer durationSec;
 
-    /**
-     * 学科编码，表示当前对象中的对应属性。
-     */
+    /** 所属学科编码，可为空。 */
     private String subjectCode;
 
-    /**
-     * grade 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 适用年级，可为空。 */
     private Integer grade;
 
-    /**
-     * difficulty 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 难度档位 1-4，可为空。 */
     private Integer difficulty;
 
-    /**
-     * coverUrl 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 封面图地址。 */
     private String coverUrl;
 
-    /**
-     * 描述，表示当前对象中的对应属性。
-     */
+    /** 资源简介。 */
     private String description;
 
-    /**
-     * viewCount 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 累计浏览次数。 */
     private Long viewCount;
 
-    /**
-     * 创建时间，表示当前对象中的对应属性。
-     */
+    /** 创建时间。 */
     private LocalDateTime createdAt;
 
-    /** 状态（依据业务灵活定义） */
+    /** 状态：0 禁用，1 启用。 */
     private Integer status;
 }

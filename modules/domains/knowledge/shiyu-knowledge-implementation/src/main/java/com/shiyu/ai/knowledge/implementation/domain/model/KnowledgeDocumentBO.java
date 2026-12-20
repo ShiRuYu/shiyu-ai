@@ -8,7 +8,8 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * 表示 知识 文档 领域对象的业务状态和属性。
+ * 知识文档：归属一个知识空间，保存标题、正文与来源信息，并以 currentVersionId
+ * 指向当前生效的不可变版本；生命周期与解析状态分别由两个枚举字段跟踪。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -16,70 +17,70 @@ import lombok.EqualsAndHashCode;
 public class KnowledgeDocumentBO extends TenantModel {
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 文档主键。
      */
     private Long id;
     /**
-     * spaceId 属性，保存当前对象中的业务数据或协作依赖。
+     * 所属知识空间标识；为空表示尚未归入默认空间的历史数据。
      */
     private Long spaceId;
     /**
-     * currentVersionId 属性，保存当前对象中的业务数据或协作依赖。
+     * 当前生效的文档版本标识，未发布版本时为空。
      */
     private Long currentVersionId;
     /**
-     * 标题，表示当前对象中的对应属性。
+     * 文档标题，空间分页可按标题关键词模糊过滤。
      */
     private String title;
     /**
-     * 内容，表示当前对象中的对应属性。
+     * 文档正文文本，关键词检索同时匹配标题与正文。
      */
     private String content;
     /**
-     * docType 属性，保存当前对象中的业务数据或协作依赖。
+     * 文档类型，上传时取原文件扩展名。
      */
     private String docType;
     /**
-     * 来源，表示当前对象中的对应属性。
+     * 文档来源渠道，如 UPLOAD 表示用户上传。
      */
     private String source;
     /**
-     * author 属性，保存当前对象中的业务数据或协作依赖。
+     * 文档作者。
      */
     private String author;
     /**
-     * lifecycleStatus 属性，保存当前对象中的业务数据或协作依赖。
+     * 生命周期状态：草稿、审核中、已发布或已归档。
      */
     private DocumentLifecycleStatus lifecycleStatus;
     /**
-     * parseStatus 属性，保存当前对象中的业务数据或协作依赖。
+     * 解析状态：待解析、解析完成或解析失败。
      */
     private DocumentParseStatus parseStatus;
     /**
-     * storageProvider 属性，保存当前对象中的业务数据或协作依赖。
+     * 原文件所在存储服务的提供方标识。
      */
     private String storageProvider;
     /**
-     * storageObjectId 属性，保存当前对象中的业务数据或协作依赖。
+     * 原文件在存储服务中的对象标识。
      */
     private Long storageObjectId;
     /**
-     * objectKey 属性，保存当前对象中的业务数据或协作依赖。
+     * 原文件在对象存储中的键。
      */
     private String objectKey;
     /**
-     * mimeType 属性，保存当前对象中的业务数据或协作依赖。
+     * 原文件的 MIME 类型。
      */
     private String mimeType;
     /**
-     * 文件大小，表示当前对象中的对应属性。
+     * 原文件大小（字节）。
      */
     private Long fileSize;
     /**
-     * checksum 属性，保存当前对象中的业务数据或协作依赖。
+     * 原文件内容校验和，同一空间内据此识别重复上传。
      */
     private String checksum;
 
-    /** 状态（依据业务灵活定义） */
+    /** 启用状态：1 为启用。 */
     private Integer status;
 }

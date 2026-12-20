@@ -13,7 +13,10 @@ import java.util.Objects;
 import org.springframework.stereotype.Component;
 
 /**
- * 编排 平台 用量 Access Impl 所属应用流程的输入、协作和业务结果。
+ * 平台用量读取权限的实时复核：仅默认租户（1）的主租户 super 角色可读，
+ * 且不信任登录上下文快照——每次都回查租户与角色的启用状态、用户仍持有
+ * 有效的 super 角色分配、角色仍包含 platform:usage:read 权限码。
+ * 父级超管委派切换进入子租户的状态一律拒绝。
  */
 @Component
 public final class PlatformUsageAccessImpl implements PlatformUsageAccess {

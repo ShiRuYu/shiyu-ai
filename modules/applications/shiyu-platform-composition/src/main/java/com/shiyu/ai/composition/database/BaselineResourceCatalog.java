@@ -102,6 +102,7 @@ final class BaselineResourceCatalog {
                     "AI_RUN",
                     "AI_RUN_EVENT",
                     "AI_TOOL_APPROVAL",
+                    "AGENT_PROMPT_TEMPLATE",
                     "GOVERNANCE_QUOTA_TENANT",
                     "GOVERNANCE_QUOTA_RESERVATION",
                     "CHAT_GENERATION_POSTPROCESSING",
@@ -122,7 +123,7 @@ final class BaselineResourceCatalog {
 
     /** 由基础设施（事件 outbox/inbox、向量存储）自行创建、不属于基线安装范围的表，校验时允许存在。 */
     static final Set<String> INFRASTRUCTURE_TABLES =
-            Set.of("SHIYU_VECTOR_ITEM", "SHIYU_EVENT_OUTBOX", "SHIYU_EVENT_INBOX");
+            Set.of("SHIYU_VECTOR_ITEM", "SHIYU_EVENT_OUTBOX", "SHIYU_EVENT_INBOX", "AUTH_CAPTCHA");
 
     /** 由幂等增补脚本创建、但不属于破坏式 baseline 的表，校验时允许存在。 */
     static final Set<String> UPDATE_TABLES =

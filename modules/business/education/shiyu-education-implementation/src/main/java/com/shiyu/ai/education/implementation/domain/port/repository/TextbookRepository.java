@@ -7,72 +7,79 @@ import com.shiyu.ai.kernel.context.TenantId;
 import java.util.List;
 
 /**
- * 负责 教材 的持久化查询、保存和删除，并维护数据访问边界。
+ * 教材版本的存取端口：按学科加年级找教材、分页，及增删改；章节树由 ChapterRepository 提供。
  */
 public interface TextbookRepository {
     /**
-     * 查询 教材 相关业务数据，并返回处理结果。
+     * 按主键取单本教材。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 教材 相关操作生成的结果数据。
+     * @param tenantId 教材所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param id 教材主键。
+     * @return 命中的教材；该租户下不存在时返回 null。
      */
     TextbookBO selectById(TenantId tenantId, Long id);
 
     /**
-     * 查询 教材 相关业务数据，并返回处理结果。
+     * 管理端分页列出教材，按主键倒序。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param pageNum 用于完成本次业务处理的 pageNum 参数。
-     * @param pageSize 每页返回的数据数量。
-     * @return 返回 教材 相关操作生成的结果数据。
+     * @param tenantId 教材所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param pageNum 页码，从 1 开始。
+     * @param pageSize 每页条数。
+     * @return 当页教材列表与符合条件的总条数。
      */
     PageData<TextbookBO> selectPage(TenantId tenantId, int pageNum, int pageSize);
 
     /**
-     * 查询 教材 相关业务数据，并返回处理结果。
+     * 按学科与年级列出教材，两者须同时匹配；同一学科年级可有多个出版社版本。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param subjectCode 用于完成本次业务处理的 subjectCode 参数。
-     * @param grade 用于完成本次业务处理的 grade 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 教材所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param subjectCode 学科编码。
+     * @param grade 年级。
+     * @return 教材列表；无匹配时返回空列表。
      */
     List<TextbookBO> selectBySubjectAndGrade(TenantId tenantId, String subjectCode, Integer grade);
 
     /**
-     * 根据条件查询并返回所需数据。
+     * 列出该租户的全部教材，无排序约定。
      *
-     * @param tenantId 租户标识。
-     *
-     * @return 符合条件的结果集合。
+     * @param tenantId 教材所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @return 教材列表；无教材时返回空列表。
      */
     List<TextbookBO> selectAll(TenantId tenantId);
 
     /**
-     * 创建或保存 教材 相关业务数据，并返回处理结果。
+     * 新增一条教材记录，租户以 tenantId 为准写入。成功后把数据库生成的主键回填到 entity.id；影响 0 行时抛 IllegalStateException。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param entity 用于完成本次业务处理的 entity 参数。
-     * @return 返回 教材 相关操作生成的结果数据。
+     * @param tenantId 教材所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param entity 待新增的教材，主键无需预填。
+     * @return 影响行数，正常为 1。
      */
     int insert(TenantId tenantId, TextbookBO entity);
 
     /**
-     * 更新或设置 教材 相关业务数据，并返回处理结果。
+     * 按租户与 entity.id 定位并更新教材字段。记录不存在或不属于该租户时影响 0 行并抛 IllegalStateException。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param entity 用于完成本次业务处理的 entity 参数。
-     * @return 返回 教材 相关操作生成的结果数据。
+     * @param tenantId 教材所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param entity 待更新的教材，id 必须指向已有记录。
+     * @return 影响行数，正常为 1。
      */
     int update(TenantId tenantId, TextbookBO entity);
 
     /**
-     * 删除指定业务对象或关联数据。
+     * 删除该租户下 id 对应的教材。记录不存在或不属于该租户时影响 0 行并抛 IllegalStateException。
      *
-     * @param tenantId 租户标识。
-     * @param id 目标对象标识。
-     *
-     * @return 操作影响的记录数或状态码。
+     * @param tenantId 教材所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param id 待删除的教材主键。
+     * @return 影响行数，正常为 1。
      */
     int deleteById(TenantId tenantId, Long id);
+
+    /**
+     * 判断该租户内是否有章节或课程引用该教材，供删除教材前校验（知识点关联不在此列，删除时级联清理）。
+     *
+     * @param tenantId 教材所属租户，只统计该租户内的引用。
+     * @param id 教材主键。
+     * @return 存在章节或课程引用时为 true。
+     */
+    boolean existsReferences(TenantId tenantId, Long id);
 }

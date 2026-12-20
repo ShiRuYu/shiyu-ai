@@ -19,7 +19,10 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * 处理 题目 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 题库接口（{@code /api/education/question}）：题目的增删改查与按学科年级、
+ * 难度、题型筛选。读操作要求 {@code edu:question:list}，写操作分别要求
+ * {@code create/edit/delete} 权限；数据限于登录租户。题目分公开练习题与
+ * 考试私有题（purpose），私有题不应经练习渠道下发。
  */
 @Slf4j
 @RestController
@@ -27,16 +30,15 @@ import java.util.List;
 @RequiredArgsConstructor
 public class QuestionController {
 
-    /**
-     * 题目服务，表示当前对象中的对应属性。
-     */
+    /** 题目服务。 */
     private final QuestionService questionService;
 
     /**
-     * 查询 题目 相关业务数据，并返回处理结果。
+     * 分页列出当前租户的题目。
      *
-     * @param list 用于完成本次业务处理的 list 参数。
-     * @return 返回 题目 相关操作生成的结果数据。
+     * @param pageNum 页码，从 1 开始，默认 1
+     * @param pageSize 每页条数，默认 10
+     * @return 题目分页数据（含总数）
      */
     @SaCheckPermission("edu:question:list")
     @GetMapping
@@ -48,9 +50,11 @@ public class QuestionController {
     }
 
     /**
-     * 查询 题目 相关业务操作，并维护必要的状态和协作关系。
+     * 按 ID 取题目详情（含答案与解析），限当前租户；因含答案，仅应开放给
+     * 有题库管理权限的角色。
      *
-     * @param detail 用于完成本次业务处理的 detail 参数。
+     * @param id 题目 ID
+     * @return 题目信息；不存在时服务层返回空数据
      */
     @SaCheckPermission("edu:question:list")
     @GetMapping("/{id}")
@@ -59,9 +63,11 @@ public class QuestionController {
     }
 
     /**
-     * 查询 题目 相关业务操作，并维护必要的状态和协作关系。
+     * 按学科列出题目，可再按年级收窄；年级不传时不限年级。不分页。
      *
-     * @param grade 用于完成本次业务处理的 grade 参数。
+     * @param subjectCode 学科编码，如 {@code MATH}
+     * @param grade 年级数值，可空
+     * @return 符合条件的题目列表
      */
     @SaCheckPermission("edu:question:list")
     @GetMapping("/subject-grade")
@@ -73,9 +79,10 @@ public class QuestionController {
     }
 
     /**
-     * 查询 题目 相关业务操作，并维护必要的状态和协作关系。
+     * 按难度列出题目，不分页。
      *
-     * @param difficulty 用于完成本次业务处理的 difficulty 参数。
+     * @param difficulty 难度数值，与题目 difficulty 字段同口径
+     * @return 该难度的题目列表
      */
     @SaCheckPermission("edu:question:list")
     @GetMapping("/difficulty")
@@ -86,9 +93,11 @@ public class QuestionController {
     }
 
     /**
-     * 查询 题目 相关业务操作，并维护必要的状态和协作关系。
+     * 按题型列出题目，题型须为 {@code CHOICE/FILL/SOLVE/JUDGE/ESSAY/EXPERIMENT}
+     * 之一，无效值由服务层抛业务异常。不分页。
      *
-     * @param type 用于完成本次业务处理的 type 参数。
+     * @param type 题型编码
+     * @return 该题型的题目列表
      */
     @SaCheckPermission("edu:question:list")
     @GetMapping("/type")
@@ -98,9 +107,11 @@ public class QuestionController {
     }
 
     /**
-     * 执行 题目 相关业务操作，并维护必要的状态和协作关系。
+     * 新建题目。标题、题型、学科、年级、难度与答案必填；purpose 为空时
+     * 按公开练习题（PRACTICE）保存，状态为空时默认 1。
      *
-     * @param create 用于完成本次业务处理的 create 参数。
+     * @param request 题干、题型、用途、学科年级、难度、选项、答案与解析等字段
+     * @return 新建的题目（含生成的 ID）
      */
     @PostMapping
     @SaCheckPermission("edu:question:create")
@@ -110,9 +121,12 @@ public class QuestionController {
     }
 
     /**
-     * 执行 题目 相关业务操作，并维护必要的状态和协作关系。
+     * 修改题目字段；purpose 创建后不可变更，传入与现值不同的用途会抛业务异常，
+     * 须新建题目。路径 ID 覆盖请求体 id，题目不存在时抛业务异常。
      *
-     * @param update 用于完成本次业务处理的 update 参数。
+     * @param id 题目 ID
+     * @param request 修改后的题目字段，必填项同新建
+     * @return 无业务数据，成功时仅返回成功状态
      */
     @PutMapping("/{id}")
     @SaCheckPermission("edu:question:edit")
@@ -123,9 +137,10 @@ public class QuestionController {
     }
 
     /**
-     * 执行 题目 相关业务操作，并维护必要的状态和协作关系。
+     * 删除题目并级联清理知识点关联，限当前租户；题目不存在或已被试卷/学习记录引用时拒绝删除。
      *
-     * @param delete 用于完成本次业务处理的 delete 参数。
+     * @param id 题目 ID
+     * @return 无业务数据，成功时仅返回成功状态
      */
     @DeleteMapping("/{id}")
     @SaCheckPermission("edu:question:delete")

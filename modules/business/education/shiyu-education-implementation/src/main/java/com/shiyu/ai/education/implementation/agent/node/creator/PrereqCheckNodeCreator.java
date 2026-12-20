@@ -6,43 +6,45 @@ import com.shiyu.ai.agent.contract.node.NodeType;
 import com.shiyu.ai.education.contract.agent.EducationNodeTypes;
 import com.shiyu.ai.agent.contract.node.creator.NodeCreator;
 import com.shiyu.ai.education.implementation.agent.graph.PrereqCheckNode;
+import com.shiyu.ai.education.implementation.domain.port.repository.AbilityRepository;
 import com.shiyu.ai.knowledge.contract.api.KnowledgePathPort;
 import com.shiyu.ai.knowledge.contract.api.KnowledgeRelationPort;
 
 import org.springframework.stereotype.Component;
 
 /**
- * 根据输入配置创建 Prereq Check Node 相关的流程节点或业务组件。
+ * 前置知识检查节点的创建器：图配置引用 EducationNodeTypes.PREREQ_CHECK 类型时，由它用注入的依赖新建节点实例。
  */
 @Component
 public class PrereqCheckNodeCreator implements NodeCreator {
 
-    /**
-     * knowledgeRelationService 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 知识关系端口，透传给新建的前置检查节点。 */
     private final KnowledgeRelationPort knowledgeRelationService;
-    /**
-     * knowledgePathService 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 学习路径端口，透传给新建的前置检查节点。 */
     private final KnowledgePathPort knowledgePathService;
+    /** 能力画像仓储，透传给新建的前置检查节点，用于推导已掌握集合。 */
+    private final AbilityRepository abilityRepository;
 
     /**
-     * 执行 Prereq Check Node 相关业务操作，并维护必要的状态和协作关系。
+     * 注入前置检查节点所需的三路依赖，每次创建节点时透传。
      *
-     * @param knowledgeRelationService 用于完成本次业务处理的 knowledgeRelationService 参数。
-     * @param knowledgePathService 用于完成本次业务处理的 knowledgePathService 参数。
+     * @param knowledgeRelationService 知识关系端口
+     * @param knowledgePathService 学习路径端口
+     * @param abilityRepository 能力画像仓储
      */
     public PrereqCheckNodeCreator(
             KnowledgeRelationPort knowledgeRelationService,
-            KnowledgePathPort knowledgePathService) {
+            KnowledgePathPort knowledgePathService,
+            AbilityRepository abilityRepository) {
         this.knowledgeRelationService = knowledgeRelationService;
         this.knowledgePathService = knowledgePathService;
+        this.abilityRepository = abilityRepository;
     }
 
     /**
-     * 查询 Prereq Check Node 相关业务数据，并返回处理结果。
+     * 声明本创建器负责的节点类型。
      *
-     * @return 返回 Prereq Check Node 相关操作生成的结果数据。
+     * @return EducationNodeTypes.PREREQ_CHECK 类型常量
      */
     @Override
     public NodeType getType() {
@@ -50,14 +52,16 @@ public class PrereqCheckNodeCreator implements NodeCreator {
     }
 
     /**
-     * 创建或保存 Prereq Check Node 相关业务数据，并返回处理结果。
+     * 新建 PrereqCheckNode 并套用图配置，覆盖构造时写入的默认节点名与类型。
      *
-     * @param config 用于完成本次业务处理的 config 参数。
-     * @return 返回 Prereq Check Node 相关操作生成的结果数据。
+     * @param config 图配置中该节点的配置
+     * @return 已套用图配置的新节点实例
      */
     @Override
     public BaseNode create(NodeConfig config) {
-        PrereqCheckNode node = new PrereqCheckNode(knowledgeRelationService, knowledgePathService);
+        PrereqCheckNode node =
+                new PrereqCheckNode(
+                        knowledgeRelationService, knowledgePathService, abilityRepository);
         node.setConfig(config);
         return node;
     }

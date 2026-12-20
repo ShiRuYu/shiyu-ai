@@ -32,7 +32,7 @@ import java.time.Instant;
 import java.util.Map;
 
 /**
- * 验证 用量 Record Service 相关功能、边界条件、异常路径和协作行为。
+ * 验证用量记录服务：缺显式租户/用户被拒、契约用量按归属与来源身份记录、重复事件不重复发布计费、actor/租户不匹配被拒、实时发布失败容忍而持久化失败上抛、未知成本如实记录。
  */
 class UsageRecordServiceTest {
 

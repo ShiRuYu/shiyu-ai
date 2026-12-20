@@ -8,7 +8,8 @@ import com.shiyu.ai.iam.implementation.persistence.dataobject.RoleScopeMenuDO;
 import org.apache.ibatis.annotations.Mapper;
 
 /**
- * 负责 角色 Scope Menu 的持久化查询、保存和删除，并维护数据访问边界。
+ * 角色-菜单关系表 {@code auth_role_scope_menu} 的 MyBatis-Flex Mapper（AGENT 数据源），
+ * 仅继承 BaseMapperFlex 的通用增删改查；按角色/租户作用域查询与重写菜单授权由仓储层拼 QueryWrapper 完成。
  */
 @Mapper
 @UseDataSource(DataSourceConfig.AGENT)

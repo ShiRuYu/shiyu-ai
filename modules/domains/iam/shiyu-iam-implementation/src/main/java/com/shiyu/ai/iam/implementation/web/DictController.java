@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * 处理 Dict 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 字典管理端点，前缀 {@code /api/iam/dicts}：字典项分页查询、按字典类型查询，以及字典项的新增、修改、单个删除与批量删除。
  */
 @Slf4j
 @Tag(name = "Dict", description = "Dict")
@@ -31,23 +31,24 @@ import java.util.List;
 public class DictController {
 
     /**
-     * dictService 属性，保存当前对象中的业务数据或协作依赖。
+     * 字典服务，查字典项并维护类型缓存。
      */
     private final DictService dictService;
 
     /**
-     * 执行 Dict 相关业务操作，并维护必要的状态和协作关系。
+     * 注入字典服务，承接字典项的查询与增删改。
      *
-     * @param dictService 用于完成本次业务处理的 dictService 参数。
+     * @param dictService 字典项查询与增删改服务
      */
     public DictController(DictService dictService) {
         this.dictService = dictService;
     }
 
     /**
-     * 执行 Dict 相关业务操作，并维护必要的状态和协作关系。
+     * GET {@code /api/iam/dicts}：分页查询字典项（需 {@code system:dict:list} 权限）。
      *
-     * @param List 用于完成本次业务处理的 List 参数。
+     * @param request 分页参数 {@code pageNum}、{@code pageSize}
+     * @return 字典项分页数据
      */
     @Operation(summary = "Get Dict List")
     @SaCheckPermission("system:dict:list")
@@ -63,9 +64,10 @@ public class DictController {
     }
 
     /**
-     * 执行 Dict 相关业务操作，并维护必要的状态和协作关系。
+     * GET {@code /type}：按字典类型列出该类型下的全部字典项（需 {@code system:dict:list} 权限）。
      *
-     * @param Type 用于完成本次业务处理的 Type 参数。
+     * @param dictType 字典类型编码
+     * @return 该类型下的字典项列表
      */
     @Operation(summary = "Get Dict By Type")
     @SaCheckPermission("system:dict:list")
@@ -77,9 +79,10 @@ public class DictController {
     }
 
     /**
-     * 执行 Dict 相关业务操作，并维护必要的状态和协作关系。
+     * POST {@code /api/iam/dicts}：新增字典项（需 {@code system:dict:create} 权限）。
      *
-     * @param Dict 用于完成本次业务处理的 Dict 参数。
+     * @param dictBO 字典项内容，含类型、标签、值、排序、样式类、是否默认、备注与状态
+     * @return 新增后的字典项
      */
     @Operation(summary = "Create Dict")
     @SaCheckPermission("system:dict:create")
@@ -90,9 +93,11 @@ public class DictController {
     }
 
     /**
-     * 执行 Dict 相关业务操作，并维护必要的状态和协作关系。
+     * PUT {@code /{id}}：修改已有字典项（需 {@code system:dict:update} 权限）。
      *
-     * @param Dict 用于完成本次业务处理的 Dict 参数。
+     * @param id 待修改的字典项 id
+     * @param dictBO 修改内容，含类型、标签、值、排序、样式类、是否默认、备注与状态
+     * @return 修改后的字典项
      */
     @Operation(summary = "Update Dict")
     @SaCheckPermission("system:dict:update")
@@ -105,9 +110,10 @@ public class DictController {
     }
 
     /**
-     * 执行 Dict 相关业务操作，并维护必要的状态和协作关系。
+     * DELETE {@code /{id}}：删除单个字典项（需 {@code system:dict:delete} 权限）。
      *
-     * @param Dict 用于完成本次业务处理的 Dict 参数。
+     * @param id 待删除的字典项 id
+     * @return 成功返回空数据
      */
     @Operation(summary = "Delete Dict")
     @SaCheckPermission("system:dict:delete")
@@ -119,9 +125,10 @@ public class DictController {
     }
 
     /**
-     * 执行 Dict 相关业务操作，并维护必要的状态和协作关系。
+     * POST {@code /batch-delete}：按 id 列表批量删除字典项（需 {@code system:dict:delete} 权限）。
      *
-     * @param Dicts 用于完成本次业务处理的 Dicts 参数。
+     * @param ids 待删除的字典项 id 列表
+     * @return 成功返回空数据
      */
     @Operation(summary = "Delete Dicts")
     @SaCheckPermission("system:dict:delete")

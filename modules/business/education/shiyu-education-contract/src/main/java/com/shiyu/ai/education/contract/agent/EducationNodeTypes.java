@@ -3,7 +3,10 @@ package com.shiyu.ai.education.contract.agent;
 import com.shiyu.ai.agent.contract.node.NodeType;
 
 /**
- * 定义 教育 Node Types 所属领域对外协作所需的稳定契约。
+ * 教育域六个自定义图节点类型常量：能力查询、教学讲解、出题、评分分析、复习安排、前置检查。
+ *
+ * <p>类型编码（如 {@code ABILITY_QUERY}）是图配置引用节点、创建器声明所负责类型的稳定标识，
+ * 改名会使已保存的图配置找不到对应创建器。
  */
 public final class EducationNodeTypes {
 

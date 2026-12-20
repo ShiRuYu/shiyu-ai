@@ -17,40 +17,34 @@ import java.io.Serial;
  */
 public abstract class BaseBizException extends RuntimeException {
 
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本号。 */
     @Serial private static final long serialVersionUID = 1L;
 
-    /**
-     * detailMessage 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 补充的详细错误说明，可为空。 */
     private String detailMessage;
 
-    /**
-     * 编码，表示当前对象中的对应属性。
-     */
+    /** 整型业务码，可为空；仅当本身为 HTTP 状态码时参与状态映射。 */
     private Integer code;
 
     /**
-     * {@code BaseBizException} 创建并初始化当前类型实例。
+     * 无消息、无业务码构造，供子类自行填充。
      */
     protected BaseBizException() {}
 
     /**
-     * 执行 Base Biz 相关业务操作，并维护必要的状态和协作关系。
+     * 以面向调用方的错误消息构造，无业务码。
      *
-     * @param message 本次流程携带的事件或业务数据。
+     * @param message 错误消息
      */
     protected BaseBizException(String message) {
         super(message);
     }
 
     /**
-     * 执行 Base Biz 相关业务操作，并维护必要的状态和协作关系。
+     * 以错误消息与整型业务码构造。
      *
-     * @param message 本次流程携带的事件或业务数据。
-     * @param code 用于定位或筛选目标业务对象的业务值。
+     * @param message 错误消息
+     * @param code 业务码；仅当本身为 HTTP 状态码时参与 HTTP 状态映射
      */
     protected BaseBizException(String message, Integer code) {
         super(message);
@@ -58,52 +52,44 @@ public abstract class BaseBizException extends RuntimeException {
     }
 
     /**
-     * 执行 Base Biz 相关业务操作，并维护必要的状态和协作关系。
+     * 以错误消息与根因构造，无业务码。
      *
-     * @param message 本次流程携带的事件或业务数据。
-     * @param cause 引起本次异常的原因。
+     * @param message 错误消息
+     * @param cause 引起本异常的底层异常
      */
     protected BaseBizException(String message, Throwable cause) {
         super(message, cause);
     }
 
     /**
-     * 执行 Base Biz 相关业务操作，并维护必要的状态和协作关系。
+     * 以错误消息、整型业务码与根因构造。
      *
-     * @param message 本次流程携带的事件或业务数据。
-     * @param code 用于定位或筛选目标业务对象的业务值。
-     * @param cause 引起本次异常的原因。
+     * @param message 错误消息
+     * @param code 业务码；仅当本身为 HTTP 状态码时参与 HTTP 状态映射
+     * @param cause 引起本异常的底层异常
      */
     protected BaseBizException(String message, Integer code, Throwable cause) {
         super(message, cause);
         this.code = code;
     }
 
-    /**
-     * 查询 Base Biz 相关业务数据，并返回处理结果。
-     *
-     * @return 返回 Base Biz 相关操作生成的结果数据。
-     */
+    /** 补充的详细错误说明，未设置时为 null。 */
     public String getDetailMessage() {
         return detailMessage;
     }
 
     /**
-     * 更新或设置 Base Biz 相关业务数据，并返回处理结果。
+     * 设置补充的详细错误说明。
      *
-     * @param detailMessage 用于完成本次业务处理的 detailMessage 参数。
-     * @return 返回 Base Biz 相关操作生成的结果数据。
+     * @param detailMessage 详细说明，可为 null
+     * @return 本异常自身，便于链式抛出前赋值
      */
     public BaseBizException setDetailMessage(String detailMessage) {
         this.detailMessage = detailMessage;
         return this;
     }
 
-    /**
-     * 查询 Base Biz 相关业务数据，并返回处理结果。
-     *
-     * @return 返回 Base Biz 相关操作生成的结果数据。
-     */
+    /** 整型业务码，未设置时为 null。 */
     public Integer getCode() {
         return code;
     }

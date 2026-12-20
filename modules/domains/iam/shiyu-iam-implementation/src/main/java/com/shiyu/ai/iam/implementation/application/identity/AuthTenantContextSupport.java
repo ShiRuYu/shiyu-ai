@@ -23,7 +23,11 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * 编排 认证 租户 Context Support 所属应用流程的输入、协作和业务结果。
+ * 登录租户上下文的共享判定与组装：解析用户 ext_info 中的登录上下文，
+ * 判定角色分配、租户、超级管理员角色是否有效，解析当前租户与当前
+ * 角色，并构建登录响应中的租户列表。供登录、租户/角色切换等用例共用，
+ * 本身不写库；所有有效性判定都以当前仓储数据为准，不信任 ext_info
+ * 中保存的旧状态。
  */
 public final class AuthTenantContextSupport {
     /**
@@ -36,10 +40,10 @@ public final class AuthTenantContextSupport {
     private final TenantRoleRepository tenantRoleRepository;
 
     /**
-     * 执行 认证 租户 Context Support 相关业务操作，并维护必要的状态和协作关系。
+     * 创建租户上下文支持组件，两个仓储均不允许为 {@code null}。
      *
-     * @param tenantRepository 用于完成本次业务处理的 tenantRepository 参数。
-     * @param tenantRoleRepository 用于完成本次业务处理的 tenantRoleRepository 参数。
+     * @param tenantRepository 租户仓储，用于后代范围与全量租户查询
+     * @param tenantRoleRepository 租户与角色仓储，用于有效性复核
      */
     public AuthTenantContextSupport(
             TenantRepository tenantRepository, TenantRoleRepository tenantRoleRepository) {
@@ -49,10 +53,10 @@ public final class AuthTenantContextSupport {
     }
 
     /**
-     * 执行 认证 租户 Context Support 相关业务数据，并返回处理结果。
+     * 把用户 ext_info 的 JSON 文本解析为可修改的键值映射。
      *
-     * @param extInfo 用于完成本次业务处理的 extInfo 参数。
-     * @return 返回 认证 租户 Context Support 相关操作生成的结果数据。
+     * @param extInfo ext_info 原始 JSON 文本，可为 {@code null} 或空串
+     * @return 解析出的映射；文本为空或解析结果为空时返回空的 LinkedHashMap
      */
     public Map<String, Object> parseExtInfo(String extInfo) {
         if (extInfo != null && !extInfo.isEmpty()) {
@@ -65,10 +69,11 @@ public final class AuthTenantContextSupport {
     }
 
     /**
-     * 校验或判断 认证 租户 Context Support 相关业务数据，并返回处理结果。
+     * 判断一条用户作用域角色分配当前是否有效：状态启用、未删除，
+     * 且租户与角色标识齐全。
      *
-     * @param item 用于完成本次业务处理的 item 参数。
-     * @return 返回本次条件判断是否成立。
+     * @param item 待判定的角色分配，可为 {@code null}
+     * @return 分配有效返回 {@code true}，否则返回 {@code false}
      */
     public boolean isActiveAssignment(UserScopeRoleBO item) {
         return item != null
@@ -80,10 +85,10 @@ public final class AuthTenantContextSupport {
     }
 
     /**
-     * 校验或判断 认证 租户 Context Support 相关业务数据，并返回处理结果。
+     * 判断租户当前是否可用：状态启用且未删除。
      *
-     * @param item 用于完成本次业务处理的 item 参数。
-     * @return 返回本次条件判断是否成立。
+     * @param item 待判定的租户，可为 {@code null}
+     * @return 租户启用且未删除返回 {@code true}，否则返回 {@code false}
      */
     public boolean isActiveTenant(TenantBO item) {
         return item != null
@@ -93,10 +98,12 @@ public final class AuthTenantContextSupport {
     }
 
     /**
-     * 校验或判断 认证 租户 Context Support 相关业务数据，并返回处理结果。
+     * 判断角色是否为可用的租户超级管理员角色：编码为 tenant_super 或
+     * super、状态启用且未删除。此判定不核对角色所属租户，调用方需
+     * 另行确认租户归属。
      *
-     * @param role 用于完成本次业务处理的 role 参数。
-     * @return 返回本次条件判断是否成立。
+     * @param role 待判定的角色，可为 {@code null}
+     * @return 是启用的超级管理员角色返回 {@code true}，否则返回 {@code false}
      */
     public boolean isTenantSuperRole(RoleBO role) {
         return role != null
@@ -107,11 +114,12 @@ public final class AuthTenantContextSupport {
     }
 
     /**
-     * 校验或判断 认证 租户 Context Support 相关业务数据，并返回处理结果。
+     * 判断用户在指定租户是否仍有有效归属：存在一条该租户下的有效
+     * 分配，且分配指向的角色仍启用、未删除并属于同一租户。
      *
-     * @param assignments 用于完成本次业务处理的 assignments 参数。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回本次条件判断是否成立。
+     * @param assignments 用户的全部角色分配，可为 {@code null}
+     * @param tenantId 要核对归属的租户标识
+     * @return 有有效归属返回 {@code true}，否则返回 {@code false}
      */
     public boolean hasTenantAssignment(List<UserScopeRoleBO> assignments, Long tenantId) {
         return tenantId != null
@@ -179,11 +187,14 @@ public final class AuthTenantContextSupport {
     }
 
     /**
-     * 解析或路由 认证 租户 Context Support 相关业务数据，并返回处理结果。
+     * 解析用户当前应进入的租户：优先取 ext_info 保存的当前租户，但须
+     * 仍有该租户的有效归属，或构成有效的主租户超管委派上下文；保存值
+     * 失效、缺失或解析失败时，回退到第一条角色仍有效的有效分配所在
+     * 租户。
      *
-     * @param extInfo 用于完成本次业务处理的 extInfo 参数。
-     * @param assignments 用于完成本次业务处理的 assignments 参数。
-     * @return 返回 认证 租户 Context Support 相关操作生成的结果数据。
+     * @param extInfo 用户 ext_info 原始 JSON 文本，可为 {@code null}
+     * @param assignments 用户的全部角色分配
+     * @return 当前租户标识；无任何有效归属时返回 {@code null}
      */
     public Long resolveCurrentTenantId(String extInfo, List<UserScopeRoleBO> assignments) {
         if (extInfo != null && !extInfo.isEmpty()) {
@@ -212,10 +223,10 @@ public final class AuthTenantContextSupport {
     }
 
     /**
-     * 查询 认证 租户 Context Support 相关业务数据，并返回处理结果。
+     * 查询指定租户的超级管理员角色，供父级超管委派进入时借用。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回 认证 租户 Context Support 相关操作生成的结果数据。
+     * @param tenantId 目标租户标识，可为 {@code null}
+     * @return 该租户的超级管理员角色；tenantId 为空或未配置时返回 {@code null}
      */
     public RoleBO findTenantSuperRole(Long tenantId) {
         return tenantId == null
@@ -224,14 +235,16 @@ public final class AuthTenantContextSupport {
     }
 
     /**
-     * 构建或转换 认证 租户 Context Support 相关业务数据，并返回处理结果。
+     * 在旧 ext_info 基础上组装登录后要持久化的新 ext_info：保留原有
+     * 键值，更新最后登录时间与 IP，并写入当前角色与当前租户（为空时
+     * 保留旧值）。返回的映射由调用方序列化后写回用户记录。
      *
-     * @param oldExtInfo 用于完成本次业务处理的 oldExtInfo 参数。
-     * @param currentRole 用于完成本次业务处理的 currentRole 参数。
-     * @param currentTenantId 当前操作涉及的租户标识。
-     * @param now 用于完成本次业务处理的 now 参数。
-     * @param loginIp 用于完成本次业务处理的 loginIp 参数。
-     * @return 返回 认证 租户 Context Support 相关操作生成的结果数据。
+     * @param oldExtInfo 登录前保存的 ext_info JSON 文本，可为 {@code null}
+     * @param currentRole 本次登录确定的当前角色，可为 {@code null}
+     * @param currentTenantId 本次登录确定的当前租户标识，可为 {@code null}
+     * @param now 本次登录时间，不能为 {@code null}
+     * @param loginIp 本次登录 IP
+     * @return 更新后的 ext_info 键值映射
      */
     public Map<String, Object> buildExtInfo(
             String oldExtInfo,
@@ -259,11 +272,14 @@ public final class AuthTenantContextSupport {
     }
 
     /**
-     * 构建或转换 认证 租户 Context Support 相关业务数据，并返回处理结果。
+     * 构建登录响应中的租户上下文列表：取用户在当前租户下的有效分配
+     * （currentTenantId 为空时取全部有效分配），按租户去重，只保留
+     * 租户启用、角色启用且角色属于该租户的条目，角色码取该租户下
+     * 第一条有效分配的角色。
      *
-     * @param assignments 用于完成本次业务处理的 assignments 参数。
-     * @param currentTenantId 当前操作涉及的租户标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param assignments 用户的全部角色分配，可为 {@code null}
+     * @param currentTenantId 当前租户标识，为 {@code null} 时不按租户过滤
+     * @return 租户标识、名称与角色码组成的列表；无有效分配时为空集合
      */
     public List<TenantContextVO> buildSubTenantList(
             List<UserScopeRoleBO> assignments, Long currentTenantId) {
@@ -304,10 +320,11 @@ public final class AuthTenantContextSupport {
     }
 
     /**
-     * 构建或转换 认证 租户 Context Support 相关业务数据，并返回处理结果。
+     * 构建用户可切换的租户列表：取有效分配且角色仍有效的租户去重，
+     * 只保留启用租户；路径名暂以租户名本身填充，不含上级层级。
      *
-     * @param assignments 用于完成本次业务处理的 assignments 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param assignments 用户的全部角色分配，可为 {@code null}
+     * @return 可切换租户列表；无有效分配时为空集合
      */
     public List<TenantInfoVO> buildTenantList(List<UserScopeRoleBO> assignments) {
         if (assignments == null || assignments.isEmpty()) {
@@ -336,11 +353,13 @@ public final class AuthTenantContextSupport {
     }
 
     /**
-     * 构建或转换 认证 租户 Context Support 相关业务数据，并返回处理结果。
+     * 构建超级管理员可见范围内的租户列表：范围根租户的整棵子树
+     * （含根自身）加上返回入口租户，只保留启用租户，路径名为从根
+     * 到该租户的完整层级名。供主租户超管列出可委派切换的租户。
      *
-     * @param scopeRootTenantId 当前操作涉及的租户标识。
-     * @param returnTenantId 当前操作涉及的租户标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param scopeRootTenantId 可见范围的根租户标识，不能为 {@code null}
+     * @param returnTenantId 额外附带的返回入口租户（如主租户），可为 {@code null}
+     * @return 范围内启用租户列表，按租户去重
      */
     public List<TenantInfoVO> buildScopedTenantList(Long scopeRootTenantId, Long returnTenantId) {
         Map<Long, TenantInfoVO> result = new LinkedHashMap<>();
@@ -365,10 +384,11 @@ public final class AuthTenantContextSupport {
     }
 
     /**
-     * 构建或转换 认证 租户 Context Support 相关业务数据，并返回处理结果。
+     * 拼出租户的层级路径名：沿 parentId 逐级上溯到根，名称以
+     * " / " 连接；上溯时做环路保护，父级缺失即停止。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回 认证 租户 Context Support 相关操作生成的结果数据。
+     * @param tenantId 要拼路径的租户标识
+     * @return 形如"根租户 / 子租户"的路径名；租户不存在时返回空串
      */
     public String buildTenantPath(Long tenantId) {
         List<TenantBO> all = tenantRepository.selectAll();
@@ -389,13 +409,15 @@ public final class AuthTenantContextSupport {
     }
 
     /**
-     * 解析或路由 认证 租户 Context Support 相关业务数据，并返回处理结果。
+     * 在指定租户内解析当前角色：候选限于用户在该租户有有效分配、
+     * 角色属于该租户且启用的角色；优先取 roleId 指定的角色，指定
+     * 角色不在候选内或未指定时取候选中的第一个。
      *
-     * @param roleId 用于定位role的标识。
-     * @param roles 用于完成本次业务处理的 roles 参数。
-     * @param assignments 用于完成本次业务处理的 assignments 参数。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回 认证 租户 Context Support 相关操作生成的结果数据。
+     * @param roleId 期望的当前角色标识，可为 {@code null}
+     * @param roles 用户拥有的角色集合
+     * @param assignments 用户的全部角色分配
+     * @param tenantId 当前租户标识
+     * @return 解析出的当前角色；无候选或入参为空时返回 {@code null}
      */
     public RoleBO resolveCurrentRoleForTenant(
             Long roleId, List<RoleBO> roles, List<UserScopeRoleBO> assignments, Long tenantId) {

@@ -13,30 +13,24 @@ import com.shiyu.ai.knowledge.contract.api.KnowledgeRelationPort;
 import org.springframework.stereotype.Component;
 
 /**
- * 根据输入配置创建 Ability Query Node 相关的流程节点或业务组件。
+ * 能力查询节点的创建器：图配置引用 EducationNodeTypes.ABILITY_QUERY 类型时，由它用注入的依赖新建节点实例。
  */
 @Component
 public class AbilityQueryNodeCreator implements NodeCreator {
 
-    /**
-     * knowledgePointService 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 知识点查询端口，透传给新建的能力查询节点。 */
     private final KnowledgePointPort knowledgePointService;
-    /**
-     * knowledgeRelationService 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 知识关系端口，透传给新建的能力查询节点。 */
     private final KnowledgeRelationPort knowledgeRelationService;
-    /**
-     * abilityService 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 能力值服务，透传给新建的能力查询节点。 */
     private final AbilityService abilityService;
 
     /**
-     * 执行 Ability Query Node 相关业务操作，并维护必要的状态和协作关系。
+     * 注入能力查询节点所需的三路查询依赖，每次创建节点时透传。
      *
-     * @param knowledgePointService 用于完成本次业务处理的 knowledgePointService 参数。
-     * @param knowledgeRelationService 用于完成本次业务处理的 knowledgeRelationService 参数。
-     * @param abilityService 用于完成本次业务处理的 abilityService 参数。
+     * @param knowledgePointService 知识点查询端口
+     * @param knowledgeRelationService 知识关系端口
+     * @param abilityService 学生能力值查询服务
      */
     public AbilityQueryNodeCreator(
             KnowledgePointPort knowledgePointService,
@@ -48,9 +42,9 @@ public class AbilityQueryNodeCreator implements NodeCreator {
     }
 
     /**
-     * 查询 Ability Query Node 相关业务数据，并返回处理结果。
+     * 声明本创建器负责的节点类型。
      *
-     * @return 返回 Ability Query Node 相关操作生成的结果数据。
+     * @return EducationNodeTypes.ABILITY_QUERY 类型常量
      */
     @Override
     public NodeType getType() {
@@ -58,10 +52,10 @@ public class AbilityQueryNodeCreator implements NodeCreator {
     }
 
     /**
-     * 创建或保存 Ability Query Node 相关业务数据，并返回处理结果。
+     * 新建 AbilityQueryNode 并套用图配置，覆盖构造时写入的默认节点名与类型。
      *
-     * @param config 用于完成本次业务处理的 config 参数。
-     * @return 返回 Ability Query Node 相关操作生成的结果数据。
+     * @param config 图配置中该节点的配置
+     * @return 已套用图配置的新节点实例
      */
     @Override
     public BaseNode create(NodeConfig config) {

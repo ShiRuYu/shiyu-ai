@@ -11,7 +11,8 @@ import java.io.Serializable;
 import java.util.List;
 
 /**
- * 封装 Assign 用户 Roles 操作所需的请求条件和输入数据。
+ * 批量分配或移除角色的请求体：角色由路径参数指定，本体给出目标用户集合与角色生效的租户作用域。
+ * <p>租户必填，分配只在该租户内生效，不跨租户扩散。
  */
 @Data
 @Schema(description = "分配/移除用户角色请求")
@@ -19,7 +20,7 @@ import java.util.List;
 public class AssignUserRolesRequest implements Serializable {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号。
      */
     @Serial private static final long serialVersionUID = 1L;
 

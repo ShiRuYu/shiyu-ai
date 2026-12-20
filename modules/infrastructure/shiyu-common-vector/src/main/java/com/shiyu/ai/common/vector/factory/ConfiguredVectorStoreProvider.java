@@ -7,6 +7,9 @@ import com.shiyu.ai.common.vector.model.VectorStoreOptions;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Map;
@@ -14,17 +17,17 @@ import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 创建或提供 Configured 向量 Store 相关的业务组件和运行时能力。
+ * 按装配时解析出的固定类型打开各命名空间存储的 provider。
+ *
+ * <p>inmemory 按命名空间缓存并复用同一实例（维度不一致时报错）；jvector/pgvector 每次打开都新建实例，
+ * 前者数据目录取 options 指定值、缺省时在默认目录下按清洗后的命名空间分子目录，
+ * 后者以命名空间隔离表内数据。
  */
 public final class ConfiguredVectorStoreProvider implements VectorStoreProvider {
 
-    /**
-     * defaults 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 维度与数据目录等默认值来源（类型以 {@link #resolvedType} 为准）。 */
     private final VectorStoreProperties defaults;
-    /**
-     * JDBC模板，表示当前对象中的对应属性。
-     */
+    /** pgvector 后端使用的 JdbcTemplate；其他类型可为 null。 */
     private final JdbcTemplate jdbcTemplate;
     /**
      * 装配时解析出的最终生效类型（见 {@code VectorStoreAutoConfiguration}：infrastructure 的
@@ -35,19 +38,19 @@ public final class ConfiguredVectorStoreProvider implements VectorStoreProvider 
     private final Map<String, InMemoryHandle> inMemoryStores = new ConcurrentHashMap<>();
 
     /**
-     * 执行 Configured 向量 Store 相关业务操作，并维护必要的状态和协作关系。
+     * 以 {@code defaults.getType()} 为类型构造 provider（无 JdbcTemplate，pgvector 不可用）。
      *
-     * @param defaults 用于完成本次业务处理的 defaults 参数。
+     * @param defaults 类型、维度与数据目录的默认值。
      */
     public ConfiguredVectorStoreProvider(VectorStoreProperties defaults) {
         this(defaults, null);
     }
 
     /**
-     * 执行 Configured 向量 Store 相关业务操作，并维护必要的状态和协作关系。
+     * 以 {@code defaults.getType()} 为类型构造 provider。
      *
-     * @param defaults 用于完成本次业务处理的 defaults 参数。
-     * @param jdbcTemplate 用于完成本次业务处理的 jdbcTemplate 参数。
+     * @param defaults 类型、维度与数据目录的默认值。
+     * @param jdbcTemplate pgvector 后端使用的 JdbcTemplate，其他类型可传 null。
      */
     public ConfiguredVectorStoreProvider(
             VectorStoreProperties defaults, JdbcTemplate jdbcTemplate) {
@@ -62,7 +65,7 @@ public final class ConfiguredVectorStoreProvider implements VectorStoreProvider 
      * 优先级在 provider 内部又被绕过。
      *
      * @param defaults 维度与数据目录等默认值（类型以 {@code type} 为准，不再读 {@code defaults.getType()}）。
-     * @param jdbcTemplate 用于完成本次业务处理的 jdbcTemplate 参数。
+     * @param jdbcTemplate pgvector 后端使用的 JdbcTemplate，其他类型可传 null。
      * @param type 装配时解析出的最终生效类型。
      */
     public ConfiguredVectorStoreProvider(
@@ -73,9 +76,9 @@ public final class ConfiguredVectorStoreProvider implements VectorStoreProvider 
     }
 
     /**
-     * 执行 Configured 向量 Store 相关业务数据，并返回处理结果。
+     * 返回装配时解析出的最终后端类型。
      *
-     * @return 返回 Configured 向量 Store 相关操作生成的结果数据。
+     * @return 小写类型标识：inmemory、jvector 或 pgvector。
      */
     @Override
     public String type() {
@@ -83,10 +86,10 @@ public final class ConfiguredVectorStoreProvider implements VectorStoreProvider 
     }
 
     /**
-     * 创建或保存 Configured 向量 Store 相关业务数据，并返回处理结果。
+     * 打开指定命名空间的存储：inmemory 复用缓存实例且校验维度一致，jvector/pgvector 每次新建。
      *
-     * @param options 用于完成本次业务处理的 options 参数。
-     * @return 返回 Configured 向量 Store 相关操作生成的结果数据。
+     * @param options 命名空间、维度与数据目录（目录为空时按命名空间推导子目录）。
+     * @return 该命名空间的向量存储。
      */
     @Override
     public VectorStore open(VectorStoreOptions options) {
@@ -115,9 +118,13 @@ public final class ConfiguredVectorStoreProvider implements VectorStoreProvider 
     }
 
     /**
-     * 执行 Configured 向量 Store 相关业务操作，并维护必要的状态和协作关系。
+     * 删除指定命名空间的全部向量：pgvector 清空表内该命名空间数据；
+     * inmemory 移除缓存实例并清空关闭；jvector 删除该命名空间目录下的
+     * {@code hnsw.index} 与 {@code metadata.dat} 两个数据文件（不递归删目录，
+     * 不触碰其他命名空间）。jvector 实例不由本 provider 缓存，调用方须先关闭
+     * 该命名空间的已打开实例，否则其后续 flush 会把数据写回。
      *
-     * @param options 用于完成本次业务处理的 options 参数。
+     * @param options 要删除的命名空间及其维度。
      */
     @Override
     public void drop(VectorStoreOptions options) {
@@ -125,6 +132,17 @@ public final class ConfiguredVectorStoreProvider implements VectorStoreProvider 
             new com.shiyu.ai.common.vector.implementation.PgVectorStore(
                             jdbcTemplate, options.namespace(), options.dimension())
                     .rebuild();
+            return;
+        }
+        if ("jvector".equals(type())) {
+            Path dir = Path.of(resolveDataDir(options));
+            try {
+                Files.deleteIfExists(dir.resolve("hnsw.index"));
+                Files.deleteIfExists(dir.resolve("metadata.dat"));
+            } catch (IOException e) {
+                throw new UncheckedIOException(
+                        "failed to drop jvector namespace " + options.namespace(), e);
+            }
             return;
         }
         InMemoryHandle handle = inMemoryStores.remove(options.namespace());
@@ -135,7 +153,7 @@ public final class ConfiguredVectorStoreProvider implements VectorStoreProvider 
     }
 
     /**
-     * {@code close} 释放或移除当前操作涉及的资源。
+     * 关闭并清空缓存的全部 inmemory 实例；jvector/pgvector 实例不在此管理。
      */
     @Override
     public void close() {
@@ -164,7 +182,7 @@ public final class ConfiguredVectorStoreProvider implements VectorStoreProvider 
     }
 
     /**
-     * 封装 In 记忆 Handle 相关的不可变数据及其字段约束。
+     * 缓存的 inmemory 实例及其维度，用于复用时校验维度一致。
      */
     private record InMemoryHandle(int dimension, VectorStore store) {}
 }

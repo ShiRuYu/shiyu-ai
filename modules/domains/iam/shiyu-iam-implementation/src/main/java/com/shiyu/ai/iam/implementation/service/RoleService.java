@@ -9,26 +9,30 @@ import com.shiyu.ai.kernel.context.TenantId;
 import java.util.List;
 
 /**
- * 提供 角色 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 角色服务：角色查询与增删改，以及角色-菜单、用户-角色两类授权关系的维护。
+ * 跨租户操作仅限平台管理员或父租户超级管理员，且目标须为当前租户后代中的启用租户；
+ * 授权变更后清路由菜单缓存。
  */
 public interface RoleService {
     /**
-     * 执行 角色 相关业务数据，并返回处理结果。
+     * 列出指定租户的全部角色。tenantId 为 null 或不在 actor 可管理范围
+     * （本租户，或平台管理员/父租户超级管理员可见的后代启用租户）时返回空列表。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param status 用于完成本次业务处理的 status 参数。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 操作者上下文，决定可管理的租户范围
+     * @param status 角色状态筛选条件，空表示不按状态过滤
+     * @param tenantId 目标租户，只返回归属该租户的角色
+     * @return 角色列表，范围不合法时为空列表
      */
     List<RoleVO> allRolesView(ActorContext actor, String status, TenantId tenantId);
 
     /**
-     * 查询 角色 相关业务数据，并返回处理结果。
+     * 查询角色详情并填充其已授权的菜单 id 列表（permissions）。
+     * 租户不在 actor 可管理范围、角色不归属该租户、或角色未启用/已删除时返回 null。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回 角色 相关操作生成的结果数据。
+     * @param actor 操作者上下文，决定可管理的租户范围
+     * @param id 角色 id
+     * @param tenantId 角色所属租户
+     * @return 角色详情，不可见或不存在时返回 null
      */
     RoleVO detailView(ActorContext actor, Long id, TenantId tenantId);
 
@@ -54,24 +58,27 @@ public interface RoleService {
     boolean updateRole(ActorContext actor, Long id, RoleRequest request);
 
     /**
-     * 查询 角色 相关业务数据，并返回处理结果。
+     * 分页查询 actor 当前租户的角色并批量填充每行已授权的菜单 id 列表。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param pageNum 用于完成本次业务处理的 pageNum 参数。
-     * @param pageSize 每页返回的数据数量。
-     * @param name 用于定位或筛选目标业务对象的业务值。
-     * @return 返回 角色 相关操作生成的结果数据。
+     * @param actor 操作者上下文，取其当前租户
+     * @param pageNum 页码，从 1 开始
+     * @param pageSize 每页条数
+     * @param name 角色名称筛选条件，空表示不按名称过滤
+     * @return 当前页角色与筛选后总数
      */
     PageData<RoleVO> getRoleList(ActorContext actor, Number pageNum, Number pageSize, String name);
 
     /**
-     * 执行 角色 相关业务数据，并返回处理结果。
+     * 把角色的菜单授权全量替换为给定菜单集合（去重，先删后插，事务内完成），
+     * menuIds 为 null 或空表示清空授权；成功后清全部路由菜单缓存。
+     * 角色不归属 tenantId、租户不在 actor 可管理范围、或任一菜单不在当前租户可见范围时
+     * 返回 false 且不改动原授权。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param menuIds 待处理的业务对象标识集合。
-     * @return 返回本次条件判断是否成立。
+     * @param actor 操作者上下文，决定可管理的租户与菜单范围
+     * @param id 目标角色 id
+     * @param tenantId 角色所属租户
+     * @param menuIds 目标菜单 id 列表
+     * @return 是否替换成功
      */
     boolean replaceRoleMenus(ActorContext actor, Long id, TenantId tenantId, List<Long> menuIds);
 
@@ -86,24 +93,28 @@ public interface RoleService {
     boolean deleteRole(ActorContext actor, Long id);
 
     /**
-     * 删除或移除 角色 相关业务数据，并返回处理结果。
+     * 把指定用户从该角色在 tenantId 下的分配中移除，逐个清其路由菜单缓存；
+     * userIds 为空直接返回 true。角色不归属 tenantId、租户不在 actor 可管理范围、
+     * 或任一用户不在 actor 作用域内时返回 false 且不移除任何人。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param userIds 待处理的业务对象标识集合。
-     * @return 返回本次条件判断是否成立。
+     * @param actor 操作者上下文，决定可管理的租户与用户范围
+     * @param id 目标角色 id
+     * @param tenantId 分配所属租户
+     * @param userIds 待移除的用户 id 列表
+     * @return 是否移除成功
      */
     boolean removeUserRoles(ActorContext actor, Long id, TenantId tenantId, List<Long> userIds);
 
     /**
-     * 更新或设置 角色 相关业务数据，并返回处理结果。
+     * 把该角色在 tenantId 下分配给指定用户，逐个清其路由菜单缓存；
+     * userIds 为空直接返回 true。角色不归属 tenantId、租户不在 actor 可管理范围、
+     * 或任一用户不在 actor 作用域内时返回 false 且不分配任何人。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param userIds 待处理的业务对象标识集合。
-     * @return 返回本次条件判断是否成立。
+     * @param actor 操作者上下文，决定可管理的租户与用户范围
+     * @param id 目标角色 id
+     * @param tenantId 分配所属租户
+     * @param userIds 待分配的用户 id 列表
+     * @return 是否分配成功
      */
     boolean assignUserRoles(ActorContext actor, Long id, TenantId tenantId, List<Long> userIds);
 }

@@ -14,7 +14,7 @@ import java.time.Instant;
 import java.util.Map;
 
 /**
- * 验证 会话 Value Invariant 相关功能、边界条件、异常路径和协作行为。
+ * 验证会话值对象不变量：会话/消息必填字段与集合归一化、提示词估算与脱敏安全。
  */
 class ConversationValueInvariantTest {
     @Test

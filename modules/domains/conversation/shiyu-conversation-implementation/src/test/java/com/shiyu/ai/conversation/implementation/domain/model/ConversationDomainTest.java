@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 验证 会话 Domain 相关功能、边界条件、异常路径和协作行为。
+ * 验证会话领域模型：生成终态不可变、群聊发言者跨转换保留、提示词脱敏与 token 估算、组装保持结构化顺序与尾部预算、跟随活跃叶子而非兄弟顺序。
  */
 class ConversationDomainTest {
     @Test

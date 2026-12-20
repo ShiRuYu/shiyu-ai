@@ -8,25 +8,25 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * 封装 用户 租户 角色 操作所需的请求条件和输入数据。
+ * 一条用户—租户—角色分配项：表示把某角色授予用户且仅在指定租户内生效，租户与角色均必填。
  */
 @Data
 @Schema(description = "用户租户角色分配项")
 public class UserTenantRoleRequest implements Serializable {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /**
-     * 租户标识，表示当前对象中的对应属性。
+     * 角色生效的租户 ID，必填。
      */
     @Schema(description = "租户 ID", requiredMode = Schema.RequiredMode.REQUIRED)
     private Long tenantId;
 
     /**
-     * 角色标识，表示当前对象中的对应属性。
+     * 授予用户的角色 ID，必填，须归属上述租户。
      */
     @Schema(description = "角色 ID", requiredMode = Schema.RequiredMode.REQUIRED)
     private Long roleId;

@@ -30,39 +30,40 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * 提供 知识 文档 关系 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 文档关联实现：维护知识点—文档绑定与文档—文档有向关系，写操作事务内全量替换，两端同空间（文档间关系
+ * 另须同租户）才允许关联，读需 VIEWER、写需 EDITOR。
  */
 @Service
 @RequiredArgsConstructor
 public class KnowledgeDocumentRelationServiceImpl implements KnowledgeDocumentRelationService {
 
     /**
-     * knowledgeRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 知识点仓储，定位知识点及其所属空间。
      */
     private final KnowledgeRepository knowledgeRepository;
     /**
-     * documentRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 文档仓储，定位文档并校验同空间。
      */
     private final KnowledgeDocumentRepository documentRepository;
     /**
-     * relationRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 知识点—文档绑定仓储。
      */
     private final KnowledgeDocRelationRepository relationRepository;
     /**
-     * documentRelationRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 文档—文档关系仓储。
      */
     private final KnowledgeDocumentRelationRepository documentRelationRepository;
     /**
-     * spaceService 属性，保存当前对象中的业务数据或协作依赖。
+     * 空间服务，做 VIEWER/EDITOR 权限校验。
      */
     private final KnowledgeSpaceService spaceService;
 
     /**
-     * 查询 知识 文档 关系 相关业务数据，并返回处理结果。
+     * 定位知识点并校验其空间 VIEWER 权限，逐条取绑定文档，过滤已删除与跨空间文档后转摘要。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param pointId 用于定位point的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param pointId 知识点标识
+     * @return 绑定文档的摘要列表
      */
     @Override
     public List<DocumentSummary> listDocuments(ActorContext actor, Long pointId) {
@@ -83,9 +84,13 @@ public class KnowledgeDocumentRelationServiceImpl implements KnowledgeDocumentRe
     }
 
     /**
-     * 执行 知识 文档 关系 相关业务操作，并维护必要的状态和协作关系。
+     * 事务内全量替换知识点绑定的文档：校验 EDITOR 权限与每篇文档同空间后，删旧绑定并批量插入新绑定；
+     * 空集合仅解绑。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param pointId 知识点标识
+     * @param documentIds 替换后的文档标识集合，空值与重复会被去除，为空表示解绑全部
+     * @param relationType 绑定关系类型编码，为空取 RELATED，未知编码抛业务异常
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -126,11 +131,11 @@ public class KnowledgeDocumentRelationServiceImpl implements KnowledgeDocumentRe
     }
 
     /**
-     * 查询 知识 文档 关系 相关业务数据，并返回处理结果。
+     * 定位文档并校验其空间 VIEWER 权限（未绑空间时跳过），返回其绑定的知识点标识。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param documentId 用于定位document的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param documentId 文档标识，须属于操作者租户
+     * @return 绑定的知识点标识列表
      */
     @Override
     public List<Long> listPointIds(ActorContext actor, Long documentId) {
@@ -148,9 +153,13 @@ public class KnowledgeDocumentRelationServiceImpl implements KnowledgeDocumentRe
     }
 
     /**
-     * 执行 知识 文档 关系 相关业务操作，并维护必要的状态和协作关系。
+     * 事务内全量替换文档绑定的知识点：校验 EDITOR 权限与每个知识点同空间后，删旧绑定并批量插入新绑定
+     * ；空集合仅解绑。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param documentId 文档标识，须属于操作者租户
+     * @param pointIds 替换后的知识点标识集合，空值与重复会被去除，为空表示解绑全部
+     * @param relationType 绑定关系类型编码，为空取 RELATED，未知编码抛业务异常
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -193,10 +202,11 @@ public class KnowledgeDocumentRelationServiceImpl implements KnowledgeDocumentRe
     }
 
     /**
-     * 删除或移除 知识 文档 关系 相关业务操作，并维护必要的状态和协作关系。
+     * 校验 EDITOR 权限后删除文档的知识点绑定，并删除其作为源/目标的全部文档间关系；供文档删除流程在
+     * 同一事务内调用。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param documentId 用于定位document的标识。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param documentId 文档标识，须属于操作者租户
      */
     @Override
     public void removeDocumentRelations(ActorContext actor, Long documentId) {
@@ -212,11 +222,11 @@ public class KnowledgeDocumentRelationServiceImpl implements KnowledgeDocumentRe
     }
 
     /**
-     * 查询 知识 文档 关系 相关业务数据，并返回处理结果。
+     * 校验 VIEWER 权限后列出以该文档为源的文档间关系，逐条补目标标题；文档未绑空间时返回空列表。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param documentId 用于定位document的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param documentId 文档标识，须属于操作者租户
+     * @return 关系视图列表，目标已删除时标题为空
      */
     @Override
     public List<DocumentRelationView> listDocumentRelations(ActorContext actor, Long documentId) {
@@ -234,9 +244,13 @@ public class KnowledgeDocumentRelationServiceImpl implements KnowledgeDocumentRe
     }
 
     /**
-     * 执行 知识 文档 关系 相关业务操作，并维护必要的状态和协作关系。
+     * 事务内全量替换文档间关系：源文档须已绑空间，校验 EDITOR 权限、禁止自关联、目标同租户同空间后整
+     * 体替换；空列表表示清空。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param documentId 文档标识，须属于操作者租户
+     * @param relations 替换后的关系列表，空项与无目标标识项会被过滤；关系类型为空取 RELATED_TO，未知
+     * 编码抛业务异常
      */
     @Override
     @Transactional(rollbackFor = Exception.class)

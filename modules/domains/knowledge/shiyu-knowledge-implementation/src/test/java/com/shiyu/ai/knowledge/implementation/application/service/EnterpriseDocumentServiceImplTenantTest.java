@@ -57,7 +57,7 @@ import java.io.IOException;
 import java.util.List;
 
 /**
- * 验证 Enterprise 文档 Service Impl 租户 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖企业文档的租户与空间权限边界、存储文件幂等登记、生命周期流转与回滚、发布绑定校验及索引重建任务入队。
  */
 class EnterpriseDocumentServiceImplTenantTest {
 

@@ -11,7 +11,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 /**
- * 定义 Async 基础设施或应用能力的配置项及装配规则。
+ * 启用 {@code @Async}（类代理）与 {@code @Scheduled}，并提供异步线程池与未捕获异常处理器。
  */
 @Slf4j
 @EnableAsync(proxyTargetClass = true)

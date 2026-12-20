@@ -28,7 +28,7 @@ import java.util.Map;
 import javax.sql.DataSource;
 
 /**
- * 验证 Jdbc 会话 Repository 相关功能、边界条件、异常路径和协作行为。
+ * 验证会话 JDBC 仓储：updatedAt 并列时按 ID 分页排序、租户范围会话与消息持久化、无会话租户的消息被拒。
  */
 class JdbcConversationRepositoryTest {
     @BeforeEach
@@ -162,6 +162,28 @@ class JdbcConversationRepositoryTest {
                 "hello",
                 repository.findMessage("m1", new TenantId(7), 8).orElseThrow().textContent());
         assertEquals(1, repository.listMessages("c1", new TenantId(7), 8, 5000).size());
+    }
+
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void messageQueriesExcludeSoftDeletedConversations() throws Exception {
+        JdbcConversationRepository repository =
+                new JdbcConversationRepository(mock(DataSource.class));
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        Field field = JdbcConversationRepository.class.getDeclaredField("jdbc");
+        field.setAccessible(true);
+        field.set(repository, jdbc);
+        when(jdbc.query(anyString(), any(RowMapper.class), any(Object[].class)))
+                .thenReturn(List.of());
+
+        repository.findMessage("m1", new TenantId(7), 8);
+        repository.listMessages("c1", new TenantId(7), 8, 100);
+
+        var sql = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(jdbc, times(2)).query(sql.capture(), any(RowMapper.class), any(Object[].class));
+        assertTrue(
+                sql.getAllValues().stream()
+                        .allMatch(value -> value.contains("c.STATUS<>'DELETED'")));
     }
 
     @Test

@@ -17,7 +17,7 @@ public enum RelationType {
     BELONG("属于");
 
     /**
-     * label 属性，保存当前对象中的业务数据或协作依赖。
+     * 关系类型的中文展示名。
      */
     private final String label;
 

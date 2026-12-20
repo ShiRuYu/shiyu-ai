@@ -30,7 +30,8 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * 处理 知识 关系 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 知识点之间有向关系的维护端点：列出某点的入/出关系、新增一条关系、按类型删除一条关系。
+ * 读取要求 knowledge:list，增删要求 knowledge:relation；服务层另按空间角色 VIEWER/EDITOR 校验。
  */
 @RestController
 @RequestMapping("/api/knowledge")
@@ -39,15 +40,16 @@ import java.util.List;
 public class KnowledgeRelationController {
 
     /**
-     * 服务，表示当前对象中的对应属性。
+     * 知识关系的查询、新增（含防环校验）与删除服务。
      */
     private final KnowledgeRelationService service;
 
     /**
-     * 查询 知识 关系 相关业务数据，并返回处理结果。
+     * 列出与知识点相连的全部关系（含以其为源与为目标的，去重）；需其所在空间 VIEWER。
      *
-     * @param relations 用于完成本次业务处理的 relations 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param pointId 知识点 ID
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 关系视图列表，无关系时为空列表
      */
     @SaCheckPermission("knowledge:list")
     @GetMapping("/points/{pointId}/relations")
@@ -62,10 +64,13 @@ public class KnowledgeRelationController {
     }
 
     /**
-     * 创建或保存 知识 关系 相关业务数据，并返回处理结果。
+     * 新增一条知识点关系：请求体 sourceId 须与路径 pointId 一致，两点须同空间且不得自指，
+     * 前置关系还须不形成循环依赖；权重缺省 1.0。
      *
-     * @param relations 用于完成本次业务处理的 relations 参数。
-     * @return 返回 知识 关系 相关操作生成的结果数据。
+     * @param pointId 源知识点 ID
+     * @param request 源/目标知识点 ID、关系类型与可选权重
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 空结果，成功即表示操作完成
      */
     @PostMapping("/points/{pointId}/relations")
     @SaCheckPermission("knowledge:relation")
@@ -90,10 +95,13 @@ public class KnowledgeRelationController {
     }
 
     /**
-     * 删除或移除 知识 关系 相关业务数据，并返回处理结果。
+     * 删除源到目标的指定类型关系，并同步移除图谱边；需源知识点所在空间 EDITOR。
      *
-     * @param targetId 用于定位target的标识。
-     * @return 返回 知识 关系 相关操作生成的结果数据。
+     * @param pointId 源知识点 ID
+     * @param targetId 目标知识点 ID
+     * @param type 关系类型（PRE/NEXT/INCLUDE/RELATED/SIMILAR/BELONG）
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 空结果，成功即表示操作完成
      */
     @DeleteMapping("/points/{pointId}/relations/{targetId}")
     @SaCheckPermission("knowledge:relation")
@@ -111,7 +119,7 @@ public class KnowledgeRelationController {
     }
 
     /**
-     * 封装 关系 相关的不可变数据及其字段约束。
+     * 新增知识关系的请求：sourceId 须与路径 pointId 一致，targetId 为目标知识点，type 为关系类型，weight 可选。
      */
     public record RelationRequest(
             @NotNull Long sourceId,

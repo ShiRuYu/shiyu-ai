@@ -19,7 +19,7 @@ import com.shiyu.ai.kernel.context.TenantScope;
 import java.util.List;
 
 /**
- * 验证 平台 用量 Access Impl 相关功能、边界条件、异常路径和协作行为。
+ * 验证平台用量访问须同时通过默认租户身份、角色指派与专用权限复核，拒绝未验证超管、子租户与委托身份及记录缺失。
  */
 class PlatformUsageAccessImplTest {
 

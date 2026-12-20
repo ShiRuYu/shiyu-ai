@@ -7,19 +7,15 @@ import com.shiyu.ai.common.foundation.utils.StringUtils;
 import java.lang.reflect.Method;
 
 /**
- * 提供 Reflect 相关的通用辅助操作，供业务和基础设施复用。
+ * 反射工具：在 Hutool ReflectUtil 之上支持按属性路径（a.b.c）链式调用 getter/setter。
  */
 @SuppressWarnings("rawtypes")
 public class ReflectUtils extends ReflectUtil {
 
-    /**
-     * SETTER_PREFIX 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** setter 方法名前缀。 */
     private static final String SETTER_PREFIX = "set";
 
-    /**
-     * GETTER_PREFIX 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** getter 方法名前缀。 */
     private static final String GETTER_PREFIX = "get";
 
     /** 调用Getter方法. 支持多级，如：对象名.对象名.方法 */

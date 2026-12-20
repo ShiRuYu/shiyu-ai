@@ -15,9 +15,9 @@ import com.shiyu.ai.education.implementation.agent.node.creator.ReviewScheduleNo
 import com.shiyu.ai.education.implementation.agent.node.creator.ScoreAnalysisNodeCreator;
 import com.shiyu.ai.education.implementation.agent.node.creator.TeachNodeCreator;
 import com.shiyu.ai.education.implementation.application.AbilityService;
-import com.shiyu.ai.education.implementation.application.ReviewService;
 import com.shiyu.ai.education.implementation.application.TrustedScoreAnalysisService;
 import com.shiyu.ai.education.implementation.domain.ReviewScheduler;
+import com.shiyu.ai.education.implementation.domain.port.repository.AbilityRepository;
 import com.shiyu.ai.education.implementation.domain.port.repository.QuestionRepository;
 import com.shiyu.ai.education.implementation.domain.port.repository.ReviewTaskRepository;
 import com.shiyu.ai.knowledge.contract.api.KnowledgePathPort;
@@ -28,7 +28,7 @@ import com.shiyu.ai.model.contract.api.ChatEngine;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 教育 Node Creator 相关功能、边界条件、异常路径和协作行为。
+ * 验证教育节点创建器按各自配置创建全部教育节点。
  */
 class EducationNodeCreatorTest {
     private static final NodeConfig CONFIG = NodeConfig.builder().nodeId("education-node").build();
@@ -40,7 +40,6 @@ class EducationNodeCreatorTest {
         KnowledgePointPort points = mock(KnowledgePointPort.class);
         KnowledgeRelationPort relations = mock(KnowledgeRelationPort.class);
         KnowledgePathPort paths = mock(KnowledgePathPort.class);
-        ReviewService review = mock(ReviewService.class);
         ReviewScheduler scheduler = mock(ReviewScheduler.class);
         ReviewTaskRepository tasks = mock(ReviewTaskRepository.class);
 
@@ -49,9 +48,11 @@ class EducationNodeCreatorTest {
         assertCreated(
                 new PracticeNodeCreator(chat, mock(QuestionRepository.class)),
                 EducationNodeTypes.EDUCATION_PRACTICE);
-        assertCreated(new PrereqCheckNodeCreator(relations, paths), EducationNodeTypes.PREREQ_CHECK);
         assertCreated(
-                new ReviewScheduleNodeCreator(scheduler, review, tasks), EducationNodeTypes.REVIEW_SCHEDULE);
+                new PrereqCheckNodeCreator(relations, paths, mock(AbilityRepository.class)),
+                EducationNodeTypes.PREREQ_CHECK);
+        assertCreated(
+                new ReviewScheduleNodeCreator(scheduler, tasks), EducationNodeTypes.REVIEW_SCHEDULE);
         assertCreated(new ScoreAnalysisNodeCreator(mock(TrustedScoreAnalysisService.class)),
                 EducationNodeTypes.SCORE_ANALYSIS);
         assertCreated(new TeachNodeCreator(chat), EducationNodeTypes.EDUCATION_TEACH);

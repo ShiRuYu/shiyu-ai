@@ -12,16 +12,17 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 
 /**
- * 解析或编解码 Pdf 文档 相关的外部内容和领域数据。
+ * PDF 文档解析器（格式标识 {@code pdf}）：用 PDFBox 按版面位置顺序抽取文本，
+ * 标题优先取文档信息中的 Title，否则取首个非空行（截断至 100 字），元数据记录页数。
  */
 @Slf4j
 @Component
 public class PdfDocumentParser implements DocumentParser {
 
     /**
-     * 查询 Pdf 文档 相关业务数据，并返回处理结果。
+     * 返回本解析器注册的格式标识。
      *
-     * @return 返回 Pdf 文档 相关操作生成的结果数据。
+     * @return 固定为 {@code "pdf"}
      */
     @Override
     public String getSupportedFormat() {
@@ -29,10 +30,13 @@ public class PdfDocumentParser implements DocumentParser {
     }
 
     /**
-     * 执行 Pdf 文档 相关业务数据，并返回处理结果。
+     * 解析以字符串承载的 PDF 内容：不以 {@code %PDF} 开头时不做抽取，原样作为正文返回；
+     * 以 {@code %PDF} 开头时按 UTF-8 转字节后交 PDFBox 抽取（按位置排序），标题取文档信息
+     * Title 或首个非空行（截断至 100 字），元数据为 {@code pages=<页数>}。编码转换失败时
+     * 原样返回输入；PDFBox 解析失败时返回空正文且元数据为 {@code error: 文档解析失败}。
      *
-     * @param content 用于完成本次业务处理的 content 参数。
-     * @return 返回 Pdf 文档 相关操作生成的结果数据。
+     * @param content PDF 内容字符串，可为 {@code null} 或空白（此时三段皆空）
+     * @return 标题、抽取正文与页数元数据组成的解析结果
      */
     @Override
     public ParseResult parse(String content) {

@@ -11,7 +11,9 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 /**
- * 定义 Rag Enhancement 基础设施或应用能力的配置项及装配规则。
+ * RAG 增强节点配置：选择摘要合并、重排序或阈值过滤策略，
+ * 并控制是否输出上下文、保留文档数、上下文长度上限与过滤阈值。
+ * 节点执行时输入参数可覆盖其中的策略、窗口、长度、阈值与 addContext。
  */
 @Data
 @SuperBuilder

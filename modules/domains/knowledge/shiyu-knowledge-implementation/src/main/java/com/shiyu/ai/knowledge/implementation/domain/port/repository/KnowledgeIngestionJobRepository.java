@@ -9,6 +9,7 @@ import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeDocumentVersi
 import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeIngestionJobBO;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -30,6 +31,17 @@ public interface KnowledgeIngestionJobRepository {
     /** 分页查询租户下的摄取任务，可按空间与状态过滤。 */
     PageData<KnowledgeIngestionJobBO> pageJobsByTenant(
             TenantId tenantId, int pageNum, int pageSize, Long spaceId, IngestionJobStatus status);
+
+    /**
+     * 分页查询租户下限定空间集合内的摄取任务，可按状态过滤；总条数为集合过滤后的计数。
+     * spaceIds 为 null 时不限定，空集合时返回空页。
+     */
+    PageData<KnowledgeIngestionJobBO> pageJobsByVisibleSpaces(
+            TenantId tenantId,
+            int pageNum,
+            int pageSize,
+            Collection<Long> spaceIds,
+            IngestionJobStatus status);
 
     /** 跨租户轮询待处理的摄取任务，供 Worker 领取。 */
     List<KnowledgeIngestionJobBO> pollPendingJobs(int limit);

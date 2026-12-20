@@ -21,7 +21,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 验证 Intent Service Impl 相关功能、边界条件、异常路径和协作行为。
+ * 验证 IntentServiceImpl 槽位意图识别与模型请求构建，拒绝不支持/低置信/非法响应并映射模型失败。
  */
 class IntentServiceImplTest {
     private final ChatEngine chat = mock(ChatEngine.class);

@@ -3,7 +3,11 @@ package com.shiyu.ai.common.thread.api;
 import java.util.concurrent.ExecutorService;
 
 /**
- * 创建或提供 Executor 相关的业务组件和运行时能力。
+ * 线程池执行器工厂：按 {@link PoolType} 与池名创建新的 {@link ExecutorService}。
+ *
+ * <p>每次调用都新建一个执行器、不做缓存，复用与关闭由调用方负责（通常经
+ * {@link ThreadPoolManager} 统一托管）。不同实现对同一类型的落点不同：平台线程、
+ * 虚拟线程，或按类型分流；不支持的类型应显式抛异常而非静默降级。
  */
 public interface ExecutorFactory {
 

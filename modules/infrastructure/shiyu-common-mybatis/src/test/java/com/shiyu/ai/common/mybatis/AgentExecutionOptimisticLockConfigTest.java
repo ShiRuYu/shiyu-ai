@@ -9,7 +9,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
 /**
- * 验证 智能体 Execution Optimistic Lock Config 相关功能、边界条件、异常路径和协作行为。
+ * 验证全局乐观锁版本列不遮蔽 Agent 执行自身的 version 字段。
  */
 class AgentExecutionOptimisticLockConfigTest {
 

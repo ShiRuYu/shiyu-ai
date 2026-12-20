@@ -32,20 +32,23 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * 定义 认证 Authentication 相关用例的输入、授权和业务结果。
+ * 账号认证用例：用户名密码登录、注册、短信验证码登录。三种入口在凭证
+ * 校验通过后统一走 completeLogin 解析当前租户与角色、把登录上下文持久化
+ * 到用户 ext_info，并踢掉旧会话签发新 Token。邮箱明确未验证（FALSE）的
+ * 账号在建上下文前被拒绝；注册须同时通过图形验证码与邮箱验证码。
  */
 @Slf4j
 public final class AuthAuthenticationUseCase {
     /**
-     * 用户仓储，表示当前对象中的对应属性。
+     * 用户仓储，查用户及其角色绑定。
      */
     private final UserRepository userRepository;
     /**
-     * userScopeRoleRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 用户-角色范围关系仓储，查用户在各租户/范围下的角色绑定。
      */
     private final UserScopeRoleRepository userScopeRoleRepository;
     /**
-     * 租户角色仓储，表示当前对象中的对应属性。
+     * 租户-角色关系仓储，查租户内可用角色。
      */
     private final TenantRoleRepository tenantRoleRepository;
     /**
@@ -59,7 +62,7 @@ public final class AuthAuthenticationUseCase {
      */
     private final VerificationCodeService verificationCodeService;
     /**
-     * contextSupport 属性，保存当前对象中的业务数据或协作依赖。
+     * 租户上下文支持：登录态租户/角色上下文的组装、切换与 session 缓存清理。
      */
     private final AuthTenantContextSupport contextSupport;
     /** 登录签发与 session 上下文清理的会话入口。 */
@@ -94,13 +97,16 @@ public final class AuthAuthenticationUseCase {
     }
 
     /**
-     * 执行 认证 Authentication 相关业务数据，并返回处理结果。
+     * 用户名密码登录：按用户名查账号，校验账号启用状态与密码后转入
+     * completeLogin 建租户/角色上下文并签发 Token。用户不存在、已停用、
+     * 密码错误或发生异常时统一返回 {@code null}，不向调用方区分原因；
+     * 邮箱未验证则原样抛出 EmailNotVerifiedException。
      *
-     * @param username 用于完成本次业务处理的 username 参数。
-     * @param password 用于完成本次业务处理的 password 参数。
-     * @param roleId 用于定位role的标识。
-     * @param loginIp 用于完成本次业务处理的 loginIp 参数。
-     * @return 返回 认证 Authentication 相关操作生成的结果数据。
+     * @param username 登录用户名
+     * @param password 明文密码，与库中编码后的密码比对
+     * @param roleId 期望切换到的当前角色标识，可为 {@code null}（自动选当前租户下的有效角色）
+     * @param loginIp 本次登录 IP，写入 ext_info 的最后登录信息；为空时记为 unknown
+     * @return 登录响应（Token、当前/主租户、角色码与可切换租户列表）；登录失败返回 {@code null}
      */
     public LoginResponseVO login(String username, String password, Long roleId, String loginIp) {
         log.info("用户登录开始, usernamePresent={}", username != null);
@@ -139,7 +145,7 @@ public final class AuthAuthenticationUseCase {
      * @param roleId roleId 参数。
      * @param loginIp loginIp 参数。
      *
-     * @return 处理结果。
+     * @return 登录响应，含 token 与当前租户/角色上下文
      */
     public LoginResponseVO completeLogin(UserBO user, Long roleId, String loginIp) {
         try {
@@ -324,13 +330,13 @@ public final class AuthAuthenticationUseCase {
      * 道未接通时直接抛错，绝不静默放行；弱密码直接拒绝，不消耗一次性
      * 的邮箱验证码。
      *
-     * @param username 用于完成本次业务处理的 username 参数。
-     * @param password 用于完成本次业务处理的 password 参数。
-     * @param email 用于完成本次业务处理的 email 参数。
+     * @param username 注册用户名，不能为空且不能与已有账号重复
+     * @param password 明文密码，须先通过强度校验，编码后入库
+     * @param email 注册邮箱，不能为空，邮箱验证码发往该地址
      * @param captchaKey 图形验证码 key。
      * @param captchaCode 用户输入的图形验证码。
      * @param emailCode 发到注册邮箱的 6 位验证码。
-     * @return 返回 认证 Authentication 相关操作生成的结果数据。
+     * @return 建号并分配默认租户普通用户角色后自动登录的响应
      */
     public LoginResponseVO register(
             String username,
@@ -382,10 +388,10 @@ public final class AuthAuthenticationUseCase {
      * 冒充登录，还会永久占用该手机号的用户名）。图形验证码只在签发短信
      * 验证码时校验，不在这里重复校验（code 参数本身就是短信验证码）。
      *
-     * @param phone 用于完成本次业务处理的 phone 参数。
+     * @param phone 已注册手机号，按用户名查找账号；未注册直接拒绝，不自动建号
      * @param code 发到该手机号的 6 位短信验证码。
      * @param captchaKey 保留参数（兼容旧调用），本次流程不再使用。
-     * @return 返回 认证 Authentication 相关操作生成的结果数据。
+     * @return 登录响应（Token、当前/主租户、角色码与可切换租户列表）
      */
     public LoginResponseVO codeLogin(String phone, String code, String captchaKey) {
         log.info("验证码登录: phonePresent={}", phone != null);

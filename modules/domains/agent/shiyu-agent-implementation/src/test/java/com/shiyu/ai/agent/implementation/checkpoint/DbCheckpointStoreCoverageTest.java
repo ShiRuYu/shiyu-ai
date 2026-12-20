@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 验证 Db Checkpoint Store Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 验证 DbCheckpointStore 按租户存取、列举与删除检查点，并拒绝空租户或跨租户写入。
  */
 class DbCheckpointStoreCoverageTest {
     @Test

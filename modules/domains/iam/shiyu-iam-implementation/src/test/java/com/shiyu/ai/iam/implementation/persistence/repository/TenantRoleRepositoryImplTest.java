@@ -20,7 +20,7 @@ import org.mockito.MockedStatic;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * 验证 租户 角色 Repository Impl 相关功能、边界条件、异常路径和协作行为。
+ * 验证在父租户已绑定时仍可显式读取子租户角色，缺参数或缺租户超管角色时拒绝，并覆盖租户角色查询映射。
  */
 class TenantRoleRepositoryImplTest {
 

@@ -3,25 +3,26 @@ package com.shiyu.ai.kernel.error;
 import java.util.Objects;
 
 /**
- * 表示 Domain 相关的领域事件或异常信息。
+ * 领域业务异常基类：携带稳定、机器可读的 code（非空非空白）供上层映射响应，
+ * message 为可读说明；未受检异常，业务层直接抛出。
  */
 public class DomainException extends RuntimeException {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号。
      */
     private static final long serialVersionUID = 1L;
 
     /**
-     * 编码，表示当前对象中的对应属性。
+     * 稳定错误码，构造时校验非空非空白。
      */
     private final String code;
 
     /**
-     * 执行 Domain 相关业务操作，并维护必要的状态和协作关系。
+     * 以错误码与说明构造领域异常。
      *
-     * @param code 用于定位或筛选目标业务对象的业务值。
-     * @param message 本次流程携带的事件或业务数据。
+     * @param code 机器可读错误码，非空非空白
+     * @param message 面向调用方的错误说明
      */
     public DomainException(String code, String message) {
         super(message);
@@ -29,11 +30,11 @@ public class DomainException extends RuntimeException {
     }
 
     /**
-     * 执行 Domain 相关业务操作，并维护必要的状态和协作关系。
+     * 以错误码与说明构造领域异常，并保留底层 cause 供排查。
      *
-     * @param code 用于定位或筛选目标业务对象的业务值。
-     * @param message 本次流程携带的事件或业务数据。
-     * @param cause 用于完成本次业务处理的 cause 参数。
+     * @param code 机器可读错误码，非空非空白
+     * @param message 面向调用方的错误说明
+     * @param cause 触发本异常的底层异常
      */
     public DomainException(String code, String message, Throwable cause) {
         super(message, cause);
@@ -41,9 +42,9 @@ public class DomainException extends RuntimeException {
     }
 
     /**
-     * 执行 Domain 相关业务数据，并返回处理结果。
+     * 返回构造时校验过的稳定错误码。
      *
-     * @return 返回 Domain 相关操作生成的结果数据。
+     * @return 机器可读错误码
      */
     public final String code() {
         return code;

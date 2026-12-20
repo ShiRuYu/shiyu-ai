@@ -28,7 +28,7 @@ import java.util.stream.Collectors;
 import com.shiyu.ai.agent.contract.node.NodeFields.FieldKey;
 
 /**
- * 处理 Execution 相关的 Web 请求，并将请求转换为应用服务调用。
+ * Agent 执行接口（/api/agent/executions）：同步/流式执行与暂停、恢复、取消、状态与历史查询。各端点需 agent:execute 权限，执行归属由当前登录主体的租户限定；失败统一返回脱敏提示，不透传内部异常信息。
  */
 @Slf4j
 @Tag(name = "Execution", description = "Agent Execution")
@@ -37,14 +37,14 @@ import com.shiyu.ai.agent.contract.node.NodeFields.FieldKey;
 public class ExecutionController {
 
     /**
-     * agentRuntime 属性，保存当前对象中的业务数据或协作依赖。
+     * Agent 运行时入口（执行、流式执行与生命周期控制）。
      */
     private final AgentRuntime agentRuntime;
 
     /**
-     * 执行 Execution 相关业务操作，并维护必要的状态和协作关系。
+     * 创建 Agent 执行入口。
      *
-     * @param agentRuntime 用于完成本次业务处理的 agentRuntime 参数。
+     * @param agentRuntime Agent 运行时入口。
      */
     public ExecutionController(AgentRuntime agentRuntime) {
         this.agentRuntime = agentRuntime;
@@ -52,12 +52,11 @@ public class ExecutionController {
 
 
     /**
-     * {@code execute} 执行当前模块定义的业务流程。
+     * 同步执行 Agent 并等待完成：入参中强制写入 agentId、新生成的会话标识与当前主体上下文，覆盖同名键。需 agent:execute 权限。
      *
-     * @param agentId 参数值，用于执行当前操作。
-     * @param input 参数值，用于执行当前操作。
-     *
-     * @return 返回当前操作产生的结果。
+     * @param agentId Agent 业务标识。
+     * @param input 执行入参，可为空。
+     * @return 含 executionId、status、output、durationMs 的结果；失败时返回脱敏失败提示。
      */
     @Operation(summary = "Execute Agent")
     @SaCheckPermission("agent:execute")
@@ -92,12 +91,11 @@ public class ExecutionController {
     }
 
     /**
-     * {@code executeStream} 执行当前模块定义的业务流程。
+     * 流式执行 Agent（SSE）：入参注入规则同同步执行，每帧包装为统一结果。需 agent:execute 权限。
      *
-     * @param agentId 参数值，用于执行当前操作。
-     * @param input 参数值，用于执行当前操作。
-     *
-     * @return 返回当前操作产生的结果。
+     * @param agentId Agent 业务标识。
+     * @param input 执行入参，可为空。
+     * @return 事件流，每帧含 executionId 与原始输出数据；出错时以一帧失败结果收尾。
      */
     @Operation(summary = "Execute Agent Stream")
     @SaCheckPermission("agent:execute")
@@ -133,9 +131,10 @@ public class ExecutionController {
     }
 
     /**
-     * 执行 Execution 相关业务操作，并维护必要的状态和协作关系。
+     * 暂停运行中的执行（协作式停在节点边界并保存检查点）。需 agent:execute 权限。
      *
-     * @param Execution 用于完成本次业务处理的 Execution 参数。
+     * @param executionId 执行标识。
+     * @return 暂停结果；失败时返回脱敏失败提示。
      */
     @Operation(summary = "Pause Execution")
     @SaCheckPermission("agent:execute")
@@ -150,9 +149,10 @@ public class ExecutionController {
     }
 
     /**
-     * 执行 Execution 相关业务操作，并维护必要的状态和协作关系。
+     * 恢复已暂停的执行并等待其推进到下一状态。需 agent:execute 权限。
      *
-     * @param Execution 用于完成本次业务处理的 Execution 参数。
+     * @param executionId 执行标识。
+     * @return 含 executionId、status、output、durationMs 的结果；失败时返回脱敏失败提示。
      */
     @Operation(summary = "Resume Execution")
     @SaCheckPermission("agent:execute")
@@ -172,9 +172,10 @@ public class ExecutionController {
     }
 
     /**
-     * 执行 Execution 相关业务操作，并维护必要的状态和协作关系。
+     * 取消执行并中断运行中节点。需 agent:execute 权限。
      *
-     * @param Execution 用于完成本次业务处理的 Execution 参数。
+     * @param executionId 执行标识。
+     * @return 取消结果；失败时返回脱敏失败提示。
      */
     @Operation(summary = "Cancel Execution")
     @SaCheckPermission("agent:execute")
@@ -189,9 +190,10 @@ public class ExecutionController {
     }
 
     /**
-     * 执行 Execution 相关业务操作，并维护必要的状态和协作关系。
+     * 查询执行当前状态。需 agent:execute 权限。
      *
-     * @param Status 用于完成本次业务处理的 Status 参数。
+     * @param executionId 执行标识。
+     * @return 含 executionId 与 status 的映射；记录不存在时返回 NOT_FOUND。
      */
     @Operation(summary = "Get Execution Status")
     @SaCheckPermission("agent:execute")
@@ -205,9 +207,10 @@ public class ExecutionController {
     }
 
     /**
-     * 执行 Execution 相关业务操作，并维护必要的状态和协作关系。
+     * 查询执行详情：含 Agent、版本、入参、输出与起止时间；失败原因只回脱敏文案。需 agent:execute 权限。
      *
-     * @param Details 用于完成本次业务处理的 Details 参数。
+     * @param executionId 执行标识。
+     * @return 执行详情映射；记录不存在时返回 NOT_FOUND。
      */
     @Operation(summary = "Get Execution Details")
     @SaCheckPermission("agent:execute")
@@ -232,12 +235,11 @@ public class ExecutionController {
     }
 
     /**
-     * {@code getHistory} 查询并返回当前操作所需的数据。
+     * 查询某 Agent 最近的执行历史摘要。需 agent:execute 权限。
      *
-     * @param agentId 参数值，用于执行当前操作。
-     * @param limit 参数值，用于执行当前操作。
-     *
-     * @return 返回当前操作产生的结果。
+     * @param agentId Agent 业务标识。
+     * @param limit 返回条数，默认 20，实际钳制在 1~100。
+     * @return 历史摘要列表，含状态、耗时、开始时间与脱敏错误文案。
      */
     @Operation(summary = "Get Execution History")
     @SaCheckPermission("agent:execute")

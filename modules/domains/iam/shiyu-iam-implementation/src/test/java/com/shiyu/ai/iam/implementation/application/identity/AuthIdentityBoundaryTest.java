@@ -65,7 +65,7 @@ class AuthIdentityBoundaryTest {
         when(tenantRoles.selectRoleById(31L)).thenReturn(role);
         when(users.update(user)).thenReturn(false);
 
-        assertFalse(identity.switchCurrentTenant(11L, new TenantId(8L)));
+        assertFalse(identity.switchCurrentTenant(actor(11L), new TenantId(8L)));
         verify(users).update(user);
         verifyNoInteractions(menus);
     }
@@ -150,10 +150,10 @@ class AuthIdentityBoundaryTest {
         when(tenantRoles.selectTenantById(new TenantId(8L))).thenReturn(target);
         when(tenantRoles.selectRoleById(31L)).thenReturn(role);
 
-        assertFalse(identity.switchCurrentTenant(11L, new TenantId(8L)));
+        assertFalse(identity.switchCurrentTenant(actor(11L), new TenantId(8L)));
         role.setTenantId(8L);
         role.setStatus(0);
-        assertFalse(identity.switchCurrentTenant(11L, new TenantId(8L)));
+        assertFalse(identity.switchCurrentTenant(actor(11L), new TenantId(8L)));
         verify(users, never()).update(any());
     }
 
@@ -196,10 +196,10 @@ class AuthIdentityBoundaryTest {
         when(tenantRoles.selectRoleById(29L)).thenReturn(liveRole);
         when(users.selectRolesByUserId(11L)).thenReturn(List.of(role));
 
-        assertFalse(identity.switchCurrentRole(11L, 30L));
+        assertFalse(identity.switchCurrentRole(actor(11L), 30L));
         role.setStatus(1);
         role.setDelFlag(1);
-        assertFalse(identity.switchCurrentRole(11L, 30L));
+        assertFalse(identity.switchCurrentRole(actor(11L), 30L));
         verify(users, never()).update(any());
     }
 
@@ -238,7 +238,7 @@ class AuthIdentityBoundaryTest {
         when(tenants.selectDescendantIds(new TenantId(7L))).thenReturn(List.of(7L, 8L));
         when(users.update(user)).thenReturn(true);
 
-        assertFalse(identity.switchCurrentTenant(11L, new TenantId(8L)));
+        assertFalse(identity.switchCurrentTenant(actor(11L), new TenantId(8L)));
         RoleBO foreignSuper = new RoleBO();
         foreignSuper.setId(31L);
         foreignSuper.setTenantId(99L);
@@ -246,7 +246,7 @@ class AuthIdentityBoundaryTest {
         foreignSuper.setStatus(1);
         foreignSuper.setDelFlag(0);
         when(tenantRoles.selectTenantSuperRole(new TenantId(8L))).thenReturn(foreignSuper);
-        assertFalse(identity.switchCurrentTenant(11L, new TenantId(8L)));
+        assertFalse(identity.switchCurrentTenant(actor(11L), new TenantId(8L)));
         verify(users, never()).update(any());
     }
 
@@ -289,7 +289,7 @@ class AuthIdentityBoundaryTest {
         when(tenantRoles.selectRoleById(29L)).thenReturn(liveRole);
         when(users.selectRolesByUserId(11L)).thenReturn(List.of(foreignRole));
 
-        assertFalse(identity.switchCurrentRole(11L, 30L));
+        assertFalse(identity.switchCurrentRole(actor(11L), 30L));
         verify(users, never()).update(any());
     }
 
@@ -306,5 +306,27 @@ class AuthIdentityBoundaryTest {
 
         assertTrue(identity.getUserTenants(actor, 20L).isEmpty());
         verifyNoInteractions(users, assignments, tenantRoles, tenants);
+    }
+
+    @Test
+    void switchRejectsActorMismatchingSessionUser() {
+        SaTokenHelper helper = mock(SaTokenHelper.class);
+        when(helper.currentLoginUserIdOrNull()).thenReturn(99L);
+        UserRepository users = mock(UserRepository.class);
+        AuthIdentityUseCase identity = new AuthIdentityUseCase(
+                users, mock(UserScopeRoleRepository.class), mock(TenantRoleRepository.class),
+                mock(TenantRepository.class), mock(MenuService.class),
+                new AuthTenantContextSupport(
+                        mock(TenantRepository.class), mock(TenantRoleRepository.class)),
+                helper);
+        assertFalse(identity.switchCurrentRole(actor(11L), 30L));
+        assertFalse(identity.switchCurrentTenant(actor(11L), new TenantId(8L)));
+        assertFalse(identity.switchCurrentRole(null, 30L));
+        verifyNoInteractions(users);
+    }
+
+    /** 构造指定用户的操作主体（租户取 10，切换逻辑以 ext_info/分配为准）。 */
+    private static ActorContext actor(long userId) {
+        return new ActorContext(new TenantId(10L), new UserId(userId), false);
     }
 }

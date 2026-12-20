@@ -15,14 +15,18 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 负责 课程 的持久化查询、保存和删除，并维护数据访问边界。
+ * 课程的仓储实现，读写 edu_course 并在 CourseBO/CourseDO 间转换。
+ * 按 id 查询额外要求 del_flag=0；目录分页 selectCatalogPage 只返回 status=1 且未删除的课程，
+ * subjectCode/grade 非空时才追加过滤，按 id 倒序分页；普通分页与按学科/年级/全量查询
+ * 只限定 tenant_id。更新与删除以 tenant_id + id 为条件。
+ * 写入统一经 EducationWriteGuard 校验影响行数，零行即抛 IllegalStateException。
  */
 @Component
 public class CourseRepositoryImpl
         implements com.shiyu.ai.education.implementation.domain.port.repository.CourseRepository {
 
     /**
-     * 课程映射器，表示当前对象中的对应属性。
+     * edu_course 表的数据访问 Mapper。
      */
     @Resource private CourseMapper courseMapper;
 

@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 封装 智能体 Detail 操作向调用方返回的传输数据。
+ * Agent 详情响应：在基本信息之外附带全部版本列表与当前版本入参定义，供管理界面编辑页使用。
  */
 @Data
 @Builder
@@ -19,32 +19,32 @@ import java.util.Map;
 public class AgentDetailVO {
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * Agent 定义主键 ID。
      */
     private Long id;
 
     /**
-     * agentId 属性，保存当前对象中的业务数据或协作依赖。
+     * Agent 业务标识，执行与版本接口以此定位。
      */
     private String agentId;
 
     /**
-     * 名称，表示当前对象中的对应属性。
+     * Agent 展示名称。
      */
     private String name;
 
     /**
-     * 描述，表示当前对象中的对应属性。
+     * Agent 用途说明。
      */
     private String description;
 
     /**
-     * currentVersion 属性，保存当前对象中的业务数据或协作依赖。
+     * 当前激活版本号，执行时加载该版本；未激活过版本时为空。
      */
     private String currentVersion;
 
     /**
-     * 状态，表示当前对象中的对应属性。
+     * 启停状态：1 表示启用，其他值视为停用。
      */
     private Integer status;
 
@@ -52,17 +52,17 @@ public class AgentDetailVO {
     private Map<String, Object> extInfo;
 
     /**
-     * versions 属性，保存当前对象中的业务数据或协作依赖。
+     * 该 Agent 的全部版本摘要列表。
      */
     private List<AgentVersionVO> versions;
 
     /**
-     * createTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 创建时间。
      */
     private LocalDateTime createTime;
 
     /**
-     * updateTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 最近修改时间。
      */
     private LocalDateTime updateTime;
 }

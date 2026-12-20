@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * 处理 Timezone 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 时区端点，前缀 {@code /api/iam/timezone}：提供可选时区列表，并查询、设置当前登录用户的时区；未标注权限码，查询与设置以当前登录上下文识别用户。
  */
 @RestController
 @RequestMapping("/api/iam/timezone")
@@ -28,9 +28,9 @@ public class TimezoneController {
     private final TimezoneService service;
 
     /**
-     * 查询 Timezone 相关业务操作，并维护必要的状态和协作关系。
+     * GET {@code /options}：列出可选时区，供设置界面下拉选择。
      *
-     * @param options 用于完成本次业务处理的 options 参数。
+     * @return 时区选项列表，每项含展示标签与时区值
      */
     @GetMapping("/options")
     public Result<List<TimezoneOptionVO>> getTimezoneOptions() {
@@ -38,9 +38,9 @@ public class TimezoneController {
     }
 
     /**
-     * 查询 Timezone 相关业务操作，并维护必要的状态和协作关系。
+     * GET {@code /current}：查询当前登录用户已设置的时区。
      *
-     * @param current 用于完成本次业务处理的 current 参数。
+     * @return 当前用户的时区标识字符串
      */
     @GetMapping("/current")
     public Result<String> getTimezone() {
@@ -48,9 +48,10 @@ public class TimezoneController {
     }
 
     /**
-     * 执行 Timezone 相关业务操作，并维护必要的状态和协作关系。
+     * POST {@code /set}：设置当前登录用户的时区。
      *
-     * @param set 用于完成本次业务处理的 set 参数。
+     * @param request 含待设置的时区标识 {@code timezone}
+     * @return 成功返回空数据；设置未生效时返回失败
      */
     @PostMapping("/set")
     public Result<Void> setTimezone(@Valid @RequestBody SetTimezoneRequest request) {

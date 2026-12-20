@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * 处理 Menu 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 菜单管理端点，前缀 {@code /api/iam/menus}：当前用户可见的路由菜单、系统菜单列表与分页、菜单根节点/子节点/权限树/全量树查询，以及菜单的新增、修改与删除。
  */
 @Slf4j
 @Tag(name = "Menu", description = "Menu")
@@ -32,23 +32,23 @@ import java.util.List;
 public class MenuController {
 
     /**
-     * menuService 属性，保存当前对象中的业务数据或协作依赖。
+     * 菜单服务，构建用户可见菜单树。
      */
     private final MenuService menuService;
 
     /**
-     * 执行 Menu 相关业务操作，并维护必要的状态和协作关系。
+     * 注入菜单服务，承接路由菜单拼装、菜单树查询与菜单增删改。
      *
-     * @param menuService 用于完成本次业务处理的 menuService 参数。
+     * @param menuService 菜单查询与增删改服务
      */
     public MenuController(MenuService menuService) {
         this.menuService = menuService;
     }
 
     /**
-     * 执行 Menu 相关业务操作，并维护必要的状态和协作关系。
+     * GET {@code /all}：返回当前登录用户可见的全部路由菜单，供前端生成路由；未标注权限码，以当前登录上下文为准。
      *
-     * @param Menus 用于完成本次业务处理的 Menus 参数。
+     * @return 路由菜单列表；查询异常时返回失败
      */
     @Operation(summary = "Get All Menus")
     @GetMapping("/all")
@@ -64,9 +64,9 @@ public class MenuController {
     }
 
     /**
-     * 执行 Menu 相关业务操作，并维护必要的状态和协作关系。
+     * GET {@code /list}：返回系统全部菜单组成的树，供菜单管理界面展示（需 {@code system:menu:list} 权限）。
      *
-     * @param List 用于完成本次业务处理的 List 参数。
+     * @return 菜单树列表
      */
     @Operation(summary = "Get System Menu List")
     @SaCheckPermission("system:menu:list")
@@ -76,9 +76,10 @@ public class MenuController {
     }
 
     /**
-     * 执行 Menu 相关业务操作，并维护必要的状态和协作关系。
+     * GET {@code /api/iam/menus}：分页查询菜单（需 {@code system:menu:list} 权限）。
      *
-     * @param Page 分页页码，从 1 开始。
+     * @param request 分页参数及名称、编码、类型、状态过滤条件
+     * @return 菜单分页数据
      */
     @Operation(summary = "Get System Menu Page")
     @SaCheckPermission("system:menu:list")
@@ -96,9 +97,9 @@ public class MenuController {
     }
 
     /**
-     * 执行 Menu 相关业务操作，并维护必要的状态和协作关系。
+     * GET {@code /roots}：列出菜单树的根节点（需 {@code system:menu:list} 权限）。
      *
-     * @param Roots 用于完成本次业务处理的 Roots 参数。
+     * @return 根菜单路由列表
      */
     @Operation(summary = "Get Menu Roots")
     @SaCheckPermission("system:menu:list")
@@ -108,9 +109,10 @@ public class MenuController {
     }
 
     /**
-     * 执行 Menu 相关业务操作，并维护必要的状态和协作关系。
+     * GET {@code /children}：列出指定父菜单下的子菜单（需 {@code system:menu:list} 权限）。
      *
-     * @param Children 用于完成本次业务处理的 Children 参数。
+     * @param parentId 父菜单 id
+     * @return 子菜单路由列表
      */
     @Operation(summary = "Get Menu Children")
     @SaCheckPermission("system:menu:list")
@@ -121,9 +123,9 @@ public class MenuController {
     }
 
     /**
-     * 执行 Menu 相关业务操作，并维护必要的状态和协作关系。
+     * GET {@code /permissions}：返回当前用户当前角色授权范围内的菜单权限树（需 {@code system:menu:list} 权限）；全量勾选树走 {@code /tree}。
      *
-     * @param Tree 用于完成本次业务处理的 Tree 参数。
+     * @return 菜单权限树路由列表
      */
     @Operation(summary = "Get Menu Permissions Tree")
     @SaCheckPermission("system:menu:list")
@@ -133,9 +135,9 @@ public class MenuController {
     }
 
     /**
-     * 执行 Menu 相关业务操作，并维护必要的状态和协作关系。
+     * GET {@code /tree}：返回全部菜单组成的路由树（需 {@code system:menu:list} 权限）。
      *
-     * @param Tree 用于完成本次业务处理的 Tree 参数。
+     * @return 全量菜单路由树
      */
     @Operation(summary = "Get All Tree")
     @SaCheckPermission("system:menu:list")
@@ -145,9 +147,10 @@ public class MenuController {
     }
 
     /**
-     * 执行 Menu 相关业务操作，并维护必要的状态和协作关系。
+     * DELETE {@code /{id}}：删除指定菜单（需 {@code system:menu:delete} 权限）。
      *
-     * @param Menu 用于完成本次业务处理的 Menu 参数。
+     * @param id 待删除的菜单 id
+     * @return 成功返回空数据；删除未生效时返回失败
      */
     @Operation(summary = "Delete Menu")
     @SaCheckPermission("system:menu:delete")
@@ -159,9 +162,10 @@ public class MenuController {
     }
 
     /**
-     * 执行 Menu 相关业务操作，并维护必要的状态和协作关系。
+     * POST {@code /api/iam/menus}：新建菜单（需 {@code system:menu:create} 权限）。
      *
-     * @param Menu 用于完成本次业务处理的 Menu 参数。
+     * @param request 菜单内容，含名称、编码、类型、父菜单、路径、组件、图标、是否显示、状态与排序
+     * @return 成功返回空数据；创建未生效时返回失败
      */
     @Operation(summary = "Create Menu")
     @SaCheckPermission("system:menu:create")
@@ -173,9 +177,11 @@ public class MenuController {
     }
 
     /**
-     * 执行 Menu 相关业务操作，并维护必要的状态和协作关系。
+     * PUT {@code /{id}}：修改已有菜单（需 {@code system:menu:update} 权限）。
      *
-     * @param Menu 用于完成本次业务处理的 Menu 参数。
+     * @param id 待修改的菜单 id
+     * @param request 修改内容，含名称、编码、类型、父菜单、路径、组件、图标、是否显示、状态与排序
+     * @return 成功返回空数据；修改未生效时返回失败
      */
     @Operation(summary = "Update Menu")
     @SaCheckPermission("system:menu:update")
@@ -190,8 +196,8 @@ public class MenuController {
     /**
      * {@code isMenuNameExists} 校验当前操作的输入或状态是否满足约束。
      *
-     * @param name 参数值，用于执行当前操作。
-     * @param id 参数值，用于执行当前操作。
+     * @param name 名称
+     * @param id 标识
      *
      * @return 返回当前操作产生的结果。
      */
@@ -207,8 +213,8 @@ public class MenuController {
     /**
      * {@code isMenuPathExists} 校验当前操作的输入或状态是否满足约束。
      *
-     * @param path 参数值，用于执行当前操作。
-     * @param id 参数值，用于执行当前操作。
+     * @param path 路径
+     * @param id 标识
      *
      * @return 返回当前操作产生的结果。
      */

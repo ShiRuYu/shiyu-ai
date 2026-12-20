@@ -15,7 +15,7 @@ import org.springframework.web.socket.WebSocketSession;
 import java.io.IOException;
 
 /**
- * 验证 用量 Web Socket Handler 相关功能、边界条件、异常路径和协作行为。
+ * 验证用量 WebSocket 处理器：连接跟踪、只向打开会话广播、传输或发送失败的会话被移除。
  */
 class UsageWebSocketHandlerTest {
 

@@ -20,7 +20,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 
 /**
- * 提供 Sa Token Dao Impl 所属基础设施的适配、存储或运行支持。
+ * SaToken 的 Dao 实现：不使用 Redis，把登录 token、账号 session 与 token-session
+ * 序列化后存入对应用户 extInfo 的 JSON（tokens/sessions/tokenSessions 三个分区，各条目带 expireTime），
+ * 经 SaTokenUserRepository 读写并以乐观更新防并发覆盖；对象类数据仅放本地 Caffeine 缓存（30 秒过期），
+ * 过期条目在读取与每次写入时顺带清理。key 须带 Authorization:login: 前缀体系，非 token/session 前缀的读写直接忽略。
  */
 @Component
 public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
@@ -29,24 +32,24 @@ public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
             org.slf4j.LoggerFactory.getLogger(SaTokenDaoImpl.class);
 
     /**
-     * KEY_PREFIX 属性，保存当前对象中的业务数据或协作依赖。
+     * Sa-Token 数据在仓储中的键前缀，隔离其他业务键。
      */
     private static final String KEY_PREFIX = "Authorization:login:";
     /**
-     * TOKEN_PREFIX 属性，保存当前对象中的业务数据或协作依赖。
+     * token 到登录标识映射的键前缀。
      */
     private static final String TOKEN_PREFIX = KEY_PREFIX + "token:";
     /**
-     * SESSION_PREFIX 属性，保存当前对象中的业务数据或协作依赖。
+     * 账号 session 数据的键前缀。
      */
     private static final String SESSION_PREFIX = KEY_PREFIX + "session:";
     /**
-     * TOKEN_SESSION_PREFIX 属性，保存当前对象中的业务数据或协作依赖。
+     * token session 数据的键前缀。
      */
     private static final String TOKEN_SESSION_PREFIX = KEY_PREFIX + "token-session:";
 
     /**
-     * saTokenUserRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * Sa-Token 持久化仓储，存 token/session 键值。
      */
     private final SaTokenUserRepository saTokenUserRepository;
 
@@ -60,9 +63,9 @@ public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
             Executors.newSingleThreadScheduledExecutor();
 
     /**
-     * 执行 Sa Token Dao Impl 相关业务操作，并维护必要的状态和协作关系。
+     * 注入用户仓储：token/session 的持久化读写都经它落到用户 extInfo。
      *
-     * @param saTokenUserRepository 用于完成本次业务处理的 saTokenUserRepository 参数。
+     * @param saTokenUserRepository 按 ID 读用户、乐观更新 extInfo、按 token 反查用户的仓储。
      */
     public SaTokenDaoImpl(SaTokenUserRepository saTokenUserRepository) {
         this.saTokenUserRepository = saTokenUserRepository;
@@ -79,7 +82,7 @@ public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
     }
 
     /**
-     * 执行 Sa Token Dao Impl 相关业务操作，并维护必要的状态和协作关系。
+     * 启动定时任务：每 30 分钟清理一次本地 Caffeine 缓存的过期条目，清理失败不影响登录主流程。
      */
     @PostConstruct
     public void init() {
@@ -100,10 +103,11 @@ public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
     // ==================== String 存储 (Token→loginId) ====================
 
     /**
-     * 查询 Sa Token Dao Impl 相关业务数据，并返回处理结果。
+     * 按 token key 查登录 ID：仅处理 token 前缀的 key，经 token 反查归属用户后读其 extInfo 的 tokens 分区，
+     * 条目已过期则删除该条目并返回 null。
      *
-     * @param key 用于定位或筛选目标业务对象的业务值。
-     * @return 返回 Sa Token Dao Impl 相关操作生成的结果数据。
+     * @param key 形如 Authorization:login:token:<token值> 的 key。
+     * @return 该 token 对应的 loginId（用户 ID 字符串）；key 非 token 前缀、token 不存在或已过期时为 null。
      */
     @Override
     public String get(String key) {
@@ -134,11 +138,11 @@ public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
     }
 
     /**
-     * 更新或设置 Sa Token Dao Impl 相关业务操作，并维护必要的状态和协作关系。
+     * 写入 token→loginId 映射到归属用户 extInfo 的 tokens 分区；非 token 前缀的 key 直接忽略。
      *
-     * @param key 用于定位或筛选目标业务对象的业务值。
-     * @param value 用于完成本次业务处理的 value 参数。
-     * @param timeout 用于完成本次业务处理的 timeout 参数。
+     * @param key 形如 Authorization:login:token:<token值> 的 key。
+     * @param value loginId（用户 ID 字符串），同时用于定位归属用户。
+     * @param timeout 有效期（秒）；小于等于 0 表示永不过期。
      */
     @Override
     public void set(String key, String value, long timeout) {
@@ -161,10 +165,10 @@ public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
     }
 
     /**
-     * 更新或设置 Sa Token Dao Impl 相关业务操作，并维护必要的状态和协作关系。
+     * 更新已有 token 条目的 loginId，保留原过期时间；token 条目不存在时不新建。
      *
-     * @param key 用于定位或筛选目标业务对象的业务值。
-     * @param value 用于完成本次业务处理的 value 参数。
+     * @param key 形如 Authorization:login:token:<token值> 的 key。
+     * @param value 新的 loginId（用户 ID 字符串）；token 反查不到用户时以此定位归属用户。
      */
     @Override
     public void update(String key, String value) {
@@ -192,9 +196,10 @@ public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
     }
 
     /**
-     * 删除或移除 Sa Token Dao Impl 相关业务操作，并维护必要的状态和协作关系。
+     * 删除 token 及其 token-session：同时移除归属用户 extInfo 中 tokens 与 tokenSessions 分区的对应条目，
+     * 并失效本地缓存；非 token 前缀的 key 直接忽略。
      *
-     * @param key 用于定位或筛选目标业务对象的业务值。
+     * @param key 形如 Authorization:login:token:<token值> 的 key。
      */
     @Override
     public void delete(String key) {
@@ -215,10 +220,10 @@ public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
     }
 
     /**
-     * 查询 Sa Token Dao Impl 相关业务数据，并返回处理结果。
+     * 查 token 的剩余有效期。
      *
-     * @param key 用于定位或筛选目标业务对象的业务值。
-     * @return 返回 Sa Token Dao Impl 相关操作生成的结果数据。
+     * @param key 形如 Authorization:login:token:<token值> 的 key。
+     * @return 剩余秒数；永不过期返回 NEVER_EXPIRE，token 不存在或已过期返回 NOT_VALUE_EXPIRE。
      */
     @Override
     public long getTimeout(String key) {
@@ -240,10 +245,10 @@ public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
     }
 
     /**
-     * 更新或设置 Sa Token Dao Impl 相关业务操作，并维护必要的状态和协作关系。
+     * 重置 token 条目的过期时间，loginId 不变；token 条目不存在时不新建。
      *
-     * @param key 用于定位或筛选目标业务对象的业务值。
-     * @param timeout 用于完成本次业务处理的 timeout 参数。
+     * @param key 形如 Authorization:login:token:<token值> 的 key。
+     * @param timeout 新的有效期（秒）；小于等于 0 表示永不过期。
      */
     @Override
     public void updateTimeout(String key, long timeout) {
@@ -268,10 +273,10 @@ public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
     // ==================== Object 存储（仅内存 Caffeine） ====================
 
     /**
-     * 查询 Sa Token Dao Impl 相关业务数据，并返回处理结果。
+     * 从本地 Caffeine 缓存读对象类数据（不落库，进程重启即失）。
      *
-     * @param key 用于定位或筛选目标业务对象的业务值。
-     * @return 返回 Sa Token Dao Impl 相关操作生成的结果数据。
+     * @param key 对象缓存 key。
+     * @return 缓存的对象；未命中或已过期（写入 30 秒后）为 null。
      */
     @Override
     public Object getObject(String key) {
@@ -279,11 +284,11 @@ public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
     }
 
     /**
-     * 查询 Sa Token Dao Impl 相关业务数据，并返回处理结果。
+     * 从本地 Caffeine 缓存读对象并按类型校验。
      *
-     * @param key 用于定位或筛选目标业务对象的业务值。
-     * @param classType 用于完成本次业务处理的 classType 参数。
-     * @return 返回 Sa Token Dao Impl 相关操作生成的结果数据。
+     * @param key 对象缓存 key。
+     * @param classType 期望的对象类型。
+     * @return 类型匹配的缓存对象；未命中、已过期或类型不符时为 null。
      */
     @Override
     public <T> T getObject(String key, Class<T> classType) {
@@ -295,11 +300,11 @@ public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
     }
 
     /**
-     * 更新或设置 Sa Token Dao Impl 相关业务操作，并维护必要的状态和协作关系。
+     * 把对象写入本地 Caffeine 缓存；timeout 不单独生效，统一按缓存的 30 秒写入过期。
      *
-     * @param key 用于定位或筛选目标业务对象的业务值。
-     * @param object 用于完成本次业务处理的 object 参数。
-     * @param timeout 用于完成本次业务处理的 timeout 参数。
+     * @param key 对象缓存 key。
+     * @param object 待缓存对象。
+     * @param timeout SaToken 传入的有效期（秒），本实现忽略。
      */
     @Override
     public void setObject(String key, Object object, long timeout) {
@@ -307,10 +312,10 @@ public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
     }
 
     /**
-     * 更新或设置 Sa Token Dao Impl 相关业务操作，并维护必要的状态和协作关系。
+     * 覆盖本地 Caffeine 缓存中的对象（与 setObject 相同，均为直接 put）。
      *
-     * @param key 用于定位或筛选目标业务对象的业务值。
-     * @param object 用于完成本次业务处理的 object 参数。
+     * @param key 对象缓存 key。
+     * @param object 新的对象值。
      */
     @Override
     public void updateObject(String key, Object object) {
@@ -318,9 +323,9 @@ public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
     }
 
     /**
-     * 删除或移除 Sa Token Dao Impl 相关业务操作，并维护必要的状态和协作关系。
+     * 失效本地 Caffeine 缓存中该 key 的对象。
      *
-     * @param key 用于定位或筛选目标业务对象的业务值。
+     * @param key 对象缓存 key。
      */
     @Override
     public void deleteObject(String key) {
@@ -328,10 +333,10 @@ public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
     }
 
     /**
-     * 查询 Sa Token Dao Impl 相关业务数据，并返回处理结果。
+     * 对象类数据只在本地缓存中、不记录独立过期时间，恒返回 NOT_VALUE_EXPIRE。
      *
-     * @param key 用于定位或筛选目标业务对象的业务值。
-     * @return 返回 Sa Token Dao Impl 相关操作生成的结果数据。
+     * @param key 对象缓存 key。
+     * @return 恒为 NOT_VALUE_EXPIRE。
      */
     @Override
     public long getObjectTimeout(String key) {
@@ -339,10 +344,10 @@ public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
     }
 
     /**
-     * 更新或设置 Sa Token Dao Impl 相关业务操作，并维护必要的状态和协作关系。
+     * 对象类数据无独立过期时间可调，本方法为空实现。
      *
-     * @param key 用于定位或筛选目标业务对象的业务值。
-     * @param timeout 用于完成本次业务处理的 timeout 参数。
+     * @param key 对象缓存 key。
+     * @param timeout SaToken 传入的有效期（秒），本实现忽略。
      */
     @Override
     public void updateObjectTimeout(String key, long timeout) {}
@@ -350,10 +355,11 @@ public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
     // ==================== Session 存储 ====================
 
     /**
-     * 查询 Sa Token Dao Impl 相关业务数据，并返回处理结果。
+     * 读 session：账号 session 按 loginId、token-session 按 token 反查归属用户，
+     * 再从其 extInfo 的 sessions/tokenSessions 分区取 JSON 反序列化；条目已过期则删除并返回 null。
      *
-     * @param sessionId 用于定位session的标识。
-     * @return 返回 Sa Token Dao Impl 相关操作生成的结果数据。
+     * @param sessionId 形如 Authorization:login:session:<loginId> 或 Authorization:login:token-session:<token值>。
+     * @return 反序列化出的 SaSession；归属用户或条目不存在、已过期时为 null。
      */
     @Override
     public SaSession getSession(String sessionId) {
@@ -389,10 +395,10 @@ public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
     }
 
     /**
-     * 更新或设置 Sa Token Dao Impl 相关业务操作，并维护必要的状态和协作关系。
+     * 把 session 序列化为 JSON 存入归属用户 extInfo 的 sessions/tokenSessions 分区，并放入本地缓存。
      *
-     * @param session 用于完成本次业务处理的 session 参数。
-     * @param timeout 用于完成本次业务处理的 timeout 参数。
+     * @param session 待持久化的 SaSession，其 ID 决定归属用户与分区。
+     * @param timeout 有效期（秒）；小于等于 0 表示永不过期。
      */
     @Override
     public void setSession(SaSession session, long timeout) {
@@ -417,9 +423,9 @@ public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
     }
 
     /**
-     * 更新或设置 Sa Token Dao Impl 相关业务操作，并维护必要的状态和协作关系。
+     * 更新已有 session 条目的 JSON 内容，保留原过期时间；条目不存在时不新建并失效本地缓存。
      *
-     * @param session 用于完成本次业务处理的 session 参数。
+     * @param session 内容已变更的 SaSession，其 ID 决定归属用户与分区。
      */
     @Override
     public void updateSession(SaSession session) {
@@ -447,9 +453,9 @@ public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
     }
 
     /**
-     * 删除或移除 Sa Token Dao Impl 相关业务操作，并维护必要的状态和协作关系。
+     * 删除 session：移除归属用户 extInfo 对应分区的条目并失效本地缓存。
      *
-     * @param sessionId 用于定位session的标识。
+     * @param sessionId 形如 Authorization:login:session:<loginId> 或 Authorization:login:token-session:<token值>。
      */
     @Override
     public void deleteSession(String sessionId) {
@@ -467,10 +473,10 @@ public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
     }
 
     /**
-     * 查询 Sa Token Dao Impl 相关业务数据，并返回处理结果。
+     * 查 session 的剩余有效期。
      *
-     * @param sessionId 用于定位session的标识。
-     * @return 返回 Sa Token Dao Impl 相关操作生成的结果数据。
+     * @param sessionId 形如 Authorization:login:session:<loginId> 或 Authorization:login:token-session:<token值>。
+     * @return 剩余秒数；永不过期返回 NEVER_EXPIRE，session 不存在或已过期返回 NOT_VALUE_EXPIRE。
      */
     @Override
     public long getSessionTimeout(String sessionId) {
@@ -493,10 +499,10 @@ public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
     }
 
     /**
-     * 更新或设置 Sa Token Dao Impl 相关业务操作，并维护必要的状态和协作关系。
+     * 重置 session 条目的过期时间，JSON 内容不变；条目不存在时不新建。
      *
-     * @param sessionId 用于定位session的标识。
-     * @param timeout 用于完成本次业务处理的 timeout 参数。
+     * @param sessionId 形如 Authorization:login:session:<loginId> 或 Authorization:login:token-session:<token值>。
+     * @param timeout 新的有效期（秒）；小于等于 0 表示永不过期。
      */
     @Override
     public void updateSessionTimeout(String sessionId, long timeout) {
@@ -521,14 +527,14 @@ public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
     // ==================== 搜索 ====================
 
     /**
-     * 查询 Sa Token Dao Impl 相关业务数据，并返回处理结果。
+     * 按前缀/关键字搜索 key：token 与 session 分散存于各用户 extInfo、无全局索引，本实现不支持搜索，恒返回空列表。
      *
-     * @param prefix 用于完成本次业务处理的 prefix 参数。
-     * @param keyword 用于完成本次业务处理的 keyword 参数。
-     * @param start 用于完成本次业务处理的 start 参数。
-     * @param size 每页返回的数据数量。
-     * @param sortType 用于完成本次业务处理的 sortType 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param prefix key 前缀，本实现忽略。
+     * @param keyword 搜索关键字，本实现忽略。
+     * @param start 起始下标，本实现忽略。
+     * @param size 返回条数上限，本实现忽略。
+     * @param sortType 排序方式，本实现忽略。
+     * @return 恒为空列表。
      */
     @Override
     public List<String> searchData(
@@ -670,7 +676,7 @@ public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
     }
 
     /**
-     * 执行 Sa Token Dao Impl 相关业务操作，并维护必要的状态和协作关系。
+     * 容器销毁时关闭定时清理线程池：先 shutdownNow 并等待至多 5 秒，未能正常关闭则再次强制关闭并恢复中断标记。
      */
     @PreDestroy
     public void destroy() {

@@ -1,7 +1,9 @@
 package com.shiyu.ai.memory.contract.model;
 
 /**
- * 定义 记忆 Query Intent 可用的枚举值及其业务语义。
+ * 查询意图，决定检索时各关系图的权重：与意图同名的图加权（1.35），其余图
+ * 降权（0.85），HYBRID 时四图等权（1.0）。SEMANTIC 看语义相似、TEMPORAL 看
+ * 时间先后、CAUSAL 看因果、ENTITY 看同主体/实体关联。
  */
 public enum MemoryQueryIntent {
     SEMANTIC,
@@ -11,10 +13,12 @@ public enum MemoryQueryIntent {
     HYBRID;
 
     /**
-     * 执行 记忆 Query Intent 相关业务数据，并返回处理结果。
+     * 按关键词从查询文本推断意图，优先级为因果 &gt; 时间 &gt; 实体，中英文关键词
+     * 均匹配；无命中（含 null、空文本）返回 SEMANTIC，永不返回 HYBRID，
+     * HYBRID 只能由调用方显式指定。
      *
-     * @param text 用于完成本次业务处理的 text 参数。
-     * @return 返回 记忆 Query Intent 相关操作生成的结果数据。
+     * @param text 查询文本，可为 null
+     * @return 推断出的查询意图
      */
     public static MemoryQueryIntent infer(String text) {
         String value = text == null ? "" : text.toLowerCase(java.util.Locale.ROOT);

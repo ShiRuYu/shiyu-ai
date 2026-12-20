@@ -19,7 +19,7 @@ import com.shiyu.ai.kernel.context.UserId;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 Ability Service Impl 相关功能、边界条件、异常路径和协作行为。
+ * 验证 AbilityServiceImpl 缺失能力返回空值且要求 actor、映射持久化能力值、新建插入并更新全部 Bloom 维度。
  */
 class AbilityServiceImplTest {
 

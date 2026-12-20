@@ -14,19 +14,18 @@ import lombok.extern.slf4j.Slf4j;
 import java.util.*;
 
 /**
- * 执行 记忆 Retrieval 相关流程节点的输入处理和状态转移。
+ * 长期记忆检索节点：按查询在语义、时间、因果、实体四类图上检索当前用户的
+ * 记忆路径（最大深度 2、token 预算 2000，topK 作为最大节点数），把命中记忆的 id、内容、分数、来源与关系
+ * 写入输出，并拼出供下游提示词直接使用的记忆上下文文本。tenantId/userId
+ * 缺失或 userId 非正时返回失败；异常收敛为失败输出，不向上抛。
  */
 @Setter
 @Getter
 @Slf4j
 public class MemoryRetrievalNode extends BaseNode {
-    /**
-     * 配置，表示当前对象中的对应属性。
-     */
+    /** 节点配置，主要是默认返回条数 topK。 */
     private MemoryRetrievalConfig config;
-    /**
-     * memoryService 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 记忆查询端口，执行时用它按查询检索记忆路径。 */
     private final MemoryQueryPort memoryService;
 
     private MemoryRetrievalNode(MemoryRetrievalConfig config, MemoryQueryPort service) {
@@ -37,32 +36,28 @@ public class MemoryRetrievalNode extends BaseNode {
     }
 
     /**
-     * 构建或转换 记忆 Retrieval 相关业务数据，并返回处理结果。
+     * 创建节点构建器。
      *
-     * @return 返回 记忆 Retrieval 相关操作生成的结果数据。
+     * @return 新的 Builder，须设置 memoryService 后才能 build
      */
     public static Builder builder() {
         return new Builder();
     }
 
     /**
-     * 构建 Builder 相关的对象、流程或运行时配置。
+     * MemoryRetrievalNode 构建器：收集配置与记忆查询端口，{@link #build()} 时校验端口非空。
      */
     public static class Builder {
-        /**
-         * 配置，表示当前对象中的对应属性。
-         */
+        /** 待注入的节点配置，可为 null（构造节点时补默认配置）。 */
         private MemoryRetrievalConfig config;
-        /**
-         * memoryService 属性，保存当前对象中的业务数据或协作依赖。
-         */
+        /** 待注入的记忆查询端口，构建时必填。 */
         private MemoryQueryPort memoryService;
 
         /**
-         * 执行 Builder 相关业务数据，并返回处理结果。
+         * 设置节点配置。
          *
-         * @param c 用于完成本次业务处理的 c 参数。
-         * @return 返回 Builder 相关操作生成的结果数据。
+         * @param c 含默认 topK 等配置；为 null 时节点用默认配置
+         * @return 本构建器，便于链式调用
          */
         public Builder config(MemoryRetrievalConfig c) {
             config = c;
@@ -70,10 +65,10 @@ public class MemoryRetrievalNode extends BaseNode {
         }
 
         /**
-         * 执行 Builder 相关业务数据，并返回处理结果。
+         * 设置记忆查询端口。
          *
-         * @param s 用于完成本次业务处理的 s 参数。
-         * @return 返回 Builder 相关操作生成的结果数据。
+         * @param s 按查询检索记忆路径的端口，必填
+         * @return 本构建器，便于链式调用
          */
         public Builder memoryService(MemoryQueryPort s) {
             memoryService = s;
@@ -81,9 +76,9 @@ public class MemoryRetrievalNode extends BaseNode {
         }
 
         /**
-         * 构建或转换 Builder 相关业务数据，并返回处理结果。
+         * 构建节点；memoryService 未设置时抛 {@link IllegalStateException}。
          *
-         * @return 返回 Builder 相关操作生成的结果数据。
+         * @return 新建的 MemoryRetrievalNode
          */
         public MemoryRetrievalNode build() {
             if (memoryService == null)
@@ -93,10 +88,13 @@ public class MemoryRetrievalNode extends BaseNode {
     }
 
     /**
-     * 执行 记忆 Retrieval 相关业务数据，并返回处理结果。
+     * 按查询检索当前用户的长期记忆：先校验 tenantId/userId，topK 取输入值、
+     * 缺省用配置值（配置也未设时 5）；在语义/时间/因果/实体四类图上检索后，
+     * 输出记忆列表（id、content、score、sourceType、sourceId、relations）、
+     * 条数，以及各条内容以换行拼接的记忆上下文。异常收敛为失败输出，不向上抛。
      *
-     * @param input 用于完成本次业务处理的 input 参数。
-     * @return 返回 记忆 Retrieval 相关操作生成的结果数据。
+     * @param input 节点输入，含 query、tenantId、userId 与可选 topK
+     * @return 成功时含 MEMORIES、MEMORY_COUNT 与 MEMORY_CONTEXT 的输出
      */
     @Override
     protected NodeOutput doExecute(NodeInput input) {
@@ -160,9 +158,10 @@ public class MemoryRetrievalNode extends BaseNode {
     }
 
     /**
-     * 查询 记忆 Retrieval 相关业务数据，并返回处理结果。
+     * 声明本节点需要的输入：上游传入的 tenantId、userId，API 必填的 query，
+     * 以及配置项 topK。
      *
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @return 输入参数声明列表，供图校验与参数组装使用
      */
     @Override
     public List<NodeInputParam> getRequiredInputs() {

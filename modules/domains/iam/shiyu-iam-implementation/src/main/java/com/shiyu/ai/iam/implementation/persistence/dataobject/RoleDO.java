@@ -14,7 +14,9 @@ import lombok.EqualsAndHashCode;
 import java.io.Serial;
 
 /**
- * 表示 角色 对应的持久化数据对象及其数据库字段。
+ * 角色表 {@code auth_role} 的持久化对象，与 {@link RoleBO} 双向映射：租户归属继承自 TenantEntity，
+ * {@code code} 为鉴权比对的角色编码、{@code name} 为展示名、{@code remark} 为备注；
+ * 角色的菜单与权限码授权不存本表，分别落在角色-菜单、角色-权限码关系表。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -23,7 +25,7 @@ import java.io.Serial;
 public class RoleDO extends TenantEntity {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号，固定为 1L。
      */
     @Serial private static final long serialVersionUID = 1L;
 

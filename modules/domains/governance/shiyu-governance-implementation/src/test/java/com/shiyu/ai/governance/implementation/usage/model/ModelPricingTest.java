@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 模型 Pricing 相关功能、边界条件、异常路径和协作行为。
+ * 验证模型定价：token 成本计算与默认 OpenAI 定价。
  */
 class ModelPricingTest {
     @Test

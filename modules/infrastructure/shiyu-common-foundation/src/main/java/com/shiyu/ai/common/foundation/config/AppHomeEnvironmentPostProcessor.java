@@ -17,40 +17,34 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * 实现 应用 Home Environment Post Processor 相关的业务处理、协作逻辑或基础设施能力。
+ * 启动早期确定应用运行目录 {@code app.home} 并以最高优先级写入环境与系统属性。
+ *
+ * <p>取值顺序：系统属性 {@code app.home} → 环境变量 {@code APP_HOME} → 从
+ * {@code user.dir} 向上定位含 parent pom 的项目根（存在 {@code runtime/dev} 时取之）
+ * → 回退 {@code user.dir}。
  */
 @Slf4j
 @Order(Ordered.LOWEST_PRECEDENCE - 100)
 public class AppHomeEnvironmentPostProcessor implements EnvironmentPostProcessor {
 
-    /**
-     * 名称，表示当前对象中的对应属性。
-     */
+    /** 写入 app.home 的属性源名称。 */
     private static final String PROPERTY_SOURCE_NAME = "appHomeProperties";
-    /**
-     * 键，表示当前对象中的对应属性。
-     */
+    /** app.home 属性键。 */
     private static final String APP_HOME_KEY = "app.home";
-    /**
-     * 属性，表示当前对象中的对应属性。
-     */
+    /** 系统属性名 app.home。 */
     private static final String APP_HOME_PROPERTY = "app.home";
-    /**
-     * 环境变量，表示当前对象中的对应属性。
-     */
+    /** 环境变量名 APP_HOME。 */
     private static final String APP_HOME_ENV = "APP_HOME";
-    /**
-     * 键，表示当前对象中的对应属性。
-     */
+    /** 工作目录属性键 user.dir。 */
     private static final String USER_DIR_KEY = "user.dir";
     private static final Pattern ROOT_POM_PACKAGING =
             Pattern.compile("<packaging>\\s*pom\\s*</packaging>");
 
     /**
-     * 执行 应用 Home Environment Post Processor 相关业务操作，并维护必要的状态和协作关系。
+     * 按类注释的优先级解析 app.home，并以 addFirst 写入环境、同步系统属性。
      *
-     * @param environment 用于完成本次业务处理的 environment 参数。
-     * @param application 用于完成本次业务处理的 application 参数。
+     * @param environment 待写入 app.home 的 Spring 环境
+     * @param application 当前 SpringApplication，本实现未使用
      */
     @Override
     public void postProcessEnvironment(

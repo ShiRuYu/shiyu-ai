@@ -6,7 +6,7 @@ import lombok.Getter;
 import java.util.Arrays;
 
 /**
- * 定义 Filter Operator Enum 可用的枚举值及其业务语义。
+ * 动态过滤操作符：code 为前端传入编码，sqlOperator 为翻译后的 SQL 运算符。
  */
 @Getter
 @AllArgsConstructor
@@ -23,20 +23,17 @@ public enum FilterOperatorEnum {
     IS_NULL("is_null", "IS NULL"), // 为空
     IS_NOT_NULL("is_not_null", "IS NOT NULL"); // 不为空
 
-    /**
-     * 编码，表示当前对象中的对应属性。
-     */
+    /** 操作符编码，如 eq、like、in。 */
     private final String code;
-    /**
-     * sqlOperator 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 翻译后的 SQL 运算符，如 =、LIKE、IN。 */
     private final String sqlOperator;
 
     /**
-     * 执行 Filter Operator Enum 相关业务数据，并返回处理结果。
+     * 按编码解析过滤操作符（不区分大小写）。
      *
-     * @param code 用于定位或筛选目标业务对象的业务值。
-     * @return 返回 Filter Operator Enum 相关操作生成的结果数据。
+     * @param code 操作符编码，如 eq、like、not_in
+     * @return 对应操作符
+     * @throws IllegalArgumentException 编码未知时抛出
      */
     public static FilterOperatorEnum fromCode(String code) {
         return Arrays.stream(values())

@@ -3,7 +3,8 @@ package com.shiyu.ai.agent.implementation.service;
 import java.util.Map;
 
 /**
- * 提供 Intent 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 意图识别服务：按 Agent 与分类取出候选意图定义，拼提示词交大模型判定用户输入的意图，
+ * 并校验返回的意图编码在候选内且置信度不低于 0.5。
  */
 public interface IntentService {
 
@@ -31,7 +32,8 @@ public interface IntentService {
     IntentRecognitionResult recognize(String row, String column, String query);
 
     /**
-     * 封装 Intent Recognition 相关的不可变数据及其字段约束。
+     * 识别结果：success 为真时 intentCode、intentName、confidence 与 slots 有效；
+     * 为假时 errorMessage 说明原因（模型无响应、意图不在候选内、置信度过低或解析失败）。
      */
     record IntentRecognitionResult(
             boolean success,

@@ -4,15 +4,18 @@ import java.math.BigDecimal;
 import java.util.Objects;
 
 /**
- * 创建或提供 Billing Price 相关的业务组件和运行时能力。
+ * 计费单价端口：为 LLM 调用提供按 token 计价的单价快照。
+ *
+ * <p>计费优先级最高，命中后不再用本地 {@code ModelPricing} 估算；
+ * 无匹配定价时返回 null，调用方回退本地定价，仍无则费用记为未知。
  */
 public interface BillingPriceProvider {
     /**
-     * 执行 Billing Price 相关业务数据，并返回处理结果。
+     * 查询指定平台 + 模型的当前计费单价快照。
      *
-     * @param platform 用于完成本次业务处理的 platform 参数。
-     * @param model 用于完成本次业务处理的 model 参数。
-     * @return 返回 Billing Price 相关操作生成的结果数据。
+     * @param platform 平台编码
+     * @param model 模型名
+     * @return USD/token 口径的输入/输出单价及定价版本；无匹配定价时返回 null
      */
     PriceSnapshot price(String platform, String model);
 

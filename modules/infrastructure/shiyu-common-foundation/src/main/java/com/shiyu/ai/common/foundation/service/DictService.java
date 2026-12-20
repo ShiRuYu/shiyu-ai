@@ -1,7 +1,7 @@
 package com.shiyu.ai.common.foundation.service;
 
 /**
- * 提供 Dict 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 字典翻译契约：按字典类型在值与展示标签之间互转，多值以分隔符拼接。
  */
 public interface DictService {
 

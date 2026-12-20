@@ -14,7 +14,8 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
 /**
- * 提供 Data Retention 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 定时按保留天数删除过期数据：执行类四表、审计两表与用量表按 create_time 截止删除，知识
+ * 摄取任务只删已成功、失败或取消的终结行；单表删除失败只记 error 日志并继续其余表。
  */
 @Slf4j
 @Service
@@ -22,11 +23,11 @@ import java.time.temporal.ChronoUnit;
 public class DataRetentionService {
 
     /**
-     * JDBC模板，表示当前对象中的对应属性。
+     * 执行删除 SQL 的 JDBC 模板。
      */
     private final JdbcTemplate jdbcTemplate;
     /**
-     * 配置属性，表示当前对象中的对应属性。
+     * 四类数据的保留天数与启用开关。
      */
     private final DataRetentionProperties properties;
 

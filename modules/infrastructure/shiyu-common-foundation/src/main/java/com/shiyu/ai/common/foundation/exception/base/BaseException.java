@@ -26,9 +26,7 @@ import java.io.Serial;
 @SuppressWarnings("serial")
 public class BaseException extends BaseBizException {
 
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本号。 */
     @Serial private static final long serialVersionUID = 1L;
 
     /** 所属模块 */
@@ -44,12 +42,12 @@ public class BaseException extends BaseBizException {
     private String defaultMessage;
 
     /**
-     * 执行 Base 相关业务操作，并维护必要的状态和协作关系。
+     * 全字段构造：模块、国际化消息码、消息参数与兜底消息。
      *
-     * @param module 用于完成本次业务处理的 module 参数。
-     * @param code 用于定位或筛选目标业务对象的业务值。
-     * @param args 用于完成本次业务处理的 args 参数。
-     * @param defaultMessage 用于完成本次业务处理的 defaultMessage 参数。
+     * @param module 所属模块标识，可为 null
+     * @param code 国际化消息码，可为 null
+     * @param args 消息占位符参数，可为 null
+     * @param defaultMessage 消息码解析不到文案时的兜底消息，可为 null
      */
     public BaseException(String module, String code, Object[] args, String defaultMessage) {
         super(defaultMessage);
@@ -60,49 +58,49 @@ public class BaseException extends BaseBizException {
     }
 
     /**
-     * 执行 Base 相关业务操作，并维护必要的状态和协作关系。
+     * 以模块、消息码与参数构造，无兜底消息。
      *
-     * @param module 用于完成本次业务处理的 module 参数。
-     * @param code 用于定位或筛选目标业务对象的业务值。
-     * @param args 用于完成本次业务处理的 args 参数。
+     * @param module 所属模块标识
+     * @param code 国际化消息码
+     * @param args 消息占位符参数
      */
     public BaseException(String module, String code, Object[] args) {
         this(module, code, args, null);
     }
 
     /**
-     * 执行 Base 相关业务操作，并维护必要的状态和协作关系。
+     * 以模块与兜底消息构造，不走消息码解析。
      *
-     * @param module 用于完成本次业务处理的 module 参数。
-     * @param defaultMessage 用于完成本次业务处理的 defaultMessage 参数。
+     * @param module 所属模块标识
+     * @param defaultMessage 直接展示的错误消息
      */
     public BaseException(String module, String defaultMessage) {
         this(module, null, null, defaultMessage);
     }
 
     /**
-     * 执行 Base 相关业务操作，并维护必要的状态和协作关系。
+     * 以消息码与参数构造，不标注所属模块。
      *
-     * @param code 用于定位或筛选目标业务对象的业务值。
-     * @param args 用于完成本次业务处理的 args 参数。
+     * @param code 国际化消息码
+     * @param args 消息占位符参数
      */
     public BaseException(String code, Object[] args) {
         this(null, code, args, null);
     }
 
     /**
-     * 执行 Base 相关业务操作，并维护必要的状态和协作关系。
+     * 以兜底消息构造，不走消息码解析。
      *
-     * @param defaultMessage 用于完成本次业务处理的 defaultMessage 参数。
+     * @param defaultMessage 直接展示的错误消息
      */
     public BaseException(String defaultMessage) {
         this(null, null, null, defaultMessage);
     }
 
     /**
-     * 查询 Base 相关业务数据，并返回处理结果。
+     * 解析面向用户的错误消息：优先按消息码从消息源取文案，取不到时回退兜底消息。
      *
-     * @return 返回 Base 相关操作生成的结果数据。
+     * @return 解析后的消息；两者皆无时为 null
      */
     @Override
     public String getMessage() {

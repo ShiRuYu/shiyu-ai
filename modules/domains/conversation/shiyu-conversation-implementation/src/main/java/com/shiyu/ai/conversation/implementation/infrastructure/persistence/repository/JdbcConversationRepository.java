@@ -19,20 +19,22 @@ import java.util.Optional;
 import javax.sql.DataSource;
 
 /**
- * 负责 Jdbc 会话 的持久化查询、保存和删除，并维护数据访问边界。
+ * ConversationRepository 的 JDBC 实现（agentDataSource）：会话存 CHAT_CONVERSATION、
+ * 消息存 CHAT_MESSAGE（内容分片与工具调用以 JSON 列存取）。查询按租户 + 属主过滤并排除软删会话；
+ * 生成完成 / 终态转换在单事务内联动生成记录、活动占位、AI run 收尾与后处理任务入队。
  */
 @Component
 public class JdbcConversationRepository implements ConversationRepository {
     /**
-     * JDBC，表示当前对象中的对应属性。
+     * 基于 agent 数据源的 JDBC 访问入口。
      */
     private final JdbcTemplate jdbc;
     private final com.shiyu.ai.agent.contract.runtime.AiRunRepository runtimeRuns;
 
     /**
-     * 执行 Jdbc 会话 相关业务操作，并维护必要的状态和协作关系。
+     * 委托双参构造，runtimeRuns 置空：不联动 AI run 收尾，仅适用于无 runtime 依赖的场景。
      *
-     * @param dataSource 用于完成本次业务处理的 dataSource 参数。
+     * @param dataSource agent 数据源
      */
     public JdbcConversationRepository(@Qualifier("agentDataSource") DataSource dataSource) {
         this(dataSource, null);
@@ -47,9 +49,10 @@ public class JdbcConversationRepository implements ConversationRepository {
     }
 
     /**
-     * 创建或保存 Jdbc 会话 相关业务操作，并维护必要的状态和协作关系。
+     * 向 CHAT_CONVERSATION 插入会话行（场景、标题、状态、父会话 / 分支起点、活动叶、摘要、平台、模型与版本）；
+     * 会话租户须与当前上下文一致，id 重复抛数据访问异常。
      *
-     * @param c 用于完成本次业务处理的 c 参数。
+     * @param c 待插入的会话
      */
     @Override
     public void insertConversation(Conversation c) {
@@ -76,12 +79,12 @@ public class JdbcConversationRepository implements ConversationRepository {
     }
 
     /**
-     * 查询 Jdbc 会话 相关业务数据，并返回处理结果。
+     * 按 ID + 租户 + 属主查会话，并排除 STATUS = DELETED 的软删行。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param id 会话 id
+     * @param tenantId 会话所属租户
+     * @param ownerUserId 会话属主用户 id
+     * @return 命中的会话；不存在、非属主或已软删时为空
      */
     @Override
     public Optional<Conversation> findConversation(String id, TenantId tenantId, long ownerUserId) {
@@ -99,13 +102,13 @@ public class JdbcConversationRepository implements ConversationRepository {
     }
 
     /**
-     * 查询 Jdbc 会话 相关业务数据，并返回处理结果。
+     * 分页查属主未软删会话，按 UPDATED_AT 倒序、ID 升序。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param limit 每页返回的数据数量。
-     * @param offset 用于完成本次业务处理的 offset 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 会话所属租户
+     * @param ownerUserId 会话属主用户 id
+     * @param limit 最多返回条数，钳制到 1..100
+     * @param offset 跳过条数，负数按 0 处理
+     * @return 本页会话列表，无数据时为空列表
      */
     @Override
     public List<Conversation> listConversations(
@@ -122,12 +125,12 @@ public class JdbcConversationRepository implements ConversationRepository {
     }
 
     /**
-     * 查询 Jdbc 会话 相关业务数据，并返回处理结果。
+     * 查 PARENT_CONVERSATION_ID 指向父会话、属主匹配且未软删的分支，按 UPDATED_AT 倒序、ID 升序。
      *
-     * @param parentConversationId 用于定位parent 会话的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param parentConversationId 父会话 id
+     * @param tenantId 会话所属租户
+     * @param ownerUserId 会话属主用户 id
+     * @return 分支会话列表，无分支时为空列表
      */
     @Override
     public List<Conversation> listBranches(
@@ -143,11 +146,12 @@ public class JdbcConversationRepository implements ConversationRepository {
     }
 
     /**
-     * 更新或设置 Jdbc 会话 相关业务数据，并返回处理结果。
+     * 乐观锁更新会话标题、状态、活动叶消息、滚动摘要、版本与更新时间；
+     * WHERE 限定 id + 租户 + 属主 + VERSION = expectedVersion，新 version 取 c 自身的值。
      *
-     * @param c 用于完成本次业务处理的 c 参数。
-     * @param expectedVersion 用于完成本次业务处理的 expectedVersion 参数。
-     * @return 返回 Jdbc 会话 相关操作生成的结果数据。
+     * @param c 待写入的会话最新状态
+     * @param expectedVersion 库中应匹配的当前 version
+     * @return 更新行数：1 表示成功，0 表示版本冲突或未命中
      */
     @Override
     public int updateConversation(Conversation c, long expectedVersion) {
@@ -169,9 +173,10 @@ public class JdbcConversationRepository implements ConversationRepository {
     }
 
     /**
-     * 创建或保存 Jdbc 会话 相关业务操作，并维护必要的状态和协作关系。
+     * 向 CHAT_MESSAGE 插入消息：先按会话 id 反查租户（会话不存在抛 IllegalArgumentException）
+     * 并校验与当前上下文一致，再写入角色、文本、内容分片 JSON、工具调用 JSON、状态与序号；不校验属主。
      *
-     * @param m 用于完成本次业务处理的 m 参数。
+     * @param m 待插入的消息
      */
     @Override
     public void insertMessage(ConversationMessage m) {
@@ -203,12 +208,13 @@ public class JdbcConversationRepository implements ConversationRepository {
     }
 
     /**
-     * 查询 Jdbc 会话 相关业务数据，并返回处理结果。
+     * 按消息 ID 查消息，JOIN 所属会话校验消息租户与会话属主，并排除软删会话的消息；
+     * 内容分片为空时以文本内容兜底构造。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param id 消息 id
+     * @param tenantId 消息所属租户
+     * @param ownerUserId 所属会话的属主用户 id
+     * @return 命中的消息；不存在或所属会话不属于该用户时为空
      */
     @Override
     public Optional<ConversationMessage> findMessage(
@@ -218,7 +224,7 @@ public class JdbcConversationRepository implements ConversationRepository {
                 .query(
                         "SELECT m.* FROM CHAT_MESSAGE m JOIN CHAT_CONVERSATION c ON"
                                 + " c.ID=m.CONVERSATION_ID WHERE m.ID=? AND m.TENANT_ID=? AND"
-                                + " c.OWNER_USER_ID=?",
+                                + " c.OWNER_USER_ID=? AND c.STATUS<>'DELETED'",
                         this::mapMessage,
                         id,
                         tenantId.value(),
@@ -228,13 +234,13 @@ public class JdbcConversationRepository implements ConversationRepository {
     }
 
     /**
-     * 查询 Jdbc 会话 相关业务数据，并返回处理结果。
+     * 查会话内最近消息，JOIN 所属会话校验租户与属主并排除软删会话，按 SEQUENCE 倒序、ID 升序截取。
      *
-     * @param conversationId 用于定位conversation的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param limit 每页返回的数据数量。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param conversationId 会话 id
+     * @param tenantId 消息所属租户
+     * @param ownerUserId 所属会话的属主用户 id
+     * @param limit 最多返回条数，钳制到 1..1000
+     * @return 消息列表（最新在前），无数据时为空列表
      */
     @Override
     public List<ConversationMessage> listMessages(
@@ -242,7 +248,8 @@ public class JdbcConversationRepository implements ConversationRepository {
         TenantScope.requireMatches(tenantId);
         return jdbc.query(
                 "SELECT m.* FROM CHAT_MESSAGE m JOIN CHAT_CONVERSATION c ON c.ID=m.CONVERSATION_ID"
-                    + " WHERE m.CONVERSATION_ID=? AND m.TENANT_ID=? AND c.OWNER_USER_ID=? ORDER BY"
+                    + " WHERE m.CONVERSATION_ID=? AND m.TENANT_ID=? AND c.OWNER_USER_ID=?"
+                    + " AND c.STATUS<>'DELETED' ORDER BY"
                     + " m.SEQUENCE DESC,m.ID ASC LIMIT ?",
                 this::mapMessage,
                 conversationId,
@@ -485,12 +492,13 @@ public class JdbcConversationRepository implements ConversationRepository {
     }
 
     /**
-     * 删除或移除 Jdbc 会话 相关业务数据，并返回处理结果。
+     * 物理删除消息行：须在属主会话内、无子消息，且未被任一会话的活动叶 / 分支起点引用；
+     * 任一条件不满足则不删除，也不级联。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回 Jdbc 会话 相关操作生成的结果数据。
+     * @param id 消息 id
+     * @param tenantId 消息所属租户
+     * @param ownerUserId 所属会话的属主用户 id
+     * @return 删除行数：1 表示已删除，0 表示未命中或仍被引用
      */
     @Override
     public int deleteMessage(String id, TenantId tenantId, long ownerUserId) {

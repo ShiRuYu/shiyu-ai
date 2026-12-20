@@ -20,7 +20,7 @@ import org.mockito.MockedStatic;
 import java.util.List;
 
 /**
- * 验证 租户 Service Impl 相关功能、边界条件、异常路径和协作行为。
+ * 验证租户创建的事务代理边界、列表与详情按操作者租户收窄、创建更新删除规则，以及非法目标租户在查仓储前被拒绝。
  */
 @SuppressWarnings("unchecked")
 class TenantServiceImplTest {

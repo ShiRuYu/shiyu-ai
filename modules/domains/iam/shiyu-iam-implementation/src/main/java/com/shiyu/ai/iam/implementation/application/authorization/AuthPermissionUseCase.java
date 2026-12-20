@@ -12,30 +12,33 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * 定义 认证 Permission 相关用例的输入、授权和业务结果。
+ * 当前租户下的权限码查询：按用户名或用户标识返回其有效权限码集合。
+ * 查询范围始终限定在操作者当前租户内；越权查询他人或查询异常时返回
+ * 空集合而非抛错，使权限判定按无权限处理（fail-closed）。
  */
 @Slf4j
 public final class AuthPermissionUseCase {
     /**
-     * authRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 权限聚合仓储，查角色/租户的菜单与权限码授权。
      */
     private final AuthRepository authRepository;
 
     /**
-     * 执行 认证 Permission 相关业务操作，并维护必要的状态和协作关系。
+     * 创建权限码查询用例。
      *
-     * @param authRepository 用于完成本次业务处理的 authRepository 参数。
+     * @param authRepository 按用户名、用户标识或角色码查询权限码的仓储
      */
     public AuthPermissionUseCase(AuthRepository authRepository) {
         this.authRepository = authRepository;
     }
 
     /**
-     * 查询 认证 Permission 相关业务数据，并返回处理结果。
+     * 按用户名查询其在操作者当前租户下的权限码。actor 或其租户为空、
+     * 仓储返回空或查询异常时均返回空集合。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param username 用于完成本次业务处理的 username 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 当前操作主体上下文，取其租户作为查询范围
+     * @param username 被查询用户的用户名
+     * @return 该用户在当前租户下的权限码列表；无权限或查询失败时为空集合
      */
     public List<String> getAuthCodes(ActorContext actor, String username) {
         log.info("获取权限编码, usernamePresent={}", username != null);
@@ -56,11 +59,14 @@ public final class AuthPermissionUseCase {
     }
 
     /**
-     * 查询 认证 Permission 相关业务数据，并返回处理结果。
+     * 按用户标识查询其在当前租户下的权限码。非平台管理员、非父级超管
+     * 委派切换状态的操作者只能查询自己，查他人直接返回空集合；委派
+     * 切换时按当前角色码在目标租户取码，有当前角色码时按用户与角色
+     * 取码，否则取该用户在当前租户的全部权限码。异常时返回空集合。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param userId 当前操作涉及的用户标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 当前操作主体上下文，提供当前租户、当前角色码与管理员标记
+     * @param userId 被查询用户的标识
+     * @return 权限码列表；越权、无权限或查询失败时为空集合
      */
     public List<String> getAuthCodesByUserId(ActorContext actor, UserId userId) {
         log.info("获取权限编码, userIdPresent={}", userId != null && userId.value() > 0);

@@ -16,14 +16,19 @@ import java.util.List;
 import java.time.LocalDateTime;
 
 /**
- * 负责 考试 的持久化查询、保存和删除，并维护数据访问边界。
+ * 考试定义的仓储实现，读写 edu_exam 并在 ExamBO/ExamDO 间转换。
+ * 按 id/ids 查询额外要求 del_flag=0；selectAvailable 只返回指定年级、status=1、未删除
+ * 且处于开放窗口（start_time <= now < end_time）的考试，subjectCode 非空时追加过滤，
+ * 按 start_time 升序分页；其余分页与列表只限定 tenant_id。
+ * 更新与删除以 tenant_id + id 为条件。
+ * 写入统一经 EducationWriteGuard 校验影响行数，零行即抛 IllegalStateException。
  */
 @Component
 public class ExamRepositoryImpl
         implements com.shiyu.ai.education.implementation.domain.port.repository.ExamRepository {
 
     /**
-     * 考试映射器，表示当前对象中的对应属性。
+     * edu_exam 表的数据访问 Mapper。
      */
     @Resource private ExamMapper examMapper;
 

@@ -5,11 +5,12 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * 管理 Trusted Publisher 相关的运行时状态、注册信息或临时数据。
+ * 可信发布者白名单：条目为发布者公钥 Base64 或其 SHA-256 指纹，匹配大小写不敏感；
+ * 供插件市场发布与目录加载校验签名者是否受信。
  */
 public class TrustedPublisherRegistry {
     /**
-     * trusted 属性，保存当前对象中的业务数据或协作依赖。
+     * 受信任发布者公钥集合，插件签名须由其中之一签发。
      */
     private final Set<String> trusted;
 
@@ -35,10 +36,10 @@ public class TrustedPublisherRegistry {
     }
 
     /**
-     * 校验或判断 Trusted Publisher 相关业务数据，并返回处理结果。
+     * 判断发布者是否可信：公钥本身或其 SHA-256 指纹任一命中白名单即为可信。
      *
-     * @param publisherKeyBase64 用于完成本次业务处理的 publisherKeyBase64 参数。
-     * @return 返回本次条件判断是否成立。
+     * @param publisherKeyBase64 发布者公钥（Base64）
+     * @return 可信返回 true；公钥为空白或未命中返回 false
      */
     public boolean isTrusted(String publisherKeyBase64) {
         if (publisherKeyBase64 == null || publisherKeyBase64.isBlank()) return false;
@@ -48,9 +49,9 @@ public class TrustedPublisherRegistry {
     }
 
     /**
-     * 校验或判断 Trusted Publisher 相关业务数据，并返回处理结果。
+     * 白名单是否已配置。
      *
-     * @return 返回本次条件判断是否成立。
+     * @return 至少配置了一个可信发布者时返回 true
      */
     public boolean isConfigured() {
         return !trusted.isEmpty();

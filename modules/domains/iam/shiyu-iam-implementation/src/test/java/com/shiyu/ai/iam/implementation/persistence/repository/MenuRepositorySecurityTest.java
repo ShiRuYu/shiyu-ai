@@ -20,7 +20,7 @@ import java.lang.reflect.Field;
 import java.util.List;
 
 /**
- * 验证 Menu Repository 安全 相关功能、边界条件、异常路径和协作行为。
+ * 验证菜单仓储的租户作用域查询、增删改与子树删除不跨租户。
  */
 @SuppressWarnings({"rawtypes", "unchecked"})
 class MenuRepositorySecurityTest {

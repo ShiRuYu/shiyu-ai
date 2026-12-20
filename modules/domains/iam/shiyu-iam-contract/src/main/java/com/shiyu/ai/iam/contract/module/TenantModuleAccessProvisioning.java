@@ -3,7 +3,8 @@ package com.shiyu.ai.iam.contract.module;
 import com.shiyu.ai.kernel.context.TenantId;
 
 /**
- * 定义 租户 Module Access Provisioning 相关的协作契约和调用边界。
+ * 租户模块开通的初始化契约：新租户创建后为其补齐已装配模块的默认启用记录。
+ * <p>与只读的 {@link TenantModuleAccessPort} 分开，避免查询方误触发写入。
  */
 public interface TenantModuleAccessProvisioning {
 

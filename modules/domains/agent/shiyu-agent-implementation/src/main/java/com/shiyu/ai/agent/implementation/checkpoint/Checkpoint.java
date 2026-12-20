@@ -7,48 +7,45 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * 实现 Checkpoint 相关的业务处理、协作逻辑或基础设施能力。
+ * 节点执行后保存的图状态快照：暂停或进程重启后据此重载状态，
+ * 从下一待执行节点续跑；nextNodeId 为空表示旧格式检查点。
  */
 public class Checkpoint {
 
     /**
-     * checkpointId 属性，保存当前对象中的业务数据或协作依赖。
+     * 检查点唯一标识；新建时生成无连字符 UUID，落库后保持稳定。
      */
     private final String checkpointId;
     /**
-     * 租户标识，表示当前对象中的对应属性。
+     * 检查点所属租户，加载与删除时据此隔离。
      */
     private final TenantId tenantId;
     /**
-     * 执行标识，表示当前对象中的对应属性。
+     * 所属执行的标识。
      */
     private final String executionId;
     /**
-     * nodeId 属性，保存当前对象中的业务数据或协作依赖。
+     * 保存时已完成的节点标识；节点开始标记检查点中为内部标记值。
      */
     private final String nodeId;
     /** 下一待执行节点；旧检查点没有此字段。 */
     private final String nextNodeId;
     /**
-     * 状态，表示当前对象中的对应属性。
+     * 已完成节点后的公开图状态，恢复时作为续跑的初始状态。
      */
     private final Map<String, Object> state;
     /**
-     * serializedState 属性，保存当前对象中的业务数据或协作依赖。
-     */
-    private byte[] serializedState;
-    /**
-     * 创建时间，表示当前对象中的对应属性。
+     * 本对象构造时间；从库恢复时为重建时间，而非原始落库时间。
      */
     private final LocalDateTime createdAt;
 
     /**
-     * 校验或判断 Checkpoint 相关业务操作，并维护必要的状态和协作关系。
+     * 新建检查点并生成随机标识；不记录下一节点，按旧格式（仅状态）保存。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param executionId 用于定位execution的标识。
-     * @param nodeId 用于定位node的标识。
-     * @param state 用于完成本次业务处理的 state 参数。
+     * @param tenantId 检查点所属租户，不能为 null
+     * @param executionId 所属执行标识
+     * @param nodeId 已完成节点标识
+     * @param state 已完成节点后的图状态
      */
     public Checkpoint(
             TenantId tenantId, String executionId, String nodeId, Map<String, Object> state) {
@@ -88,74 +85,56 @@ public class Checkpoint {
     }
 
     /**
-     * 查询 Checkpoint 相关业务数据，并返回处理结果。
+     * 读取检查点标识。
      *
-     * @return 返回 Checkpoint 相关操作生成的结果数据。
+     * @return 检查点唯一标识
      */
     public String getCheckpointId() {
         return checkpointId;
     }
 
     /**
-     * 查询 Checkpoint 相关业务数据，并返回处理结果。
+     * 读取所属租户。
      *
-     * @return 返回 Checkpoint 相关操作生成的结果数据。
+     * @return 检查点所属租户
      */
     public TenantId getTenantId() {
         return tenantId;
     }
 
     /**
-     * 查询 Checkpoint 相关业务数据，并返回处理结果。
+     * 读取所属执行。
      *
-     * @return 返回 Checkpoint 相关操作生成的结果数据。
+     * @return 所属执行标识
      */
     public String getExecutionId() {
         return executionId;
     }
 
     /**
-     * 查询 Checkpoint 相关业务数据，并返回处理结果。
+     * 读取已完成节点。
      *
-     * @return 返回 Checkpoint 相关操作生成的结果数据。
+     * @return 保存时已完成的节点标识
      */
     public String getNodeId() {
         return nodeId;
     }
 
     /**
-     * 查询 Checkpoint 相关业务数据，并返回处理结果。
+     * 读取保存的图状态，恢复续跑时以此为初始状态。
      *
-     * @return 返回 Checkpoint 相关操作生成的结果数据。
+     * @return 已完成节点后的公开图状态
      */
     public Map<String, Object> getState() {
         return state;
     }
 
     /**
-     * 查询 Checkpoint 相关业务数据，并返回处理结果。
+     * 读取本对象构造时间。
      *
-     * @return 返回 Checkpoint 相关操作生成的结果数据。
-     */
-    public byte[] getSerializedState() {
-        return serializedState;
-    }
-
-    /**
-     * 查询 Checkpoint 相关业务数据，并返回处理结果。
-     *
-     * @return 返回 Checkpoint 相关操作生成的结果数据。
+     * @return 构造时间；从库恢复时为重建时间
      */
     public LocalDateTime getCreatedAt() {
         return createdAt;
-    }
-
-    /**
-     * 更新或设置 Checkpoint 相关业务操作，并维护必要的状态和协作关系。
-     *
-     * @param serializedState 用于完成本次业务处理的 serializedState 参数。
-     */
-    public void setSerializedState(byte[] serializedState) {
-        this.serializedState = serializedState;
     }
 }

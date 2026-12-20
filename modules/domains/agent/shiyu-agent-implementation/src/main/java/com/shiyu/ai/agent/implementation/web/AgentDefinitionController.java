@@ -29,7 +29,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 处理 智能体 Definition 相关的 Web 请求，并将请求转换为应用服务调用。
+ * Agent 定义管理接口（/api/agent/agents）：定义的增删改查、启停、运行时注册与版本切换、节点类型元数据。各端点以 Sa-Token 权限码鉴权，数据范围由当前登录主体的租户限定。
  */
 @Slf4j
 @Tag(name = "Agent Definition", description = "Agent Definition")
@@ -38,19 +38,19 @@ import java.util.Map;
 public class AgentDefinitionController {
 
     /**
-     * agentAdminService 属性，保存当前对象中的业务数据或协作依赖。
+     * Agent 定义管理服务（分页、详情、增删改、节点类型元数据）。
      */
     private final AgentAdminService agentAdminService;
     /**
-     * agentService 属性，保存当前对象中的业务数据或协作依赖。
+     * 运行时 Agent 注册服务（注册、查询、注销、切换当前版本）。
      */
     private final AgentService agentService;
 
     /**
-     * 执行 智能体 Definition 相关业务操作，并维护必要的状态和协作关系。
+     * 创建 Agent 定义管理入口。
      *
-     * @param agentAdminService 用于完成本次业务处理的 agentAdminService 参数。
-     * @param agentService 用于完成本次业务处理的 agentService 参数。
+     * @param agentAdminService Agent 定义管理服务。
+     * @param agentService 运行时 Agent 注册服务。
      */
     public AgentDefinitionController(
             AgentAdminService agentAdminService, AgentService agentService) {
@@ -61,14 +61,13 @@ public class AgentDefinitionController {
     // ======================== 来自 AgentAdminController ========================
 
     /**
-     * {@code getPage} 查询并返回当前操作所需的数据。
+     * 分页查询当前租户的 Agent 定义。需 agent:admin:list 权限。
      *
-     * @param pageNo 参数值，用于执行当前操作。
-     * @param pageSize 参数值，用于执行当前操作。
-     * @param name 参数值，用于执行当前操作。
-     * @param status 参数值，用于执行当前操作。
-     *
-     * @return 返回当前操作产生的结果。
+     * @param pageNo 页码，从 1 开始，默认 1。
+     * @param pageSize 每页条数，默认 10。
+     * @param name 名称筛选条件，为空不过滤。
+     * @param status 启停状态筛选（1 启用），为空不过滤。
+     * @return 当前页 Agent 摘要与总条数。
      */
     @Operation(summary = "Get Page")
     @SaCheckPermission("agent:admin:list")
@@ -84,9 +83,10 @@ public class AgentDefinitionController {
     }
 
     /**
-     * 执行 智能体 Definition 相关业务操作，并维护必要的状态和协作关系。
+     * 按主键查询 Agent 详情（含全部版本）。需 agent:admin:list 权限；不存在或不属于当前租户时返回失败。
      *
-     * @param Id 用于定位目标业务对象的标识。
+     * @param id Agent 定义主键 ID。
+     * @return Agent 详情；不存在时返回「Agent不存在」失败结果。
      */
     @Operation(summary = "Get by Id")
     @SaCheckPermission("agent:admin:list")
@@ -98,9 +98,10 @@ public class AgentDefinitionController {
     }
 
     /**
-     * 执行 智能体 Definition 相关业务操作，并维护必要的状态和协作关系。
+     * 新增 Agent 定义，agentId 在当前租户内重复时失败。需 agent:admin:create 权限。
      *
-     * @param Create 用于完成本次业务处理的 Create 参数。
+     * @param request 新增内容，agentId 与 name 必填，status 为空默认启用。
+     * @return 新增后的 Agent 摘要；失败时返回「新增失败」。
      */
     @Operation(summary = "Create")
     @SaCheckPermission("agent:admin:create")
@@ -119,9 +120,11 @@ public class AgentDefinitionController {
     }
 
     /**
-     * 执行 智能体 Definition 相关业务操作，并维护必要的状态和协作关系。
+     * 修改 Agent 定义，仅非空的 name、description、status 生效。需 agent:admin:edit 权限。
      *
-     * @param Update 用于完成本次业务处理的 Update 参数。
+     * @param id Agent 定义主键 ID。
+     * @param request 修改内容，agentId 不可改。
+     * @return 修改后的 Agent 摘要；失败时返回「修改失败」。
      */
     @Operation(summary = "Update")
     @SaCheckPermission("agent:admin:edit")
@@ -140,9 +143,10 @@ public class AgentDefinitionController {
     }
 
     /**
-     * 执行 智能体 Definition 相关业务操作，并维护必要的状态和协作关系。
+     * 删除 Agent 定义并失效其运行时缓存。需 agent:admin:delete 权限。
      *
-     * @param Delete 用于完成本次业务处理的 Delete 参数。
+     * @param id Agent 定义主键 ID。
+     * @return 删除结果；失败时返回「删除失败」。
      */
     @Operation(summary = "Delete")
     @SaCheckPermission("agent:admin:delete")
@@ -161,9 +165,11 @@ public class AgentDefinitionController {
     }
 
     /**
-     * 执行 智能体 Definition 相关业务操作，并维护必要的状态和协作关系。
+     * 单独更新 Agent 启停状态（复用修改逻辑，仅写 status）。需 agent:admin:edit 权限。
      *
-     * @param Status 用于完成本次业务处理的 Status 参数。
+     * @param id Agent 定义主键 ID。
+     * @param status 目标状态，1 启用、其他值停用。
+     * @return 更新结果；失败时返回「更新失败」。
      */
     @Operation(summary = "Update Status")
     @SaCheckPermission("agent:admin:edit")
@@ -184,9 +190,9 @@ public class AgentDefinitionController {
     }
 
     /**
-     * 执行 智能体 Definition 相关业务操作，并维护必要的状态和协作关系。
+     * 列出当前租户启用中 Agent 的下拉选项。需 agent:admin:list 权限。
      *
-     * @param Options 用于完成本次业务处理的 Options 参数。
+     * @return 选项列表，含主键、名称与 agentId 编码。
      */
     @Operation(summary = "List All Options")
     @SaCheckPermission("agent:admin:list")
@@ -198,9 +204,10 @@ public class AgentDefinitionController {
     // ======================== 来自 AgentController（非执行部分） ========================
 
     /**
-     * 执行 智能体 Definition 相关业务操作，并维护必要的状态和协作关系。
+     * 以运行时定义形式注册 Agent：带 graph 时同时建一个版本并设为当前版本（版本号为空默认 v1.0.0），不带 graph 时仅注册定义。需 agent:admin:create 权限。
      *
-     * @param Agent 用于完成本次业务处理的 Agent 参数。
+     * @param request 注册内容，含 agentId、名称及可选的图与版本信息。
+     * @return 仅含 agentId 的结果映射；失败时返回「Agent 注册失败」。
      */
     @Operation(summary = "Register Agent")
     @SaCheckPermission("agent:admin:create")
@@ -248,9 +255,10 @@ public class AgentDefinitionController {
     }
 
     /**
-     * 执行 智能体 Definition 相关业务操作，并维护必要的状态和协作关系。
+     * 按 agentId 查询运行时 Agent 定义（含版本与图）。需 agent:execute 权限。
      *
-     * @param Agent 用于完成本次业务处理的 Agent 参数。
+     * @param agentId Agent 业务标识。
+     * @return Agent 定义；不存在时返回失败结果。
      */
     @Operation(summary = "Get Agent")
     @SaCheckPermission("agent:execute")
@@ -265,9 +273,10 @@ public class AgentDefinitionController {
     }
 
     /**
-     * 执行 智能体 Definition 相关业务操作，并维护必要的状态和协作关系。
+     * 注销运行时 Agent 定义。需 agent:admin:delete 权限。
      *
-     * @param Agent 用于完成本次业务处理的 Agent 参数。
+     * @param agentId Agent 业务标识。
+     * @return 注销结果；Agent 不存在时返回失败。
      */
     @Operation(summary = "Delete Agent")
     @SaCheckPermission("agent:admin:delete")
@@ -283,9 +292,11 @@ public class AgentDefinitionController {
     }
 
     /**
-     * 执行 智能体 Definition 相关业务操作，并维护必要的状态和协作关系。
+     * 切换 Agent 当前生效版本。需 agent:admin:edit 权限。
      *
-     * @param Version 用于完成本次业务处理的 Version 参数。
+     * @param agentId Agent 业务标识。
+     * @param version 目标版本号。
+     * @return 切换结果；版本不存在时返回失败。
      */
     @Operation(summary = "Switch Version")
     @SaCheckPermission("agent:admin:edit")
@@ -304,9 +315,9 @@ public class AgentDefinitionController {
     }
 
     /**
-     * 执行 智能体 Definition 相关业务操作，并维护必要的状态和协作关系。
+     * 列出当前租户可执行的全部运行时 Agent 定义。需 agent:execute 权限。
      *
-     * @param Agents 用于完成本次业务处理的 Agents 参数。
+     * @return Agent 定义列表。
      */
     @Operation(summary = "List Agents")
     @SaCheckPermission("agent:execute")
@@ -319,9 +330,9 @@ public class AgentDefinitionController {
     // ======================== 来自 NodeTypeController ========================
 
     /**
-     * 执行 智能体 Definition 相关业务操作，并维护必要的状态和协作关系。
+     * 列出全部已注册节点类型的元数据，供图编辑器渲染节点面板与配置表单。需 agent:admin:list 权限。
      *
-     * @param Types 用于完成本次业务处理的 Types 参数。
+     * @return 节点类型元数据列表。
      */
     @Operation(summary = "Get Node Types")
     @SaCheckPermission("agent:admin:list")
@@ -331,9 +342,10 @@ public class AgentDefinitionController {
     }
 
     /**
-     * 执行 智能体 Definition 相关业务操作，并维护必要的状态和协作关系。
+     * 按类型编码查询单个节点类型元数据（编码不区分大小写）。需 agent:admin:list 权限。
      *
-     * @param Type 用于完成本次业务处理的 Type 参数。
+     * @param nodeType 节点类型编码。
+     * @return 该类型元数据；不存在时返回失败结果。
      */
     @Operation(summary = "Get Node Type")
     @SaCheckPermission("agent:admin:list")
@@ -354,30 +366,33 @@ public class AgentDefinitionController {
     // ======================== 内嵌请求模型 ========================
 
     /**
-     * 封装 Register 智能体 操作所需的请求条件和输入数据。
+     * 运行时注册 Agent 的请求体：graph 非空时一并创建版本并设为当前版本。
      */
     @lombok.Getter
     @lombok.Setter
     public static class RegisterAgentRequest {
+        /**
+         * Agent 业务标识。
+         */
         private String agentId;
         /**
-         * 名称，表示当前对象中的对应属性。
+         * Agent 展示名称。
          */
         private String name;
         /**
-         * 描述，表示当前对象中的对应属性。
+         * Agent 用途说明。
          */
         private String description;
         /**
-         * versionNumber 属性，保存当前对象中的业务数据或协作依赖。
+         * 随注册创建的版本号；为空默认 v1.0.0，仅在带 graph 时使用。
          */
         private String versionNumber;
         /**
-         * 版本描述，表示当前对象中的对应属性。
+         * 随注册创建的版本说明，仅在带 graph 时使用。
          */
         private String versionDescription;
         /**
-         * 图结构，表示当前对象中的对应属性。
+         * 随注册创建的版本图结构；为空时只注册定义、不建版本。
          */
         private com.shiyu.ai.agent.implementation.graph.Graph graph;
     }

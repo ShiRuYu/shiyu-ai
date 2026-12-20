@@ -25,7 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 验证 知识 Enterprise Repository Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖企业知识仓储的租户作用域空间、版本、任务、审计与评测持久化，以及命令写入无租户行时失败。
  */
 @SuppressWarnings({"rawtypes", "unchecked"})
 class KnowledgeEnterpriseRepositoryCoverageTest {

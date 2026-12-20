@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 插件 Auto Configuration 相关功能、边界条件、异常路径和协作行为。
+ * 验证插件自动装配暴露沙箱与注册表 Bean。
  */
 class PluginAutoConfigurationTest {
     @Test

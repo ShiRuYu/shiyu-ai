@@ -6,66 +6,75 @@ import com.shiyu.ai.kernel.context.TenantId;
 import java.util.List;
 
 /**
- * 负责 知识 教材 的持久化查询、保存和删除，并维护数据访问边界。
+ * 知识点与教材章节关联的存取端口：可按章节、知识点、教材三个方向查询，
+ * 删除可按关联主键、整章清理或知识点加章节组合。
  */
 public interface KnowledgeTextbookRepository {
     /**
-     * 创建或保存 知识 教材 相关业务操作，并维护必要的状态和协作关系。
+     * 新增一条知识点与教材章节的关联，租户以 tenantId 为准写入；影响 0 行时抛 IllegalStateException。不回填生成的主键。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param kt 用于完成本次业务处理的 kt 参数。
+     * @param tenantId 知识点教材关联所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param kt 待新增的关联，须填 knowledgeId、textbookId 与 chapterId。
      */
     void insert(TenantId tenantId, KnowledgeTextbookBO kt);
 
     /**
-     * 删除指定业务对象或关联数据。
+     * 按关联主键删除一条关联。记录不存在或不属于该租户时影响 0 行并抛 IllegalStateException。
      *
-     * @param tenantId 租户标识。
-     * @param id 目标对象标识。
+     * @param tenantId 知识点教材关联所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param id 关联主键。
      */
     void deleteById(TenantId tenantId, Long id);
 
     /**
-     * 删除或移除 知识 教材 相关业务操作，并维护必要的状态和协作关系。
+     * 删除某教材章节下的全部知识点关联，供章节删除时清理；该章节本无关联时静默无操作。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param cid 用于定位c的标识。
+     * @param tenantId 知识点教材关联所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param cid 教材章节主键。
      */
     void deleteByChapterId(TenantId tenantId, Long cid);
 
     /**
-     * 删除或移除 知识 教材 相关业务操作，并维护必要的状态和协作关系。
+     * 删除某知识点在某章节中的关联；无此关联时静默无操作。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param kid 用于定位k的标识。
-     * @param cid 用于定位c的标识。
+     * @param tenantId 知识点教材关联所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param kid 知识点。
+     * @param cid 教材章节主键。
      */
     void deleteByKnowledgeIdAndChapterId(TenantId tenantId, Long kid, Long cid);
 
     /**
-     * 查询 知识 教材 相关业务数据，并返回处理结果。
+     * 取某教材章节挂载的全部知识点关联。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param cid 用于定位c的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 知识点教材关联所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param cid 教材章节主键。
+     * @return 关联列表；章节未挂载知识点时返回空列表。
      */
     List<KnowledgeTextbookBO> selectByChapterId(TenantId tenantId, Long cid);
 
     /**
-     * 查询 知识 教材 相关业务数据，并返回处理结果。
+     * 取某知识点在各教材、章节中的全部定位关联。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param kid 用于定位k的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 知识点教材关联所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param kid 知识点。
+     * @return 关联列表；知识点未定位到任何教材时返回空列表。
      */
     List<KnowledgeTextbookBO> selectByKnowledgeId(TenantId tenantId, Long kid);
 
     /**
-     * 查询 知识 教材 相关业务数据，并返回处理结果。
+     * 取某教材的全部知识点关联（含各章节）。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param tid 用于定位t的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 知识点教材关联所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param tid 教材。
+     * @return 关联列表；教材未挂载知识点时返回空列表。
      */
     List<KnowledgeTextbookBO> selectByTextbookId(TenantId tenantId, Long tid);
+
+    /**
+     * 删除某教材下的全部知识点关联，供教材删除时清理；该教材本无关联时静默无操作。
+     *
+     * @param tenantId 知识点教材关联所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param tid 教材主键。
+     */
+    void deleteByTextbookId(TenantId tenantId, Long tid);
 }

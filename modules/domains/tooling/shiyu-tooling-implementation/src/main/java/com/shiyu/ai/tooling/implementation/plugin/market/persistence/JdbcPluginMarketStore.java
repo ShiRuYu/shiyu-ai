@@ -16,29 +16,30 @@ import java.util.Optional;
 import javax.sql.DataSource;
 
 /**
- * 管理 Jdbc 插件 Market 相关的运行时状态、注册信息或临时数据。
+ * {@link PluginMarketStore} 的 JDBC 实现：条目落 {@code PLUGIN_MARKET_ENTRY} 表，
+ * {@code permissions} 以 JSON 数组存入 {@code PERMISSIONS_JSON} 列，
+ * 数据源固定为 {@code agentDataSource}。
  */
 @Component
 public class JdbcPluginMarketStore implements PluginMarketStore {
-    /**
-     * JDBC，表示当前对象中的对应属性。
-     */
+    /** 基于 {@code agentDataSource} 构造的 JdbcTemplate。 */
     private final JdbcTemplate jdbc;
 
     /**
-     * 执行 Jdbc 插件 Market 相关业务操作，并维护必要的状态和协作关系。
+     * 注入插件市场表所在数据源并据此构造 JdbcTemplate。
      *
-     * @param dataSource 用于完成本次业务处理的 dataSource 参数。
+     * @param dataSource {@code agentDataSource} 数据源，插件市场表所在库
      */
     public JdbcPluginMarketStore(@Qualifier("agentDataSource") DataSource dataSource) {
         this.jdbc = new JdbcTemplate(dataSource);
     }
 
     /**
-     * 创建或保存 Jdbc 插件 Market 相关业务数据，并返回处理结果。
+     * 向 {@code PLUGIN_MARKET_ENTRY} INSERT 一行新版本，不做 upsert；
+     * 同 id + version 重复插入由表约束报错。{@code permissions} 序列化为 JSON 存储。
      *
-     * @param entry 用于完成本次业务处理的 entry 参数。
-     * @return 返回 Jdbc 插件 Market 相关操作生成的结果数据。
+     * @param entry 待保存条目
+     * @return 已保存的条目本身
      */
     @Override
     public PluginMarketEntry save(PluginMarketEntry entry) {
@@ -61,9 +62,9 @@ public class JdbcPluginMarketStore implements PluginMarketStore {
     }
 
     /**
-     * 查询 Jdbc 插件 Market 相关业务数据，并返回处理结果。
+     * 查询全部条目（含已禁用），按 ID 升序、同 id 内按 PUBLISHED_AT 降序。
      *
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @return 全部市场条目，无数据时为空列表
      */
     @Override
     public List<PluginMarketEntry> list() {
@@ -73,10 +74,10 @@ public class JdbcPluginMarketStore implements PluginMarketStore {
     }
 
     /**
-     * 查询 Jdbc 插件 Market 相关业务数据，并返回处理结果。
+     * 按 ID 查询并按 PUBLISHED_AT 降序取首行，即最新发布版；不区分是否已禁用。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param id 插件 id
+     * @return 最新发布版条目；该 id 无任何版本时为空
      */
     @Override
     public Optional<PluginMarketEntry> find(String id) {
@@ -90,9 +91,9 @@ public class JdbcPluginMarketStore implements PluginMarketStore {
     }
 
     /**
-     * 更新或设置 Jdbc 插件 Market 相关业务操作，并维护必要的状态和协作关系。
+     * 把该 ID 全部版本的 ENABLED 置为 FALSE 软下线；id 不存在时更新 0 行、无操作。
      *
-     * @param id 用于定位目标业务对象的标识。
+     * @param id 插件 id
      */
     @Override
     public void disable(String id) {

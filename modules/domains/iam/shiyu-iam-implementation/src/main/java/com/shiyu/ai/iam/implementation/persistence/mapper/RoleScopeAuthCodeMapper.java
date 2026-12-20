@@ -8,7 +8,8 @@ import com.shiyu.ai.iam.implementation.persistence.dataobject.RoleScopeAuthCodeD
 import org.apache.ibatis.annotations.Mapper;
 
 /**
- * 负责 角色 Scope 认证 Code 的持久化查询、保存和删除，并维护数据访问边界。
+ * 角色-权限码关系表 {@code auth_role_scope_auth_code} 的 MyBatis-Flex Mapper（AGENT 数据源），
+ * 仅继承 BaseMapperFlex 的通用增删改查；按角色/租户作用域增删授权由仓储层拼 QueryWrapper 完成。
  */
 @Mapper
 @UseDataSource(DataSourceConfig.AGENT)

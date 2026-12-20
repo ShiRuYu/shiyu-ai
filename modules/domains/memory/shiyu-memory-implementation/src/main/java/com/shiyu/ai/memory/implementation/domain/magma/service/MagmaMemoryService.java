@@ -27,21 +27,24 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * 提供 Magma 记忆 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * MAGMA 记忆的领域服务，同时实现写入、检索与治理三个端口。写入在同一事务内
+ * 落事件与时序边，语义索引与整理入队尽力而为；检索把语义召回与关键词命中
+ * 以 RRF 融合取锚点，再沿关系图 beam 扩展，并落检索追踪；治理操作先经访问
+ * 策略校验。未配置访问策略时 fail-closed，拒绝一切读取。
  */
 public class MagmaMemoryService
         implements MemoryIngestionPort, MemoryQueryPort, MemoryGovernancePort {
     private static final Logger log = LoggerFactory.getLogger(MagmaMemoryService.class);
     /**
-     * 仓储，表示当前对象中的对应属性。
+     * 事件、关系边、整理任务与检索追踪的持久化端口。
      */
     private final MagmaMemoryRepository repository;
     /**
-     * semanticIndex 属性，保存当前对象中的业务数据或协作依赖。
+     * 语义向量索引：写入时尽力而为，检索时不可用则明确报错。
      */
     private final MemorySemanticIndex semanticIndex;
     /**
-     * accessPolicy 属性，保存当前对象中的业务数据或协作依赖。
+     * 读取授权判定；未配置时为拒绝全部读取的 DENY_ALL。
      */
     private final MemoryAccessPolicy accessPolicy;
 
@@ -210,12 +213,14 @@ public class MagmaMemoryService
     }
 
     /**
-     * 校验可访问事件。
+     * 校验事件存在且请求方经访问策略可读，供 Web 层在治理与关系查询前做校验。
+     * 事件不存在与无权读取都抛 IllegalArgumentException，不区分以免被探活。
      *
-     * @param tenantId 租户标识。
-     * @param eventId eventId 参数。
-     *
-     * @return 处理结果。
+     * @param tenantId 事件所属租户
+     * @param eventId 事件标识
+     * @param requesterSubjectType 请求方主体类型，可为 null（不限类型）
+     * @param requesterSubjectId 请求方主体标识
+     * @return 可访问的事件
      */
     public MemoryEvent requireAccessibleEvent(
             TenantId tenantId, String eventId, String requesterSubjectType, String requesterSubjectId) {
@@ -239,14 +244,16 @@ public class MagmaMemoryService
     }
 
     /**
-     * 处理追踪。
+     * 按标识取检索追踪，并逐一校验追踪涉及的锚点与结果事件对请求方可读，
+     * 任一不可读抛 MemoryAccessDeniedException；subjectType、subjectId 非空时还须
+     * 与每个事件的主体一致。追踪不存在抛 IllegalArgumentException；
+     * 追踪中已不存在的事件跳过校验。
      *
-     * @param tenantId 租户标识。
-     * @param traceId traceId 参数。
-     * @param subjectType subjectType 参数。
-     * @param subjectId subjectId 参数。
-     *
-     * @return 处理结果。
+     * @param tenantId 追踪所属租户
+     * @param traceId 追踪标识
+     * @param subjectType 请求方主体类型；为 null 时不做主体一致性校验
+     * @param subjectId 请求方主体标识；为 null 时不做主体一致性校验
+     * @return 检索追踪记录
      */
     public MemoryRetrievalTrace trace(
             TenantId tenantId, String traceId, String subjectType, String subjectId) {
@@ -552,7 +559,8 @@ public class MagmaMemoryService
     }
 
     /**
-     * 表示 记忆 Access Denied 相关的领域事件或异常信息。
+     * 请求方无权查看某条检索追踪涉及的事件时抛出。消息固定为
+     * memory access denied，不暴露事件细节。
      */
     private static final class MemoryAccessDeniedException extends IllegalArgumentException {
         /**

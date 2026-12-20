@@ -14,7 +14,9 @@ import lombok.EqualsAndHashCode;
 import java.time.LocalDateTime;
 
 /**
- * 表示 教材 对应的持久化数据对象及其数据库字段。
+ * {@code edu_textbook} 行：一本教材。
+ * subjectCode/grade 标识学科与年级，publisher/isbn 为出版社与书号；
+ * 教材章节树见 ChapterDO，知识点出处见 KnowledgeTextbookDO。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -24,33 +26,33 @@ import java.time.LocalDateTime;
 public class TextbookDO extends TenantEntity {
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 主键（自增），教材标识。
      */
     @Id(keyType = KeyType.Auto)
     private Long id;
 
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 教材名称。
      */
     private String name;
     /**
-     * 学科编码，表示当前对象中的对应属性。
+     * 教材所属学科编码，对应 edu_subject.code。
      */
     private String subjectCode;
     /**
-     * grade 属性，保存当前对象中的业务数据或协作依赖。
+     * 教材适用年级（数值）。
      */
     private Integer grade;
     /**
-     * 发布器，表示当前对象中的对应属性。
+     * 出版社/版本，如人教版、北师大版；同一学科、年级的多个版本以此区分。
      */
     private String publisher;
     /**
-     * isbn 属性，保存当前对象中的业务数据或协作依赖。
+     * 教材 ISBN 书号。
      */
     private String isbn;
     /**
-     * createTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 记录创建时间。
      */
     private LocalDateTime createTime;
 }

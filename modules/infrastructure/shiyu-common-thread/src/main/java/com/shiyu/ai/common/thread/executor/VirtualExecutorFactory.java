@@ -9,7 +9,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
 
 /**
- * 创建或提供 Virtual Executor 相关的业务组件和运行时能力。
+ * 虚拟线程执行器工厂：虚拟/默认/IO 密集/自定义类型建每任务一虚拟线程的执行器
+ * （线程名 {@code shiyu-<池名>-virtual-<序号>}）；CPU 密集、调度、优先级类型
+ * 不适合虚拟线程，转交平台线程工厂。当前 JVM 不支持虚拟线程时显式抛异常。
  */
 public class VirtualExecutorFactory implements ExecutorFactory {
 
@@ -29,11 +31,13 @@ public class VirtualExecutorFactory implements ExecutorFactory {
     }
 
     /**
-     * 创建或保存 Virtual Executor 相关业务数据，并返回处理结果。
+     * 按类型分流建池：虚拟/默认/IO 密集/自定义建虚拟线程执行器（无池大小与队列概念，
+     * 每任务一线程）；CPU 密集/调度/优先级转交平台线程工厂按其档位建池。
      *
-     * @param poolType 用于完成本次业务处理的 poolType 参数。
-     * @param name 用于定位或筛选目标业务对象的业务值。
-     * @return 返回 Virtual Executor 相关操作生成的结果数据。
+     * @param poolType 线程池类型
+     * @param name 池名，用于虚拟线程命名（转交平台工厂时用于查配置与命名）
+     * @return 新建的执行器，关闭由调用方负责
+     * @throws UnsupportedOperationException 当前 JVM 不支持虚拟线程（需 Java 21+）时
      */
     @Override
     public ExecutorService createExecutor(PoolType poolType, String name) {

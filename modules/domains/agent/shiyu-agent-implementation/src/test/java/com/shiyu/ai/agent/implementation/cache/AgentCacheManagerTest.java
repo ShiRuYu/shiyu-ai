@@ -26,7 +26,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 验证 智能体 Cache Manager 相关功能、边界条件、异常路径和协作行为。
+ * 验证 AgentCacheManager 的租户/系统两级缓存：租户定义优先于系统回退、跨租户不共享、失效只清本租户，且失效不被更早的数据库加载覆盖。
  */
 class AgentCacheManagerTest {
 

@@ -182,10 +182,11 @@ public final class NodeTypeRegistry {
                                 Map.of(
                                         "options",
                                         Map.of("KEYWORD", "关键词", "VECTOR", "向量", "HYBRID", "混合"))),
-field("candidateTopK", "候选数量", "number", 20, false, "各空间召回候选数"),
-field("topK", "最终数量", "number", 5, false, "最终返回的结果数量"),
-field("scoreThreshold", "最低分数", "number", 0, false, "最低检索分数"),
-field("enableRerank", "启用重排", "boolean", true, false, "是否使用重排模型")));
+                        field("candidateTopK", "候选数量", "number", 20, false, "各空间召回候选数"),
+                        field("topK", "最终数量", "number", 5, false, "最终返回的结果数量"),
+                        field("scoreThreshold", "最低分数", "number", 0, false, "最低检索分数"),
+                        field("enableRerank", "启用重排", "boolean", true, false, "是否使用重排模型"),
+                        field("rerankTopK", "重排保留数", "number", 5, false, "重排后保留上限，与最终数量取小")));
         registerBuiltIn(
                 registry,
                 NodeType.RAG_ENHANCEMENT,
@@ -199,24 +200,24 @@ field("enableRerank", "启用重排", "boolean", true, false, "是否使用重�
                                 "SUMMARIZATION",
                                 false,
                                 Map.of("options", List.of("SUMMARIZATION", "CHUNKING", "HYBRID"))),
-field("contextWindowSize", "上下文窗口", "number", 3, false, "上下文窗口大小"),
-field("maxLength", "最大长度", "number", 2000, false, "输出最大长度"),
-field("addContext", "添加上下文", "boolean", true, false, "是否添加上下文")));
+                        field("contextWindowSize", "上下文窗口", "number", 3, false, "上下文窗口大小"),
+                        field("maxLength", "最大长度", "number", 2000, false, "输出最大长度"),
+                        field("addContext", "添加上下文", "boolean", true, false, "是否添加上下文")));
         registerBuiltIn(
                 registry,
                 NodeType.MEMORY_SHORT_TERM,
                 ShortTermMemoryConfig.class,
                 "#795548",
                 List.of(
-field("maxMessages", "最大消息数", "number", 10, false, "短时记忆窗口大小"),
-                        field("enableSlidingWindow", "滑动窗口", "boolean", true, false, "是否启用滑动窗口"),
+                        field("maxMessages", "最大消息数", "number", 10, false, "滑动窗口回读的最近消息条数"),
+                        field("enableSlidingWindow", "滑动窗口", "boolean", true, false, "启用时只回读最近最大消息数条，关闭时回读全部"),
                         field(
                                 "messageExpiryTime",
                                 "消息过期时间(ms)",
                                 "number",
                                 3600000L,
                                 false,
-                                "消息过期时间")));
+                                "消息最大存活时长，回读时过期消息被过滤清理，小于等于 0 不过滤")));
         registerBuiltIn(
                 registry,
                 NodeType.MEMORY_LONG_TERM,
@@ -253,11 +254,11 @@ field("maxMessages", "最大消息数", "number", 10, false, "短时记忆窗口
                                         "displayName",
                                         "modelName",
                                         "platform")),
-field("temperature", "温度参数", "number", 0.7, false, "控制输出随机性(0-2)"),
-field("maxTokens", "最大Token数", "number", 4096, false, "输出最大长度"),
-field("topP", "Top-P", "number", 0.9, false, "核采样参数"),
-field("systemPrompt", "系统提示词", "textarea", "", false, "系统级别的指令"),
-field("defaultPrompt", "默认提示词", "textarea", "", false, "默认的用户提示词"),
+                        field("temperature", "温度参数", "number", 0.7, false, "控制输出随机性(0-2)"),
+                        field("maxTokens", "最大Token数", "number", 4096, false, "输出最大长度"),
+                        field("topP", "Top-P", "number", 0.9, false, "核采样参数"),
+                        field("systemPrompt", "系统提示词", "textarea", "", false, "系统级别的指令"),
+                        field("defaultPrompt", "默认提示词", "textarea", "", false, "默认的用户提示词"),
                         field(
                                 "promptTemplate",
                                 "提示词模板",
@@ -265,24 +266,23 @@ field("defaultPrompt", "默认提示词", "textarea", "", false, "默认的用�
                                 "",
                                 false,
                                 "支持{context}{query}占位符"),
-field("stream", "流式输出", "boolean", false, false, "是否使用流式输出")));
+                        field("stream", "流式输出", "boolean", false, false, "是否使用流式输出")));
         registerBuiltIn(
                 registry,
                 NodeType.TOOL_CALL,
                 ToolCallConfig.class,
                 "#9C27B0",
                 List.of(
-field("toolName", "工具名称", "text", "", true, "调用的工具标识"),
-field("toolType", "工具类型", "text", "", false, "工具类型分类"),
-field("toolTimeout", "超时时间(ms)", "number", 10000L, false, "工具调用超时"),
-field("enableCache", "启用缓存", "boolean", false, false, "是否缓存工具结果")));
+                        field("toolName", "工具名称", "text", "", true, "调用的工具标识"),
+                        field("toolType", "工具类型", "text", "", false, "工具类型分类"),
+                        field("toolTimeout", "超时时间(ms)", "number", 10000L, false, "工具调用超时")));
         registerBuiltIn(
                 registry,
                 NodeType.CONDITION,
                 ConditionConfig.class,
                 "#FF5722",
                 List.of(
-field("conditionExpression", "条件表达式", "textarea", "", false, "条件判断表达式"),
+                        field("conditionExpression", "条件表达式", "textarea", "", false, "条件判断表达式"),
                         field(
                                 "conditionType",
                                 "条件类型",
@@ -305,7 +305,7 @@ field("conditionExpression", "条件表达式", "textarea", "", false, "条件�
                                 Map.of(
                                         "options",
                                         List.of("JSON_TO_XML", "XML_TO_JSON", "TEMPLATE"))),
-field("template", "转换模板", "textarea", "", false, "转换规则模板")));
+                        field("template", "转换模板", "textarea", "", false, "转换规则模板")));
         registerBuiltIn(
                 registry,
                 NodeType.OUTPUT_FORMAT,
@@ -319,8 +319,8 @@ field("template", "转换模板", "textarea", "", false, "转换规则模板")))
                                 "TEXT",
                                 false,
                                 Map.of("options", List.of("TEXT", "JSON", "MARKDOWN", "HTML"))),
-field("template", "格式化模板", "textarea", "", false, "输出格式化模板"),
-field("prettyPrint", "美化输出", "boolean", true, false, "是否美化格式")));
+                        field("template", "格式化模板", "textarea", "", false, "输出格式化模板"),
+                        field("prettyPrint", "美化输出", "boolean", true, false, "是否美化格式")));
         registerBuiltIn(
                 registry,
                 NodeType.AGENT_CALL,
@@ -342,8 +342,8 @@ field("prettyPrint", "美化输出", "boolean", true, false, "是否美化格式
                                         "name",
                                         "code",
                                         null)),
-field("agentTimeout", "超时时间(ms)", "number", 30000L, false, "Agent调用超时"),
-field("async", "异步调用", "boolean", false, false, "是否异步调用")));
+                        field("agentTimeout", "超时时间(ms)", "number", 30000L, false, "Agent调用超时"),
+                        field("async", "异步调用", "boolean", false, false, "是否异步调用")));
         return Map.copyOf(registry);
     }
 

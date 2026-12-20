@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 Layer Boundary Arch 相关功能、边界条件、异常路径和协作行为。
+ * 验证分层架构规则确实被 Maven 门禁执行，而不是只声明不运行。
  */
 @AnalyzeClasses(packages = "com.shiyu.ai")
 @Tag("dev")

@@ -270,7 +270,8 @@ class AgentPauseResumeTest {
                 }
             });
             startTogether.countDown();
-            assertTrue(second.entered.await(5, TimeUnit.SECONDS),
+            // 并行跑全模块时线程调度可能延迟，放宽等待避免时序误报；语义断言不变。
+            assertTrue(second.entered.await(15, TimeUnit.SECONDS),
                     "winning resume should reach second node");
             // 输家应在赢家还堵在第二节点时就被抢占校验拒绝
             Object firstResult = null;

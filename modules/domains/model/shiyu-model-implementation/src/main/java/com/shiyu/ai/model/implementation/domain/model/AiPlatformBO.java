@@ -16,14 +16,14 @@ import lombok.ToString;
 import java.io.Serial;
 
 /**
- * 表示 AI 平台 领域对象的业务状态和属性。
+ * AI 平台领域对象：以 code 标识供应商，adapterType 决定协议适配器（默认 OPENAI_COMPATIBLE），baseUrl/apiKey 为调用地址与凭证（apiKey 不进 toString）；新增/编辑校验名称与编码必填，编辑时 id 必填；isDefault=Y 表示租户默认平台。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class AiPlatformBO extends BaseEntity {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号。
      */
     @Serial private static final long serialVersionUID = 1L;
 
@@ -80,6 +80,8 @@ public class AiPlatformBO extends BaseEntity {
     /** 备注 */
     private String remark;
 
-    /** 状态（依据业务灵活定义） */
+    /**
+     * 状态，1 为启用；启用列表、默认平台与下拉选项只取启用记录。
+     */
     private Integer status;
 }

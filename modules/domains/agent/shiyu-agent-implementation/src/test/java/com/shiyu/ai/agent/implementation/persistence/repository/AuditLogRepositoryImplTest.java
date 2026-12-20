@@ -19,7 +19,7 @@ import org.mockito.MockedStatic;
 import java.lang.reflect.Field;
 
 /**
- * 验证 Audit Log Repository Impl 相关功能、边界条件、异常路径和协作行为。
+ * 验证 AuditLogRepositoryImpl 拒绝无归属审计记录，并按租户持久化审计行。
  */
 class AuditLogRepositoryImplTest {
     @BeforeEach

@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 /**
- * 验证 知识 关系 Service Impl 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖知识点关系的方向查询、环拒绝、权重与前置关系、图边同步，以及目标缺失或已删时的视图过滤。
  */
 class KnowledgeRelationServiceImplTest {
     private static final ActorContext ACTOR =

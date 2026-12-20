@@ -7,7 +7,9 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 /**
- * 表示 租户 Module Access 对应的持久化数据对象及其数据库字段。
+ * 租户-业务模块开通表 {@code auth_tenant_module} 的持久化对象：{@code tenantId} 指向租户、
+ * {@code moduleId} 为业务模块标识，{@code status} 为 1 表示该模块对该租户已开通，
+ * {@code createTime}/{@code updateTime} 记录开通与变更时间。
  */
 @Data
 @Table("auth_tenant_module")

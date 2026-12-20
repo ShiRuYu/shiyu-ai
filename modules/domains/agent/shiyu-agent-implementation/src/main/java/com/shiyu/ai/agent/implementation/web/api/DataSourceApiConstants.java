@@ -1,7 +1,7 @@
 package com.shiyu.ai.agent.implementation.web.api;
 
 /**
- * 承载 Data Source API Constants 所属 Web 能力的请求适配和边界处理。
+ * 节点配置表单远程下拉的数据源接口路径常量，供节点类型元数据引用，前端按此拉取选项。
  */
 public final class DataSourceApiConstants {
 

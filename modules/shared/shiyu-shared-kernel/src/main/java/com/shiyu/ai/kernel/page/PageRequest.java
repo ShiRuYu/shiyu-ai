@@ -1,12 +1,13 @@
 package com.shiyu.ai.kernel.page;
 
 /**
- * 封装 Page 相关的不可变数据及其字段约束。
+ * 分页请求值对象：pageNumber 从 1 起，pageSize 在 1..200 内，构造时校验，
+ * 非法直接抛 IllegalArgumentException。
  */
 public record PageRequest(int pageNumber, int pageSize) {
 
     /**
-     * 大小，表示当前对象中的对应属性。
+     * 单页最大条数上限。
      */
     public static final int MAX_PAGE_SIZE = 200;
 
@@ -20,9 +21,9 @@ public record PageRequest(int pageNumber, int pageSize) {
     }
 
     /**
-     * 执行 Page 相关业务数据，并返回处理结果。
+     * 换算 SQL 偏移量 (pageNumber - 1) * pageSize，用 long 乘法防溢出。
      *
-     * @return 返回 Page 相关操作生成的结果数据。
+     * @return 起始行偏移，第一页为 0
      */
     public long offset() {
         return Math.multiplyExact((long) pageNumber - 1, pageSize);

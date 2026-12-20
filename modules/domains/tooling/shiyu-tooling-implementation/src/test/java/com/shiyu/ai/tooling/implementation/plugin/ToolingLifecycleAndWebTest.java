@@ -29,7 +29,7 @@ import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 
 /**
- * 验证 Tooling Lifecycle And Web 相关功能、边界条件、异常路径和协作行为。
+ * 验证插件生命周期与 Web 层：安装启停卸载与失败记录、非 in-process 模式注册表 fail-closed、沙箱放行正常调用并拒绝被封或失败调用、沙箱超时停挂起启动、ServiceProvider jar 加载、MCP 查询与插件操作响应映射、需审批工具拒绝 HTTP 执行。
  */
 class ToolingLifecycleAndWebTest {
     @Test
@@ -341,7 +341,7 @@ class ToolingLifecycleAndWebTest {
     }
 
     /**
-     * 验证 Recording 插件 相关功能、边界条件、异常路径和协作行为。
+     * 插件生命周期测试样本：记录 init/start/stop/destroy 调用顺序的插件实现。
      */
     private static class RecordingPlugin implements Plugin {
         private final String id;
@@ -373,7 +373,7 @@ class ToolingLifecycleAndWebTest {
     }
 
     /**
-     * 验证 Jar 插件 相关功能、边界条件、异常路径和协作行为。
+     * 插件 jar 加载测试样本：供 ServiceProvider 发现的插件实现。
      */
     public static final class JarPlugin implements Plugin {
         public JarPlugin() {}

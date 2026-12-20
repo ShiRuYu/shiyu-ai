@@ -13,141 +13,143 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 表示 知识 相关流程的节点、边和执行关系。
+ * 知识点图门面：把节点、邻居、遍历与路径查询委托给 GraphStore，并把关系边增删同步过去失效缓存；本身
+ * 不持有图数据，父/子/相关方向语义由图存储定义。
  */
 @Component
 public class KnowledgeGraph {
-    /**
-     * 图结构存储，表示当前对象中的对应属性。
-     */
+    /** 图存储端口，全部查询与变更通知的委托对象。 */
     private final GraphStore graphStore;
 
     /**
-     * 执行 知识 相关业务操作，并维护必要的状态和协作关系。
+     * 注入图存储实现，后续全部查询与变更通知都经它完成。
      *
-     * @param graphStore 用于完成本次业务处理的 graphStore 参数。
+     * @param graphStore 图存储端口实现
      */
     public KnowledgeGraph(GraphStore graphStore) {
         this.graphStore = graphStore;
     }
 
     /**
-     * 查询 知识 相关业务数据，并返回处理结果。
+     * 委托图存储按租户与空间隔离的缓存图取节点；不存在或未绑空间时返回 null。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 知识 相关操作生成的结果数据。
+     * @param tenantId 图所属租户标识，图按租户与空间隔离加载
+     * @param id 知识点标识
+     * @return 图节点，不存在时为 null
      */
     public GraphNode getNode(TenantId tenantId, Long id) {
         return graphStore.getNode(tenantId, id);
     }
 
     /**
-     * 执行 知识 相关业务数据，并返回处理结果。
+     * 委托图存储按租户与空间隔离的缓存图取父节点标识（PRE 前置与 INCLUDE 包含边的目标）；节点不存在
+     * 时为空列表。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 图所属租户标识，图按租户与空间隔离加载
+     * @param id 知识点标识
+     * @return 父节点标识列表
      */
     public List<Long> parents(TenantId tenantId, Long id) {
         return graphStore.parents(tenantId, id);
     }
 
     /**
-     * 执行 知识 相关业务数据，并返回处理结果。
+     * 委托图存储按租户与空间隔离的缓存图取子节点标识（以该点为前置的后续点与 NEXT 边目标）；节点不存
+     * 在时为空列表。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 图所属租户标识，图按租户与空间隔离加载
+     * @param id 知识点标识
+     * @return 子节点标识列表
      */
     public List<Long> children(TenantId tenantId, Long id) {
         return graphStore.children(tenantId, id);
     }
 
     /**
-     * 执行 知识 相关业务数据，并返回处理结果。
+     * 委托图存储按租户与空间隔离的缓存图取相关节点标识（RELATED/SIMILAR/BELONG 边目标）；节点不存在
+     * 时为空列表。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 图所属租户标识，图按租户与空间隔离加载
+     * @param id 知识点标识
+     * @return 相关节点标识列表
      */
     public List<Long> related(TenantId tenantId, Long id) {
         return graphStore.related(tenantId, id);
     }
 
     /**
-     * 执行 知识 相关业务数据，并返回处理结果。
+     * 委托图存储按租户与空间隔离的缓存图取该点全部出边；节点不存在时为空列表。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 图所属租户标识，图按租户与空间隔离加载
+     * @param id 知识点标识
+     * @return 出边列表（目标、类型、权重）
      */
     public List<GraphEdge> edges(TenantId tenantId, Long id) {
         return graphStore.edges(tenantId, id);
     }
 
     /**
-     * 构建或转换 知识 相关业务数据，并返回处理结果。
+     * 委托图存储沿父节点方向拓扑排序，得到先前置后本点的学习顺序，目标点排最后。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 图所属租户标识，图按租户与空间隔离加载
+     * @param id 目标知识点标识
+     * @return 拓扑序标识列表，含目标点
      */
     public List<Long> topologicalSort(TenantId tenantId, Long id) {
         return graphStore.topologicalSort(tenantId, id);
     }
 
     /**
-     * 执行 知识 相关业务数据，并返回处理结果。
+     * 委托图存储沿父节点方向深度优先遍历，每点只访问一次，父节点先于本点出现。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 图所属租户标识，图按租户与空间隔离加载
+     * @param id 起始知识点标识
+     * @return 深度优先访问序标识列表，含起点
      */
     public List<Long> dfs(TenantId tenantId, Long id) {
         return graphStore.dfs(tenantId, id);
     }
 
     /**
-     * 执行 知识 相关业务数据，并返回处理结果。
+     * 委托图存储沿父节点方向广度优先遍历，逐层展开前置知识。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 图所属租户标识，图按租户与空间隔离加载
+     * @param id 起始知识点标识
+     * @return 广度优先访问序标识列表，含起点
      */
     public List<Long> bfs(TenantId tenantId, Long id) {
         return graphStore.bfs(tenantId, id);
     }
 
     /**
-     * 查询 知识 相关业务数据，并返回处理结果。
+     * 委托图存储沿子节点方向查找 from 到 to 的一条最短路径，供前置环检测使用。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param from 用于完成本次业务处理的 from 参数。
-     * @param to 用于完成本次业务处理的 to 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 图所属租户标识，图按租户与空间隔离加载
+     * @param from 路径起点知识点标识
+     * @param to 路径终点知识点标识
+     * @return 含起终点的路径标识列表；不可达时为空列表
      */
     public List<Long> findPath(TenantId tenantId, Long from, Long to) {
         return graphStore.findPath(tenantId, from, to);
     }
 
     /**
-     * 查询 知识 相关业务数据，并返回处理结果。
+     * 委托图存储计算尚缺前置：目标拓扑序剔除目标本身与已掌握节点。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @param masteredIds 待处理的业务对象标识集合。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 图所属租户标识，图按租户与空间隔离加载
+     * @param id 目标知识点标识
+     * @param masteredIds 已掌握的知识点标识集合
+     * @return 尚缺前置标识列表，按拓扑序排列
      */
     public List<Long> findMissingPrerequisites(TenantId tenantId, Long id, Set<Long> masteredIds) {
         return graphStore.findMissingPrerequisites(tenantId, id, masteredIds);
     }
 
     /**
-     * 创建或保存 知识 相关业务操作，并维护必要的状态和协作关系。
+     * 把知识点新增/变更通知图存储，使其所在空间的缓存图失效待重建。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param node 用于完成本次业务处理的 node 参数。
+     * @param tenantId 图所属租户标识，图按租户与空间隔离加载
+     * @param node 新增或变更的图节点，以其标识定位空间
      */
     public void addNode(TenantId tenantId, GraphNode node) {
         graphStore.addNode(tenantId, node);
@@ -180,50 +182,50 @@ public class KnowledgeGraph {
     }
 
     /**
-     * 删除或移除 知识 相关业务操作，并维护必要的状态和协作关系。
+     * 把知识点删除通知图存储，使其所在空间的缓存图失效待重建。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
+     * @param tenantId 图所属租户标识，图按租户与空间隔离加载
+     * @param id 被删除的知识点标识
      */
     public void removeNode(TenantId tenantId, Long id) {
         graphStore.removeNode(tenantId, id);
     }
 
     /**
-     * 查询 知识 相关业务数据，并返回处理结果。
+     * 委托图存储取父节点（前置与包含方向）的完整节点对象，已不存在的邻居被过滤。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 图所属租户标识，图按租户与空间隔离加载
+     * @param id 知识点标识
+     * @return 父节点对象列表
      */
     public List<GraphNode> getParentNodes(TenantId tenantId, Long id) {
         return graphStore.getParentNodes(tenantId, id);
     }
 
     /**
-     * 查询 知识 相关业务数据，并返回处理结果。
+     * 委托图存储取子节点（后续方向）的完整节点对象，已不存在的邻居被过滤。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 图所属租户标识，图按租户与空间隔离加载
+     * @param id 知识点标识
+     * @return 子节点对象列表
      */
     public List<GraphNode> getChildNodes(TenantId tenantId, Long id) {
         return graphStore.getChildNodes(tenantId, id);
     }
 
     /**
-     * 查询 知识 相关业务数据，并返回处理结果。
+     * 委托图存储取相关节点的完整节点对象，已不存在的邻居被过滤。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 图所属租户标识，图按租户与空间隔离加载
+     * @param id 知识点标识
+     * @return 相关节点对象列表
      */
     public List<GraphNode> getRelatedNodes(TenantId tenantId, Long id) {
         return graphStore.getRelatedNodes(tenantId, id);
     }
 
     /**
-     * 执行 知识 相关业务操作，并维护必要的状态和协作关系。
+     * 使图存储的全部缓存失效，下次读取时按租户与空间重新加载图。
      */
     public void reload() {
         graphStore.loadAll();

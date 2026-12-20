@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
- * 验证 Node Type Extension 相关功能、边界条件、异常路径和协作行为。
+ * 验证未知节点类型编码为可选模块保留，且平台内置类型不含教育类型。
  */
 class NodeTypeExtensionTest {
 

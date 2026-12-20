@@ -9,19 +9,23 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 实现 Group Turn Planner 所属领域的业务规则和状态变化。
+ * 群聊轮次规划：按发言策略（手动指定/轮流/最少发言优先）选出下一位发言者，并以
+ * 最大轮次与 token 预算判定是否耗尽。
  */
 public final class GroupTurnPlanner {
     private GroupTurnPlanner() {}
 
     /**
-     * 执行 Group Turn Planner 相关业务数据，并返回处理结果。
+     * 决定下一位发言者：已完成轮次达上限、token 预算耗尽（或入参为负）、群无参与者时
+     * 返回耗尽决定；否则按策略选人——MANUAL 用指定者、ROUND_ROBIN 按已完成轮次轮转、
+     * MODEL_ROUTED 取发言次数最少者（并列取参与者顺序靠前者）。
      *
-     * @param group 用于完成本次业务处理的 group 参数。
-     * @param completedSpeakerIds 待处理的业务对象标识集合。
-     * @param requestedSpeakerId 用于定位requested Speaker的标识。
-     * @param consumedTokens 用于完成本次业务处理的 consumedTokens 参数。
-     * @return 返回 Group Turn Planner 相关操作生成的结果数据。
+     * @param group 群聊配置（参与者、策略、轮次与预算上限），不可为空
+     * @param completedSpeakerIds 本轮已发言者标识序列，可为空表示尚未发言
+     * @param requestedSpeakerId MANUAL 策略下指定的发言者标识，其他策略忽略
+     * @param consumedTokens 本轮已消耗的 token 数
+     * @return 选中参与者及剩余轮次/token，或带原因的耗尽决定
+     * @throws IllegalArgumentException 群为空，或选出的发言者不是群参与者时抛出
      */
     public static TurnDecision next(
             GroupChat group,
@@ -69,7 +73,8 @@ public final class GroupTurnPlanner {
     }
 
     /**
-     * 封装 Turn Decision 相关的不可变数据及其字段约束。
+     * 轮次规划结果：耗尽时 exhausted 为真、reason 说明原因且无参与者；选中时携带
+     * 参与者与剩余轮次/token。
      */
     public record TurnDecision(
             boolean exhausted,

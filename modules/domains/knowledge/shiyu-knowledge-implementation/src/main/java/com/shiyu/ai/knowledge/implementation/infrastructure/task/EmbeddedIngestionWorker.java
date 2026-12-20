@@ -49,7 +49,12 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 负责 Embedded Ingestion 相关数据的存储或后台处理。
+ * 文档摄取后台工作器：应用就绪后按固定延迟轮询待处理摄取任务，受并发上限约束地领取
+ * （认领带锁版本，执行期每 30 秒心跳续约，超 5 分钟未心跳的僵死任务先回收）；领取成功后
+ * 推进阶段与进度——读取原始文件并做内容安全扫描、按文档类型选解析器抽取文本（源对象
+ * 不可读时回退版本已存内容）、再交摄取服务分块、嵌入与建索引。任务版本已被新版本取代
+ * 时取消任务；失败按尝试次数决定回待处理重试或置失败终态；认领失效时旧线程以异常中止，
+ * 不再发布结果。
  */
 @Slf4j
 @Component
@@ -57,56 +62,56 @@ import java.util.concurrent.TimeUnit;
 public class EmbeddedIngestionWorker {
 
     /**
-     * jobRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 摄取任务仓储：轮询、认领、心跳、僵死回收与阶段/终态回写。
      */
     private final KnowledgeIngestionJobRepository jobRepository;
     private final KnowledgeDocumentVersionRepository versionRepository;
     /**
-     * documentRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 文档仓储：按任务的文档标识取文档记录并回写解析结果。
      */
     private final KnowledgeDocumentRepository documentRepository;
     /**
-     * ingestionService 属性，保存当前对象中的业务数据或协作依赖。
+     * 摄取服务：解析完成后执行分块、嵌入与建索引流水线。
      */
     private final DocumentIngestionService ingestionService;
     /**
-     * objectStorage 属性，保存当前对象中的业务数据或协作依赖。
+     * 对象存储：按版本的对象键打开上传的原始文件。
      */
     private final ObjectStorage objectStorage;
     /**
-     * securityScanner 属性，保存当前对象中的业务数据或协作依赖。
+     * 内容安全扫描：解析前校验文件名、内容类型与字节内容。
      */
     private final ContentSecurityScanner securityScanner;
     /**
-     * parserRegistry 属性，保存当前对象中的业务数据或协作依赖。
+     * 解析器注册表：按文档类型选取匹配的文档解析器。
      */
     private final DocumentParserRegistry parserRegistry;
     /**
-     * 调度器，表示当前对象中的对应属性。
+     * 调度器：周期触发任务轮询，并为执行中的任务定时心跳续约。
      */
     private final ScheduledExecutorService scheduler;
     /**
-     * threadPoolManager 属性，保存当前对象中的业务数据或协作依赖。
+     * 线程池管理器：提供 {@code knowledge-ingestion} 执行器并发跑任务。
      */
     private final ThreadPoolManager threadPoolManager;
     private final Set<Long> inFlight = ConcurrentHashMap.newKeySet();
     /**
-     * 执行器，表示当前对象中的对应属性。
+     * 任务执行器，初始化时从线程池管理器取得；非空即视为已初始化，避免重复启动轮询。
      */
     private ExecutorService executor;
     /**
-     * pollingTask 属性，保存当前对象中的业务数据或协作依赖。
+     * 轮询定时任务句柄，停机时取消。
      */
     private ScheduledFuture<?> pollingTask;
 
     /**
-     * concurrency 属性，保存当前对象中的业务数据或协作依赖。
+     * 同时执行的摄取任务上限，配置 {@code shiyu.knowledge.task.parse-concurrency}，默认 2。
      */
     @Value("${shiyu.knowledge.task.parse-concurrency:2}")
     private int concurrency;
 
     /**
-     * pollDelayMs 属性，保存当前对象中的业务数据或协作依赖。
+     * 轮询间隔毫秒，配置 {@code shiyu.knowledge.task.poll-delay-ms}，默认 1000，下限按 100 执行。
      */
     @Value("${shiyu.knowledge.task.poll-delay-ms:1000}")
     private long pollDelayMs;
@@ -147,7 +152,8 @@ public class EmbeddedIngestionWorker {
     }
 
     /**
-     * {@code initialize} 执行当前类型定义的业务操作。
+     * 启动工作器（幂等）：取得 {@code knowledge-ingestion} 执行器、回收僵死任务，并以固定延迟
+     * 周期轮询待处理任务；已初始化时直接返回。
      */
     @PostConstruct
     @EventListener(ApplicationReadyEvent.class)

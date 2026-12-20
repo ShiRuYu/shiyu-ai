@@ -1,6 +1,7 @@
 package com.shiyu.ai.common.thread.executor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -25,7 +26,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * 验证 Default Thread Pool Manager 相关功能、边界条件、异常路径和协作行为。
+ * 验证默认线程池管理器：按配置创建命名池、任务上下文传播且执行后恢复原上下文，
+ * 以及按裸池名查询池信息（缓存键带类型前缀、缓存值带安全包装）。
  */
 class DefaultThreadPoolManagerTest {
 
@@ -113,5 +115,48 @@ class DefaultThreadPoolManagerTest {
         assertEquals(8L, seenTenant.get());
         assertEquals(7L, TenantScope.require().value());
         assertEquals(1L, UserContextHolder.getUserId());
+    }
+
+    @Test
+    void poolInfoResolvesBareNameAgainstTypePrefixedCacheKey() {
+        ThreadingProperties properties = new ThreadingProperties();
+        ThreadingProperties.PoolProperties worker = new ThreadingProperties.PoolProperties();
+        worker.setType(PoolType.IO_INTENSIVE);
+        worker.setCoreSize(1);
+        worker.setMaxSize(2);
+        worker.setQueueCapacity(4);
+        properties.getPools().put("knowledge-ingestion", worker);
+
+        manager = new DefaultThreadPoolManager(properties, new ContextTaskDecorator());
+        manager.getExecutor("knowledge-ingestion");
+
+        // 裸池名应命中「ioIntensive:knowledge-ingestion」键并解包读到委托池参数
+        String info = manager.getPoolInfo("knowledge-ingestion");
+        assertTrue(info.contains("核心线程数: 1"), info);
+        assertTrue(info.contains("最大线程数: 2"), info);
+        assertFalse(info.contains("不可用"), info);
+
+        // 完整缓存键同样可查；不存在的池与空名返回不可用而非抛错
+        assertEquals(info, manager.getPoolInfo("ioIntensive:knowledge-ingestion"));
+        assertEquals("线程池信息不可用", manager.getPoolInfo("missing"));
+        assertEquals("线程池信息不可用", manager.getPoolInfo(null));
+    }
+
+    @Test
+    void poolInfoFallsBackToSuffixMatchForExplicitlyTypedPools() {
+        manager = new DefaultThreadPoolManager(new ContextTaskDecorator());
+
+        // 以显式类型建池、池名未在配置中声明：配置口径（默认类型）拼键未命中，靠后缀匹配
+        manager.getExecutor(PoolType.IO_INTENSIVE, "io-work");
+        String info = manager.getPoolInfo("io-work");
+        assertTrue(info.contains("核心线程数:"), info);
+        assertFalse(info.contains("不可用"), info);
+
+        // 同名不同类型共存且配置口径未命中时逐池列出，不任选其一
+        manager.getExecutor(PoolType.CPU_INTENSIVE, "shared");
+        manager.getExecutor(PoolType.IO_INTENSIVE, "shared");
+        String shared = manager.getPoolInfo("shared");
+        assertTrue(shared.contains("cpuIntensive:shared:"), shared);
+        assertTrue(shared.contains("ioIntensive:shared:"), shared);
     }
 }

@@ -11,19 +11,19 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * 封装 Forget Password 操作所需的请求条件和输入数据。
+ * 忘记密码重置请求：以注册邮箱加邮箱验证码证明身份，图形验证码 key 做防刷校验，校验通过后写入新密码。
  */
 @Data
 @Schema(description = "忘记密码请求")
 public class ForgetPasswordRequest implements Serializable {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /**
-     * email 属性，保存当前对象中的业务数据或协作依赖。
+     * 注册邮箱，验证码发送与账号定位均以此为准。
      */
     @NotBlank(message = "邮箱不能为空")
     @Email(message = "邮箱格式不正确")
@@ -31,21 +31,21 @@ public class ForgetPasswordRequest implements Serializable {
     private String email;
 
     /**
-     * newPassword 属性，保存当前对象中的业务数据或协作依赖。
+     * 重置后的新密码明文，服务端加密后存储。
      */
     @NotBlank(message = "新密码不能为空")
     @Schema(description = "新密码")
     private String newPassword;
 
     /**
-     * 编码，表示当前对象中的对应属性。
+     * 邮箱验证码。
      */
     @NotBlank(message = "验证码不能为空")
     @Schema(description = "邮箱验证码")
     private String code;
 
     /**
-     * captchaKey 属性，保存当前对象中的业务数据或协作依赖。
+     * 图形验证码 key，从 /captcha 接口获取，用于防刷校验。
      */
     @NotBlank(message = "验证码Key不能为空")
     @Schema(description = "验证码Key（从 /captcha 接口获取）")

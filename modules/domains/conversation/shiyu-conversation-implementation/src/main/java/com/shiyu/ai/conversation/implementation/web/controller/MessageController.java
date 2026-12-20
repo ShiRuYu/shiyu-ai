@@ -22,40 +22,32 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 /**
- * 处理 消息 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 消息 REST 接口（/api/conversation/messages）：编辑消息（生成新版本节点）与对
+ * 用户消息重新生成。所有操作按当前登录租户与用户隔离，均支持 Idempotency-Key
+ * 幂等回放。
  */
 @RestController
 @RequestMapping("/api/conversation/messages")
 public class MessageController {
-    /**
-     * conversations 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 会话应用服务，负责追加编辑版本与创建生成。 */
     private final ConversationService conversations;
-    /**
-     * 仓储，表示当前对象中的对应属性。
-     */
+    /** 会话仓储，用于查询消息与会话、切换活跃叶。 */
     private final ConversationRepository repository;
-    /**
-     * generations 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 生成仓储，用于幂等回放时查询已创建的生成。 */
     private final GenerationRepository generations;
-    /**
-     * runner 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 生成运行器，负责启动生成与准入处理。 */
     private final GenerationRunner runner;
-    /**
-     * idempotency 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 幂等仓储，用于编辑与重新生成的幂等校验与回放。 */
     private final IdempotencyRepository idempotency;
 
     /**
-     * 执行 消息 相关业务操作，并维护必要的状态和协作关系。
+     * 组装消息控制器所需的协作方。
      *
-     * @param conversations 用于完成本次业务处理的 conversations 参数。
-     * @param repository 用于完成本次业务处理的 repository 参数。
-     * @param generations 用于完成本次业务处理的 generations 参数。
-     * @param runner 用于完成本次业务处理的 runner 参数。
-     * @param idempotency 用于完成本次业务处理的 idempotency 参数。
+     * @param conversations 会话应用服务
+     * @param repository 会话仓储
+     * @param generations 生成仓储
+     * @param runner 生成运行器
+     * @param idempotency 幂等仓储
      */
     public MessageController(
             ConversationService conversations,
@@ -71,10 +63,14 @@ public class MessageController {
     }
 
     /**
-     * 执行 消息 相关业务数据，并返回处理结果。
+     * 编辑消息：不改原消息，而是在其父节点下追加同角色的新版本（来源指向原消息）
+     * 并推进活跃叶；内容为空返回 422，消息或会话不存在返回 404。带 Idempotency-Key
+     * 时同键同内容回放已编辑消息，同键不同内容返回 409。
      *
-     * @param edits 用于完成本次业务处理的 edits 参数。
-     * @return 返回 消息 相关操作生成的结果数据。
+     * @param messageId 被编辑的消息标识
+     * @param idempotencyKey 幂等键请求头，可为空表示不做幂等
+     * @param request 新消息内容，必填
+     * @return 编辑产生的新消息
      */
     @PostMapping("/{messageId}/edits")
     public Result<ConversationMessage> edit(
@@ -139,10 +135,14 @@ public class MessageController {
     }
 
     /**
-     * 执行 消息 相关业务数据，并返回处理结果。
+     * 对一条用户消息重新生成：活跃叶不在该消息时先切换过去，创建生成并启动；
+     * 非用户消息返回 422。准入拒绝时回滚生成记录与活跃叶并返回 429。带
+     * Idempotency-Key 时同键同平台/模型回放已创建生成（仍在准入中返回 409 提示重试）。
      *
-     * @param generations 用于完成本次业务处理的 generations 参数。
-     * @return 返回 消息 相关操作生成的结果数据。
+     * @param messageId 作为生成输入的用户消息标识
+     * @param idempotencyKey 幂等键请求头，可为空表示不做幂等
+     * @param request 可选的平台/模型覆盖，可为空
+     * @return 已启动（或幂等回放）的生成运行记录
      */
     @PostMapping("/{messageId}/generations")
     public Result<GenerationRun> retry(
@@ -270,23 +270,17 @@ public class MessageController {
         return ActorContextHttpAdapter.userId();
     }
 
-    /**
-     * 封装 Edit 操作所需的请求条件和输入数据。
-     */
+    /** 编辑消息请求：新消息内容，必填。 */
     @Data
     public static class EditRequest {
         private String content;
     }
 
-    /**
-     * 封装 Retry 操作所需的请求条件和输入数据。
-     */
+    /** 重新生成请求：可选的平台/模型覆盖。 */
     @Data
     public static class RetryRequest {
         private String platform;
-        /**
-         * model 属性，保存当前对象中的业务数据或协作依赖。
-         */
+        /** 模型覆盖，可为空表示用会话默认。 */
         private String model;
     }
 }

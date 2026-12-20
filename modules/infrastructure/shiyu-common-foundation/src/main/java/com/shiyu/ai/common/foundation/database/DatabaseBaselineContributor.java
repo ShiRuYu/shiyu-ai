@@ -4,37 +4,39 @@ import java.util.Collection;
 import java.util.Set;
 
 /**
- * 向 数据库 Baseline 所属的应用或基础设施注册必要的扩展能力。
+ * 模块向数据库基线初始化贡献自有资源的扩展点：建表脚本、种子数据与预期表清单。
+ *
+ * <p>初始化器按 {@link #order()} 排序汇总各贡献者资源后统一执行/校验。
  */
 public interface DatabaseBaselineContributor {
 
     /**
-     * 执行 数据库 Baseline 相关业务数据，并返回处理结果。
+     * 贡献者执行顺序，数值小者先执行。
      *
-     * @return 返回 数据库 Baseline 相关操作生成的结果数据。
+     * @return 顺序值，默认 0
      */
     default int order() {
         return 0;
     }
 
     /**
-     * 执行 数据库 Baseline 相关业务数据，并返回处理结果。
+     * 本模块建表（DDL）脚本的 classpath 资源路径。
      *
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @return 资源路径集合，无则返回空集合
      */
     Collection<String> schemaResources();
 
     /**
-     * 执行 数据库 Baseline 相关业务数据，并返回处理结果。
+     * 本模块种子数据脚本的 classpath 资源路径，在建表后执行。
      *
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @return 资源路径集合，无则返回空集合
      */
     Collection<String> seedResources();
 
     /**
-     * 执行 数据库 Baseline 相关业务数据，并返回处理结果。
+     * 本模块初始化后应存在的表名，供基线完整性校验。
      *
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @return 预期表名集合
      */
     Set<String> expectedTables();
 }

@@ -8,63 +8,44 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
- * 表示 复习 Task 领域对象的业务状态和属性。
+ * 落库的复习任务：某学生在 reviewDate 对某知识点进行第 reviewRound 轮复习，
+ * 状态流转见 ReviewTaskStatus。与 ReviewScheduler 生成的未落库计划一一对应。
+ * 幂等去重键为租户 + studentId + knowledgeId + reviewDate：同键重复生成只保留一条，
+ * 由仓储新增时判重（表上暂无唯一约束）。
  */
 @Data
 public class ReviewTaskBO implements Serializable {
 
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本标识。 */
     @Serial private static final long serialVersionUID = 1L;
 
-    /**
-     * 标识，表示当前对象中的对应属性。
-     */
+    /** 主键。 */
     private Long id;
 
-    /**
-     * 学生标识，表示当前对象中的对应属性。
-     */
+    /** 要复习的学生。 */
     private Long studentId;
 
-    /**
-     * knowledgeId 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 要复习的知识点。 */
     private Long knowledgeId;
 
-    /**
-     * 题目标识，表示当前对象中的对应属性。
-     */
+    /** 本次复习所用题目，可为空。 */
     private Long questionId;
 
-    /**
-     * 状态，表示当前对象中的对应属性。
-     */
+    /** 状态编码，取值见 ReviewTaskStatus。 */
     private Integer status;
 
-    /**
-     * statusDesc 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 状态中文文案，展示用，由上层填充。 */
     private String statusDesc;
 
-    /**
-     * reviewDate 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 到期复习日期。 */
     private LocalDate reviewDate;
 
-    /**
-     * reviewRound 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 复习轮次，取值 1-6。 */
     private Integer reviewRound;
 
-    /**
-     * 结果分数，表示当前对象中的对应属性。
-     */
+    /** 复习得分，未完成时为空。 */
     private Double resultScore;
 
-    /**
-     * completedAt 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 实际完成时间，未完成时为空。 */
     private LocalDateTime completedAt;
 }

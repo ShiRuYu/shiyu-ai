@@ -25,27 +25,29 @@ import java.util.UUID;
 import javax.sql.DataSource;
 
 /**
- * 负责 Magma Consolidation 相关数据的存储或后台处理。
+ * 记忆整理后台 worker：定时领取 MEMORY_CONSOLIDATION_JOB 中的待处理任务，
+ * 为新事件补建实体节点与 ENTITY、SEMANTIC、CAUSAL 边。任务带 60 秒租约防
+ * 多实例重复领取；失败按尝试次数退避重试，尝试达 5 次置 FAILED。
  */
 @Component
 public class MagmaConsolidationWorker {
     /**
-     * 消息，表示当前对象中的对应属性。
+     * 落库的统一失败原因，不暴露内部异常细节。
      */
     private static final String CONSOLIDATION_FAILURE_MESSAGE = "记忆整理失败，请稍后重试";
     /**
-     * JDBC，表示当前对象中的对应属性。
+     * 基于 agentDataSource 的 JdbcTemplate。
      */
     private final JdbcTemplate jdbc;
     /**
-     * dialect 属性，保存当前对象中的业务数据或协作依赖。
+     * 启动时探测的数据库方言，用于生成 upsert 与重试时间表达式。
      */
     private final JdbcDialect dialect;
 
     /**
-     * 执行 Magma Consolidation 相关业务操作，并维护必要的状态和协作关系。
+     * 注入 agent 数据源并探测数据库方言。
      *
-     * @param dataSource 用于完成本次业务处理的 dataSource 参数。
+     * @param dataSource agent 数据源（agentDataSource）
      */
     public MagmaConsolidationWorker(@Qualifier("agentDataSource") DataSource dataSource) {
         this.jdbc = new JdbcTemplate(dataSource);
@@ -53,7 +55,10 @@ public class MagmaConsolidationWorker {
     }
 
     /**
-     * {@code processBatch} 执行当前模块定义的业务流程。
+     * 每轮取至多 10 条已到期且租约过期的 PENDING、RUNNING 任务，逐条以 60 秒
+     * 租约抢占后在任务所属租户上下文中整理：成功置 COMPLETED，失败退避重试、
+     * 尝试达 5 次置 FAILED。抢占失败（已被其他实例领走）直接跳过。调度间隔默认
+     * 3000 毫秒，可用 shiyu.memory.consolidation-delay-ms 调整。
      */
     @Scheduled(fixedDelayString = "${shiyu.memory.consolidation-delay-ms:3000}")
     public void processBatch() {
@@ -110,9 +115,13 @@ public class MagmaConsolidationWorker {
     }
 
     /**
-     * 合并并固化记忆。
+     * 为单个任务的事件建图：事件已撤销或被取代则跳过。先 upsert 主体实体并连
+     * ENTITY about 边；再与同命名空间最近 100 条未撤销事件算 Jaccard 相似度，
+     * 不低于 0.20 时连 SEMANTIC similar 边；attributes 的 causedByEventId 指向
+     * 导致本事件的原因事件，该事件存在时连一条从原因事件指向本事件的 CAUSAL
+     * causes 边（旧键 causesEventId 仍兼容读取）。边已存在时不重复建。
      *
-     * @param jobId jobId 参数。
+     * @param jobId 整理任务标识
      */
     private void consolidate(long jobId) {
         Map<String, Object> job =
@@ -193,19 +202,20 @@ public class MagmaConsolidationWorker {
                 JSONUtils.parseObject(
                         (String) event.get("ATTRIBUTES"),
                         new TypeReference<Map<String, Object>>() {});
-        Object raw = attributes == null ? null : attributes.get("causesEventId");
+        Object raw = attributes == null ? null : attributes.get("causedByEventId");
+        if (raw == null && attributes != null) raw = attributes.get("causesEventId");
         if (raw != null && !String.valueOf(raw).isBlank()) {
-            String caused = String.valueOf(raw);
+            String causeEventId = String.valueOf(raw);
             Integer exists =
                     jdbc.queryForObject(
                             "SELECT COUNT(*) FROM MEMORY_EVENT WHERE TENANT_ID=? AND ID=?",
                             Integer.class,
                             tenant,
-                            caused);
+                            causeEventId);
             if (exists != null && exists > 0)
                 edgeIfAbsent(
                         tenant,
-                                caused,
+                                causeEventId,
                                 eventId,
                                 "CAUSAL",
                                 MemoryRelationType.causes,

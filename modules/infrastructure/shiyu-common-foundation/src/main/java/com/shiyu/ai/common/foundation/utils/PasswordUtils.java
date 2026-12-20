@@ -5,15 +5,13 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import java.security.SecureRandom;
 
 /**
- * 提供 Password 相关的通用辅助操作，供业务和基础设施复用。
+ * 密码工具：BCrypt 哈希/校验与 12 位随机密码生成（字符集已剔除易混淆字符）。
  */
 public class PasswordUtils {
 
     private static final BCryptPasswordEncoder PASSWORD_ENCODER = new BCryptPasswordEncoder();
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
-    /**
-     * CHARS 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 随机密码字符集，已剔除易混淆字符。 */
     private static final String CHARS =
             "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#$%";
 

@@ -15,19 +15,18 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
 
 /**
- * 实现 Micrometer Executor Binder 相关的业务处理、协作逻辑或基础设施能力。
+ * 线程池指标绑定器：把一个执行器的运行状态注册为 Micrometer Gauge，
+ * 指标名以 {@code executor.<池名>.} 为前缀。底层是 {@link ThreadPoolExecutor} 时
+ * 暴露核心/最大/活跃线程数、队列大小与剩余容量、已完成任务数等细项；
+ * 只是普通 {@link ExecutorService}（如虚拟线程执行器）时只暴露关闭/终止标记。
  */
 public class MicrometerExecutorBinder implements MeterBinder {
 
     private static final Logger logger = LoggerFactory.getLogger(MicrometerExecutorBinder.class);
 
-    /**
-     * 执行器，表示当前对象中的对应属性。
-     */
+    /** 要采集指标的执行器，可能是安全包装，绑定时先解包。 */
     private final ExecutorService executor;
-    /**
-     * 名称，表示当前对象中的对应属性。
-     */
+    /** 池名，拼进指标名前缀 {@code executor.<池名>.}。 */
     private final String name;
 
     /**
@@ -42,9 +41,10 @@ public class MicrometerExecutorBinder implements MeterBinder {
     }
 
     /**
-     * 执行 Micrometer Executor Binder 相关业务操作，并维护必要的状态和协作关系。
+     * 把执行器指标注册到注册表：先解开 {@link SafeExecutorService} 包装取真实池，
+     * 再按其实际类型决定暴露细项还是仅关闭/终止标记；重复绑定同名指标由注册表去重。
      *
-     * @param registry 用于完成本次业务处理的 registry 参数。
+     * @param registry 指标注册表
      */
     @Override
     public void bindTo(MeterRegistry registry) {

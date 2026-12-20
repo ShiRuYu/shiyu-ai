@@ -1,20 +1,21 @@
 package com.shiyu.ai.kernel.error;
 
 /**
- * 表示 Domain Access Denied 相关的领域事件或异常信息。
+ * 访问被拒的领域异常：目标不存在或无权访问时统一抛出，避免泄露资源是否存在；
+ * 调用方据类型与 code 把它与普通业务错误区分处理。
  */
 public final class DomainAccessDeniedException extends DomainException {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号。
      */
     private static final long serialVersionUID = 1L;
 
     /**
-     * 执行 Domain Access Denied 相关业务操作，并维护必要的状态和协作关系。
+     * 以稳定错误码与说明构造访问拒绝异常。
      *
-     * @param code 用于定位或筛选目标业务对象的业务值。
-     * @param message 本次流程携带的事件或业务数据。
+     * @param code 机器可读错误码，非空非空白
+     * @param message 面向调用方的拒绝说明
      */
     public DomainAccessDeniedException(String code, String message) {
         super(code, message);

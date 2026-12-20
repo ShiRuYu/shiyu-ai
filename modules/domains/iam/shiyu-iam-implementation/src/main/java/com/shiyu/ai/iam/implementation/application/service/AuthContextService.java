@@ -16,35 +16,37 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 
 /**
- * 提供 认证 Context 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 认证上下文的只读查询服务：按标识查用户、租户、角色、租户超级
+ * 管理员角色、用户的作用域角色分配与租户后代范围，转换为接口响应
+ * 对象供上层组装登录上下文。不做权限判定，调用方负责访问控制。
  */
 @Service
 @RequiredArgsConstructor
 public class AuthContextService {
     /**
-     * userLookup 属性，保存当前对象中的业务数据或协作依赖。
+     * 用户查询仓储，按账号/标识定位用户（含跨租户查找）。
      */
     private final AuthUserLookupRepository userLookup;
     /**
-     * 租户仓储，表示当前对象中的对应属性。
+     * 租户仓储，查租户及其菜单/权限码授权。
      */
     private final TenantRepository tenantRepository;
 
     /**
-     * 执行 认证 Context 相关业务数据，并返回处理结果。
+     * 按用户标识查询用户并转换为响应对象。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 认证 Context 相关操作生成的结果数据。
+     * @param id 用户标识
+     * @return 用户响应对象；用户不存在时为仓储查询结果转换后的空值
      */
     public AuthUserResponse user(Long id) {
         return MapstructUtils.convert(userLookup.selectUserById(id), AuthUserResponse.class);
     }
 
     /**
-     * 执行 认证 Context 相关业务数据，并返回处理结果。
+     * 按租户标识查询租户并转换为响应对象。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 认证 Context 相关操作生成的结果数据。
+     * @param id 租户标识，可为 {@code null}
+     * @return 租户响应对象；id 为 {@code null} 时直接返回 {@code null}
      */
     public AuthTenantResponse tenant(Long id) {
         return id == null
@@ -54,20 +56,20 @@ public class AuthContextService {
     }
 
     /**
-     * 执行 认证 Context 相关业务数据，并返回处理结果。
+     * 按角色标识查询角色并转换为响应对象。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 认证 Context 相关操作生成的结果数据。
+     * @param id 角色标识
+     * @return 角色响应对象；角色不存在时为仓储查询结果转换后的空值
      */
     public AuthRoleResponse role(Long id) {
         return MapstructUtils.convert(userLookup.selectRoleById(id), AuthRoleResponse.class);
     }
 
     /**
-     * 执行 认证 Context 相关业务数据，并返回处理结果。
+     * 查询指定租户的超级管理员角色并转换为响应对象。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回 认证 Context 相关操作生成的结果数据。
+     * @param tenantId 租户标识，不能为 {@code null}
+     * @return 超级管理员角色响应对象；租户未配置时为查询结果转换后的空值
      */
     public AuthRoleResponse tenantSuperRole(TenantId tenantId) {
         if (tenantId == null) {
@@ -78,10 +80,10 @@ public class AuthContextService {
     }
 
     /**
-     * 执行 认证 Context 相关业务数据，并返回处理结果。
+     * 查询用户在各租户下的作用域角色分配并转换为响应列表。
      *
-     * @param userId 当前操作涉及的用户标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param userId 用户标识
+     * @return 作用域角色分配响应列表，无分配时为空集合
      */
     public List<AuthScopeRoleResponse> scopeRoles(Long userId) {
         return MapstructUtils.convert(
@@ -89,10 +91,11 @@ public class AuthContextService {
     }
 
     /**
-     * 执行 认证 Context 相关业务数据，并返回处理结果。
+     * 查询租户子树范围内的全部租户标识（含该租户自身与所有后代），
+     * 供上层做租户数据范围过滤。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 子树根租户标识，不能为 {@code null}
+     * @return 根租户及后代租户的标识列表
      */
     public List<Long> descendantTenantIds(TenantId tenantId) {
         if (tenantId == null) {

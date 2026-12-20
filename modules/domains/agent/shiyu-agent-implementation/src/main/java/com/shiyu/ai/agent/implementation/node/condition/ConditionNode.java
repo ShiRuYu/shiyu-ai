@@ -20,7 +20,9 @@ import org.springframework.expression.spel.support.MapAccessor;
 import org.springframework.expression.spel.support.SimpleEvaluationContext;
 
 /**
- * 执行 Condition 相关流程节点的输入处理和状态转移。
+ * 条件分支节点：按配置或输入给定的条件类型评估真假，把判定结果与下一
+ * 分支节点 ID 写入输出，供图引擎路由。支持 EXPRESSION（变量/相等比较）、
+ * SCRIPT（只读 SpEL）与 INTENT（意图代码相等）三种判定。
  *
  * @author shiyu-ai
  */
@@ -30,7 +32,7 @@ import org.springframework.expression.spel.support.SimpleEvaluationContext;
 public class ConditionNode extends BaseNode {
 
     /**
-     * 配置，表示当前对象中的对应属性。
+     * 节点配置：条件类型、表达式与真/默认分支节点 ID。
      */
     private ConditionConfig config;
 
@@ -56,11 +58,11 @@ public class ConditionNode extends BaseNode {
     }
 
     /**
-     * 构建 Builder 相关的对象、流程或运行时配置。
+     * {@link ConditionNode} 的构建器，仅持有节点配置。
      */
     public static class Builder {
         /**
-         * 配置，表示当前对象中的对应属性。
+         * 待传入节点的配置，可为 null（构建时以空配置代替）。
          */
         private ConditionConfig config;
 
@@ -86,10 +88,13 @@ public class ConditionNode extends BaseNode {
     }
 
     /**
-     * 执行 Condition 相关业务数据，并返回处理结果。
+     * 评估条件并选定下一分支：表达式、类型与分支 ID 均优先取输入参数、
+     * 缺省回退配置（类型再缺省为 EXPRESSION）。输出写入判定结果、下一节点
+     * （真取 trueBranch、假取 defaultBranch）与 branch 标记（true/false）；
+     * 评估抛异常时返回失败结果并把下一节点设为默认分支。
      *
-     * @param input 用于完成本次业务处理的 input 参数。
-     * @return 返回 Condition 相关操作生成的结果数据。
+     * @param input 上游输入，含待判定变量及可选的条件/分支覆盖参数
+     * @return 含 conditionResult、nextNode 与 branch 的输出
      */
     @Override
     protected NodeOutput doExecute(NodeInput input) throws Exception {
@@ -227,9 +232,9 @@ public class ConditionNode extends BaseNode {
     }
 
     /**
-     * 查询 Condition 相关业务数据，并返回处理结果。
+     * 声明配置项（条件类型、表达式、真/默认分支）与上游输入（意图代码）。
      *
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @return 必需输入声明列表
      */
     @Override
     public java.util.List<NodeInputParam> getRequiredInputs() {

@@ -14,14 +14,17 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 负责 Ability 的持久化查询、保存和删除，并维护数据访问边界。
+ * 学生能力画像的仓储实现，读写 edu_ability 并在 AbilityBO/AbilityDO 间转换。
+ * 查询均限定 tenant_id：按学生+知识点取单条，或取某学生全部知识点画像；
+ * 更新以 tenant_id + id 为条件，插入后把自增 id 回填到 AbilityBO。
+ * 写入统一经 EducationWriteGuard 校验影响行数，零行即抛 IllegalStateException。
  */
 @Component
 public class AbilityRepositoryImpl
         implements com.shiyu.ai.education.implementation.domain.port.repository.AbilityRepository {
 
     /**
-     * abilityMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * edu_ability 表的数据访问 Mapper。
      */
     @Resource private AbilityMapper abilityMapper;
 

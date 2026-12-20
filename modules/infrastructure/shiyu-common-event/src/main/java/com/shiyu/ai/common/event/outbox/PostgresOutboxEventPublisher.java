@@ -46,11 +46,11 @@ public final class PostgresOutboxEventPublisher extends JdbcOutboxEventPublisher
     private final ApplicationEventPublisher applicationEvents;
 
     /**
-     * 执行 Postgres Outbox 事件 相关业务操作，并维护必要的状态和协作关系。
+     * 在基类建表基础上保存进程内事件发布器作为 relay 投递目标。
      *
-     * @param jdbc 用于完成本次业务处理的 jdbc 参数。
-     * @param properties 用于完成本次业务处理的 properties 参数。
-     * @param applicationEvents 用于完成本次业务处理的进程内事件发布器参数。
+     * @param jdbc outbox 表的读写通道
+     * @param properties 事件配置，提供 relay 参数
+     * @param applicationEvents relay 把 outbox 行投递到的进程内事件总线
      */
     public PostgresOutboxEventPublisher(
             JdbcTemplate jdbc,
@@ -61,13 +61,13 @@ public final class PostgresOutboxEventPublisher extends JdbcOutboxEventPublisher
     }
 
     /**
-     * 发布或发送 Postgres Outbox 事件 相关业务操作，并维护必要的状态和协作关系。
+     * 落 outbox 行后触发一轮 relay：有调用方事务时等提交后投递，无事务时立即投递。
      *
      * <p>outbox 行写入参与调用方事务；relay 不在事务内同步执行——业务事务未提交前 outbox 行对其他
      * 连接不可见，立即 relay 会把未提交事务的事件先发出，事务回滚后事件无法收回。因此有事务时
      * relay 注册到 afterCommit，事务提交后才投递；无事务时直接 relay。
      *
-     * @param event 本次流程携带的事件或业务数据。
+     * @param event 待发布信封，tenantId 必填且须与当前租户作用域一致
      */
     @Override
     @Transactional
@@ -95,7 +95,8 @@ public final class PostgresOutboxEventPublisher extends JdbcOutboxEventPublisher
     }
 
     /**
-     * {@code relayPending} 执行当前类型定义的业务操作：轮询待投递行并逐行投递到进程内事件总线。
+     * 定时 relay 一轮：轮询待投递行，逐行原子认领后以 OutboxRelayedEvent 形式投递到
+     * 进程内事件总线；尝试次数耗尽直接进死信终态。
      *
      * <p>单行处理失败只影响该行（记错并写下次重试时间），不打断整批 relay。
      */

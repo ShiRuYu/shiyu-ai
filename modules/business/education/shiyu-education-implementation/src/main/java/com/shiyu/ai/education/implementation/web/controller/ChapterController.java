@@ -18,7 +18,9 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * 处理 章节 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 教材章节接口（{@code /api/education/chapter}）：章节的增删改查、按教材/父章节列举，
+ * 以及章节与知识点的绑定维护。读操作要求 {@code edu:chapter:list}，
+ * 新建/修改/绑定/删除分别要求 {@code create/edit/delete} 权限；数据限于登录租户。
  */
 @Slf4j
 @RestController
@@ -26,15 +28,14 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ChapterController {
 
-    /**
-     * 章节服务，表示当前对象中的对应属性。
-     */
+    /** 章节服务，含章节—知识点绑定维护。 */
     private final ChapterService chapterService;
 
     /**
-     * 查询 章节 相关业务操作，并维护必要的状态和协作关系。
+     * 按 ID 取章节详情，限当前租户。
      *
-     * @param detail 用于完成本次业务处理的 detail 参数。
+     * @param id 章节 ID
+     * @return 章节信息；不存在时服务层返回空数据
      */
     @SaCheckPermission("edu:chapter:list")
     @GetMapping("/{id}")
@@ -43,9 +44,10 @@ public class ChapterController {
     }
 
     /**
-     * 查询 章节 相关业务操作，并维护必要的状态和协作关系。
+     * 列出某教材下的全部章节（平铺，不组装树）。
      *
-     * @param textbook 用于完成本次业务处理的 textbook 参数。
+     * @param textbookId 教材 ID
+     * @return 该教材的章节列表
      */
     @SaCheckPermission("edu:chapter:list")
     @GetMapping("/textbook")
@@ -56,22 +58,24 @@ public class ChapterController {
     }
 
     /**
-     * 查询 章节 相关业务操作，并维护必要的状态和协作关系。
+     * 取某教材的完整章节树：按 parentId 递归组装全部层级，children 嵌套返回。
      *
-     * @param tree 用于完成本次业务处理的 tree 参数。
+     * @param textbookId 教材 ID
+     * @return 该教材的根章节列表，每个节点含其全部子孙章节
      */
     @SaCheckPermission("edu:chapter:list")
     @GetMapping("/tree")
     public Result<List<ChapterResponse>> getChapterTree(@RequestParam Long textbookId) {
         return Result.success(
-                chapterService.listRootChapters(
+                chapterService.getChapterTree(
                         ActorContextHttpAdapter.currentActor(), textbookId));
     }
 
     /**
-     * 查询 章节 相关业务操作，并维护必要的状态和协作关系。
+     * 列出某父章节的直接子章节。
      *
-     * @param children 用于完成本次业务处理的 children 参数。
+     * @param parentId 父章节 ID
+     * @return 直接子章节列表
      */
     @SaCheckPermission("edu:chapter:list")
     @GetMapping("/children")
@@ -81,9 +85,11 @@ public class ChapterController {
     }
 
     /**
-     * 执行 章节 相关业务操作，并维护必要的状态和协作关系。
+     * 新建章节。教材 ID 与章节名称必填；父章节为空时按根章节（parentId=0）保存，
+     * 排序与状态为空时分别默认 0 与 1。
      *
-     * @param create 用于完成本次业务处理的 create 参数。
+     * @param request 教材、名称、父章节、排序与状态
+     * @return 新建的章节（含生成的 ID）
      */
     @PostMapping
     @SaCheckPermission("edu:chapter:create")
@@ -93,9 +99,12 @@ public class ChapterController {
     }
 
     /**
-     * 执行 章节 相关业务操作，并维护必要的状态和协作关系。
+     * 修改章节的教材、名称、父章节、排序与状态；章节不存在时抛业务异常。
+     * 路径 ID 为准，请求体中的 id 不参与定位。
      *
-     * @param update 用于完成本次业务处理的 update 参数。
+     * @param id 章节 ID
+     * @param request 修改后的章节字段，教材 ID 与名称必填
+     * @return 无业务数据，成功时仅返回成功状态
      */
     @PutMapping("/{id}")
     @SaCheckPermission("edu:chapter:edit")
@@ -105,9 +114,10 @@ public class ChapterController {
     }
 
     /**
-     * 执行 章节 相关业务操作，并维护必要的状态和协作关系。
+     * 删除章节，并一并清除其知识点绑定；章节不存在或仍有子章节时拒绝删除。
      *
-     * @param delete 用于完成本次业务处理的 delete 参数。
+     * @param id 章节 ID
+     * @return 无业务数据，成功时仅返回成功状态
      */
     @DeleteMapping("/{id}")
     @SaCheckPermission("edu:chapter:delete")
@@ -117,9 +127,10 @@ public class ChapterController {
     }
 
     /**
-     * 查询 章节 相关业务操作，并维护必要的状态和协作关系。
+     * 列出已绑定到该章节的知识点 ID（去重）。
      *
-     * @param list 用于完成本次业务处理的 list 参数。
+     * @param chapterId 章节 ID
+     * @return 知识点 ID 列表
      */
     @SaCheckPermission("edu:chapter:list")
     @GetMapping("/knowledge/list")
@@ -129,9 +140,12 @@ public class ChapterController {
     }
 
     /**
-     * 执行 章节 相关业务操作，并维护必要的状态和协作关系。
+     * 整体替换章节的知识点绑定：先清旧绑定再写入新集合，重复与空 ID 被忽略，
+     * 传空列表即清空绑定；章节不存在时抛业务异常。绑定记录沿用章节所属教材。
      *
-     * @param bind 用于完成本次业务处理的 bind 参数。
+     * @param chapterId 章节 ID
+     * @param knowledgeIds 替换后的知识点 ID 集合，可为空
+     * @return 无业务数据，成功时仅返回成功状态
      */
     @PostMapping("/knowledge/bind")
     @SaCheckPermission("edu:chapter:edit")

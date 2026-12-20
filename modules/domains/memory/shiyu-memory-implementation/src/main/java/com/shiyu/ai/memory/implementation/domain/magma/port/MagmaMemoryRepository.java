@@ -10,46 +10,52 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 负责 Magma 记忆 的持久化查询、保存和删除，并维护数据访问边界。
+ * MAGMA 记忆的持久化端口：事件、实体、关系边、整理任务与检索追踪的存取。
+ * 所有方法都以租户为隔离边界，传入租户须与当前租户上下文一致；状态过滤
+ * 规则见各方法（时序邻居与候选只看 ACTIVE、CANDIDATE，命名空间扫描排除 REVOKED）。
  */
 public interface MagmaMemoryRepository {
     /**
-     * 创建或保存 Magma 记忆 相关业务操作，并维护必要的状态和协作关系。
+     * 插入一条新事件，全字段落库，attributes 序列化为 JSON；标识重复时由数据库
+     * 唯一约束报错，不做覆盖。
      *
-     * @param event 本次流程携带的事件或业务数据。
+     * @param event 待插入事件，其 tenantId 须与当前租户上下文一致
      */
     void insertEvent(MemoryEvent event);
 
     /**
-     * 查询 Magma 记忆 相关业务数据，并返回处理结果。
+     * 按租户与标识查单条事件，不限状态：已撤销、被取代的事件也能查到，
+     * 供治理操作校验。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param eventId 用于定位event的标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param tenantId 事件所属租户
+     * @param eventId 事件标识
+     * @return 事件；不存在或不属于该租户时为空
      */
     Optional<MemoryEvent> findEvent(TenantId tenantId, String eventId);
 
     /**
-     * 查询 Magma 记忆 相关业务数据，并返回处理结果。
+     * 查某主体在命名空间内最新一条 ACTIVE 或 CANDIDATE 事件，
+     * 按发生时间、创建时间倒序取第一条。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param namespace 用于完成本次业务处理的 namespace 参数。
-     * @param subjectType 用于完成本次业务处理的 subjectType 参数。
-     * @param subjectId 用于定位subject的标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param tenantId 事件所属租户
+     * @param namespace 记忆命名空间
+     * @param subjectType 主体类型
+     * @param subjectId 主体标识
+     * @return 最新事件；无符合状态的事件时为空
      */
     Optional<MemoryEvent> findLatestEvent(
             TenantId tenantId, String namespace, String subjectType, String subjectId);
 
     /**
-     * 查询 Magma 记忆 相关业务数据，并返回处理结果。
+     * 查发生时间不晚于 occurredAt 的最近一条 ACTIVE 或 CANDIDATE 事件
+     * （同租户、同命名空间、同主体），供新事件连时序边；含与 occurredAt 相等者。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param namespace 用于完成本次业务处理的 namespace 参数。
-     * @param subjectType 用于完成本次业务处理的 subjectType 参数。
-     * @param subjectId 用于定位subject的标识。
-     * @param occurredAt 用于完成本次业务处理的 occurredAt 参数。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param tenantId 事件所属租户
+     * @param namespace 记忆命名空间
+     * @param subjectType 主体类型
+     * @param subjectId 主体标识
+     * @param occurredAt 时间上界（含）
+     * @return 前驱事件；无则为空
      */
     Optional<MemoryEvent> findPreviousEvent(
             TenantId tenantId,
@@ -59,14 +65,15 @@ public interface MagmaMemoryRepository {
             Instant occurredAt);
 
     /**
-     * 查询 Magma 记忆 相关业务数据，并返回处理结果。
+     * 查发生时间严格晚于 occurredAt 的最早一条 ACTIVE 或 CANDIDATE 事件
+     * （同租户、同命名空间、同主体），供新事件连时序边。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param namespace 用于完成本次业务处理的 namespace 参数。
-     * @param subjectType 用于完成本次业务处理的 subjectType 参数。
-     * @param subjectId 用于定位subject的标识。
-     * @param occurredAt 用于完成本次业务处理的 occurredAt 参数。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param tenantId 事件所属租户
+     * @param namespace 记忆命名空间
+     * @param subjectType 主体类型
+     * @param subjectId 主体标识
+     * @param occurredAt 时间下界（不含）
+     * @return 后继事件；无则为空
      */
     Optional<MemoryEvent> findNextEvent(
             TenantId tenantId,
@@ -76,91 +83,97 @@ public interface MagmaMemoryRepository {
             Instant occurredAt);
 
     /**
-     * 查询 Magma 记忆 相关业务数据，并返回处理结果。
+     * 按发生时间倒序取某主体最近的 ACTIVE 或 CANDIDATE 事件。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param namespace 用于完成本次业务处理的 namespace 参数。
-     * @param subjectType 用于完成本次业务处理的 subjectType 参数。
-     * @param subjectId 用于定位subject的标识。
-     * @param limit 每页返回的数据数量。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 事件所属租户
+     * @param namespace 记忆命名空间
+     * @param subjectType 主体类型
+     * @param subjectId 主体标识
+     * @param limit 最多返回条数，归一化到 1~200
+     * @return 事件列表，发生时间倒序；无则为空列表
      */
     List<MemoryEvent> findCandidates(
             TenantId tenantId, String namespace, String subjectType, String subjectId, int limit);
 
     /**
-     * 查询 Magma 记忆 相关业务数据，并返回处理结果。
+     * 按发生时间正序扫描命名空间内的事件，排除 REVOKED；CANDIDATE、SUPERSEDED
+     * 也会返回，调用方再按状态过滤。供关键词召回扫描。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param namespace 用于完成本次业务处理的 namespace 参数。
-     * @param limit 每页返回的数据数量。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 事件所属租户
+     * @param namespace 记忆命名空间
+     * @param limit 最多返回条数，归一化到 1~100000
+     * @return 事件列表，发生时间正序；无则为空列表
      */
     List<MemoryEvent> findByNamespace(TenantId tenantId, String namespace, int limit);
 
     /**
-     * 更新或设置 Magma 记忆 相关业务操作，并维护必要的状态和协作关系。
+     * 更新事件状态并刷新更新时间；事件不存在时静默无操作，不报错。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param eventId 用于定位event的标识。
-     * @param status 用于完成本次业务处理的 status 参数。
+     * @param tenantId 事件所属租户
+     * @param eventId 事件标识
+     * @param status 新状态（CANDIDATE、ACTIVE、SUPERSEDED、REVOKED）
      */
     void updateEventStatus(TenantId tenantId, String eventId, MemoryEventStatus status);
 
     /**
-     * 执行 Magma 记忆 相关业务操作，并维护必要的状态和协作关系。
+     * 停用以该节点为源或目标的全部关系边（active 置 false，不物理删除），
+     * 事件撤销或被取代时调用。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param nodeId 用于定位node的标识。
+     * @param tenantId 边所属租户
+     * @param nodeId 节点标识（事件或实体标识）
      */
     void deactivateEdgesForNode(TenantId tenantId, String nodeId);
 
     /**
-     * 执行 Magma 记忆 相关业务操作，并维护必要的状态和协作关系。
+     * 按（租户、实体类型、外部引用）唯一键插入或更新实体；冲突时覆盖标识、
+     * 展示名、归一化名、属性与启用标记。
      *
-     * @param entity 用于完成本次业务处理的 entity 参数。
+     * @param entity 待写入实体，attributes 序列化为 JSON
      */
     void upsertEntity(MemoryEntity entity);
 
     /**
-     * 创建或保存 Magma 记忆 相关业务操作，并维护必要的状态和协作关系。
+     * 插入一条关系边，不查重；避免重复边由调用方先查 {@link #findEdges} 保证。
      *
-     * @param edge 用于完成本次业务处理的 edge 参数。
+     * @param edge 待插入的关系边
      */
     void insertEdge(MemoryEdge edge);
 
     /**
-     * 查询 Magma 记忆 相关业务数据，并返回处理结果。
+     * 查某节点在指定图类型下的启用边，源或目标为该节点均算，
+     * 按置信度倒序返回。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param nodeId 用于定位node的标识。
-     * @param graphType 用于完成本次业务处理的 graphType 参数。
-     * @param limit 每页返回的数据数量。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 边所属租户
+     * @param nodeId 节点标识（事件或实体标识）
+     * @param graphType 图类型（TEMPORAL、SEMANTIC、CAUSAL、ENTITY）
+     * @param limit 最多返回边数，归一化到 1~200
+     * @return 启用中的关系边；无则为空列表
      */
     List<MemoryEdge> findEdges(TenantId tenantId, String nodeId, GraphType graphType, int limit);
 
     /**
-     * 执行 Magma 记忆 相关业务操作，并维护必要的状态和协作关系。
+     * 为事件入队一条待处理的整理任务（PENDING、尝试次数 0、立即可执行），
+     * 由后台 worker 异步补建实体、语义与因果边。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param eventId 用于定位event的标识。
+     * @param tenantId 事件所属租户
+     * @param eventId 待整理事件标识
      */
     void enqueueConsolidation(TenantId tenantId, String eventId);
 
     /**
-     * 执行 Magma 记忆 相关业务操作，并维护必要的状态和协作关系。
+     * 落一条检索追踪：查询文本、锚点事件、图权重、关系路径，以及被过滤与
+     * 最终返回的事件标识，集合字段序列化为 JSON。
      *
-     * @param trace 用于完成本次业务处理的 trace 参数。
+     * @param trace 待记录的检索追踪
      */
     void recordRetrievalTrace(MemoryRetrievalTrace trace);
 
     /**
-     * 查询 Magma 记忆 相关业务数据，并返回处理结果。
+     * 按租户与标识查检索追踪。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param traceId 用于定位trace的标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param tenantId 追踪所属租户
+     * @param traceId 追踪标识
+     * @return 追踪记录；不存在或不属于该租户时为空
      */
     Optional<MemoryRetrievalTrace> findRetrievalTrace(TenantId tenantId, String traceId);
 }

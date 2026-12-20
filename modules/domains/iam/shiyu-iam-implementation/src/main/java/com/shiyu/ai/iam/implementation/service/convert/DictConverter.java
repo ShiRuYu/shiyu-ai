@@ -9,7 +9,8 @@ import org.mapstruct.factory.Mappers;
 import java.util.List;
 
 /**
- * 将 Dict 在不同层之间进行适配、转换或组装。
+ * 字典 BO 到 VO 的 MapStruct 转换器，只做同名字段映射
+ * （status 由 Integer 转为 String），不做业务校验与租户过滤，数据范围由调用方保证。
  */
 @Mapper
 public interface DictConverter {
@@ -17,18 +18,18 @@ public interface DictConverter {
     DictConverter INSTANCE = Mappers.getMapper(DictConverter.class);
 
     /**
-     * 构建或转换 Dict 相关业务数据，并返回处理结果。
+     * 把单个字典 BO 转为 VO；BO 无创建时间/更新时间，VO 对应字段为空。
      *
-     * @param bo 用于完成本次业务处理的 bo 参数。
-     * @return 返回 Dict 相关操作生成的结果数据。
+     * @param bo 字典业务对象，为 null 时返回 null
+     * @return 字典视图对象
      */
     DictVO toVO(DictBO bo);
 
     /**
-     * 构建或转换 Dict 相关业务数据，并返回处理结果。
+     * 把字典 BO 列表逐个转为 VO，保持原顺序。
      *
-     * @param boList 用于完成本次业务处理的 boList 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param boList 字典业务对象列表，为 null 时返回 null
+     * @return 字典视图对象列表
      */
     List<DictVO> toVOList(List<DictBO> boList);
 }

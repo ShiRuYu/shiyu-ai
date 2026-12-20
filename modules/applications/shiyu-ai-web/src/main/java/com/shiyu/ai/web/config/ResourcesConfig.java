@@ -15,7 +15,8 @@ import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
- * 定义 Resources 基础设施或应用能力的配置项及装配规则。
+ * Web 基础配置：加载 shiyu-web.yml，注册全局调用性能拦截器、favicon 静态资源映射与 CORS
+ * 过滤器；上传文件不走静态映射，只能经校验租户与对象权限的业务接口读取。
  */
 @AutoConfiguration
 @PropertySource(value = "classpath:shiyu-web.yml", factory = YmlPropertySourceFactory.class)
@@ -26,9 +27,9 @@ public class ResourcesConfig implements WebMvcConfigurer {
     private String allowedOriginPatterns;
 
     /**
-     * 创建或保存 Resources 相关业务操作，并维护必要的状态和协作关系。
+     * 注册 WebInvokeInterceptor 做全局访问性能统计，不限制路径。
      *
-     * @param registry 用于完成本次业务处理的 registry 参数。
+     * @param registry Spring MVC 拦截器注册表。
      */
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
@@ -37,9 +38,9 @@ public class ResourcesConfig implements WebMvcConfigurer {
     }
 
     /**
-     * 创建或保存 Resources 相关业务操作，并维护必要的状态和协作关系。
+     * 仅把 /favicon.ico 映射到 classpath 的 static/public 目录，不暴露上传目录。
      *
-     * @param registry 用于完成本次业务处理的 registry 参数。
+     * @param registry Spring MVC 静态资源注册表。
      */
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {

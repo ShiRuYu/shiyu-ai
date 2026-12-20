@@ -60,9 +60,10 @@ public class AiRuntimeController {
     }
 
     /**
-     * 执行 AI Runtime 相关业务操作，并维护必要的状态和协作关系。
+     * 启动一次 AI Run：以当前租户与用户为归属，把应用/会话/生成等上下文与模型、提示词一并登记为运行记录。
      *
-     * @param runs 用于完成本次业务处理的 runs 参数。
+     * @param request 启动参数，含来源、模型、提示词及可选的上下文标识。
+     * @return 新建的 Run 记录。
      */
     @PostMapping("/runs")
     public Result<AiRun> startRun(@Valid @RequestBody RunRequest request) {
@@ -87,9 +88,10 @@ public class AiRuntimeController {
     }
 
     /**
-     * 查询 AI Runtime 相关业务操作，并维护必要的状态和协作关系。
+     * 查询单个 Run，仅限当前租户下本人归属的记录，他人或不存在时抛错。
      *
-     * @param id 用于定位目标业务对象的标识。
+     * @param id Run 标识。
+     * @return Run 记录。
      */
     @GetMapping("/runs/{id}")
     public Result<AiRun> run(@PathVariable String id) {
@@ -97,10 +99,10 @@ public class AiRuntimeController {
     }
 
     /**
-     * 执行 AI Runtime 相关业务数据，并返回处理结果。
+     * 列出当前租户下本人最近的 Run 记录。
      *
-     * @param runs 用于完成本次业务处理的 runs 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param limit 返回条数上限，默认 50。
+     * @return Run 列表，按服务层顺序返回。
      */
     @GetMapping("/runs")
     public Result<List<AiRun>> runs(@RequestParam(defaultValue = "50") int limit) {
@@ -108,15 +110,14 @@ public class AiRuntimeController {
    }
 
    /**
-    * {@code generationEvents} 执行当前类型定义的业务操作。
-     *
-     * @param generationId 参数值，用于执行当前操作。
-     * @param afterSeq 参数值，用于执行当前操作。
-     * @param follow 参数值，用于执行当前操作。
-     * @param waitMs 参数值，用于执行当前操作。
-     * @param lastEventId 参数值，用于执行当前操作。
-     *
-    * @return 返回当前操作产生的结果。
+    * 按生成标识订阅 Run 事件流（SSE）：先校验该生成对应的 Run 归属当前租户与用户，游标取 afterSeq 与 Last-Event-ID 的较大值以便断线续传。
+    *
+    * @param generationId 生成标识。
+    * @param afterSeq 起始事件序号（不含），默认 0。
+    * @param follow 是否持续跟随新事件，默认 false（只回放已有事件）。
+    * @param waitMs 跟随模式最长等待毫秒数，实际钳制在 1000~120000。
+    * @param lastEventId 断线续传的最后事件序号，可为空。
+    * @return SSE 事件流，事件 id 为序号、event 为事件类型名，跟随模式下无新事件时发心跳注释。
     */
     @GetMapping(
             value = "/generations/{generationId}/runtime-events",
@@ -138,16 +139,15 @@ public class AiRuntimeController {
     }
 
     /**
-     * {@code events} 执行当前类型定义的业务操作。
+     * 订阅指定 Run 的事件流（SSE），归属校验与游标续传规则同按生成订阅。
      *
-     * @param id 参数值，用于执行当前操作。
-     * @param afterSeq 参数值，用于执行当前操作。
-     * @param limit 参数值，用于执行当前操作。
-     * @param follow 参数值，用于执行当前操作。
-     * @param waitMs 参数值，用于执行当前操作。
-     * @param lastEventId 参数值，用于执行当前操作。
-     *
-     * @return 返回当前操作产生的结果。
+     * @param id Run 标识。
+     * @param afterSeq 起始事件序号（不含），默认 0。
+     * @param limit 单次回放事件条数上限，默认 500。
+     * @param follow 是否持续跟随新事件，默认 false。
+     * @param waitMs 跟随模式最长等待毫秒数，实际钳制在 1000~120000。
+     * @param lastEventId 断线续传的最后事件序号，可为空。
+     * @return SSE 事件流，终态事件后结束跟随。
      */
     @GetMapping(value = "/runs/{id}/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public Flux<org.springframework.http.codec.ServerSentEvent<AiRunEvent>> events(
@@ -168,13 +168,12 @@ public class AiRuntimeController {
     }
 
     /**
-     * {@code eventHistory} 执行当前类型定义的业务操作。
+     * 以 JSON 形式回放指定 Run 的历史事件（非流式），仅限本人归属记录。
      *
-     * @param id 参数值，用于执行当前操作。
-     * @param afterSeq 参数值，用于执行当前操作。
-     * @param limit 参数值，用于执行当前操作。
-     *
-     * @return 返回当前操作产生的结果。
+     * @param id Run 标识。
+     * @param afterSeq 起始事件序号（不含），默认 0。
+     * @param limit 返回条数上限，默认 500。
+     * @return 事件列表。
      */
     @GetMapping(value = "/runs/{id}/event-history", produces = MediaType.APPLICATION_JSON_VALUE)
     public Result<List<AiRunEvent>> eventHistory(
@@ -185,9 +184,10 @@ public class AiRuntimeController {
     }
 
     /**
-     * 查询 AI Runtime 相关业务操作，并维护必要的状态和协作关系。
+     * 查询 Run 的完整轨迹事件（自序号 0 起至多 5000 条），仅限本人归属记录。
      *
-     * @param trajectory 用于完成本次业务处理的 trajectory 参数。
+     * @param id Run 标识。
+     * @return 轨迹事件列表。
      */
     @GetMapping("/runs/{id}/trajectory")
     public Result<List<AiRunEvent>> trajectory(@PathVariable String id) {
@@ -195,9 +195,10 @@ public class AiRuntimeController {
     }
 
     /**
-     * 查询 AI Runtime 相关业务操作，并维护必要的状态和协作关系。
+     * 查询 Run 的提示词快照摘要：提示词哈希、令牌数、用量估算与模型，不返回提示词原文。仅限本人归属记录。
      *
-     * @param snapshot 用于完成本次业务处理的 snapshot 参数。
+     * @param id Run 标识。
+     * @return 含 runId、promptHash、promptTokens、estimatedUsage、model 的映射，缺失值以空串填充。
      */
     @GetMapping("/runs/{id}/prompt-snapshot")
     public Result<Map<String, Object>> promptSnapshot(@PathVariable String id) {
@@ -217,9 +218,10 @@ public class AiRuntimeController {
     }
 
     /**
-     * 执行 AI Runtime 相关业务操作，并维护必要的状态和协作关系。
+     * 取消 Run：已终态直接返回原记录；有关联执行时先取消执行并对账终态，再把 Run 置为已取消。仅限本人归属记录。
      *
-     * @param cancel 用于完成本次业务处理的 cancel 参数。
+     * @param id Run 标识。
+     * @return 取消后的 Run 记录（或对账得到的终态记录）。
      */
     @PostMapping("/runs/{id}/cancel")
     public Result<AiRun> cancel(@PathVariable String id) {
@@ -390,49 +392,52 @@ public class AiRuntimeController {
     }
 
     /**
-     * 封装 运行 操作所需的请求条件和输入数据。
+     * 启动 AI Run 的请求体：租户与用户由登录上下文注入，不在此传入；其余字段用于把 Run 关联到应用、会话与生成过程。
      */
     @Data
     public static class RunRequest {
+        /**
+         * 应用标识，Run 归属的应用。
+         */
         private String appId;
         /**
-         * appVersionId 属性，保存当前对象中的业务数据或协作依赖。
+         * 应用版本标识，Run 归属的应用版本。
          */
         private String appVersionId;
         /**
-         * 来源类型，表示当前对象中的对应属性。
+         * Run 来源类型，默认 API 调用。
          */
         private AiRunSource sourceType = AiRunSource.API;
         /**
-         * 来源标识，表示当前对象中的对应属性。
+         * 来源业务标识，如触发本次运行的业务对象 ID。
          */
         private String sourceId;
         /**
-         * conversationId 属性，保存当前对象中的业务数据或协作依赖。
+         * 所属会话标识。
          */
         private String conversationId;
         /**
-         * 生成标识，表示当前对象中的对应属性。
+         * 所属生成标识，事件流可按此订阅。
          */
         private String generationId;
         /**
-         * 执行标识，表示当前对象中的对应属性。
+         * 关联的 Agent 执行标识，取消与终态对账时据此联动。
          */
         private String executionId;
         /**
-         * traceId 属性，保存当前对象中的业务数据或协作依赖。
+         * 链路追踪标识。
          */
         private String traceId;
         /**
-         * model 属性，保存当前对象中的业务数据或协作依赖。
+         * 本次运行使用的模型标识。
          */
         private String model;
         /**
-         * 提示词，表示当前对象中的对应属性。
+         * 本次运行的提示词原文，服务端保存其哈希与令牌估算。
          */
         private String prompt;
         /**
-         * attributes 属性，保存当前对象中的业务数据或协作依赖。
+         * 附加上下文属性（键值对），随 Run 上下文保存。
          */
         private Map<String, String> attributes;
     }

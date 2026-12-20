@@ -29,7 +29,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 验证 认证 Service Impl 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖登录、注册、验证码登录与找回密码、角色与租户切换、委托租户树、令牌刷新登出，以及强密码、图形验证码和邮箱验证码等安全校验。
  */
 class AuthServiceImplTest {
     @Test
@@ -157,7 +157,7 @@ class AuthServiceImplTest {
         when(users.selectRolesByUserId(20L)).thenReturn(List.of(role));
         when(tenantRoles.selectRoleById(3L)).thenReturn(role);
         doThrow(new IllegalStateException("write failed")).when(users).update(user);
-        assertFalse(service.switchCurrentRole(20L, 3L));
+        assertFalse(service.switchCurrentRole(actor(20L), 3L));
     }
 
     @Test
@@ -179,7 +179,7 @@ class AuthServiceImplTest {
         when(tenants.selectAll()).thenReturn(List.of(parent, child));
         when(users.update(user)).thenReturn(true);
 
-        assertTrue(service.switchCurrentTenant(20L, new TenantId(11L)));
+        assertTrue(service.switchCurrentTenant(actor(20L), new TenantId(11L)));
         assertTrue(user.getExtInfo().contains("PARENT_SUPER_ADMIN"));
         assertTrue(user.getExtInfo().contains("switchFromTenantId"));
 
@@ -224,7 +224,7 @@ class AuthServiceImplTest {
         when(tenantRoles.selectRoleById(3L)).thenReturn(role);
         when(users.update(user)).thenReturn(true);
 
-        assertTrue(service.switchCurrentRole(20L, 3L));
+        assertTrue(service.switchCurrentRole(actor(20L), 3L));
         verify(users).update(user);
         verify(menus).evictRouteMenuCache(20L);
         assertTrue(user.getExtInfo().contains("editor"));
@@ -241,32 +241,32 @@ class AuthServiceImplTest {
         when(tenantRoles.selectRoleById(3L)).thenReturn(role);
         when(users.update(user)).thenReturn(false);
 
-        assertFalse(service.switchCurrentRole(20L, 3L));
+        assertFalse(service.switchCurrentRole(actor(20L), 3L));
         verify(menus, never()).evictRouteMenuCache(anyLong());
     }
 
     @Test
     void rejectsRoleAndTenantSwitchesThatViolateOwnershipOrStatus() {
         assertFalse(service.switchCurrentRole(null, 3L));
-        assertFalse(service.switchCurrentRole(20L, null));
+        assertFalse(service.switchCurrentRole(actor(20L), null));
         when(users.selectById(20L)).thenReturn(null);
-        assertFalse(service.switchCurrentRole(20L, 3L));
+        assertFalse(service.switchCurrentRole(actor(20L), 3L));
 
         UserBO user = user(20L, "alice", "secret", 1);
         user.setExtInfo("{\"currentTenantId\":10}");
         when(users.selectById(20L)).thenReturn(user);
         when(assignments.selectByUserId(20L)).thenReturn(List.of(assignment(20L, 11L, 3L)));
-        assertFalse(service.switchCurrentRole(20L, 3L));
+        assertFalse(service.switchCurrentRole(actor(20L), 3L));
         when(assignments.selectByUserId(20L)).thenReturn(List.of(assignment(20L, 10L, 3L)));
         when(users.selectRolesByUserId(20L)).thenReturn(List.of());
-        assertFalse(service.switchCurrentRole(20L, 3L));
+        assertFalse(service.switchCurrentRole(actor(20L), 3L));
 
-        assertFalse(service.switchCurrentTenant(20L, null));
+        assertFalse(service.switchCurrentTenant(actor(20L), null));
         when(users.selectById(20L)).thenReturn(null);
-        assertFalse(service.switchCurrentTenant(20L, new TenantId(10L)));
+        assertFalse(service.switchCurrentTenant(actor(20L), new TenantId(10L)));
         when(users.selectById(20L)).thenReturn(user);
         when(assignments.selectByUserId(20L)).thenReturn(List.of());
-        assertFalse(service.switchCurrentTenant(20L, new TenantId(10L)));
+        assertFalse(service.switchCurrentTenant(actor(20L), new TenantId(10L)));
         when(assignments.selectByUserId(20L)).thenReturn(List.of(assignment(20L, 10L, 3L)));
         when(tenantRoles.selectTenantById(new TenantId(10L)))
                 .thenReturn(tenant(10L, "TENANT", "Tenant"));
@@ -274,7 +274,7 @@ class AuthServiceImplTest {
         disabled.setStatus(0);
         when(tenantRoles.selectRoleById(3L)).thenReturn(disabled);
         when(tenants.selectDescendantIds(new TenantId(10L))).thenReturn(List.of(10L));
-        assertFalse(service.switchCurrentTenant(20L, new TenantId(10L)));
+        assertFalse(service.switchCurrentTenant(actor(20L), new TenantId(10L)));
     }
 
     @Test
@@ -290,7 +290,7 @@ class AuthServiceImplTest {
         when(tenants.selectDescendantIds(new TenantId(10L))).thenReturn(List.of(10L));
         when(users.update(user)).thenReturn(true);
 
-        assertTrue(service.switchCurrentTenant(20L, new TenantId(10L)));
+        assertTrue(service.switchCurrentTenant(actor(20L), new TenantId(10L)));
         verify(users).update(user);
         verify(menus).evictRouteMenuCache(20L);
         assertTrue(user.getExtInfo().contains("NORMAL"));
@@ -309,7 +309,7 @@ class AuthServiceImplTest {
         when(tenants.selectDescendantIds(new TenantId(10L))).thenReturn(List.of(10L));
         when(users.update(user)).thenReturn(false);
 
-        assertFalse(service.switchCurrentTenant(20L, new TenantId(10L)));
+        assertFalse(service.switchCurrentTenant(actor(20L), new TenantId(10L)));
         verify(menus, never()).evictRouteMenuCache(anyLong());
     }
 
@@ -782,14 +782,14 @@ class AuthServiceImplTest {
         when(tenantRoles.selectTenantSuperRole(new TenantId(12L)))
                 .thenReturn(role(72L, 12L, "tenant_super", "Child Admin"));
         when(users.update(parent)).thenReturn(true);
-        assertTrue(service.switchCurrentTenant(40L, new TenantId(12L)));
+        assertTrue(service.switchCurrentTenant(actor(40L), new TenantId(12L)));
 
         UserBO outside = user(41L, "outside", "secret", 1);
         outside.setExtInfo("{\"homeTenantId\":10,\"currentTenantId\":11}");
         when(users.selectById(41L)).thenReturn(outside);
         when(assignments.selectByUserId(41L)).thenReturn(List.of(assignment(41L, 10L, 70L)));
         when(tenants.selectDescendantIds(new TenantId(11L))).thenReturn(List.of(11L));
-        assertFalse(service.switchCurrentTenant(41L, new TenantId(12L)));
+        assertFalse(service.switchCurrentTenant(actor(41L), new TenantId(12L)));
 
         UserBO regular = user(42L, "regular", "secret", 1);
         regular.setExtInfo("{\"homeTenantId\":10,\"currentTenantId\":10}");
@@ -797,7 +797,7 @@ class AuthServiceImplTest {
         when(assignments.selectByUserId(42L)).thenReturn(List.of());
         when(tenantRoles.selectTenantById(new TenantId(12L))).thenReturn(child);
         when(tenants.selectDescendantIds(new TenantId(10L))).thenReturn(List.of(10L, 12L));
-        assertFalse(service.switchCurrentTenant(42L, new TenantId(12L)));
+        assertFalse(service.switchCurrentTenant(actor(42L), new TenantId(12L)));
     }
 
     @Test
@@ -817,7 +817,7 @@ class AuthServiceImplTest {
         when(tenants.selectDescendantIds(new TenantId(50L))).thenReturn(List.of(50L, 51L));
         when(users.update(user)).thenReturn(true);
 
-        assertFalse(service.switchCurrentTenant(43L, new TenantId(51L)));
+        assertFalse(service.switchCurrentTenant(actor(43L), new TenantId(51L)));
         verify(users, never()).update(user);
     }
 
@@ -870,7 +870,7 @@ class AuthServiceImplTest {
                 .thenReturn(List.of(tenant(10L, "home", "Home"), tenant(11L, "child", "Child")));
         when(users.update(user)).thenReturn(true);
 
-        assertFalse(service.switchCurrentTenant(45L, new TenantId(11L)));
+        assertFalse(service.switchCurrentTenant(actor(45L), new TenantId(11L)));
         verify(users, never()).update(user);
         ActorContext actor = new ActorContext(new TenantId(10L), new UserId(45L), false);
         assertTrue(service.getUserTenants(actor, 45L).isEmpty());
@@ -945,13 +945,13 @@ class AuthServiceImplTest {
         when(tenants.selectDescendantIds(new TenantId(10L))).thenReturn(List.of(10L, 12L));
         when(tenants.selectDescendantIds(new TenantId(11L))).thenReturn(List.of(11L, 12L));
         when(users.update(admin)).thenReturn(true);
-        assertTrue(service.switchCurrentTenant(60L, new TenantId(12L)));
-        assertTrue(service.switchCurrentTenant(60L, new TenantId(10L)));
+        assertTrue(service.switchCurrentTenant(actor(60L), new TenantId(12L)));
+        assertTrue(service.switchCurrentTenant(actor(60L), new TenantId(10L)));
 
         TenantBO inactiveTenant = tenant(13L, "inactive", "Inactive");
         inactiveTenant.setStatus(0);
         when(tenantRoles.selectTenantById(new TenantId(13L))).thenReturn(inactiveTenant);
-        assertFalse(service.switchCurrentTenant(60L, new TenantId(13L)));
+        assertFalse(service.switchCurrentTenant(actor(60L), new TenantId(13L)));
 
         ActorContext actor = new ActorContext(new TenantId(10L), new UserId(60L), false);
         admin.setExtInfo("{\"homeTenantId\":10,\"currentTenantId\":10}");
@@ -1019,5 +1019,10 @@ class AuthServiceImplTest {
         value.setStatus(1);
         value.setDelFlag(0);
         return value;
+    }
+
+    /** 构造指定用户的操作主体（租户取 10，切换逻辑以 ext_info/分配为准）。 */
+    private static ActorContext actor(long userId) {
+        return new ActorContext(new TenantId(10L), new UserId(userId), false);
     }
 }

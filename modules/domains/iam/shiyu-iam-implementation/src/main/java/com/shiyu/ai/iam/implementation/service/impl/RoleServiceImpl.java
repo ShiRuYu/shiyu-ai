@@ -24,18 +24,19 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 
 /**
- * 提供 角色 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 角色管理：角色归属单一租户，跨租户操作仅限平台管理员或父租户超管对启用后代租户；
+ * 同时维护角色的菜单权限与用户在租户下的角色分配，相关变更后清理路由菜单缓存。
  */
 @Slf4j
 @Service
 public class RoleServiceImpl implements RoleService {
     /**
-     * 执行 角色 相关业务数据，并返回处理结果。
+     * 查询指定租户的角色列表，可按状态过滤；目标租户超出可管理范围时返回空集合。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param status 用于完成本次业务处理的 status 参数。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 当前操作主体，决定可管理的租户范围
+     * @param status 状态过滤条件，可为空
+     * @param tenantId 目标租户，为 null 时返回空集合
+     * @return 目标租户角色列表，越权或缺租户时为空集合
      */
     @Override
     public List<RoleVO> allRolesView(ActorContext actor, String status, TenantId tenantId) {
@@ -44,12 +45,12 @@ public class RoleServiceImpl implements RoleService {
     }
 
     /**
-     * 查询 角色 相关业务数据，并返回处理结果。
+     * 查询角色详情并回填其菜单权限标识；仅返回启用、未删除且归属目标租户的角色。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回 角色 相关操作生成的结果数据。
+     * @param actor 当前操作主体，决定可管理的租户范围
+     * @param id 角色标识
+     * @param tenantId 角色归属租户
+     * @return 角色详情；租户越权、角色不属于该租户或已停用/删除时为 null
      */
     @Override
     public RoleVO detailView(ActorContext actor, Long id, TenantId tenantId) {
@@ -58,11 +59,13 @@ public class RoleServiceImpl implements RoleService {
     }
 
     /**
-     * 创建或保存 角色 相关业务数据，并返回处理结果。
+     * 在请求指定且可管理的租户内新建角色，并写入其菜单权限关联，成功后清空路由菜单缓存；
+     * 菜单权限须全部在当前租户可见范围内。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @return 返回本次条件判断是否成立。
+     * @param actor 当前操作主体，决定可管理的租户范围
+     * @param request 角色名称、编码、归属租户、状态与菜单权限标识等字段
+     * @return 创建成功为 true；缺归属租户或目标租户不可管理为 false
+     * @throws IllegalArgumentException 菜单不存在、已停用或超出当前租户可见范围时
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -71,12 +74,14 @@ public class RoleServiceImpl implements RoleService {
     }
 
     /**
-     * 更新或设置 角色 相关业务数据，并返回处理结果。
+     * 更新角色基本信息及菜单权限：角色须在当前租户内，请求租户须与原归属一致、不允许迁移租户；
+     * 菜单权限为 null 时不改关联，非 null 时全量替换（先删后插），成功后清空路由菜单缓存。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @return 返回本次条件判断是否成立。
+     * @param actor 当前操作主体，决定可管理的租户范围
+     * @param id 待更新角色标识
+     * @param request 更新后的角色字段，含归属租户与可选的菜单权限标识
+     * @return 更新成功为 true；角色不存在、缺租户或租户不一致为 false
+     * @throws IllegalArgumentException 菜单不存在、已停用或超出当前租户可见范围时
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -85,34 +90,34 @@ public class RoleServiceImpl implements RoleService {
     }
 
     /**
-     * 角色仓储，表示当前对象中的对应属性。
+     * 角色仓储，维护角色及其菜单/权限码授权。
      */
     private final RoleRepository roleRepository;
     /**
-     * userScopeRoleRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 用户-角色范围关系仓储，查用户在各租户/范围下的角色绑定。
      */
     private final UserScopeRoleRepository userScopeRoleRepository;
     /**
-     * 用户仓储，表示当前对象中的对应属性。
+     * 用户仓储，查用户及其角色绑定。
      */
     private final UserRepository userRepository;
     /**
-     * 租户仓储，表示当前对象中的对应属性。
+     * 租户仓储，查租户及其菜单/权限码授权。
      */
     private final TenantRepository tenantRepository;
     /**
-     * menuService 属性，保存当前对象中的业务数据或协作依赖。
+     * 菜单服务，构建用户可见菜单树。
      */
     private final MenuService menuService;
 
     /**
-     * 执行 角色 相关业务操作，并维护必要的状态和协作关系。
+     * 注入角色、用户角色分配、用户与租户仓储及菜单服务。
      *
-     * @param roleRepository 用于完成本次业务处理的 roleRepository 参数。
-     * @param userScopeRoleRepository 用于完成本次业务处理的 userScopeRoleRepository 参数。
-     * @param userRepository 用于完成本次业务处理的 userRepository 参数。
-     * @param tenantRepository 用于完成本次业务处理的 tenantRepository 参数。
-     * @param menuService 用于完成本次业务处理的 menuService 参数。
+     * @param roleRepository 角色及角色菜单关联仓储
+     * @param userScopeRoleRepository 用户在各租户下的角色分配仓储
+     * @param userRepository 校验目标用户租户范围的仓储
+     * @param tenantRepository 校验目标租户状态与后代范围的仓储
+     * @param menuService 角色变更后清理路由菜单缓存的菜单服务
      */
     public RoleServiceImpl(
             RoleRepository roleRepository,
@@ -128,13 +133,13 @@ public class RoleServiceImpl implements RoleService {
     }
 
     /**
-     * 查询 角色 相关业务数据，并返回处理结果。
+     * 分页查询当前租户角色，可按名称过滤，并批量回填每个角色的菜单权限标识。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param pageNum 用于完成本次业务处理的 pageNum 参数。
-     * @param pageSize 每页返回的数据数量。
-     * @param name 用于定位或筛选目标业务对象的业务值。
-     * @return 返回 角色 相关操作生成的结果数据。
+     * @param actor 当前操作主体，决定查询的租户
+     * @param pageNum 页码
+     * @param pageSize 每页条数
+     * @param name 名称过滤条件，可为空
+     * @return 当前页角色（含菜单权限标识）及符合条件的总数
      */
     @Override
     public PageData<RoleVO> getRoleList(
@@ -246,9 +251,14 @@ public class RoleServiceImpl implements RoleService {
     }
 
     /**
-     * 执行 角色 相关业务操作，并维护必要的状态和协作关系。
+     * 全量替换角色的菜单权限：角色须归属目标租户、目标租户可管理、菜单须全部可分配，
+     * 任一不满足整体拒绝不改动；菜单标识去重后插入，空集合表示清空，成功后清空路由菜单缓存。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 当前操作主体，决定可管理的租户范围
+     * @param id 角色标识
+     * @param tenantId 角色归属租户
+     * @param menuIds 目标菜单标识集合，null 或空表示清空
+     * @return 替换成功为 true；角色归属、租户范围或菜单可分配性校验失败为 false
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -274,9 +284,11 @@ public class RoleServiceImpl implements RoleService {
     }
 
     /**
-     * 执行 角色 相关业务操作，并维护必要的状态和协作关系。
+     * 删除当前租户作用域内的角色及其关联关系，成功后清空路由菜单缓存。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 当前操作主体，决定可删除的租户范围
+     * @param id 待删除角色标识
+     * @return 删除成功为 true；角色不在当前租户作用域内为 false
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -294,9 +306,14 @@ public class RoleServiceImpl implements RoleService {
     }
 
     /**
-     * 执行 角色 相关业务操作，并维护必要的状态和协作关系。
+     * 批量取消用户在目标租户下的该角色：先整体校验角色归属、租户可管理范围及每个用户都在当前租户作用域内，
+     * 任一不满足不执行任何删除；通过后逐个删除分配并清理对应用户的路由菜单缓存。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 当前操作主体，决定可管理的租户范围
+     * @param roleId 待取消的角色标识
+     * @param tenantId 分配所在的租户
+     * @param userIds 目标用户标识集合，为空时直接成功
+     * @return 取消成功为 true；租户缺失或任一校验失败为 false
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -344,9 +361,14 @@ public class RoleServiceImpl implements RoleService {
     }
 
     /**
-     * 执行 角色 相关业务操作，并维护必要的状态和协作关系。
+     * 批量为用户在目标租户下分配该角色：先整体校验角色归属、租户可管理范围及每个用户都在当前租户作用域内，
+     * 任一不满足不执行任何分配；通过后逐个插入分配并清理对应用户的路由菜单缓存，本层不做重复分配检查。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 当前操作主体，决定可管理的租户范围
+     * @param roleId 待分配的角色标识
+     * @param tenantId 分配所在的租户
+     * @param userIds 目标用户标识集合，为空时直接成功
+     * @return 分配成功为 true；租户缺失或任一校验失败为 false
      */
     @Override
     @Transactional(rollbackFor = Exception.class)

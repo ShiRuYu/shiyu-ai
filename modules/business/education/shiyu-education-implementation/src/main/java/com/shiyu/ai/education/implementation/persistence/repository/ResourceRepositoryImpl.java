@@ -5,6 +5,7 @@ import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.education.implementation.domain.model.ResourceBO;
 import com.shiyu.ai.education.implementation.persistence.dataobject.ResourceDO;
+import com.shiyu.ai.education.implementation.persistence.mapper.ResourceKnowledgeMapper;
 import com.shiyu.ai.education.implementation.persistence.mapper.ResourceMapper;
 import com.shiyu.ai.kernel.context.TenantId;
 
@@ -15,16 +16,22 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 负责 资源 的持久化查询、保存和删除，并维护数据访问边界。
+ * 学习资源的仓储实现，读写 edu_resource 并在 ResourceBO/ResourceDO 间转换。
+ * 按学科、按类型、分页与全量查询只返回 status=1 的资源（分页按 id 升序），
+ * 按 id 查询不查 status；更新与删除以 tenant_id + id 为条件，删除资源时另经资源-知识点关联 Mapper 级联清理关联。
+ * 写入统一经 EducationWriteGuard 校验影响行数，零行即抛 IllegalStateException。
  */
 @Component
 public class ResourceRepositoryImpl
         implements com.shiyu.ai.education.implementation.domain.port.repository.ResourceRepository {
 
     /**
-     * 资源映射器，表示当前对象中的对应属性。
+     * edu_resource 表的数据访问 Mapper。
      */
     @Resource private ResourceMapper resourceMapper;
+
+    /** edu_resource_knowledge 表的数据访问 Mapper，供删除资源时级联清理关联。 */
+    @Resource private ResourceKnowledgeMapper resourceKnowledgeMapper;
 
     public ResourceBO selectById(TenantId tenantId, Long id) {
         return MapstructUtils.convert(
@@ -98,5 +105,12 @@ public class ResourceRepositoryImpl
                 resourceMapper.deleteByQuery(
                         QueryWrapper.create().eq("tenant_id", tenantId.value()).eq("id", id)),
                 "delete resource");
+    }
+
+    public void deleteKnowledgeLinksByResourceId(TenantId tenantId, Long id) {
+        resourceKnowledgeMapper.deleteByQuery(
+                QueryWrapper.create()
+                        .eq("tenant_id", tenantId.value())
+                        .eq("resource_id", id));
     }
 }

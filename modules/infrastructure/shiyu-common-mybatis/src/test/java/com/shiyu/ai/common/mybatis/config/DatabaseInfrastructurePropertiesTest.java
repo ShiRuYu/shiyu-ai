@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 数据库 Infrastructure Properties 相关功能、边界条件、异常路径和协作行为。
+ * 验证数据库配置属性：默认 H2 且 provider 归一化、未知 provider 在校验与启动校验时均被拒。
  */
 class DatabaseInfrastructurePropertiesTest {
 

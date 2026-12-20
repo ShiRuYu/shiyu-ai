@@ -8,24 +8,24 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import java.time.Duration;
 
 /**
- * 管理 Redis Idempotency 相关的运行时状态、注册信息或临时数据。
+ * Redis 幂等键存储：key 为 {prefix}:idempotency:{key}，SET NX 带 TTL 原子占用，跨实例防重。
  */
 public final class RedisIdempotencyStore implements IdempotencyStore {
 
     /**
-     * Redis，表示当前对象中的对应属性。
+     * 字符串 Redis 模板。
      */
     private final StringRedisTemplate redis;
     /**
-     * 配置属性，表示当前对象中的对应属性。
+     * Redis 配置，提供 key 前缀。
      */
     private final RedisInfrastructureProperties properties;
 
     /**
-     * 执行 Redis Idempotency 相关业务操作，并维护必要的状态和协作关系。
+     * 注入 Redis 模板与配置。
      *
-     * @param redis 用于完成本次业务处理的 redis 参数。
-     * @param properties 用于完成本次业务处理的 properties 参数。
+     * @param redis 字符串 Redis 模板
+     * @param properties Redis 配置（key 前缀）
      */
     public RedisIdempotencyStore(
             StringRedisTemplate redis, RedisInfrastructureProperties properties) {
@@ -34,11 +34,12 @@ public final class RedisIdempotencyStore implements IdempotencyStore {
     }
 
     /**
-     * 执行 Redis Idempotency 相关业务数据，并返回处理结果。
+     * SET NX 占用幂等键并设 TTL；key 空或 ttl 非正直接返回 false。
      *
-     * @param key 用于定位或筛选目标业务对象的业务值。
-     * @param ttl 用于完成本次业务处理的 ttl 参数。
-     * @return 返回本次条件判断是否成立。
+     * @param key 幂等键
+     * @param ttl 占用有效期
+     *
+     * @return 本次占用成功返回 true，已存在返回 false
      */
     @Override
     public boolean putIfAbsent(String key, Duration ttl) {
@@ -49,10 +50,10 @@ public final class RedisIdempotencyStore implements IdempotencyStore {
     }
 
     /**
-     * 执行 Redis Idempotency 相关业务数据，并返回处理结果。
+     * 判断幂等键是否存在（Redis 自动过期）。
      *
-     * @param key 用于定位或筛选目标业务对象的业务值。
-     * @return 返回本次条件判断是否成立。
+     * @param key 幂等键
+     * @return 存在返回 true，key 空返回 false
      */
     @Override
     public boolean contains(String key) {

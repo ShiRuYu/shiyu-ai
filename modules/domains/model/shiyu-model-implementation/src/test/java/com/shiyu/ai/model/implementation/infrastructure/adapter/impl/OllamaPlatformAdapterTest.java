@@ -14,7 +14,7 @@ import dev.langchain4j.model.chat.StreamingChatModel;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 Ollama 平台 Adapter 相关功能、边界条件、异常路径和协作行为。
+ * 验证 Ollama 适配器：缓存模型创建与默认值/动态配置、未配置 baseUrl 时不构建 provider 客户端即被拒。
  */
 class OllamaPlatformAdapterTest {
     @Test

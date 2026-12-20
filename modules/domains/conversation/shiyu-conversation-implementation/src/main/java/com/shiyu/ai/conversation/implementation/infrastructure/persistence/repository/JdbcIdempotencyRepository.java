@@ -16,32 +16,33 @@ import java.util.Optional;
 import javax.sql.DataSource;
 
 /**
- * 负责 Jdbc Idempotency 的持久化查询、保存和删除，并维护数据访问边界。
+ * IdempotencyRepository 的 JDBC 实现（agentDataSource），记录存 CHAT_IDEMPOTENCY_KEY。
+ * claim 靠四元组唯一约束竞争、冲突返回 false；所有操作先校验租户与当前 TenantScope 一致。
  */
 @Component
 public class JdbcIdempotencyRepository implements IdempotencyRepository {
     /**
-     * JDBC，表示当前对象中的对应属性。
+     * 基于 agent 数据源的 JDBC 访问入口。
      */
     private final JdbcTemplate jdbc;
 
     /**
-     * 执行 Jdbc Idempotency 相关业务操作，并维护必要的状态和协作关系。
+     * 以 agent 数据源建 JdbcTemplate。
      *
-     * @param dataSource 用于完成本次业务处理的 dataSource 参数。
+     * @param dataSource agent 数据源
      */
     public JdbcIdempotencyRepository(@Qualifier("agentDataSource") DataSource dataSource) {
         this.jdbc = new JdbcTemplate(dataSource);
     }
 
     /**
-     * 查询 Jdbc Idempotency 相关业务数据，并返回处理结果。
+     * 按租户 + 用户 + 操作 + 幂等键查 CHAT_IDEMPOTENCY_KEY 的 RESOURCE_ID。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param operation 用于完成本次业务处理的 operation 参数。
-     * @param key 用于定位或筛选目标业务对象的业务值。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param tenantId 幂等记录所属租户
+     * @param ownerUserId 发起请求的用户 id
+     * @param operation 区分请求用途的操作名称
+     * @param key 调用方提供的幂等键
+     * @return 已占用的资源 id；未占用时为空
      */
     @Override
     public Optional<String> find(

@@ -18,29 +18,30 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 负责 Jdbc AI 应用 的持久化查询、保存和删除，并维护数据访问边界。
+ * AI 应用与应用版本的 JDBC 仓储（@Primary 实现）。读写均带租户条件并校验当前 TenantScope，
+ * 应用查询再按属主过滤；发布版本时在同一事务内归档旧发布版并更新应用的已发布版本指针。
  */
 @Repository
 @Primary
 public class JdbcAiAppRepository implements AiAppRepository {
     /**
-     * JDBC，表示当前对象中的对应属性。
+     * 访问 AI_APP、AI_APP_VERSION 表的 JdbcTemplate。
      */
     private final JdbcTemplate jdbc;
 
     /**
-     * 执行 Jdbc AI 应用 相关业务操作，并维护必要的状态和协作关系。
+     * 注入访问应用与版本表的 JdbcTemplate。
      *
-     * @param jdbc 用于完成本次业务处理的 jdbc 参数。
+     * @param jdbc 访问 AI_APP、AI_APP_VERSION 表的 JdbcTemplate
      */
     public JdbcAiAppRepository(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }
 
     /**
-     * 创建或保存 Jdbc AI 应用 相关业务操作，并维护必要的状态和协作关系。
+     * 将新应用写入 AI_APP 一行（含状态、已发布版本指针与创建/更新时间）；租户须与当前 TenantScope 一致。
      *
-     * @param a 用于完成本次业务处理的 a 参数。
+     * @param a 待插入的应用快照，其 tenantId 决定 TENANT_ID、ownerUserId 决定 OWNER_USER_ID
      */
     @Override
     public void insert(AiApp a) {
@@ -61,12 +62,12 @@ public class JdbcAiAppRepository implements AiAppRepository {
     }
 
     /**
-     * 查询 Jdbc AI 应用 相关业务数据，并返回处理结果。
+     * 按应用 id、租户与属主查单个应用。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenant 当前操作涉及的租户标识。
-     * @param owner 用于完成本次业务处理的 owner 参数。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param id 应用 id
+     * @param tenant 租户，须与当前 TenantScope 一致
+     * @param owner 属主用户 id
+     * @return 命中的应用；不存在或不属于该属主时为 empty
      */
     @Override
     public Optional<AiApp> find(String id, TenantId tenant, long owner) {
@@ -79,11 +80,11 @@ public class JdbcAiAppRepository implements AiAppRepository {
     }
 
     /**
-     * 查询 Jdbc AI 应用 相关业务数据，并返回处理结果。
+     * 按应用 id 与租户查单个应用，不限属主，供租户内跨属主读取已发布应用等场景。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenant 当前操作涉及的租户标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param id 应用 id
+     * @param tenant 租户，须与当前 TenantScope 一致
+     * @return 命中的应用；不存在时为 empty
      */
     @Override
     public Optional<AiApp> findByTenant(String id, TenantId tenant) {
@@ -95,12 +96,12 @@ public class JdbcAiAppRepository implements AiAppRepository {
     }
 
     /**
-     * 查询 Jdbc AI 应用 相关业务数据，并返回处理结果。
+     * 列出某属主的应用，按更新时间倒序、id 升序。
      *
-     * @param tenant 当前操作涉及的租户标识。
-     * @param owner 用于完成本次业务处理的 owner 参数。
-     * @param limit 每页返回的数据数量。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenant 租户，须与当前 TenantScope 一致
+     * @param owner 属主用户 id
+     * @param limit 期望条数，钳制到 1..100
+     * @return 应用列表，无匹配时为空列表
      */
     @Override
     public List<AiApp> list(TenantId tenant, long owner, int limit) {
@@ -114,9 +115,9 @@ public class JdbcAiAppRepository implements AiAppRepository {
     }
 
     /**
-     * 创建或保存 Jdbc AI 应用 相关业务操作，并维护必要的状态和协作关系。
+     * 将新版本写入 AI_APP_VERSION 一行（含版本号、配置 JSON 与状态）；publishedAt 为空时写 NULL。
      *
-     * @param v 用于完成本次业务处理的 v 参数。
+     * @param v 待插入的版本快照，其 tenantId 决定 TENANT_ID
      */
     @Override
     public void insertVersion(AiAppVersion v) {
@@ -136,12 +137,12 @@ public class JdbcAiAppRepository implements AiAppRepository {
     }
 
     /**
-     * 查询 Jdbc AI 应用 相关业务数据，并返回处理结果。
+     * 按应用 id、版本 id 与租户查单个版本。
      *
-     * @param appId 用于定位app的标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenant 当前操作涉及的租户标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param appId 版本所属应用 id
+     * @param id 版本 id
+     * @param tenant 租户，须与当前 TenantScope 一致
+     * @return 命中的版本；不存在时为 empty
      */
     @Override
     public Optional<AiAppVersion> findVersion(String appId, String id, TenantId tenant) {
@@ -154,11 +155,11 @@ public class JdbcAiAppRepository implements AiAppRepository {
     }
 
     /**
-     * 执行 Jdbc AI 应用 相关业务数据，并返回处理结果。
+     * 列出某应用的全部版本，按创建时间倒序、id 升序。
      *
-     * @param appId 用于定位app的标识。
-     * @param tenant 当前操作涉及的租户标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param appId 应用 id
+     * @param tenant 租户，须与当前 TenantScope 一致
+     * @return 版本列表，无匹配时为空列表
      */
     @Override
     public List<AiAppVersion> versions(String appId, TenantId tenant) {
@@ -171,12 +172,13 @@ public class JdbcAiAppRepository implements AiAppRepository {
     }
 
     /**
-     * 发布或发送 Jdbc AI 应用 相关业务数据，并返回处理结果。
+     * 在事务内发布草稿版本：仅 DRAFT 可转为 PUBLISHED 并写入发布时间；成功后归档同应用其他
+     * PUBLISHED 版本，并把 AI_APP.PUBLISHED_VERSION_ID 指向该版本、刷新应用更新时间。
      *
-     * @param appId 用于定位app的标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenant 当前操作涉及的租户标识。
-     * @return 返回 Jdbc AI 应用 相关操作生成的结果数据。
+     * @param appId 应用 id
+     * @param id 待发布版本 id
+     * @param tenant 租户，须与当前 TenantScope 一致
+     * @return 1 表示已发布；0 表示版本不存在、非草稿或租户不符，此时不做后续更新
      */
     @Override
     @Transactional
@@ -208,12 +210,12 @@ public class JdbcAiAppRepository implements AiAppRepository {
     }
 
     /**
-     * 执行 Jdbc AI 应用 相关业务数据，并返回处理结果。
+     * 将草稿版本置为 ARCHIVED；已发布版本不能经此归档。
      *
-     * @param appId 用于定位app的标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenant 当前操作涉及的租户标识。
-     * @return 返回 Jdbc AI 应用 相关操作生成的结果数据。
+     * @param appId 应用 id
+     * @param id 待归档版本 id
+     * @param tenant 租户，须与当前 TenantScope 一致
+     * @return 1 表示已归档；0 表示版本不存在、非草稿或租户不符
      */
     @Override
     public int archiveVersion(String appId, String id, TenantId tenant) {

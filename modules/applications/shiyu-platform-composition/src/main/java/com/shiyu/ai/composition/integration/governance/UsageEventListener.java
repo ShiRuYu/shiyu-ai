@@ -23,7 +23,7 @@ import java.time.Instant;
 import java.util.Map;
 
 /**
- * 处理 用量 事件 相关事件或请求，并推进后续业务流程。
+ * 模型与向量化用量事件的组合层监听器：把事件组装成用量信封后经领域事件发布器投递落库。
  *
  * <p>用量事件不再直调 {@code usageGovernance.record()}，而是经 {@link DomainEventPublisher}
  * 投递：in-process 下由 governance 的 {@code UsageMeasurementEventListener} 在进程内接收并
@@ -37,9 +37,7 @@ import java.util.Map;
 @Component
 public class UsageEventListener {
 
-    /**
-     * eventPublisher 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 领域事件发布器，用量信封的投递通道，provider 决定最终消费路径。 */
     private final DomainEventPublisher eventPublisher;
 
     /**

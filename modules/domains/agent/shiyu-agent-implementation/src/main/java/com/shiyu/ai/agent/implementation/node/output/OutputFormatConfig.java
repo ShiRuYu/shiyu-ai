@@ -22,7 +22,7 @@ import lombok.experimental.SuperBuilder;
 @EqualsAndHashCode(callSuper = true)
 public class OutputFormatConfig extends NodeConfig {
 
-    /** 输出格式（默认：TEXT） */
+    /** 输出格式（默认 TEXT；PLAIN_TEXT 为等价别名，另支持 JSON/XML/MARKDOWN/HTML） */
     @Builder.Default private String outputFormat = "TEXT";
 
     /** 模板内容 */

@@ -16,7 +16,11 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
- * 表示 复习 Task 对应的持久化数据对象及其数据库字段。
+ * {@code edu_review_task} 行：为学生排定的一次知识点复习任务。
+ * studentId + knowledgeId 定位复习对象，questionId 为本次复习所用题目（可空），
+ * reviewDate/reviewRound 为计划日期与轮次，resultScore/completedAt 记录完成结果；
+ * 任务状态走继承的 status。租户 + studentId + knowledgeId + reviewDate 同日唯一，
+ * 由唯一索引 uk_rt_tenant_student_knowledge_date 约束未删行，仓储新增时先判重幂等返回。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -26,40 +30,40 @@ import java.time.LocalDateTime;
 public class ReviewTaskDO extends TenantEntity {
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 主键（自增），复习任务标识。
      */
     @Id(keyType = KeyType.Auto)
     private Long id;
 
     /**
-     * 学生标识，表示当前对象中的对应属性。
+     * 复习任务所属学生标识，关联 edu_student。
      */
     private Long studentId;
     /**
-     * knowledgeId 属性，保存当前对象中的业务数据或协作依赖。
+     * 待复习知识点标识。
      */
     private Long knowledgeId;
 
     /**
-     * 题目标识，表示当前对象中的对应属性。
+     * 本次复习所用题目标识（关联 edu_question），可为空；非持久化字段（@Column(ignore = true)），不落 edu_review_task 表。
      */
     @Column(ignore = true)
     private Long questionId;
 
     /**
-     * reviewDate 属性，保存当前对象中的业务数据或协作依赖。
+     * 计划复习日期。
      */
     private LocalDate reviewDate;
     /**
-     * reviewRound 属性，保存当前对象中的业务数据或协作依赖。
+     * 复习轮次（第几轮，取值 1-6）。
      */
     private Integer reviewRound;
     /**
-     * 结果分数，表示当前对象中的对应属性。
+     * 本次复习得分，未完成时为空。
      */
     private Double resultScore;
     /**
-     * completedAt 属性，保存当前对象中的业务数据或协作依赖。
+     * 任务完成时间，未完成时为空。
      */
     private LocalDateTime completedAt;
 }

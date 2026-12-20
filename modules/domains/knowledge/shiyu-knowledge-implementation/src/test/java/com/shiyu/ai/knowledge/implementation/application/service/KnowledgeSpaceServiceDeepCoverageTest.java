@@ -38,7 +38,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 验证 知识 空间 Service Deep Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖默认空间创建与修复、空间校验删除与成员管理、访问模式与难度配置，以及私有成员回退和非法输入。
  */
 class KnowledgeSpaceServiceDeepCoverageTest {
     @Test
@@ -346,9 +346,13 @@ class KnowledgeSpaceServiceDeepCoverageTest {
                 .when(repository)
                 .hasMember(eq(new TenantId(7L)), eq(51L), eq("ROLE"), eq(9L), any());
         assertEquals(1, service.accessibleSpaces(actor).size());
-        when(repository.pageSpacesByTenant(new TenantId(7L), 1, 10, null, null))
-                .thenReturn(new PageData<>(List.of(privateSpace, deniedSpace), 2));
-        assertEquals(1, service.page(actor, 1, 10, null).getItems().size());
+        when(repository.findVisibleSpaceIds(eq(new TenantId(7L)), eq(8L), eq(9L), any()))
+                .thenReturn(List.of(50L));
+        when(repository.pageSpacesByTenant(new TenantId(7L), 1, 10, null, null, List.of(50L)))
+                .thenReturn(new PageData<>(List.of(privateSpace), 1));
+        var spacePage = service.page(actor, 1, 10, null);
+        assertEquals(1, spacePage.getItems().size());
+        assertEquals(1, spacePage.getTotal());
 
         assertThrows(
                 ServiceException.class,

@@ -24,30 +24,30 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 处理 模型 Gateway 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 模型网关管理接口（/api/model，类级权限 model:admin）：查看供应商能力与健康状态，维护当前租户的模型路由策略并试选路由。
  */
 @RestController
 @RequestMapping("/api/model")
 @SaCheckPermission("model:admin")
 public class ModelGatewayController {
     /**
-     * router 属性，保存当前对象中的业务数据或协作依赖。
+     * 模型路由器，负责策略存取、选型与健康查询。
      */
     private final ModelRouter router;
 
     /**
-     * 执行 模型 Gateway 相关业务操作，并维护必要的状态和协作关系。
+     * 注入模型路由器。
      *
-     * @param router 用于完成本次业务处理的 router 参数。
+     * @param router 模型路由器
      */
     public ModelGatewayController(ModelRouter router) {
         this.router = router;
     }
 
     /**
-     * 查询 模型 Gateway 相关业务操作，并维护必要的状态和协作关系。
+     * 列出全部已注册供应商及其能力。
      *
-     * @param providers 用于完成本次业务处理的 providers 参数。
+     * @return 供应商能力列表
      */
     @GetMapping("/providers")
     public Result<List<ModelProviderCapabilities>> models() {
@@ -55,9 +55,9 @@ public class ModelGatewayController {
     }
 
     /**
-     * 查询 模型 Gateway 相关业务操作，并维护必要的状态和协作关系。
+     * 列出当前租户的全部路由策略。
      *
-     * @param routes 用于完成本次业务处理的 routes 参数。
+     * @return 路由策略列表
      */
     @GetMapping("/routes")
     public Result<List<ModelRoutePolicy>> routes() {
@@ -65,9 +65,10 @@ public class ModelGatewayController {
     }
 
     /**
-     * 执行 模型 Gateway 相关业务操作，并维护必要的状态和协作关系。
+     * 新建路由策略：ID 随机生成、租户取当前登录主体，保存后立即生效。
      *
-     * @param routes 用于完成本次业务处理的 routes 参数。
+     * @param request 策略名称、有序候选模型、超时、失败回退与 token 上限
+     * @return 保存后的路由策略
      */
     @PostMapping("/routes")
     public Result<ModelRoutePolicy> save(@Valid @RequestBody RouteRequest request) {
@@ -85,10 +86,11 @@ public class ModelGatewayController {
     }
 
     /**
-     * 执行 模型 Gateway 相关业务数据，并返回处理结果。
+     * 按策略试选一个满足所需特性的供应商，不真正发起模型调用。
      *
-     * @param test 用于完成本次业务处理的 test 参数。
-     * @return 返回 模型 Gateway 相关操作生成的结果数据。
+     * @param id 路由策略 ID
+     * @param request 所需特性集合，可空，默认只要求 chat
+     * @return 选中的供应商能力
      */
     @PostMapping("/routes/{id}/test")
     public Result<ModelProviderCapabilities> test(
@@ -99,9 +101,11 @@ public class ModelGatewayController {
     }
 
     /**
-     * 查询 模型 Gateway 相关业务操作，并维护必要的状态和协作关系。
+     * 查询指定供应商模型的健康状态。
      *
-     * @param health 用于完成本次业务处理的 health 参数。
+     * @param provider 供应商标识
+     * @param model 模型名称
+     * @return 健康状态
      */
     @GetMapping("/providers/{provider}/{model}/health")
     public Result<ProviderHealth> health(
@@ -110,9 +114,10 @@ public class ModelGatewayController {
     }
 
     /**
-     * 查询 模型 Gateway 相关业务操作，并维护必要的状态和协作关系。
+     * 以 provider:model 组合 ID 查询健康状态，格式不合法时返回 422。
      *
-     * @param health 用于完成本次业务处理的 health 参数。
+     * @param id 形如 provider:model 的组合标识
+     * @return 健康状态
      */
     @GetMapping("/providers/{id}/health")
     public Result<ProviderHealth> healthById(@PathVariable String id) {
@@ -130,31 +135,31 @@ public class ModelGatewayController {
     }
 
     /**
-     * 封装 Route 操作所需的请求条件和输入数据。
+     * 新建路由策略的请求参数，未传字段取默认值：超时 30 秒、失败时回退到下一候选、token 上限 16000。
      */
     @Data
     public static class RouteRequest {
         private String name;
         /**
-         * orderedModels 属性，保存当前对象中的业务数据或协作依赖。
+         * 有序候选模型列表，排在前面的优先选用。
          */
         private List<String> orderedModels;
         /**
-         * timeoutMs 属性，保存当前对象中的业务数据或协作依赖。
+         * 单次调用超时，毫秒，默认 30000。
          */
         private int timeoutMs = 30000;
         /**
-         * fallbackOnError 属性，保存当前对象中的业务数据或协作依赖。
+         * 候选调用失败时是否回退到下一候选，默认 true。
          */
         private boolean fallbackOnError = true;
         /**
-         * maxTokens 属性，保存当前对象中的业务数据或协作依赖。
+         * 策略允许的最大 token 数，默认 16000。
          */
         private long maxTokens = 16000;
     }
 
     /**
-     * 封装 Test 操作所需的请求条件和输入数据。
+     * 试选路由的请求参数，requiredFeatures 为供应商必须支持的特性，默认只要求 chat。
      */
     @Data
     public static class TestRequest {

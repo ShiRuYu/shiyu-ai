@@ -41,49 +41,49 @@ import java.util.zip.ZipOutputStream;
 public class EmbeddedBackupService {
 
     /**
-     * JDBC模板，表示当前对象中的对应属性。
+     * JDBC 模板，备份时导出数据库表数据。
      */
     private final JdbcTemplate jdbcTemplate;
     /**
-     * 数据根目录，表示当前对象中的对应属性。
+     * 应用数据根目录，备份的数据来源。
      */
     private final Path dataRoot;
     /**
-     * backupRoot 属性，保存当前对象中的业务数据或协作依赖。
+     * 备份文件根目录，小时/日备份按子目录存放。
      */
     private final Path backupRoot;
     /**
-     * 启用开关，表示当前对象中的对应属性。
+     * 嵌入式备份开关，关闭时不调度也不执行备份。
      */
     private final boolean enabled;
     /**
-     * hourlyRetention 属性，保存当前对象中的业务数据或协作依赖。
+     * 小时备份保留份数，超出后清理最旧的。
      */
     private final int hourlyRetention;
     /**
-     * dailyRetention 属性，保存当前对象中的业务数据或协作依赖。
+     * 日备份保留份数，超出后清理最旧的。
      */
     private final int dailyRetention;
     /**
-     * maxTotalBytes 属性，保存当前对象中的业务数据或协作依赖。
+     * 备份总容量上限（字节），超出后按旧到新清理。
      */
     private final long maxTotalBytes;
     /**
-     * manifestContributors 属性，保存当前对象中的业务数据或协作依赖。
+     * 备份清单贡献者，各域登记需纳入备份的数据。
      */
     private final List<BackupManifestContributor> manifestContributors;
 
     /**
      * {@code EmbeddedBackupService} 创建并初始化当前类型实例。
      *
-     * @param jdbcTemplate 参数值，用于执行当前操作。
-     * @param dataDir 参数值，用于执行当前操作。
-     * @param backupDir 参数值，用于执行当前操作。
-     * @param enabled 参数值，用于执行当前操作。
-     * @param hourlyRetention 参数值，用于执行当前操作。
-     * @param dailyRetention 参数值，用于执行当前操作。
-     * @param maxTotalBytes 参数值，用于执行当前操作。
-     * @param manifestContributors 参数值，用于执行当前操作。
+     * @param jdbcTemplate JDBC 模板
+     * @param dataDir 数据目录
+     * @param backupDir 备份目录
+     * @param enabled 是否启用
+     * @param hourlyRetention 小时备份保留份数
+     * @param dailyRetention 日备份保留份数
+     * @param maxTotalBytes 备份总容量上限（字节）
+     * @param manifestContributors 备份清单贡献者列表
      */
     public EmbeddedBackupService(
             JdbcTemplate jdbcTemplate,
@@ -166,7 +166,7 @@ public class EmbeddedBackupService {
     /**
      * {@code restoreCheck} 执行当前类型定义的业务操作。
      *
-     * @param fileName 参数值，用于执行当前操作。
+     * @param fileName 文件名
      *
      * @return 返回当前操作产生的结果。
      */

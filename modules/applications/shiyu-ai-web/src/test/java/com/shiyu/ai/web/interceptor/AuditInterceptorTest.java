@@ -24,7 +24,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 /**
- * 验证 Audit Interceptor 相关功能、边界条件、异常路径和协作行为。
+ * 验证审计拦截器：无认证 actor 或健康检查跳过审计、记录解析后的客户端 IP、审计存储失败被吞不影响请求。
  */
 @Tag("dev")
 class AuditInterceptorTest {

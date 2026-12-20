@@ -9,57 +9,58 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 /**
- * 封装 AI 模型 操作向调用方返回的传输数据。
+ * AI 模型响应数据：由 AiModelBO 同名映射，含回填的平台名称，不含任何凭证。
  */
 @Data
 @AutoMapper(target = AiModelBO.class)
 public class AiModelResponse {
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 模型 ID。
      */
     private Long id;
     /**
-     * platformId 属性，保存当前对象中的业务数据或协作依赖。
+     * 所属平台 ID。
      */
     private Long platformId;
     /**
-     * modelName 属性，保存当前对象中的业务数据或协作依赖。
+     * 调用供应商时用的模型名称。
      */
     private String modelName;
     /**
-     * displayName 属性，保存当前对象中的业务数据或协作依赖。
+     * 模型显示名称。
      */
     private String displayName;
     /**
-     * 描述，表示当前对象中的对应属性。
+     * 模型描述。
      */
     private String description;
     /**
-     * modelConfig 属性，保存当前对象中的业务数据或协作依赖。
+     * 模型级参数覆盖 JSON。
      */
     private String modelConfig;
     /**
-     * platformName 属性，保存当前对象中的业务数据或协作依赖。
+     * 所属平台名称。
      */
     private String platformName;
     /**
-     * isDefault 属性，保存当前对象中的业务数据或协作依赖。
+     * 是否平台默认模型，Y/N。
      */
     private String isDefault;
     /**
-     * sort 属性，保存当前对象中的业务数据或协作依赖。
+     * 排序值。
      */
     private Integer sort;
     /**
-     * 状态，表示当前对象中的对应属性。
+     * 状态：1 启用、0 停用，与 BO/DO 的 Integer 口径一致；
+     * 请求侧旧客户端传字符串 "1"/"0" 时由 Jackson 数值字符串强转兼容。
      */
-    private String status;
+    private Integer status;
     /**
-     * createTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 创建时间。
      */
     private LocalDateTime createTime;
     /**
-     * updateTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 更新时间。
      */
     private LocalDateTime updateTime;
 }

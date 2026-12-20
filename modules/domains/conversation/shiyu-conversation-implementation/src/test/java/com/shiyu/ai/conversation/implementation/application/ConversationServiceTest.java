@@ -22,7 +22,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * 验证 会话 Service 相关功能、边界条件、异常路径和协作行为。
+ * 验证会话服务：建会话默认标题与系统提示持久化、CAS 失败回滚消息、分支回复保留原活跃轮次、生成准入校验与幂等、完成/冲突落库与运行时投影、失败被包含。
  */
 class ConversationServiceTest {
     private final ConversationRepository conversations = mock(ConversationRepository.class);
@@ -90,7 +90,7 @@ class ConversationServiceTest {
                 () -> service.createGeneration(conversation, stale, "OPENAI", "gpt"));
 
         ConversationMessage input = message("m1", "c1", 1);
-        when(generations.hasRunning("c1", "m1", new TenantId(7))).thenReturn(true);
+        when(generations.hasRunning("c1", "m1", new TenantId(7), 8)).thenReturn(true);
         assertThrows(
                 IllegalStateException.class,
                 () -> service.createGeneration(conversation, input, "OPENAI", "gpt"));
@@ -134,7 +134,7 @@ class ConversationServiceTest {
         ConversationMessage input = message("m1", "c1", 1);
         when(conversations.findConversation("c1", new TenantId(7), 8))
                 .thenReturn(Optional.of(conversation));
-        when(generations.hasRunning("c1", "m1", new TenantId(7))).thenReturn(false);
+        when(generations.hasRunning("c1", "m1", new TenantId(7), 8)).thenReturn(false);
         when(generations.update(any(GenerationRun.class), anyLong())).thenReturn(1);
         when(conversations.completeGeneration(
                         any(GenerationRun.class), anyLong(), any(ConversationMessage.class),
@@ -168,7 +168,7 @@ class ConversationServiceTest {
         ConversationMessage input = message("m1", "c1", 1);
         when(conversations.findConversation("c1", new TenantId(7), 8))
                 .thenReturn(Optional.of(conversation));
-        when(generations.hasRunning("c1", "m1", new TenantId(7))).thenReturn(false);
+        when(generations.hasRunning("c1", "m1", new TenantId(7), 8)).thenReturn(false);
         when(generations.update(any(GenerationRun.class), anyLong())).thenReturn(1);
         when(conversations.completeGeneration(
                         any(GenerationRun.class), anyLong(), any(ConversationMessage.class),
@@ -224,7 +224,7 @@ class ConversationServiceTest {
                         0);
         when(conversations.findConversation("c1", new TenantId(7), 8))
                 .thenReturn(Optional.of(conversation));
-        when(generations.hasRunning("c1", "m1", new TenantId(7))).thenReturn(false);
+        when(generations.hasRunning("c1", "m1", new TenantId(7), 8)).thenReturn(false);
         when(generations.update(any(GenerationRun.class), anyLong())).thenReturn(1);
         when(conversations.completeGeneration(
                         any(GenerationRun.class), anyLong(), any(ConversationMessage.class),
@@ -273,7 +273,7 @@ class ConversationServiceTest {
 
         when(conversations.findConversation("c1", new TenantId(7), 8))
                 .thenReturn(Optional.of(conversation));
-        when(generations.hasRunning("c1", "m1", new TenantId(7))).thenReturn(false);
+        when(generations.hasRunning("c1", "m1", new TenantId(7), 8)).thenReturn(false);
         when(generations.update(any(GenerationRun.class), anyLong())).thenReturn(1);
         when(conversations.completeGeneration(
                         any(GenerationRun.class), anyLong(), any(ConversationMessage.class),
@@ -321,7 +321,7 @@ class ConversationServiceTest {
                         0);
         when(conversations.findConversation("c1", new TenantId(7), 8))
                 .thenReturn(Optional.of(conversation));
-        when(generations.hasRunning("c1", "m1", new TenantId(7))).thenReturn(false);
+        when(generations.hasRunning("c1", "m1", new TenantId(7), 8)).thenReturn(false);
         when(generations.update(any(GenerationRun.class), anyLong())).thenReturn(1);
         when(conversations.completeGeneration(
                         any(GenerationRun.class), anyLong(), any(ConversationMessage.class),

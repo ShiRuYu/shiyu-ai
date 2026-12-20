@@ -11,7 +11,7 @@ import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
 import java.util.Properties;
 
 /**
- * 定义 Validator 基础设施或应用能力的配置项及装配规则。
+ * 装配 Jakarta Validation 校验器：Hibernate Validator 实现，消息走 Spring 国际化消息源。
  */
 @AutoConfiguration
 public class ValidatorConfig {
@@ -25,7 +25,7 @@ public class ValidatorConfig {
         // 设置使用 HibernateValidator 校验器
         factoryBean.setProviderClass(HibernateValidator.class);
         Properties properties = new Properties();
-        // 快速失败模式（匹配到第一个错误即返回）
+        // 关闭快速失败：一次收集全部校验错误，而非命中第一个即返回
         properties.setProperty("hibernate.validator.fail_fast", "false");
         factoryBean.setValidationProperties(properties);
         // 加载配置

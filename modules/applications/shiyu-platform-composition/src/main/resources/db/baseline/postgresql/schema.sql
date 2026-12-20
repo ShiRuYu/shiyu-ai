@@ -1388,3 +1388,17 @@ CREATE TABLE IF NOT EXISTS "ai_tool_approval" (
 CREATE INDEX IF NOT EXISTS "idx_ai_tool_approval_run" ON "ai_tool_approval"("tenant_id", "run_id", "status");
 
 CREATE INDEX IF NOT EXISTS "idx_ai_run_event_tenant" ON "ai_run_event"("tenant_id", "run_id", "seq");
+
+CREATE TABLE IF NOT EXISTS "agent_prompt_template" (
+    "id" CHARACTER VARYING(64) NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
+    "owner_user_id" BIGINT NOT NULL,
+    "name" CHARACTER VARYING(255),
+    "template" TEXT,
+    "variables_json" TEXT NOT NULL,
+    "status" CHARACTER VARYING(24) NOT NULL,
+    "created_at" TIMESTAMP NOT NULL,
+    "updated_at" TIMESTAMP NOT NULL,
+    CONSTRAINT "pk_agent_prompt_template" PRIMARY KEY ("id")
+);
+CREATE INDEX IF NOT EXISTS "idx_agent_prompt_template_owner" ON "agent_prompt_template"("tenant_id", "owner_user_id", "status");

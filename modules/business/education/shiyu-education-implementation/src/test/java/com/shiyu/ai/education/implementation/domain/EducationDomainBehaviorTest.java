@@ -17,7 +17,7 @@ import java.time.ZoneId;
 import java.util.List;
 
 /**
- * 验证 教育 Domain Behavior 相关功能、边界条件、异常路径和协作行为。
+ * 验证教育领域行为：加权能力计算与空值、难度等级校验、艾宾浩斯复习排程与轮次推进、状态编码映射。
  */
 class EducationDomainBehaviorTest {
 

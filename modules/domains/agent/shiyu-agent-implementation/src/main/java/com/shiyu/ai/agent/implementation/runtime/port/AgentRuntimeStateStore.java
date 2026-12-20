@@ -33,13 +33,9 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 @Slf4j
 public final class AgentRuntimeStateStore {
-    /**
-     * 执行仓储，表示当前对象中的对应属性。
-     */
+    /** 执行状态仓储，库是状态权威，内存实例使用前与之 reconcile。 */
     private final AgentExecutionRepository executionRepository;
-    /**
-     * checkpointStore 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 检查点存储，执行终态清理时删除对应检查点。 */
     private final CheckpointStore checkpointStore;
     /** 运行中执行的注册表，无过期；工作线程存活期间的取消/暂停定位靠它。 */
     private final ConcurrentHashMap<String, Execution> activeExecutions = new ConcurrentHashMap<>();

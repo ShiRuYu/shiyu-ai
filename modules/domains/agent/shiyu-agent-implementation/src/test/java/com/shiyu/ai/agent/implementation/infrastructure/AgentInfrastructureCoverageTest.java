@@ -8,7 +8,6 @@ import com.shiyu.ai.agent.implementation.startup.IntentDefApplicationRunner;
 import com.shiyu.ai.agent.implementation.domain.model.IntentDefBO;
 import com.shiyu.ai.agent.implementation.event.model.AuditEvent;
 import com.shiyu.ai.agent.implementation.event.listener.AuditEventListener;
-import com.shiyu.ai.agent.implementation.persistence.repository.ExecutionTimelineRepositoryImpl;
 import com.shiyu.ai.agent.implementation.persistence.runtime.JdbcToolApprovalRepository;
 import com.shiyu.ai.agent.implementation.port.repository.AuditLogRepository;
 import com.shiyu.ai.agent.implementation.port.repository.IntentDefRepository;
@@ -24,7 +23,6 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.sql.ResultSet;
 import java.sql.Timestamp;
@@ -33,7 +31,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * 验证 智能体 Infrastructure Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 验证 agent 基础设施件：JDBC 审批行映射、启动时意图定义加载、审计监听失败隔离与持久化审批仓储操作。
  */
 @SuppressWarnings({"rawtypes", "unchecked"})
 class AgentInfrastructureCoverageTest {
@@ -69,17 +67,6 @@ class AgentInfrastructureCoverageTest {
         ToolApproval mapped = (ToolApproval) map.invoke(repository, rs);
         assertNotNull(mapped.decidedAt());
         assertNotNull(mapped.expiresAt());
-    }
-
-    @Test
-    void rejectsMissingTimelineTenantBeforeMapperAccess() throws Exception {
-        Method require =
-                ExecutionTimelineRepositoryImpl.class.getDeclaredMethod(
-                        "requireTenant", TenantId.class);
-        require.setAccessible(true);
-        assertThrows(
-                InvocationTargetException.class, () -> require.invoke(null, new Object[] {null}));
-        assertDoesNotThrow(() -> require.invoke(null, new TenantId(7)));
     }
 
     @Test

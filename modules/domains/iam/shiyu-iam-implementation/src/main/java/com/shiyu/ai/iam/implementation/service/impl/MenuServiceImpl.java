@@ -29,17 +29,19 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 提供 Menu 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 菜单树与路由菜单：按租户维护目录、菜单、外链与内嵌四类菜单，父级链校验防环、防跨租户；
+ * 用户路由菜单按用户、租户与当前角色本地缓存 5 分钟，菜单增删改后清空全部路由菜单缓存。
  */
 @Slf4j
 @Service
 public class MenuServiceImpl implements MenuService {
 
     /**
-     * 解析或路由 Menu 相关业务数据，并返回处理结果。
+     * 查询当前用户在当前租户与当前角色下可见的路由菜单树，优先命中本地缓存；
+     * 转换为前端路由结构（标题、图标、排序、隐藏与布局等 meta 信息）。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 当前操作主体，提供用户、租户与当前角色
+     * @return 可见路由菜单树，无分配菜单时为空集合
      */
     @Override
     public List<RouteMenuVO> routeMenusView(ActorContext actor) {
@@ -48,10 +50,10 @@ public class MenuServiceImpl implements MenuService {
     }
 
     /**
-     * 执行 Menu 相关业务数据，并返回处理结果。
+     * 查询当前租户全部菜单组成的树（管理端视图，不按用户角色过滤）。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 当前操作主体，决定查询的租户
+     * @return 全部菜单树
      */
     @Override
     public List<MenuVO> allTreeView(ActorContext actor) {
@@ -59,10 +61,10 @@ public class MenuServiceImpl implements MenuService {
     }
 
     /**
-     * 执行 Menu 相关业务数据，并返回处理结果。
+     * 查询当前租户的根菜单（无父级），按排序值、标识升序排列。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 当前操作主体，决定查询的租户
+     * @return 根菜单列表（路由结构）
      */
     @Override
     public List<RouteMenuVO> menuRootsView(ActorContext actor) {
@@ -70,11 +72,11 @@ public class MenuServiceImpl implements MenuService {
     }
 
     /**
-     * 执行 Menu 相关业务数据，并返回处理结果。
+     * 查询指定父菜单的直接子菜单。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param parentId 用于定位parent的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 当前操作主体，决定查询的租户
+     * @param parentId 父菜单标识
+     * @return 直接子菜单列表（路由结构）
      */
     @Override
     public List<RouteMenuVO> childrenView(ActorContext actor, Long parentId) {
@@ -82,21 +84,23 @@ public class MenuServiceImpl implements MenuService {
     }
 
     /**
-     * 执行 Menu 相关业务数据，并返回处理结果。
+     * 权限树视图：按当前用户在当前租户与当前角色下的菜单授权过滤，
+     * 与路由菜单同一口径（父级超管委派态按委派角色授权），不返回未授权菜单。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 当前操作主体，提供用户、租户与当前角色
+     * @return 当前角色可见的菜单树（路由结构），无授权时为空集合
      */
     @Override
     public List<RouteMenuVO> permissionsView(ActorContext actor) {
-        return toRouteMenus(getMenuPermissionsTree(requireActor(actor)));
+        actor = requireActor(actor);
+        return toRouteMenus(getMenuPermissionsTree(actor));
     }
 
     /**
-     * 执行 Menu 相关业务数据，并返回处理结果。
+     * 查询当前租户全部菜单树并转换为前端路由结构。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 当前操作主体，决定查询的租户
+     * @return 全部菜单树（路由结构）
      */
     @Override
     public List<RouteMenuVO> treeView(ActorContext actor) {
@@ -104,11 +108,12 @@ public class MenuServiceImpl implements MenuService {
     }
 
     /**
-     * 创建或保存 Menu 相关业务数据，并返回处理结果。
+     * 新建菜单：类型须为 CATALOG、MENU、LINK 或 EMBEDDED 并规范为大写，
+     * 父级链须全部属于当前租户且无环，归属租户以操作主体为准；落库后清空路由菜单缓存。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @return 返回本次条件判断是否成立。
+     * @param actor 当前操作主体，决定新建菜单的归属租户
+     * @param request 菜单名称、编码、路径、类型、父级与排序等字段
+     * @return 创建成功为 true；类型不支持或父级链无效为 false
      */
     @Override
     public boolean createMenu(ActorContext actor, MenuRequest request) {
@@ -116,12 +121,13 @@ public class MenuServiceImpl implements MenuService {
     }
 
     /**
-     * 更新或设置 Menu 相关业务数据，并返回处理结果。
+     * 更新菜单：类型校验与父级链校验同新建，父级链不得包含自身形成环；
+     * 归属租户强制为当前租户，更新成功后清空路由菜单缓存。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @return 返回本次条件判断是否成立。
+     * @param actor 当前操作主体，决定可更新的租户范围
+     * @param id 待更新菜单标识
+     * @param request 更新后的菜单字段
+     * @return 更新成功为 true；菜单不存在、类型不支持或父级链无效为 false
      */
     @Override
     public boolean updateMenu(ActorContext actor, Long id, MenuRequest request) {
@@ -161,11 +167,11 @@ public class MenuServiceImpl implements MenuService {
             Set.of("CATALOG", "MENU", "LINK", "EMBEDDED");
 
     /**
-     * menuRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 菜单仓储，维护菜单树与角色/租户菜单授权。
      */
     private final MenuRepository menuRepository;
     /**
-     * 租户仓储，表示当前对象中的对应属性。
+     * 租户仓储，查租户及其菜单/权限码授权。
      */
     private final TenantRepository tenantRepository;
 
@@ -173,10 +179,10 @@ public class MenuServiceImpl implements MenuService {
     private final Cache<String, List<MenuBO>> routeMenuCache;
 
     /**
-     * 执行 Menu 相关业务操作，并维护必要的状态和协作关系。
+     * 注入菜单与租户仓储，并构建用户路由菜单本地缓存。
      *
-     * @param menuRepository 用于完成本次业务处理的 menuRepository 参数。
-     * @param tenantRepository 用于完成本次业务处理的 tenantRepository 参数。
+     * @param menuRepository 菜单仓储
+     * @param tenantRepository 租户仓储
      */
     public MenuServiceImpl(MenuRepository menuRepository, TenantRepository tenantRepository) {
         this.menuRepository = menuRepository;
@@ -191,7 +197,7 @@ public class MenuServiceImpl implements MenuService {
 
     private List<MenuBO> getMenuPermissionsTree(ActorContext actor) {
         log.info("获取角色权限树 by token");
-        return getAllTree(actor);
+        return getRouteMenusByUserId(actor, actor.userId().value());
     }
 
     private List<MenuBO> getAllTree(ActorContext actor) {
@@ -237,11 +243,11 @@ public class MenuServiceImpl implements MenuService {
     }
 
     /**
-     * 删除或移除 Menu 相关业务数据，并返回处理结果。
+     * 删除当前租户的菜单，成功后清空全部路由菜单缓存；本层不校验子菜单与角色关联。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回本次条件判断是否成立。
+     * @param actor 当前操作主体，决定可删除的租户范围
+     * @param id 待删除菜单标识
+     * @return 删除成功为 true；菜单不存在为 false
      */
     @Override
     public boolean deleteMenu(ActorContext actor, Long id) {
@@ -317,12 +323,12 @@ public class MenuServiceImpl implements MenuService {
     }
 
     /**
-     * 校验或判断 Menu 相关业务数据，并返回处理结果。
+     * 检查菜单名称在当前租户内是否已被占用，供新建/改名前唯一性校验。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param name 用于定位或筛选目标业务对象的业务值。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回本次条件判断是否成立。
+     * @param actor 当前操作主体，决定检查的租户范围
+     * @param name 待检查的菜单名称
+     * @param id 编辑时排除的菜单自身标识，新建时传 null
+     * @return 已被其他菜单占用为 true
      */
     @Override
     public boolean isMenuNameExists(ActorContext actor, String name, Long id) {
@@ -332,12 +338,12 @@ public class MenuServiceImpl implements MenuService {
     }
 
     /**
-     * 校验或判断 Menu 相关业务数据，并返回处理结果。
+     * 检查菜单路径在当前租户内是否已被占用，供新建/改路径前唯一性校验。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param path 用于完成本次业务处理的 path 参数。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回本次条件判断是否成立。
+     * @param actor 当前操作主体，决定检查的租户范围
+     * @param path 待检查的菜单路径
+     * @param id 编辑时排除的菜单自身标识，新建时传 null
+     * @return 已被其他菜单占用为 true
      */
     @Override
     public boolean isMenuPathExists(ActorContext actor, String path, Long id) {
@@ -413,16 +419,16 @@ public class MenuServiceImpl implements MenuService {
     }
 
     /**
-     * 查询 Menu 相关业务数据，并返回处理结果。
+     * 分页查询当前租户菜单，可按名称、编码、类型与状态过滤。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param pageNo 分页页码，从 1 开始。
-     * @param pageSize 每页返回的数据数量。
-     * @param name 用于定位或筛选目标业务对象的业务值。
-     * @param code 用于定位或筛选目标业务对象的业务值。
-     * @param type 用于完成本次业务处理的 type 参数。
-     * @param status 用于完成本次业务处理的 status 参数。
-     * @return 返回 Menu 相关操作生成的结果数据。
+     * @param actor 当前操作主体，决定查询的租户
+     * @param pageNo 页码，从 1 开始
+     * @param pageSize 每页条数
+     * @param name 名称过滤条件，可为空
+     * @param code 编码过滤条件，可为空
+     * @param type 菜单类型过滤条件，可为空
+     * @param status 状态过滤条件，可为空
+     * @return 当前页菜单及符合条件的总数
      */
     @Override
     public PageData<MenuVO> getMenuPage(

@@ -22,7 +22,7 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * 验证 认证 Code Service Impl 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖权限码的租户内增删改查、批量授权原子性与幂等重试、重复与非法作用域拒绝，以及先过滤后分页和分页边界。
  */
 class AuthCodeServiceImplTest {
     private static final ActorContext ACTOR =

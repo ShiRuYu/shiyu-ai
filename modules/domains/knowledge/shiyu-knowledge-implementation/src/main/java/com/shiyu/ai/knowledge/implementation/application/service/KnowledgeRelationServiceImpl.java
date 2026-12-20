@@ -27,7 +27,8 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * 提供 知识 关系 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 知识点关系实现：关系边落库与内存图双写——增删边时同步通知图存储失效缓存；只允许同空间关系，前置（
+ * PRE）边新增前用图路径检测防环，读需 VIEWER、写需 EDITOR。
  */
 @Slf4j
 @Service
@@ -36,19 +37,19 @@ public class KnowledgeRelationServiceImpl
         implements KnowledgeRelationService, KnowledgeRelationPort {
 
     /**
-     * relationRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 知识点关系边仓储。
      */
     private final KnowledgeRelationRepository relationRepository;
     /**
-     * knowledgeRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 知识点仓储，定位两端知识点及其空间。
      */
     private final KnowledgeRepository knowledgeRepository;
     /**
-     * knowledgeGraph 属性，保存当前对象中的业务数据或协作依赖。
+     * 知识图门面，边变更后失效缓存并做前置环检测。
      */
     private final KnowledgeGraph knowledgeGraph;
     /**
-     * spaceService 属性，保存当前对象中的业务数据或协作依赖。
+     * 空间服务，做 VIEWER/EDITOR 权限校验。
      */
     private final KnowledgeSpaceService spaceService;
 

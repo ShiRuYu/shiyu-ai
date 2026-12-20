@@ -15,15 +15,15 @@ public enum BloomTaxonomy {
     CREATE("创造", 6, 0.10);
 
     /**
-     * label 属性，保存当前对象中的业务数据或协作依赖。
+     * 认知层级的中文名称（记忆/理解/应用/分析/评价/创造），展示用。
      */
     private final String label;
     /**
-     * 级别，表示当前对象中的对应属性。
+     * 认知层级序号，1（记忆）到 6（创造），数值越大层级越高。
      */
     private final int level;
     /**
-     * 权重，表示当前对象中的对应属性。
+     * 该维度在综合掌握度（overallMastery）加权汇总中的权重，六维权重之和为 1。
      */
     private final double weight;
 

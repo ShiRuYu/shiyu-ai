@@ -11,29 +11,31 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * 创建或提供 向量 Store 相关的业务组件和运行时能力。
+ * 按类型字符串直接创建单个 {@link VectorStore} 的静态工厂，不做命名空间缓存；
+ * 需要按命名空间打开/复用时走 {@link ConfiguredVectorStoreProvider}。
  */
 @Slf4j
 public class VectorStoreFactory {
 
     /**
-     * 创建或保存 向量 Store 相关业务数据，并返回处理结果。
+     * 创建向量存储（无 JdbcTemplate，pgvector 不可用）。
      *
-     * @param type 用于完成本次业务处理的 type 参数。
-     * @param properties 用于完成本次业务处理的 properties 参数。
-     * @return 返回 向量 Store 相关操作生成的结果数据。
+     * @param type 后端类型：inmemory、jvector 或 pgvector（大小写不敏感）。
+     * @param properties 维度与数据目录。
+     * @return 新建的存储实例；类型未知时抛 {@link IllegalArgumentException}。
      */
     public static VectorStore create(String type, VectorStoreProperties properties) {
         return create(type, properties, null);
     }
 
     /**
-     * 创建或保存 向量 Store 相关业务数据，并返回处理结果。
+     * 按类型创建向量存储：inmemory 只用维度，jvector 用维度与数据目录，
+     * pgvector 要求 JdbcTemplate 非空且命名空间取当前租户 {@code tenant/<tenantId>}（未绑定租户时失败）。
      *
-     * @param type 用于完成本次业务处理的 type 参数。
-     * @param properties 用于完成本次业务处理的 properties 参数。
-     * @param jdbcTemplate 用于完成本次业务处理的 jdbcTemplate 参数。
-     * @return 返回 向量 Store 相关操作生成的结果数据。
+     * @param type 后端类型：inmemory、jvector 或 pgvector（大小写不敏感）。
+     * @param properties 维度与数据目录。
+     * @param jdbcTemplate pgvector 必需，其他类型可传 null。
+     * @return 新建的存储实例；类型未知时抛 {@link IllegalArgumentException}。
      */
     public static VectorStore create(
             String type, VectorStoreProperties properties, JdbcTemplate jdbcTemplate) {

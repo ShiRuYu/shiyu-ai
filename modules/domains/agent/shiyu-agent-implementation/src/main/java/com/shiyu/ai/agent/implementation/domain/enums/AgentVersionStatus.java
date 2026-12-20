@@ -8,7 +8,8 @@ import lombok.Getter;
 import java.util.Arrays;
 
 /**
- * 定义 智能体 Version 可用的枚举值及其业务语义。
+ * Agent 版本状态的持久化编码：0 草稿（可编辑）、1 已发布（可被加载运行）、
+ * 2 已归档；只有已发布版本能进入运行时。
  */
 @Getter
 @AllArgsConstructor
@@ -17,20 +18,16 @@ public enum AgentVersionStatus implements IntEnum {
     PUBLISHED(1, "已发布"),
     ARCHIVED(2, "已归档");
 
-    /**
-     * 编码，表示当前对象中的对应属性。
-     */
+    /** 持久化状态编码。 */
     private final Integer code;
-    /**
-     * desc 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 状态中文说明。 */
     private final String desc;
 
     /**
-     * 执行 智能体 Version 相关业务数据，并返回处理结果。
+     * 按持久化编码反查版本状态。
      *
-     * @param code 用于定位或筛选目标业务对象的业务值。
-     * @return 返回 智能体 Version 相关操作生成的结果数据。
+     * @param code 状态编码
+     * @return 对应状态；编码为 null 或未知时返回 null
      */
     public static AgentVersionStatus fromCode(Integer code) {
         return Arrays.stream(values())

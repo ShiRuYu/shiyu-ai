@@ -7,41 +7,29 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 表示 课程 章节 领域对象的业务状态和属性。
+ * 课程内的章节（区别于教材的 ChapterBO），按 orderNo 升序构成课程目录的一级。
  */
 @Data
 public class CourseChapterBO implements Serializable {
 
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本标识。 */
     @Serial private static final long serialVersionUID = 1L;
 
-    /**
-     * 标识，表示当前对象中的对应属性。
-     */
+    /** 主键。 */
     private Long id;
 
-    /**
-     * 课程标识，表示当前对象中的对应属性。
-     */
+    /** 所属课程。 */
     private Long courseId;
 
-    /**
-     * 名称，表示当前对象中的对应属性。
-     */
+    /** 章节名称。 */
     private String name;
 
-    /**
-     * 序号，表示当前对象中的对应属性。
-     */
+    /** 在课程内的顺序，升序排列。 */
     private Integer orderNo;
 
-    /**
-     * 创建时间，表示当前对象中的对应属性。
-     */
+    /** 创建时间。 */
     private LocalDateTime createdAt;
 
-    /** 状态（依据业务灵活定义） */
+    /** 状态：1 正常，0 停用。 */
     private Integer status;
 }

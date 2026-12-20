@@ -10,19 +10,19 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * 封装 Switch 租户 操作所需的请求条件和输入数据。
+ * 切换当前生效租户的请求：目标租户须在用户可进入范围内，切换后角色与权限按新租户重新计算。
  */
 @Data
 @Schema(description = "切换租户请求")
 public class SwitchTenantRequest implements Serializable {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /**
-     * 租户标识，表示当前对象中的对应属性。
+     * 目标租户 ID，须在用户可进入的租户范围内。
      */
     @NotNull(message = "租户ID不能为空")
     @Schema(description = "目标租户ID")

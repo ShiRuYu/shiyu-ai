@@ -10,7 +10,8 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 管理 In 记忆 插件 Market 相关的运行时状态、注册信息或临时数据。
+ * {@link PluginMarketStore} 的内存实现：无持久化存储 Bean 时作为兜底，
+ * 条目以 id + version 为键存在 {@link ConcurrentHashMap} 中，进程重启即丢失。
  */
 @Component
 @ConditionalOnMissingBean(PluginMarketStore.class)
@@ -18,10 +19,11 @@ public class InMemoryPluginMarketStore implements PluginMarketStore {
     private final ConcurrentHashMap<String, PluginMarketEntry> entries = new ConcurrentHashMap<>();
 
     /**
-     * 创建或保存 In 记忆 插件 Market 相关业务数据，并返回处理结果。
+     * 以 id + version 为键保存条目；同版本已存在时抛
+     * {@link IllegalStateException}，不覆盖旧条目。
      *
-     * @param entry 用于完成本次业务处理的 entry 参数。
-     * @return 返回 In 记忆 插件 Market 相关操作生成的结果数据。
+     * @param entry 待保存条目
+     * @return 已保存的条目本身
      */
     @Override
     public PluginMarketEntry save(PluginMarketEntry entry) {
@@ -32,9 +34,9 @@ public class InMemoryPluginMarketStore implements PluginMarketStore {
     }
 
     /**
-     * 查询 In 记忆 插件 Market 相关业务数据，并返回处理结果。
+     * 返回全部条目（含已禁用），按 id 升序；同 id 多版本之间的顺序不保证。
      *
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @return 全部市场条目，无数据时为空列表
      */
     @Override
     public List<PluginMarketEntry> list() {
@@ -44,10 +46,10 @@ public class InMemoryPluginMarketStore implements PluginMarketStore {
     }
 
     /**
-     * 查询 In 记忆 插件 Market 相关业务数据，并返回处理结果。
+     * 在该 id 的所有版本中取 {@code publishedAt} 最大的一版，不区分是否已禁用。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param id 插件 id
+     * @return 最新发布版条目；该 id 无任何版本时为空
      */
     @Override
     public Optional<PluginMarketEntry> find(String id) {
@@ -57,9 +59,10 @@ public class InMemoryPluginMarketStore implements PluginMarketStore {
     }
 
     /**
-     * 更新或设置 In 记忆 插件 Market 相关业务操作，并维护必要的状态和协作关系。
+     * 把该 id 的全部版本替换为 {@code enabled=false} 的副本，其余字段不变；
+     * id 不存在时无操作。
      *
-     * @param id 用于定位目标业务对象的标识。
+     * @param id 插件 id
      */
     @Override
     public void disable(String id) {

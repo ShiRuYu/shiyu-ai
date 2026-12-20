@@ -5,7 +5,9 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 
 /**
- * 封装 Business Module Descriptor 相关的不可变数据及其字段约束。
+ * 业务模块描述（不可变）：稳定 ID、显示名、HTTP 路径前缀与权限码前缀。
+ *
+ * <p>构造时校验 ID 格式（小写字母/数字/短横线）与必填字段，路径前缀去空白与空项。
  */
 public record BusinessModuleDescriptor(
         String id, String displayName, List<String> routePrefixes, String permissionPrefix) {

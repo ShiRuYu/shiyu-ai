@@ -30,7 +30,11 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 管理 J 向量 相关的运行时状态、注册信息或临时数据。
+ * 基于 JVector HNSW 图索引的本地向量存储：向量与元数据常驻内存，{@link #flush()} 时落盘到数据目录的
+ * {@code hnsw.index}（维度、id-序号映射与向量）与 {@code metadata.dat}，构造时自动加载（维度不符则跳过）。
+ *
+ * <p>写入/删除只使图索引失效，下次检索或 flush 时懒重建；ANN 走图检索、EXACT 逐条算余弦，
+ * 分数写入结果元数据 {@code _score}。写操作与检索均同步串行执行。
  */
 @Slf4j
 public class JVectorStore implements VectorStore {
@@ -38,33 +42,19 @@ public class JVectorStore implements VectorStore {
     private static final VectorTypeSupport TYPE_SUPPORT =
             VectorizationProvider.getInstance().getVectorTypeSupport();
 
-    /**
-     * M 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** HNSW 每节点最大连接数。 */
     private static final int M = 16;
-    /**
-     * BEAM_WIDTH 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 建图时的搜索束宽。 */
     private static final int BEAM_WIDTH = 100;
-    /**
-     * NEIGHBOR_OVERFLOW 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 建图时邻居溢出系数。 */
     private static final float NEIGHBOR_OVERFLOW = 1.5f;
-    /**
-     * ALPHA 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 建图时距离缩放系数。 */
     private static final float ALPHA = 1.0f;
-    /**
-     * 维度，表示当前对象中的对应属性。
-     */
+    /** 向量维度，写入与检索均严格校验。 */
     private final int dimension;
-    /**
-     * 索引路径，表示当前对象中的对应属性。
-     */
+    /** 向量与 id-序号映射的落盘文件（hnsw.index）。 */
     private final Path indexPath;
-    /**
-     * 元数据路径，表示当前对象中的对应属性。
-     */
+    /** 元数据落盘文件（metadata.dat）。 */
     private final Path metadataPath;
 
     /** 向量标识到序号的映射，用于快速定位向量。 */
@@ -76,15 +66,13 @@ public class JVectorStore implements VectorStore {
     private final AtomicInteger idGen = new AtomicInteger(0);
     private final List<VectorFloat<?>> vectors = Collections.synchronizedList(new ArrayList<>());
     private final Map<String, Map<String, Object>> metadataCache = new ConcurrentHashMap<>();
-    /**
-     * 图结构索引，表示当前对象中的对应属性。
-     */
+    /** 已构建的 HNSW 图索引；数据变更后置 null 待懒重建。 */
     private volatile ImmutableGraphIndex graphIndex;
 
     /**
-     * 执行 J 向量 相关业务数据，并返回处理结果。
+     * 返回后端类型标识。
      *
-     * @return 返回 J 向量 相关操作生成的结果数据。
+     * @return 固定为 {@code jvector}。
      */
     @Override
     public String type() {
@@ -92,9 +80,9 @@ public class JVectorStore implements VectorStore {
     }
 
     /**
-     * 执行 J 向量 相关业务操作，并维护必要的状态和协作关系。
+     * 按配置创建存储：确保数据目录存在（创建失败只记 WARN），并从目录加载已有向量与元数据。
      *
-     * @param properties 用于完成本次业务处理的 properties 参数。
+     * @param properties 提供向量维度与数据目录（已展开 {@code ${app.home}}）。
      */
     public JVectorStore(VectorStoreProperties properties) {
         this.dimension = properties.getDimension();
@@ -113,9 +101,10 @@ public class JVectorStore implements VectorStore {
     }
 
     /**
-     * 执行 J 向量 相关业务操作，并维护必要的状态和协作关系。
+     * 按 id 写入或覆盖向量与元数据（元数据复制保存，null 视为空），
+     * 并使图索引失效待下次懒重建；不立即落盘。
      *
-     * @param record 用于完成本次业务处理的 record 参数。
+     * @param record 向量记录，向量长度须等于维度。
      */
     @Override
     public synchronized void upsert(VectorRecord record) {
@@ -138,9 +127,9 @@ public class JVectorStore implements VectorStore {
     }
 
     /**
-     * 执行 J 向量 相关业务操作，并维护必要的状态和协作关系。
+     * 逐条写入或覆盖（同 {@link #upsert(VectorRecord)}），整批在同一把锁内完成。
      *
-     * @param records 用于完成本次业务处理的 records 参数。
+     * @param records 待写入的记录列表。
      */
     @Override
     public synchronized void upsertBatch(List<VectorRecord> records) {
@@ -148,11 +137,11 @@ public class JVectorStore implements VectorStore {
     }
 
     /**
-     * 查询 J 向量 相关业务数据，并返回处理结果。
+     * ANN 图检索（不过滤、minScore=0）。
      *
-     * @param queryVector 用于完成本次业务处理的 queryVector 参数。
-     * @param topK 用于完成本次业务处理的 topK 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param queryVector 查询向量，长度须等于维度。
+     * @param topK 最多返回条数；不大于 0 或库为空时返回空列表。
+     * @return 检索结果，分数写入元数据 {@code _score}；图检索异常时记日志并返回空列表。
      */
     @Override
     public List<VectorRecord> search(float[] queryVector, int topK) {
@@ -160,10 +149,11 @@ public class JVectorStore implements VectorStore {
     }
 
     /**
-     * 查询 J 向量 相关业务数据，并返回处理结果。
+     * 按请求检索：EXACT 逐条算余弦精确扫描，ANN 走 HNSW 图检索并以元数据过滤作为候选接受条件；
+     * 两者都按 minScore 过滤，数字型元数据按数值相等比较。
      *
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param request 检索请求，不可为 null。
+     * @return 结果列表，分数写入元数据 {@code _score}；ANN 图检索异常时返回空列表。
      */
     @Override
     public List<VectorRecord> search(VectorSearchRequest request) {
@@ -289,9 +279,10 @@ public class JVectorStore implements VectorStore {
     }
 
     /**
-     * 删除或移除 J 向量 相关业务操作，并维护必要的状态和协作关系。
+     * 批量删除并压缩序号：保留记录按原序号重排、元数据同步移除，图索引失效待懒重建；
+     * ids 为空或无一命中时直接返回。
      *
-     * @param ids 待处理的业务对象标识集合。
+     * @param ids 待删除的记录 id 集合。
      */
     @Override
     public synchronized void deleteBatch(List<String> ids) {
@@ -323,7 +314,7 @@ public class JVectorStore implements VectorStore {
     }
 
     /**
-     * 执行 J 向量 相关业务操作，并维护必要的状态和协作关系。
+     * 清空全部向量、映射与元数据并使图索引失效（不立即删磁盘文件，flush 时才清理）。
      */
     @Override
     public synchronized void rebuild() {
@@ -336,9 +327,9 @@ public class JVectorStore implements VectorStore {
     }
 
     /**
-     * 执行 J 向量 相关业务数据，并返回处理结果。
+     * 返回当前记录数。
      *
-     * @return 返回 J 向量 相关操作生成的结果数据。
+     * @return 已存记录条数。
      */
     @Override
     public int size() {
@@ -350,7 +341,8 @@ public class JVectorStore implements VectorStore {
     // ========================
 
     /**
-     * 执行 J 向量 相关业务操作，并维护必要的状态和协作关系。
+     * 把向量、id-序号映射与元数据落盘到数据目录；库为空时删除两个数据文件，
+     * 图索引构建失败时跳过保存。写文件失败只记日志不抛异常。
      */
     @Override
     public synchronized void flush() {
@@ -419,7 +411,7 @@ public class JVectorStore implements VectorStore {
     }
 
     /**
-     * {@code close} 释放或移除当前操作涉及的资源。
+     * 关闭存储：先 {@link #flush()} 落盘（容器销毁时亦调用）。
      */
     @Override
     @PreDestroy

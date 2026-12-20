@@ -3,14 +3,16 @@ package com.shiyu.ai.agent.contract.runtime;
 import java.util.List;
 
 /**
- * 定义 Context Retrieval 领域与外部能力交互的端口契约。
+ * 单一来源的上下文检索端口：知识库、记忆等来源各实现一份，
+ * 由 {@link ContextAssemblyPort} 汇聚。查询命名空间与本来源不匹配时
+ * 返回空列表而非报错，以便多来源并行组装。
  */
 public interface ContextRetrievalPort {
     /**
-     * 执行 Context Retrieval 相关业务数据，并返回处理结果。
+     * 在本来源内按查询文本检索候选条目，范围限定在查询的租户与所有者内。
      *
-     * @param query 用于筛选目标数据的查询条件。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param query 租户、所有者、命名空间、查询文本、topK 与过滤条件
+     * @return 候选条目（含分数、引用与 accessScope），无命中或命名空间不匹配时为空列表
      */
     List<ContextItem> retrieve(ContextQuery query);
 }

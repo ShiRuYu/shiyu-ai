@@ -15,7 +15,9 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 表示 Audit Log 对应的持久化数据对象及其数据库字段。
+ * observation_audit_log 表行：一条操作审计记录，只追加写入、本模块内不回读。
+ * userId 为操作人，action 与 targetType/targetId 描述做了什么、作用于哪个对象，result/errorMsg/durationMs 记录成败与耗时，ip 为来源地址。
+ * 本类不继承 TenantEntity，tenantId 单独以 @Column(tenantId = true) 标注；仓储写入前校验租户上下文一致且 userId 为正数，并强制覆写 tenantId。
  */
 @Data
 @Table("observation_audit_log")
@@ -23,59 +25,59 @@ import java.time.LocalDateTime;
 public class AuditLogDO implements Serializable {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 自增主键。
      */
     @Id(keyType = KeyType.Auto)
     private Long id;
 
     /**
-     * 租户标识，表示当前对象中的对应属性。
+     * 所属租户标识，仓储写入时强制覆写。
      */
     @Column(tenantId = true)
     private Long tenantId;
     /**
-     * 用户标识，表示当前对象中的对应属性。
+     * 操作人用户标识，写入时要求为正数。
      */
     private Long userId;
     /**
-     * action 属性，保存当前对象中的业务数据或协作依赖。
+     * 操作动作名称。
      */
     private String action;
     /**
-     * 目标类型，表示当前对象中的对应属性。
+     * 被操作对象的类型。
      */
     private String targetType;
     /**
-     * 目标标识，表示当前对象中的对应属性。
+     * 被操作对象的标识。
      */
     private String targetId;
     /**
-     * detail 属性，保存当前对象中的业务数据或协作依赖。
+     * 操作细节文本。
      */
     private String detail;
     /**
-     * ip 属性，保存当前对象中的业务数据或协作依赖。
+     * 操作来源 IP 地址。
      */
     private String ip;
     /**
-     * 结果，表示当前对象中的对应属性。
+     * 操作结果标记。
      */
     private String result;
     /**
-     * errorMsg 属性，保存当前对象中的业务数据或协作依赖。
+     * 失败时的错误信息。
      */
     private String errorMsg;
     /**
-     * durationMs 属性，保存当前对象中的业务数据或协作依赖。
+     * 操作耗时，单位毫秒。
      */
     private Long durationMs;
     /**
-     * createTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 审计记录创建时间。
      */
     private LocalDateTime createTime;
 }

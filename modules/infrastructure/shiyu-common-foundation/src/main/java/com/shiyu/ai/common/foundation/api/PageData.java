@@ -9,16 +9,16 @@ import java.io.Serializable;
 import java.util.List;
 
 /**
- * 实现 Page Data 相关的业务处理、协作逻辑或基础设施能力。
+ * 分页查询结果：当前页数据列表与满足条件的总记录数。
+ *
+ * @param <T> 列表元素类型
  */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 @SuppressWarnings("serial")
 public class PageData<T> implements Serializable {
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本号。 */
     @Serial private static final long serialVersionUID = 1L;
 
     /** 列表数据 */

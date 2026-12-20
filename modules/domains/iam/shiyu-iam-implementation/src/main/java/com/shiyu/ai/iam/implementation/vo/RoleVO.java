@@ -12,7 +12,7 @@ import java.util.Date;
 import java.util.List;
 
 /**
- * 封装 角色 操作向调用方返回的传输数据。
+ * 角色返回视图：含归属租户、编码、名称、状态，以及该角色已获授的菜单/权限 ID 列表。
  */
 @Data
 @AutoMapper(target = RoleBO.class)
@@ -20,7 +20,7 @@ import java.util.List;
 public class RoleVO implements Serializable {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号。
      */
     @Serial private static final long serialVersionUID = 1L;
 
@@ -28,7 +28,7 @@ public class RoleVO implements Serializable {
     private Long id;
 
     /**
-     * 租户标识，表示当前对象中的对应属性。
+     * 角色归属租户 ID，角色只在该租户内生效。
      */
     private Long tenantId;
 

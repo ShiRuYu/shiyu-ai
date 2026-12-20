@@ -31,7 +31,9 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
 /**
- * 处理 教育 资源 Content 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 教育资源文件内容接口（{@code /api/education/education-resources}），
+ * 类级要求 {@code edu:resource:list} 权限。按文件名在登录租户专属的
+ * 存储命名空间内定位文件并内联返回，避免跨租户读取。
  */
 @RestController
 @RequestMapping("/education-resources")
@@ -39,15 +41,17 @@ import java.nio.charset.StandardCharsets;
 @SaCheckPermission("edu:resource:list")
 public class EducationResourceContentController {
 
-    /**
-     * storageManager 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 文件存储管理器，按租户命名空间列举与打开已存文件。 */
     private final FileStorageManager storageManager;
 
     /**
-     * 查询 教育 资源 Content 相关业务操作，并维护必要的状态和协作关系。
+     * 内联打开当前租户教育资源目录下的指定文件。文件名含空白、{@code ..}、
+     * 斜杠或反斜杠时直接返回 404；租户目录下无此文件同样返回 404。
+     * 响应带存储中的内容类型（无法解析时按二进制流）与 UTF-8 文件名。
      *
-     * @param fileName 用于完成本次业务处理的 fileName 参数。
+     * @param fileName 文件名（不含目录），取自路径
+     * @return 文件内容流，内联展示
+     * @throws IOException 打开存储对象失败时抛出
      */
     @GetMapping("/{fileName:.+}")
     public ResponseEntity<InputStreamResource> open(@PathVariable String fileName)

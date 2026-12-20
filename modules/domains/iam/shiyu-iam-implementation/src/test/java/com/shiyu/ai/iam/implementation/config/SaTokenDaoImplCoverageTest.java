@@ -21,7 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * 验证 Sa Token Dao Impl Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖 SaTokenDao 缓存与持久化的令牌、登录及令牌会话过期失效、缩短有效期、冷缓存归属恢复，以及畸形键与损坏条目不放行。
  */
 class SaTokenDaoImplCoverageTest {
     @Test

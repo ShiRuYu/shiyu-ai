@@ -18,7 +18,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 
 /**
- * 验证 In 记忆 Quota 治理 相关功能、边界条件、异常路径和协作行为。
+ * 验证内存配额治理：预留/结算/日 token 上限、跨午夜预留计数、释放恢复并发容量、跨租户结算被拒、RPM 与并发上限、过期预留回收与迟到用量只计一次、租户间限额隔离。
  */
 class InMemoryQuotaGovernanceTest {
     private static final ActorContext ACTOR =
@@ -324,7 +324,7 @@ class InMemoryQuotaGovernanceTest {
     }
 
     /**
-     * 验证 Mutable Clock 相关功能、边界条件、异常路径和协作行为。
+     * 配额测试用的可控时钟，可手动推进以测窗口与过期。
      */
     private static final class MutableClock extends java.time.Clock {
         private Instant instant;

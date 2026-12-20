@@ -1,15 +1,16 @@
 package com.shiyu.ai.kernel.event;
 
 /**
- * 表示 Domain 相关的领域事件或异常信息。
+ * 领域事件标记接口：事件本体只须给出稳定的 eventType，租户、用户、关联 ID 等
+ * 信封信息由 DomainEventEnvelope 承载。
  */
 @FunctionalInterface
 public interface DomainEvent {
 
     /**
-     * 执行 Domain 相关业务数据，并返回处理结果。
+     * 事件类型名：outbox 行与订阅方按它分发、解析 payload，发布后不得改名。
      *
-     * @return 返回 Domain 相关操作生成的结果数据。
+     * @return 稳定的事件类型字符串
      */
     String eventType();
 }

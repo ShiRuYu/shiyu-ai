@@ -15,21 +15,23 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * 向 知识 Backup Manifest 所属的应用或基础设施注册必要的扩展能力。
+ * 备份清单贡献者：为存储备份清单贡献知识域的索引激活状态，逐个活跃空间输出一行
+ * {@code knowledge.activeIndex.<租户>.<空间>=<激活索引版本>}，供恢复时核对索引版本。
  */
 @Component
 @RequiredArgsConstructor
 public class KnowledgeBackupManifestContributor implements BackupManifestContributor {
 
     /**
-     * 仓储，表示当前对象中的对应属性。
+     * 空间仓储：枚举全部活跃空间及其激活索引版本。
      */
     private final KnowledgeSpaceRepository repository;
 
     /**
-     * 执行 知识 Backup Manifest 相关业务数据，并返回处理结果。
+     * 生成知识域备份清单片段：每个活跃空间一行
+     * {@code knowledge.activeIndex.<租户标识>.<空间标识>=<激活索引版本>}，未激活索引的空间版本为空串。
      *
-     * @return 返回 知识 Backup Manifest 相关操作生成的结果数据。
+     * @return 多行清单文本，无活跃空间时为空串
      */
     @Override
     public String contribute() {

@@ -3,64 +3,45 @@ package com.shiyu.ai.agent.implementation.event.model;
 import com.shiyu.ai.kernel.context.TenantId;
 
 /**
- * 表示 Audit 相关的领域事件或异常信息。
+ * 审计事件：一次需审计的操作结束后由 {@code AuditService} 发布，事件类型 {@code AUDIT}，
+ * {@code AuditEventListener} 异步将其落成审计日志记录。详情为 JSON 字符串，结果如 {@code SUCCESS}、{@code FAILED}。
  */
 public class AuditEvent extends DomainEvent {
 
-    /**
-     * 租户标识，表示当前对象中的对应属性。
-     */
+    /** 操作所属租户，落库时必填。 */
     private final TenantId tenantId;
-    /**
-     * 用户标识，表示当前对象中的对应属性。
-     */
+    /** 操作用户标识，可为空。 */
     private final Long userId;
-    /**
-     * action 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 动作名，如创建、更新、删除类操作标识。 */
     private final String action;
-    /**
-     * 目标类型，表示当前对象中的对应属性。
-     */
+    /** 被操作对象的类型，如 Agent、版本等。 */
     private final String targetType;
-    /**
-     * 目标标识，表示当前对象中的对应属性。
-     */
+    /** 被操作对象的标识。 */
     private final String targetId;
-    /**
-     * detail 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 操作详情的 JSON 字符串，可为空。 */
     private final String detail;
-    /**
-     * ip 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 操作来源 IP，可为空。 */
     private final String ip;
-    /**
-     * 结果，表示当前对象中的对应属性。
-     */
+    /** 操作结果，如 {@code SUCCESS}、{@code FAILED}。 */
     private final String result;
-    /**
-     * errorMsg 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 失败时的错误信息，成功时为空。 */
     private final String errorMsg;
-    /**
-     * durationMs 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 操作耗时，单位毫秒；快捷成功记录为 0。 */
     private final long durationMs;
 
     /**
-     * 执行 Audit 相关业务操作，并维护必要的状态和协作关系。
+     * 构造审计事件，字段与审计日志记录一一对应。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param userId 当前操作涉及的用户标识。
-     * @param action 用于完成本次业务处理的 action 参数。
-     * @param targetType 用于完成本次业务处理的 targetType 参数。
-     * @param targetId 用于定位target的标识。
-     * @param detail 用于完成本次业务处理的 detail 参数。
-     * @param ip 用于完成本次业务处理的 ip 参数。
-     * @param result 用于完成本次业务处理的 result 参数。
-     * @param errorMsg 用于完成本次业务处理的 errorMsg 参数。
-     * @param durationMs 用于完成本次业务处理的 durationMs 参数。
+     * @param tenantId 操作所属租户，落库时必填
+     * @param userId 操作用户标识，可为空
+     * @param action 动作名
+     * @param targetType 被操作对象的类型
+     * @param targetId 被操作对象的标识
+     * @param detail 操作详情的 JSON 字符串，可为空
+     * @param ip 操作来源 IP，可为空
+     * @param result 操作结果，如 {@code SUCCESS}、{@code FAILED}
+     * @param errorMsg 失败时的错误信息，成功时为空
+     * @param durationMs 操作耗时，单位毫秒
      */
     public AuditEvent(
             TenantId tenantId,
@@ -86,92 +67,52 @@ public class AuditEvent extends DomainEvent {
         this.durationMs = durationMs;
     }
 
-    /**
-     * 查询 Audit 相关业务数据，并返回处理结果。
-     *
-     * @return 返回 Audit 相关操作生成的结果数据。
-     */
+    /** 返回操作所属租户。 */
     public TenantId getTenantId() {
         return tenantId;
     }
 
-    /**
-     * 查询 Audit 相关业务数据，并返回处理结果。
-     *
-     * @return 返回 Audit 相关操作生成的结果数据。
-     */
+    /** 返回操作用户标识，可为空。 */
     public Long getUserId() {
         return userId;
     }
 
-    /**
-     * 查询 Audit 相关业务数据，并返回处理结果。
-     *
-     * @return 返回 Audit 相关操作生成的结果数据。
-     */
+    /** 返回动作名。 */
     public String getAction() {
         return action;
     }
 
-    /**
-     * 查询 Audit 相关业务数据，并返回处理结果。
-     *
-     * @return 返回 Audit 相关操作生成的结果数据。
-     */
+    /** 返回被操作对象的类型。 */
     public String getTargetType() {
         return targetType;
     }
 
-    /**
-     * 查询 Audit 相关业务数据，并返回处理结果。
-     *
-     * @return 返回 Audit 相关操作生成的结果数据。
-     */
+    /** 返回被操作对象的标识。 */
     public String getTargetId() {
         return targetId;
     }
 
-    /**
-     * 查询 Audit 相关业务数据，并返回处理结果。
-     *
-     * @return 返回 Audit 相关操作生成的结果数据。
-     */
+    /** 返回操作详情 JSON 字符串，可为空。 */
     public String getDetail() {
         return detail;
     }
 
-    /**
-     * 查询 Audit 相关业务数据，并返回处理结果。
-     *
-     * @return 返回 Audit 相关操作生成的结果数据。
-     */
+    /** 返回操作来源 IP，可为空。 */
     public String getIp() {
         return ip;
     }
 
-    /**
-     * 查询 Audit 相关业务数据，并返回处理结果。
-     *
-     * @return 返回 Audit 相关操作生成的结果数据。
-     */
+    /** 返回操作结果。 */
     public String getResult() {
         return result;
     }
 
-    /**
-     * 查询 Audit 相关业务数据，并返回处理结果。
-     *
-     * @return 返回 Audit 相关操作生成的结果数据。
-     */
+    /** 返回错误信息，成功时为空。 */
     public String getErrorMsg() {
         return errorMsg;
     }
 
-    /**
-     * 查询 Audit 相关业务数据，并返回处理结果。
-     *
-     * @return 返回 Audit 相关操作生成的结果数据。
-     */
+    /** 返回操作耗时，单位毫秒。 */
     public long getDurationMs() {
         return durationMs;
     }

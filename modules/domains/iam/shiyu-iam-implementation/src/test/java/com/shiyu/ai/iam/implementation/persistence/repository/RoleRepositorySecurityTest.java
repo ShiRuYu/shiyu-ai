@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 验证 角色 Repository 安全 相关功能、边界条件、异常路径和协作行为。
+ * 验证角色仓储的查询、生命周期变更与租户作用域校验。
  */
 @SuppressWarnings({"rawtypes", "unchecked"})
 class RoleRepositorySecurityTest {

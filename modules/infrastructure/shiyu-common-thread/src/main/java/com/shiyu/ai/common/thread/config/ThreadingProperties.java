@@ -10,7 +10,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * 定义 Threading 基础设施或应用能力的配置项及装配规则。
+ * {@code shiyu.thread.*} 配置：托管线程池的指标/链路开关、默认池参数与命名池参数。
+ * 命名池未单独配置的参数档位由工厂按池类型推导，{@link #defaultPool} 作为兜底配置。
  */
 @Data
 @ConfigurationProperties(prefix = "shiyu.thread")
@@ -29,7 +30,9 @@ public class ThreadingProperties {
     private Map<String, PoolProperties> pools = new HashMap<>();
 
     /**
-     * 定义 Pool 基础设施或应用能力的配置项及装配规则。
+     * 单个线程池的参数：类型决定工厂的建池档位，其余字段为覆盖项——
+     * 核心/最大线程数为 -1（默认）或队列容量非正数时视为未配置，改用类型档位推导值；
+     * 最大线程数最终不会小于核心线程数。
      */
     @Data
     public static class PoolProperties {
@@ -59,9 +62,7 @@ public class ThreadingProperties {
         private String threadNamePrefix;
     }
 
-    /**
-     * 定义 Rejection 可用的枚举值及其业务语义。
-     */
+    /** 队列满且线程达上限时的拒绝策略，建池时映射为 JDK 对应的拒绝处理器。 */
     public enum RejectionPolicy {
         /** 由调用线程执行该任务 */
         CALLER_RUNS,

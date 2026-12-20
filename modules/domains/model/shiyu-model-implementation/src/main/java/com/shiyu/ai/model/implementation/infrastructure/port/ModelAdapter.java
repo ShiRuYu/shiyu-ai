@@ -10,67 +10,71 @@ import dev.langchain4j.model.chat.StreamingChatModel;
 import reactor.core.publisher.Flux;
 
 /**
- * 将 模型 在不同层之间进行适配、转换或组装。
+ * 单个模型平台的适配器端口：按平台代码标识，提供同步/流式 LangChain4j 模型实例，
+ * 或以平台原生协议直接执行聊天请求（见 {@link #supportsNativeChat()}）。
+ *
+ * <p>实现由 ModelManager 按租户平台配置注册与查找；凭据或地址未配置时
+ * 建模型方法返回 null、{@link #isAvailable()} 返回 false，而不是抛异常。
  */
 public interface ModelAdapter {
 
     /**
-     * 查询 模型 相关业务数据，并返回处理结果。
+     * 返回本适配器服务的平台代码（如 OPENAI、DEEPSEEK、OLLAMA），用作注册表键。
      *
-     * @return 返回 模型 相关操作生成的结果数据。
+     * @return 平台代码
      */
     String getPlatformType();
 
     /**
-     * 查询 模型 相关业务数据，并返回处理结果。
+     * 取同步聊天模型，模型名为空时用平台默认模型；实现可缓存实例。
      *
-     * @param modelName 用于完成本次业务处理的 modelName 参数。
-     * @return 返回 模型 相关操作生成的结果数据。
+     * @param modelName 模型名，可为空（用默认模型）
+     * @return 同步聊天模型；未配置凭据或地址时为 null
      */
     ChatModel getChatModel(String modelName);
 
     /**
-     * 查询 模型 相关业务数据，并返回处理结果。
+     * 取流式聊天模型，模型名为空时用平台默认模型；实现可缓存实例。
      *
-     * @param modelName 用于完成本次业务处理的 modelName 参数。
-     * @return 返回 模型 相关操作生成的结果数据。
+     * @param modelName 模型名，可为空（用默认模型）
+     * @return 流式聊天模型；未配置凭据或地址时为 null
      */
     StreamingChatModel getStreamingChatModel(String modelName);
 
     /**
-     * 查询 模型 相关业务数据，并返回处理结果。
+     * 返回平台默认模型名（来自平台配置或数据库默认模型行）。
      *
-     * @return 返回 模型 相关操作生成的结果数据。
+     * @return 默认模型名，未配置时为 null
      */
     String getDefaultModelName();
 
     /**
-     * 判断当前条件是否满足。
+     * 判断平台当前是否具备调用条件：通用平台看 API Key，Ollama 看 Base URL。
      *
-     * @return 条件是否满足。
+     * @return 可调用时为 true
      */
     boolean isAvailable();
 
     /**
-     * 删除指定业务对象或关联数据。
+     * 清空已缓存的模型实例，使下次取模型时按最新配置重建；无缓存实现可空操作。
      */
     void clearCache();
 
     /**
-     * 创建或保存 模型 相关业务数据，并返回处理结果。
+     * 按动态平台配置新建同步聊天模型，不复用缓存实例。
      *
-     * @param config 用于完成本次业务处理的 config 参数。
-     * @param modelName 用于完成本次业务处理的 modelName 参数。
-     * @return 返回 模型 相关操作生成的结果数据。
+     * @param config 平台连接与生成参数配置；为 null 时按适配器自身配置创建
+     * @param modelName 要创建的模型名
+     * @return 新建的同步聊天模型；配置缺少凭据或地址时为 null
      */
     ChatModel createChatModel(PlatformConfig config, String modelName);
 
     /**
-     * 创建或保存 模型 相关业务数据，并返回处理结果。
+     * 按动态平台配置新建流式聊天模型，不复用缓存实例。
      *
-     * @param config 用于完成本次业务处理的 config 参数。
-     * @param modelName 用于完成本次业务处理的 modelName 参数。
-     * @return 返回 模型 相关操作生成的结果数据。
+     * @param config 平台连接与生成参数配置；为 null 时按适配器自身配置创建
+     * @param modelName 要创建的模型名
+     * @return 新建的流式聊天模型；配置缺少凭据或地址时为 null
      */
     StreamingChatModel createStreamingChatModel(PlatformConfig config, String modelName);
 

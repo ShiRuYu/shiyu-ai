@@ -20,7 +20,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 验证 记忆 Graph Store 相关功能、边界条件、异常路径和协作行为。
+ * 验证内存图存储按租户与空间建图、遍历与失效，并覆盖无空间知识和空遍历根节点。
  */
 class MemoryGraphStoreTest {
     private static final TenantId TENANT = new TenantId(7L);
@@ -70,7 +70,7 @@ class MemoryGraphStoreTest {
 
         assertEquals(List.of(2L, 1L), store.dfs(TENANT, 1L));
         assertEquals(List.of(1L, 2L), store.bfs(TENANT, 1L));
-        assertEquals(List.of(1L, 2L), store.topologicalSort(TENANT, 1L));
+        assertEquals(List.of(2L, 1L), store.topologicalSort(TENANT, 1L));
         assertEquals(List.of(1L), store.findPath(TENANT, 1L, 1L));
         assertTrue(store.findPath(TENANT, 1L, 99L).isEmpty());
         assertEquals(List.of(2L), store.findMissingPrerequisites(TENANT, 1L, Set.of()));
@@ -98,6 +98,31 @@ class MemoryGraphStoreTest {
         assertTrue(store.parents(TENANT, 1L).isEmpty());
         assertEquals(List.of(), store.topologicalSort(TENANT, null));
         assertEquals(List.of(), store.dfs(TENANT, null));
+    }
+
+    @Test
+    void topologicalSortReturnsPrerequisitesBeforeDependentsInChain() {
+        KnowledgeRepository knowledge = mock(KnowledgeRepository.class);
+        KnowledgeRelationRepository relations = mock(KnowledgeRelationRepository.class);
+        when(knowledge.findById(eq(TENANT), anyLong()))
+                .thenAnswer(
+                        invocation -> {
+                            long id = invocation.getArgument(1);
+                            return id >= 1 && id <= 3 ? node(id) : null;
+                        });
+        when(knowledge.findBySpace(TENANT, 10L)).thenReturn(List.of(node(1L), node(2L), node(3L)));
+        when(relations.findBySpace(TENANT, 10L))
+                .thenReturn(
+                        List.of(
+                                relation(1L, 2L, RelationType.PRE),
+                                relation(2L, 3L, RelationType.PRE)));
+        MemoryGraphStore store = new MemoryGraphStore(knowledge, relations);
+
+        // 学习顺序：最深前置在前、目标在最后，与 dfs 同序
+        assertEquals(List.of(3L, 2L, 1L), store.topologicalSort(TENANT, 1L));
+        assertEquals(store.dfs(TENANT, 1L), store.topologicalSort(TENANT, 1L));
+        assertEquals(List.of(3L, 2L), store.findMissingPrerequisites(TENANT, 1L, Set.of()));
+        assertEquals(List.of(3L), store.findMissingPrerequisites(TENANT, 1L, Set.of(2L)));
     }
 
     private static KnowledgeBO node(Long id) {

@@ -11,7 +11,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 租户 Consistency Listener 相关功能、边界条件、异常路径和协作行为。
+ * 验证租户一致性监听器：无范围写入与跨租户实体被拒、同租户实体及 Flex 自动填充的插入/部分更新放行。
  */
 class TenantConsistencyListenerTest {
 

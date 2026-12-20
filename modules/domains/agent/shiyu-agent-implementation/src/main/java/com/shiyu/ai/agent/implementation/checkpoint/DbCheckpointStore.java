@@ -17,30 +17,33 @@ import java.util.stream.Collectors;
 import com.shiyu.ai.agent.contract.node.NodeFields;
 
 /**
- * 管理 Db Checkpoint 相关的运行时状态、注册信息或临时数据。
+ * CheckpointStore 的数据库实现：将公开图状态序列化为 JSON 落库；
+ * 带下一节点时用 langgraph4j-v2 封装格式记录下一节点与标量类型提示，
+ * 恢复时据此还原状态并从下一节点续跑。
  */
 @Slf4j
 public class DbCheckpointStore implements CheckpointStore {
 
     /**
-     * checkpointRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 检查点表仓储，插入、查询与删除都经它完成。
      */
     private final AgentCheckpointRepository checkpointRepository;
 
     /**
-     * 执行 Db Checkpoint 相关业务操作，并维护必要的状态和协作关系。
+     * 注入检查点表仓储。
      *
-     * @param checkpointRepository 用于完成本次业务处理的 checkpointRepository 参数。
+     * @param checkpointRepository 检查点表仓储
      */
     public DbCheckpointStore(AgentCheckpointRepository checkpointRepository) {
         this.checkpointRepository = checkpointRepository;
     }
 
     /**
-     * 创建或保存 Db Checkpoint 相关业务操作，并维护必要的状态和协作关系。
+     * 校验租户与检查点一致后，把剔除内部字段的公开状态写入检查点表；
+     * 带下一节点时封装格式版本、下一节点与类型提示，无下一节点时只存状态 JSON。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param checkpoint 用于完成本次业务处理的 checkpoint 参数。
+     * @param tenantId 检查点所属租户，须与检查点自身租户一致
+     * @param checkpoint 待保存的检查点
      */
     @Override
     public void save(TenantId tenantId, Checkpoint checkpoint) {
@@ -66,11 +69,12 @@ public class DbCheckpointStore implements CheckpointStore {
     }
 
     /**
-     * 执行 Db Checkpoint 相关业务数据，并返回处理结果。
+     * 按标识从检查点表读取并还原状态；旧格式（无下一节点）同样可读，
+     * v1 中间状态检查点不提供下一节点，避免以丢失标量类型的状态续跑。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param checkpointId 用于定位checkpoint的标识。
-     * @return 返回 Db Checkpoint 相关操作生成的结果数据。
+     * @param tenantId 检查点所属租户
+     * @param checkpointId 检查点标识
+     * @return 还原后的检查点；不存在时为 null
      */
     @Override
     public Checkpoint load(TenantId tenantId, String checkpointId) {
@@ -79,11 +83,11 @@ public class DbCheckpointStore implements CheckpointStore {
     }
 
     /**
-     * 执行 Db Checkpoint 相关业务数据，并返回处理结果。
+     * 读取某执行最新一条检查点并还原状态，供恢复续跑。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param executionId 用于定位execution的标识。
-     * @return 返回 Db Checkpoint 相关操作生成的结果数据。
+     * @param tenantId 执行所属租户
+     * @param executionId 执行标识
+     * @return 最新检查点；无记录时为 null
      */
     @Override
     public Checkpoint loadByExecutionId(TenantId tenantId, String executionId) {
@@ -93,10 +97,10 @@ public class DbCheckpointStore implements CheckpointStore {
     }
 
     /**
-     * 删除或移除 Db Checkpoint 相关业务操作，并维护必要的状态和协作关系。
+     * 按标识物理删除检查点记录。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param checkpointId 用于定位checkpoint的标识。
+     * @param tenantId 检查点所属租户
+     * @param checkpointId 检查点标识
      */
     @Override
     public void delete(TenantId tenantId, String checkpointId) {
@@ -104,10 +108,10 @@ public class DbCheckpointStore implements CheckpointStore {
     }
 
     /**
-     * 删除或移除 Db Checkpoint 相关业务操作，并维护必要的状态和协作关系。
+     * 物理删除某执行的全部检查点记录。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param executionId 用于定位execution的标识。
+     * @param tenantId 执行所属租户
+     * @param executionId 执行标识
      */
     @Override
     public void deleteByExecutionId(TenantId tenantId, String executionId) {
@@ -115,11 +119,11 @@ public class DbCheckpointStore implements CheckpointStore {
     }
 
     /**
-     * 查询 Db Checkpoint 相关业务数据，并返回处理结果。
+     * 列出某执行的全部检查点并逐条还原状态。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param executionId 用于定位execution的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 执行所属租户
+     * @param executionId 执行标识
+     * @return 按保存先后排列的检查点；无记录时为空列表
      */
     @Override
     public List<Checkpoint> listByExecutionId(TenantId tenantId, String executionId) {

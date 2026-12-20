@@ -16,29 +16,29 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 处理 提示词 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 提示词模板接口（/api/conversation/prompts）：模板列表、新建、发布与渲染预览。模板按当前租户与用户归属隔离；预览不落库且不校验归属。
  */
 @RestController
 @RequestMapping("/api/conversation/prompts")
 public class PromptController {
     /**
-     * prompts 属性，保存当前对象中的业务数据或协作依赖。
+     * 提示词模板服务。
      */
     private final PromptService prompts;
 
     /**
-     * 执行 提示词 相关业务操作，并维护必要的状态和协作关系。
+     * 创建提示词模板入口。
      *
-     * @param prompts 用于完成本次业务处理的 prompts 参数。
+     * @param prompts 提示词模板服务。
      */
     public PromptController(PromptService prompts) {
         this.prompts = prompts;
     }
 
     /**
-     * 查询 提示词 相关业务数据，并返回处理结果。
+     * 列出当前租户下本人归属的提示词模板。
      *
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @return 模板列表。
      */
     @GetMapping
     public Result<List<PromptTemplate>> list() {
@@ -46,10 +46,10 @@ public class PromptController {
     }
 
     /**
-     * 创建或保存 提示词 相关业务数据，并返回处理结果。
+     * 新建提示词模板（草稿状态）。
      *
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @return 返回 提示词 相关操作生成的结果数据。
+     * @param request 模板名称、模板正文与声明的变量名列表。
+     * @return 新建的模板。
      */
     @PostMapping
     public Result<PromptTemplate> create(@Valid @RequestBody CreateRequest request) {
@@ -59,9 +59,10 @@ public class PromptController {
     }
 
     /**
-     * 执行 提示词 相关业务操作，并维护必要的状态和协作关系。
+     * 发布本人归属的提示词模板，使其可被正式引用。
      *
-     * @param publish 用于完成本次业务处理的 publish 参数。
+     * @param id 模板标识。
+     * @return 发布后的模板；不存在或不属于本人时抛错。
      */
     @PostMapping("/{id}/publish")
     public Result<PromptTemplate> publish(@PathVariable String id) {
@@ -69,9 +70,10 @@ public class PromptController {
     }
 
     /**
-     * 执行 提示词 相关业务操作，并维护必要的状态和协作关系。
+     * 预览模板渲染结果：把正文中的变量占位替换为给定值（缺失值以空串填充），并估算令牌数，不保存。
      *
-     * @param preview 用于完成本次业务处理的 preview 参数。
+     * @param request 模板正文与变量取值。
+     * @return 渲染后内容、估算令牌数与正文中识别出的变量名列表。
      */
     @PostMapping("/preview")
     public Result<PromptService.PromptPreview> preview(@Valid @RequestBody PreviewRequest request) {
@@ -87,32 +89,35 @@ public class PromptController {
     }
 
     /**
-     * 封装 Create 操作所需的请求条件和输入数据。
+     * 新建提示词模板的请求体。
      */
     @Data
     public static class CreateRequest {
         /**
-         * 名称，表示当前对象中的对应属性。
+         * 模板名称。
          */
         private String name;
         /**
-         * 模板，表示当前对象中的对应属性。
+         * 模板正文，含变量占位符。
          */
         private String template;
         /**
-         * variables 属性，保存当前对象中的业务数据或协作依赖。
+         * 模板声明的变量名列表。
          */
         private List<String> variables;
     }
 
     /**
-     * 封装 Preview 操作所需的请求条件和输入数据。
+     * 模板渲染预览的请求体。
      */
     @Data
     public static class PreviewRequest {
+        /**
+         * 待预览的模板正文，含变量占位符。
+         */
         private String template;
         /**
-         * variables 属性，保存当前对象中的业务数据或协作依赖。
+         * 变量取值表，键为变量名；未提供的变量渲染为空串。
          */
         private Map<String, Object> variables;
     }

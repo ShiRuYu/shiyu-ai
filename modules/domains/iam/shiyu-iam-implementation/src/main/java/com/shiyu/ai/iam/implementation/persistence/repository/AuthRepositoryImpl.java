@@ -22,19 +22,21 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 /**
- * 负责 认证 的持久化查询、保存和删除，并维护数据访问边界。
+ * 鉴权查询仓储实现：只读地解析角色与权限码——按用户在当前租户下的角色归属查角色编码，
+ * 并沿用户-角色→角色-权限码联表查用户/用户名/角色编码/角色 ID 对应的权限码集合，
+ * 全程只取 status=1 且 delFlag=0 的角色、关系与权限码，供 SaToken 鉴权使用。
  */
 @Component
 public class AuthRepositoryImpl
         implements com.shiyu.ai.iam.implementation.port.repository.AuthRepository {
 
     /**
-     * authCodeMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * 权限码表 MyBatis 映射器。
      */
     @Resource private AuthCodeMapper authCodeMapper;
 
     /**
-     * 角色映射器，表示当前对象中的对应属性。
+     * 角色表 MyBatis 映射器。
      */
     @Resource private RoleMapper roleMapper;
 

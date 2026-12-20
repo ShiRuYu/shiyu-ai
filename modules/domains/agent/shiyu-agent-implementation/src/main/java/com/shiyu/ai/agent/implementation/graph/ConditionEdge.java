@@ -11,7 +11,8 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
- * 表示 Condition 相关流程中的状态、关系或执行数据。
+ * 条件边配置：源节点执行后按函数式或谓语条件从当前图状态选出下一节点，
+ * 无匹配时走默认目标。
  */
 @Slf4j
 @Data
@@ -69,13 +70,13 @@ public class ConditionEdge {
     }
 
     /**
-     * 实现 Predicate Condition 相关的业务处理、协作逻辑或基础设施能力。
+     * 一条谓语路由：状态满足谓语时跳转到目标节点，按添加顺序依次匹配。
      */
     @lombok.Value
     public static class PredicateCondition {
         Predicate<Map<String, Object>> predicate;
         /**
-         * 目标，表示当前对象中的对应属性。
+         * 谓语命中时跳转的目标节点标识。
          */
         String target;
     }

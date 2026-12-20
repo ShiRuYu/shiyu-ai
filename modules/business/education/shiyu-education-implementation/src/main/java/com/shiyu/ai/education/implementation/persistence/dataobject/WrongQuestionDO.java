@@ -14,7 +14,10 @@ import lombok.EqualsAndHashCode;
 import java.time.LocalDateTime;
 
 /**
- * 表示 Wrong 题目 对应的持久化数据对象及其数据库字段。
+ * {@code edu_wrong_question} 行：学生错题本中的一条记录。
+ * studentId + questionId 定位错题，knowledgeId 为题目所属知识点，
+ * studentAnswer 保存最近一次错误作答，correctTimes 为之后连续答对的次数（上限 2，
+ * 非累计）：连续答对 2 次 status 置 0 已攻克，再答错清零且 status 恢复 1。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -24,37 +27,37 @@ import java.time.LocalDateTime;
 public class WrongQuestionDO extends TenantEntity {
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 主键（自增），错题记录标识。
      */
     @Id(keyType = KeyType.Auto)
     private Long id;
 
     /**
-     * 学生标识，表示当前对象中的对应属性。
+     * 错题所属学生标识，关联 edu_student，与 questionId 共同定位一条错题。
      */
     private Long studentId;
     /**
-     * 题目标识，表示当前对象中的对应属性。
+     * 答错的题目标识，关联 edu_question。
      */
     private Long questionId;
     /**
-     * knowledgeId 属性，保存当前对象中的业务数据或协作依赖。
+     * 错题所属知识点标识。
      */
     private Long knowledgeId;
     /**
-     * studentAnswer 属性，保存当前对象中的业务数据或协作依赖。
+     * 学生最近一次错误作答。
      */
     private String studentAnswer;
     /**
-     * correctTimes 属性，保存当前对象中的业务数据或协作依赖。
+     * 入册后连续答对的次数，上限 2；答错清零，达到 2 时 status 置 0 已攻克。
      */
     private Integer correctTimes;
     /**
-     * 创建时间，表示当前对象中的对应属性。
+     * 错题首次入册时间。
      */
     private LocalDateTime createdAt;
     /**
-     * 更新时间，表示当前对象中的对应属性。
+     * 错题记录的最近更新时间。
      */
     private LocalDateTime updatedAt;
 }

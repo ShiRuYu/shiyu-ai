@@ -7,15 +7,16 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
 
 /**
- * 定义 智能体 Startup 基础设施或应用能力的配置项及装配规则。
+ * 应用启动后的占位 Runner：仅记录日志说明 Agent 采用惰性加载、定义与版本由领域 seed 数据初始化，
+ * 不在启动时预热缓存。
  */
 @Slf4j
 @Component
 public final class AgentStartupConfig implements ApplicationRunner {
     /**
-     * 执行 智能体 Startup 相关业务操作，并维护必要的状态和协作关系。
+     * 启动完成后记录惰性加载说明日志，不做任何初始化动作。
      *
-     * @param args 用于完成本次业务处理的 args 参数。
+     * @param args 启动参数，未使用
      */
     @Override
     public void run(ApplicationArguments args) {

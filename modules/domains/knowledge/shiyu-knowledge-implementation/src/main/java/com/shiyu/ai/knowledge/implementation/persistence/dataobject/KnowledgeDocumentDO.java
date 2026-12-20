@@ -12,7 +12,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * 表示 知识 文档 对应的持久化数据对象及其数据库字段。
+ * knowledge_document 表映射：知识文档主记录，current_version_id 指向当前版本，含生命周期/解析状态与对象存储定位（provider、object_key、校验和）。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -22,69 +22,69 @@ import lombok.EqualsAndHashCode;
 public class KnowledgeDocumentDO extends TenantEntity {
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 主键标识，自增生成。
      */
     @Id(keyType = KeyType.Auto)
     private Long id;
 
     /**
-     * spaceId 属性，保存当前对象中的业务数据或协作依赖。
+     * 所属知识空间标识。
      */
     private Long spaceId;
     /**
-     * currentVersionId 属性，保存当前对象中的业务数据或协作依赖。
+     * 当前生效版本标识。
      */
     private Long currentVersionId;
     /**
-     * 标题，表示当前对象中的对应属性。
+     * 文档标题。
      */
     private String title;
     /**
-     * 内容，表示当前对象中的对应属性。
+     * 文档正文内容。
      */
     private String content;
     /**
-     * docType 属性，保存当前对象中的业务数据或协作依赖。
+     * 文档类型编码。
      */
     private String docType;
     /**
-     * 来源，表示当前对象中的对应属性。
+     * 文档来源。
      */
     private String source;
     /**
-     * author 属性，保存当前对象中的业务数据或协作依赖。
+     * 文档作者。
      */
     private String author;
     /**
-     * lifecycleStatus 属性，保存当前对象中的业务数据或协作依赖。
+     * 生命周期状态编码。
      */
     private String lifecycleStatus;
     /**
-     * parseStatus 属性，保存当前对象中的业务数据或协作依赖。
+     * 解析状态编码。
      */
     private String parseStatus;
     /**
-     * storageProvider 属性，保存当前对象中的业务数据或协作依赖。
+     * 对象存储提供方。
      */
     private String storageProvider;
     /**
-     * storageObjectId 属性，保存当前对象中的业务数据或协作依赖。
+     * 对象存储对象标识。
      */
     private Long storageObjectId;
     /**
-     * objectKey 属性，保存当前对象中的业务数据或协作依赖。
+     * 对象存储键。
      */
     private String objectKey;
     /**
-     * mimeType 属性，保存当前对象中的业务数据或协作依赖。
+     * 文件 MIME 类型。
      */
     private String mimeType;
     /**
-     * 文件大小，表示当前对象中的对应属性。
+     * 文件大小。
      */
     private Long fileSize;
     /**
-     * checksum 属性，保存当前对象中的业务数据或协作依赖。
+     * 内容校验和。
      */
     private String checksum;
 }

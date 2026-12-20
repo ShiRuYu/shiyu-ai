@@ -3,6 +3,7 @@ import com.shiyu.ai.agent.implementation.evaluation.adapter.InMemoryEvaluationRe
 import com.shiyu.ai.agent.implementation.evaluation.model.EvalCase;
 import com.shiyu.ai.agent.implementation.evaluation.model.EvalDataset;
 import com.shiyu.ai.agent.implementation.evaluation.model.EvalMetric;
+import com.shiyu.ai.agent.implementation.evaluation.model.EvalResult;
 import com.shiyu.ai.agent.implementation.evaluation.model.EvalRun;
 import com.shiyu.ai.agent.implementation.evaluation.service.DeterministicEvaluator;
 import com.shiyu.ai.agent.implementation.evaluation.service.EvaluationService;
@@ -21,7 +22,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 /**
- * 验证 Evaluation Service 相关功能、边界条件、异常路径和协作行为。
+ * 验证 EvaluationService 全指标评估与租户归属校验、类型化租户身份要求，以及并发插入用例时读取安全。
  */
 class EvaluationServiceTest {
     @Test
@@ -94,16 +95,40 @@ class EvaluationServiceTest {
                 new DeterministicEvaluator(EvalMetric.TOKEN_BUDGET)
                         .evaluate(base, "tiny")
                         .passed());
-        assertTrue(
-                new DeterministicEvaluator(EvalMetric.COST_BUDGET).evaluate(base, "tiny").passed());
-        assertTrue(
-                new DeterministicEvaluator(EvalMetric.CITATION_COVERAGE)
-                        .evaluate(base, "expected citation")
-                        .passed());
-        assertTrue(
-                new DeterministicEvaluator(EvalMetric.RETRIEVAL_HIT)
-                        .evaluate(base, "expected hit")
-                        .passed());
+        // 成本/引用/检索指标缺所需数据（实际成本、期望引用、期望文档）时不可用，不冒充通过。
+        for (EvalMetric metric :
+                List.of(
+                        EvalMetric.COST_BUDGET,
+                        EvalMetric.CITATION_COVERAGE,
+                        EvalMetric.RETRIEVAL_HIT)) {
+            EvalResult result = new DeterministicEvaluator(metric).evaluate(base, "expected");
+            assertNull(result.score());
+            assertFalse(result.passed());
+            assertTrue(result.detail().startsWith("unavailable:"));
+        }
+    }
+
+
+    @Test
+    void passRateExcludesUnavailableResults() {
+        EvaluationService service = new EvaluationService();
+        TenantId tenant = new TenantId(1);
+        EvalDataset dataset = service.createDataset(tenant, 2, "demo", null);
+        service.addCase(
+                dataset.id(),
+                tenant,
+                2,
+                "with-cost",
+                "",
+                Map.of("actualCost", 1, "costBudget", 2));
+        service.addCase(dataset.id(), tenant, 2, "without-cost", "", Map.of());
+        EvalRun run =
+                service.run(
+                        dataset.id(), tenant, 2, "v1", EvalMetric.COST_BUDGET, value -> "output");
+        assertEquals(1D, run.passRate());
+        assertEquals(
+                1,
+                run.results().stream().filter(result -> result.score() == null).count());
     }
 
     @Test

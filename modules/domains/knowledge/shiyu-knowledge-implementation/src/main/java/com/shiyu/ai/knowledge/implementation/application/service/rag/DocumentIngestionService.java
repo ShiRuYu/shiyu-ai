@@ -30,37 +30,34 @@ import java.nio.ByteOrder;
 import java.util.*;
 
 /**
- * 提供 文档 Ingestion 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 文档摄取执行服务：把解析后的正文分块、逐块生成嵌入向量并连同元数据落库，按文档版本整体替换切片；带
+ * 租约的发布路径在事务内原子替换切片并推进文档与任务状态。
  */
 @Slf4j
 @Service
 public class DocumentIngestionService {
 
     /**
-     * 嵌入向量服务，表示当前对象中的对应属性。
+     * 嵌入服务，逐块生成向量。
      */
     private final EmbeddingService embeddingService;
     /**
-     * chunkRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 切片仓储，按文档版本整体替换、复制与删除切片。
      */
     private final KnowledgeChunkRepository chunkRepository;
     private final KnowledgeIngestionJobRepository jobRepository;
     private final KnowledgeDocumentVersionRepository versionRepository;
     /**
-     * chunkSplitter 属性，保存当前对象中的业务数据或协作依赖。
+     * 分块器，切分正文并估算 token 数。
      */
     private final ChunkSplitter chunkSplitter;
     /**
-     * parserRegistry 属性，保存当前对象中的业务数据或协作依赖。
+     * 解析器注册表，按格式选文档解析器。
      */
     private final DocumentParserRegistry parserRegistry;
 
     /**
-     * 执行 文档 Ingestion 相关业务操作，并维护必要的状态和协作关系。
-     *
-     * @param embeddingService 用于完成本次业务处理的 embeddingService 参数。
-     * @param chunkRepository 用于完成本次业务处理的 chunkRepository 参数。
-     * @param parserRegistry 用于完成本次业务处理的 parserRegistry 参数。
+     * 摄取发布事务模板（agent 数据源）；兼容构造路径下为空，此时带租约发布不可用。
      */
     private final TransactionTemplate transactionTemplate;
 
@@ -288,10 +285,10 @@ public class DocumentIngestionService {
     }
 
     /**
-     * 删除或移除 文档 Ingestion 相关业务操作，并维护必要的状态和协作关系。
+     * 删除文档的全部切片（含各版本），供文档删除流程在事务内调用；不处理文档记录与物理文件。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param documentId 用于定位document的标识。
+     * @param tenantId 文档所属租户标识
+     * @param documentId 文档标识，须属于操作者租户
      */
     public void delete(TenantId tenantId, Long documentId) {
         chunkRepository.deleteByDocumentId(tenantId, documentId);

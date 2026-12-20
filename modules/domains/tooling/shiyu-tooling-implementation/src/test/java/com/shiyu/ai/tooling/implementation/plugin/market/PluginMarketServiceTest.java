@@ -19,7 +19,7 @@ import java.util.Base64;
 import java.util.List;
 
 /**
- * 验证 插件 Market Service 相关功能、边界条件、异常路径和协作行为。
+ * 验证插件市场服务：开发模式未签名发布并持久化校验和、生产未签名与校验和不匹配被拒、已签名可信发布者校验与条目默认值归一化。
  */
 @SuppressWarnings({"rawtypes", "unchecked"})
 class PluginMarketServiceTest {

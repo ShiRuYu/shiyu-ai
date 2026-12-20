@@ -90,7 +90,7 @@ public class ModelRouter {
     private final Duration healthCooldown;
 
     /**
-     * {@code ModelRouter} 创建并初始化当前类型实例。
+     * 以系统时钟与 30 秒熔断冷却创建路由器，目录仅含手工注册条目、策略存内存。
      */
     public ModelRouter() {
         this(Clock.systemUTC(), Duration.ofSeconds(30));
@@ -240,9 +240,10 @@ public class ModelRouter {
     }
 
     /**
-     * 创建或保存 模型 相关业务操作，并维护必要的状态和协作关系。
+     * 手工注册一个模型能力条目，叠加在派生目录之上并覆盖同 provider:model 的派生条目；
+     * 同时把该模型健康状态重置为可用、连续失败清零。
      *
-     * @param value 用于完成本次业务处理的 value 参数。
+     * @param value 模型能力条目（provider、model、features 等）
      */
     public void register(ModelProviderCapabilities value) {
         capabilities.put(key(value.provider(), value.model()), value);
@@ -254,18 +255,20 @@ public class ModelRouter {
     }
 
     /**
-     * 执行 模型 相关业务数据，并返回处理结果。
+     * 列出当前租户作用域下可路由的全部模型能力条目（派生目录与手工注册合并后）。
      *
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @return 模型能力条目列表，无目录时为空
      */
     public List<ModelProviderCapabilities> models() {
         return catalog(TenantScope.current().orElse(null)).values().stream().toList();
     }
 
     /**
-     * 创建或保存 模型 相关业务操作，并维护必要的状态和协作关系。
+     * 保存租户路由策略：策略中任一模型引用不在该租户目录内时拒绝保存（fail-closed）；
+     * 有持久仓储时落库，否则存内存。
      *
-     * @param policy 用于完成本次业务处理的 policy 参数。
+     * @param policy 路由策略，含租户、有序模型引用与 fallback/超时设置
+     * @throws IllegalArgumentException 策略为 null 或引用了目录外模型时抛出
      */
     public void savePolicy(ModelRoutePolicy policy) {
         if (policy == null) throw new IllegalArgumentException("route is required");
@@ -280,10 +283,10 @@ public class ModelRouter {
     }
 
     /**
-     * 执行 模型 相关业务数据，并返回处理结果。
+     * 列出租户的全部路由策略；租户为 null 时返回空列表。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 目标租户，可为 null
+     * @return 该租户的路由策略列表
      */
     public List<ModelRoutePolicy> policies(TenantId tenantId) {
         if (policyStore != null) return tenantId == null ? List.of() : policyStore.list(tenantId.value());
@@ -293,11 +296,12 @@ public class ModelRouter {
     }
 
     /**
-     * 获取并校验 模型 相关业务数据，并返回处理结果。
+     * 按 id 取租户自己的路由策略，跨租户或不存在一律视为未找到。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回 模型 相关操作生成的结果数据。
+     * @param id 策略 id
+     * @param tenantId 策略所属租户
+     * @return 路由策略
+     * @throws IllegalArgumentException 策略不存在或不属于该租户时抛出
      */
     public ModelRoutePolicy requirePolicy(String id, TenantId tenantId) {
         return (policyStore == null ? Optional.ofNullable(policies.get(id))
@@ -307,12 +311,13 @@ public class ModelRouter {
     }
 
     /**
-     * 解析或路由 模型 相关业务数据，并返回处理结果。
+     * 按策略顺序选第一个满足能力要求且健康的候选模型。
      *
-     * @param policyId 用于定位policy的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param requiredFeatures 用于完成本次业务处理的 requiredFeatures 参数。
-     * @return 返回 模型 相关操作生成的结果数据。
+     * @param policyId 路由策略 id
+     * @param tenantId 策略所属租户
+     * @param requiredFeatures 必须具备的能力集合，如 chat、tool_calls；为 null 时不限制
+     * @return 选中的模型能力条目
+     * @throws IllegalStateException 无健康候选满足要求时抛出
      */
     public ModelProviderCapabilities choose(
             String policyId, TenantId tenantId, java.util.Set<String> requiredFeatures) {
@@ -325,12 +330,13 @@ public class ModelRouter {
     }
 
     /**
-     * 校验或判断 模型 相关业务数据，并返回处理结果。
+     * 按策略顺序列出可用候选：模型引用能在目录解析、能力覆盖 requiredFeatures、
+     * 且该租户下未处于熔断冷却（或冷却已过可探测）。
      *
-     * @param policyId 用于定位policy的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param requiredFeatures 用于完成本次业务处理的 requiredFeatures 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param policyId 路由策略 id
+     * @param tenantId 策略所属租户
+     * @param requiredFeatures 必须具备的能力集合；为 null 时不限制
+     * @return 有序候选列表，可为空
      */
     public List<ModelProviderCapabilities> candidates(
             String policyId, TenantId tenantId, java.util.Set<String> requiredFeatures) {
@@ -345,13 +351,17 @@ public class ModelRouter {
     }
 
     /**
-     * 调用 模型 相关业务数据，并返回处理结果。
+     * 按候选顺序逐个尝试调用：每候选受策略超时约束（虚拟线程执行、超时取消），
+     * 成功清零该租户下连续失败并返回非 null 结果（null 结果继续试下一候选）；
+     * 失败记一次连续失败（达 3 次熔断冷却），策略允许 fallback 时试下一候选，否则立即抛出。
+     * 熔断探测名额被占用（tryAcquire 失败）的候选直接跳过。
      *
-     * @param policyId 用于定位policy的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param requiredFeatures 用于完成本次业务处理的 requiredFeatures 参数。
-     * @param call 用于完成本次业务处理的 call 参数。
-     * @return 返回 模型 相关操作生成的结果数据。
+     * @param policyId 路由策略 id
+     * @param tenantId 策略所属租户
+     * @param requiredFeatures 候选必须具备的能力集合；为 null 时不限制
+     * @param call 对候选模型的实际调用
+     * @return 首个成功候选的非 null 结果
+     * @throws IllegalStateException 无健康候选时抛出；全部失败时抛最后一个候选的异常
      */
     public <T> T executeWithFallback(
             String policyId,
@@ -406,11 +416,12 @@ public class ModelRouter {
     }
 
     /**
-     * 执行 模型 相关业务数据，并返回处理结果。
+     * 查模型全局健康状态（不分租户）：有失败记录返回记录，
+     * 否则按当前租户目录是否含该模型返回 registered / unknown model。
      *
-     * @param provider 用于完成本次业务处理的 provider 参数。
-     * @param model 用于完成本次业务处理的 model 参数。
-     * @return 返回 模型 相关操作生成的结果数据。
+     * @param provider 平台代码
+     * @param model 模型名
+     * @return 健康状态，含是否可用、连续失败次数与最近检查时间
      */
     public ProviderHealth health(String provider, String model) {
         ProviderHealth known = health.get(key(provider, model));
@@ -478,11 +489,12 @@ public class ModelRouter {
     }
 
     /**
-     * 执行 模型 相关业务操作，并维护必要的状态和协作关系。
+     * 记一次模型全局失败：连续失败加一，达 3 次起标记为不可用；成功路径不经此方法清零
+     * （租户级健康由带 TenantId 的重载维护）。
      *
-     * @param provider 用于完成本次业务处理的 provider 参数。
-     * @param model 用于完成本次业务处理的 model 参数。
-     * @param message 本次流程携带的事件或业务数据。
+     * @param provider 平台代码
+     * @param model 模型名
+     * @param message 失败说明，通常为异常类名
      */
     public void markFailure(String provider, String model, String message) {
         String modelKey = key(provider, model);

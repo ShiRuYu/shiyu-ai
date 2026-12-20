@@ -24,26 +24,26 @@ public class PluginManager {
     private final Map<String, PluginDescriptor> descriptors = new ConcurrentHashMap<>();
     private final Map<String, Plugin> instances = new ConcurrentHashMap<>();
     /**
-     * pluginsDir 属性，保存当前对象中的业务数据或协作依赖。
+     * 插件根目录，子目录/jar 按插件组织。
      */
     private final String pluginsDir;
     /** 插件生命周期调用的超时与异常隔离。 */
     private final PluginSandbox sandbox;
 
     /**
-     * 执行 插件 相关业务操作，并维护必要的状态和协作关系。
+     * 以默认沙箱构造管理器。
      *
-     * @param pluginsDir 用于完成本次业务处理的 pluginsDir 参数。
+     * @param pluginsDir 插件根目录；启动时拼 pluginsDir/pluginId 作为插件上下文目录
      */
     public PluginManager(String pluginsDir) {
         this(pluginsDir, new PluginSandbox());
     }
 
     /**
-     * 执行 插件 相关业务操作，并维护必要的状态和协作关系。
+     * 以指定沙箱构造管理器；sandbox 为 null 时新建默认沙箱。
      *
-     * @param pluginsDir 用于完成本次业务处理的 pluginsDir 参数。
-     * @param sandbox 插件生命周期调用的超时与异常隔离。
+     * @param pluginsDir 插件根目录；启动时拼 pluginsDir/pluginId 作为插件上下文目录
+     * @param sandbox 插件生命周期调用的超时与异常隔离
      */
     public PluginManager(String pluginsDir, PluginSandbox sandbox) {
         this.pluginsDir = pluginsDir;

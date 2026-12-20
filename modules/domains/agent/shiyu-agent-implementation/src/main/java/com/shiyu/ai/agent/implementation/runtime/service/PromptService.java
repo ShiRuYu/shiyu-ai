@@ -1,5 +1,6 @@
 package com.shiyu.ai.agent.implementation.runtime.service;
 import com.shiyu.ai.agent.implementation.runtime.model.PromptTemplate;
+import com.shiyu.ai.agent.implementation.runtime.port.PromptTemplateRepository;
 
 import com.shiyu.ai.agent.contract.runtime.*;
 import com.shiyu.ai.kernel.context.TenantId;
@@ -8,7 +9,6 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -17,39 +17,49 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * 提供 提示词 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 提示词模板服务：按租户与所有者隔离保存草稿/已发布模板到
+ * AGENT_PROMPT_TEMPLATE 表（重启不丢），支持 {{变量}} 提取与预览渲染。
  */
 @Service
 public class PromptService {
     private static final Pattern VARIABLE =
-            Pattern.compile("\\{\\{\\s*([A-Za-z0-9_.-]+)\\s*}}\\s*");
-    private final Map<String, PromptTemplate> templates = new LinkedHashMap<>();
+            Pattern.compile("\\{\\{\\s*([A-Za-z0-9_.-]+)\\s*}}");
+
+    /** 提示词模板仓储，模板落库读写均经此端口。 */
+    private final PromptTemplateRepository templates;
 
     /**
-     * 查询 提示词 相关业务数据，并返回处理结果。
+     * 注入提示词模板仓储。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param templates 提示词模板仓储
      */
-    public synchronized List<PromptTemplate> list(TenantId tenantId, long ownerUserId) {
-        long value = requireTenant(tenantId);
-        return templates.values().stream()
-                .filter(v -> v.tenantId() == value && v.ownerUserId() == ownerUserId)
-                .toList();
+    public PromptService(PromptTemplateRepository templates) {
+        this.templates = templates;
     }
 
     /**
-     * 创建或保存 提示词 相关业务数据，并返回处理结果。
+     * 列出该租户下所有者的全部模板（不分草稿/已发布状态）。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param name 用于定位或筛选目标业务对象的业务值。
-     * @param template 用于完成本次业务处理的 template 参数。
-     * @param variables 用于完成本次业务处理的 variables 参数。
-     * @return 返回 提示词 相关操作生成的结果数据。
+     * @param tenantId 租户标识，不可为空
+     * @param ownerUserId 所有者用户标识
+     * @return 模板列表，无匹配时为空列表
      */
-    public synchronized PromptTemplate create(
+    public List<PromptTemplate> list(TenantId tenantId, long ownerUserId) {
+        requireTenant(tenantId);
+        return templates.list(tenantId, ownerUserId);
+    }
+
+    /**
+     * 新建 DRAFT 状态模板并落库。
+     *
+     * @param tenantId 租户标识，不可为空
+     * @param ownerUserId 所有者用户标识
+     * @param name 模板名称
+     * @param template 含 {{变量}} 占位符的模板正文
+     * @param variables 声明的变量名列表；为空时从 template 自动提取并去重
+     * @return 新建草稿（含生成的标识与时间戳）
+     */
+    public PromptTemplate create(
             TenantId tenantId,
             long ownerUserId,
             String name,
@@ -72,19 +82,20 @@ public class PromptService {
                         "DRAFT",
                         now,
                         now);
-        templates.put(prompt.id(), prompt);
+        templates.insert(prompt);
         return prompt;
     }
 
     /**
-     * 发布或发送 提示词 相关业务数据，并返回处理结果。
+     * 把模板状态改为 PUBLISHED 并刷新更新时间；
+     * 模板不存在或租户/所有者不匹配时抛 IllegalArgumentException。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回 提示词 相关操作生成的结果数据。
+     * @param id 模板标识
+     * @param tenantId 租户校验条件
+     * @param ownerUserId 所有者校验条件
+     * @return 发布后的模板
      */
-    public synchronized PromptTemplate publish(String id, TenantId tenantId, long ownerUserId) {
+    public PromptTemplate publish(String id, TenantId tenantId, long ownerUserId) {
         PromptTemplate current = require(id, tenantId, ownerUserId);
         PromptTemplate value =
                 new PromptTemplate(
@@ -97,16 +108,19 @@ public class PromptService {
                         "PUBLISHED",
                         current.createdAt(),
                         Instant.now());
-        templates.put(id, value);
+        if (templates.publish(value) != 1) {
+            throw new IllegalArgumentException("prompt not found");
+        }
         return value;
     }
 
     /**
-     * 执行 提示词 相关业务数据，并返回处理结果。
+     * 预览渲染：把 {{变量}} 替换为 variables 中对应值，缺失值替换为空串；
+     * 占位符外的空白（含紧跟占位符的空白）原样保留。
      *
-     * @param template 用于完成本次业务处理的 template 参数。
-     * @param variables 用于完成本次业务处理的 variables 参数。
-     * @return 返回 提示词 相关操作生成的结果数据。
+     * @param template 模板正文，为空时按空串处理
+     * @param variables 变量取值，为空时全部按缺失处理
+     * @return 渲染文本、按字符长度/4 估算的 token 数及模板变量列表
      */
     public PromptPreview preview(String template, Map<String, Object> variables) {
         String rendered = template == null ? "" : template;
@@ -122,14 +136,11 @@ public class PromptService {
                 output.toString(), estimateTokens(output.toString()), extract(template));
     }
 
-    private synchronized PromptTemplate require(String id, TenantId tenantId, long ownerUserId) {
-        long tenantValue = requireTenant(tenantId);
-        PromptTemplate prompt = templates.get(id);
-        if (prompt == null
-                || prompt.tenantId() != tenantValue
-                || prompt.ownerUserId() != ownerUserId)
-            throw new IllegalArgumentException("prompt not found");
-        return prompt;
+    private PromptTemplate require(String id, TenantId tenantId, long ownerUserId) {
+        requireTenant(tenantId);
+        return templates
+                .find(id, tenantId, ownerUserId)
+                .orElseThrow(() -> new IllegalArgumentException("prompt not found"));
     }
 
     private static long requireTenant(TenantId tenantId) {
@@ -154,7 +165,11 @@ public class PromptService {
     }
 
     /**
-     * 封装 提示词 Preview 相关的不可变数据及其字段约束。
+     * 预览结果。
+     *
+     * @param content 渲染后的文本
+     * @param estimatedTokens 按字符长度/4 估算的 token 数
+     * @param variables 模板中提取的变量名（去重、按出现顺序）
      */
     public record PromptPreview(String content, long estimatedTokens, List<String> variables) {}
 }

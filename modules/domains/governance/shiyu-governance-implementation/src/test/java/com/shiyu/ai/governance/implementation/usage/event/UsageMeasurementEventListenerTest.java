@@ -25,7 +25,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * 验证 用量 事件 进程内消费端 相关功能、边界条件、异常路径和协作行为。
+ * 验证用量计量事件监听器在租户范围内记录信封。
  */
 class UsageMeasurementEventListenerTest {
 

@@ -221,6 +221,8 @@ class KafkaOutboxEventPublisherTest {
         }
 
         /**
+         * 构造 Kafka outbox 测试夹具：建表并按需预置一行待 relay 记录。
+         *
          * @param seedRow 为 true 时直接插一行待 relay 的记录（relay 行为测试用）；事务测试用 false，
          *     只测 publish() 自己写的那一行。
          */

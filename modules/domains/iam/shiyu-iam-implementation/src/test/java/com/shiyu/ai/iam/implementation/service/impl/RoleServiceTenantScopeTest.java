@@ -27,7 +27,7 @@ import org.mockito.MockedStatic;
 import java.util.List;
 
 /**
- * 验证 角色 Service 租户 Scope 相关功能、边界条件、异常路径和协作行为。
+ * 验证角色服务在租户缺失或为他人租户时于落库前拒绝，用户指派与删除只在当前租户作用域内，菜单替换成功后才失效路由缓存。
  */
 @SuppressWarnings({"unchecked", "rawtypes"})
 class RoleServiceTenantScopeTest {

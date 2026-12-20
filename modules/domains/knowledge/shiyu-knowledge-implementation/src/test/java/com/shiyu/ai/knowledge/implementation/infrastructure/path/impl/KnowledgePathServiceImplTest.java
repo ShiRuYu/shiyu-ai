@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 验证 知识 Path Service Impl 相关功能、边界条件、异常路径和协作行为。
+ * 验证学习路径按租户与空间生成、查找和过滤，并拒绝缺失知识点与跨空间路径。
  */
 class KnowledgePathServiceImplTest {
     private static final ActorContext ACTOR =

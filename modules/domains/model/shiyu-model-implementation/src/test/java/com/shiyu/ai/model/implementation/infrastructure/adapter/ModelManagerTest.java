@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 /**
- * 验证 模型 Manager 相关功能、边界条件、异常路径和协作行为。
+ * 验证 ModelManager：适配器查找不回退他人租户平台、配置租户绑定、DeepSeek 数据库刷新与硬编码目录解析、按 adapterType 选型、畸形平台跳过不丢有效项、数据库不可用回退默认、可路由模型由租户平台与模型行派生。
  */
 class ModelManagerTest {
     @Test

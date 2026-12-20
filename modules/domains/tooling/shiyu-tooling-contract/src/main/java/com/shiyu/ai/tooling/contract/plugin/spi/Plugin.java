@@ -1,7 +1,8 @@
 package com.shiyu.ai.tooling.contract.plugin.spi;
 
 /**
- * 定义 插件 相关的协作契约和调用边界。
+ * 同进程插件的 SPI 契约：插件声明 id、名称与版本，并可覆写 init/start/stop/destroy
+ * 生命周期回调（默认空实现），回调时机由宿主驱动，init 时收到 {@link PluginContext}。
  */
 public interface Plugin {
 

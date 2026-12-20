@@ -1,7 +1,10 @@
 package com.shiyu.ai.governance.implementation.usage.port.repository;
 
 /**
- * 负责 平台 用量 的持久化查询、保存和删除，并维护数据访问边界。
+ * 全平台（跨租户）用量统计仓储端口，只读、无租户过滤。
+ *
+ * <p>与租户侧 {@link UsageRecordRepository} 的同名聚合口径一致，区别仅在统计
+ * 范围为全部租户；只能供平台管理统计使用，不得暴露给租户侧查询。
  */
 public interface PlatformUsageRepository {
     /** 查询全平台用量概览，只统计最近 {@code days} 天。 */

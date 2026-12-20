@@ -6,25 +6,24 @@ import com.shiyu.ai.kernel.context.TenantId;
 import java.util.List;
 
 /**
- * 提供 嵌入 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 文本向量化契约：按租户配置的嵌入模型把文本转成定长向量，供检索与相似度计算使用。
  */
 public interface EmbeddingService {
     /**
-     * 生成文本嵌入向量。
+     * 为单段文本生成嵌入向量。
      *
-     * @param tenantId 租户标识。
-     * @param text text 参数。
-     *
-     * @return 处理结果。
+     * @param tenantId 租户，决定使用哪套嵌入模型配置
+     * @param text 待向量化的文本
+     * @return 长度为 {@link #dimension()} 的向量
      */
     float[] embed(TenantId tenantId, String text);
 
     /**
-     * 执行 嵌入 相关业务数据，并返回处理结果。
+     * 为单段文本生成嵌入向量，租户取自操作主体。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param text 用于完成本次业务处理的 text 参数。
-     * @return 返回 嵌入 相关操作生成的结果数据。
+     * @param actor 当前操作主体，不能为空
+     * @param text 待向量化的文本
+     * @return 长度为 {@link #dimension()} 的向量
      */
     default float[] embed(ActorContext actor, String text) {
         if (actor == null) {
@@ -34,18 +33,18 @@ public interface EmbeddingService {
     }
 
     /**
-     * 执行 嵌入 相关业务数据，并返回处理结果。
+     * 批量生成嵌入向量，结果顺序与输入一一对应。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param texts 用于完成本次业务处理的 texts 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 租户，决定使用哪套嵌入模型配置
+     * @param texts 待向量化的文本列表
+     * @return 与 texts 等长、同序的向量列表
      */
     List<float[]> embedBatch(TenantId tenantId, List<String> texts);
 
     /**
-     * 处理dimension。
+     * 返回当前嵌入模型的向量维度。
      *
-     * @return 受影响的记录数或生成的序号。
+     * @return 每个向量的元素个数
      */
     int dimension();
 }

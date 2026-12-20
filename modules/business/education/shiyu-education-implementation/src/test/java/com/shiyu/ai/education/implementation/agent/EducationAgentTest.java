@@ -32,7 +32,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * 验证 教育 智能体 相关功能、边界条件、异常路径和协作行为。
+ * 验证教育智能体：组卷收集知识点并持久化、LLM 试卷不可用时不落库、规划智能体校验目标并分发每日条目。
  */
 class EducationAgentTest {
     private static final ActorContext ACTOR =
@@ -45,8 +45,6 @@ class EducationAgentTest {
     void examAgentCollectsKnowledgePersistsAndSurfacesLlmFailure() {
         ChatEngine chat = mock(ChatEngine.class);
         KnowledgePointPort points = mock(KnowledgePointPort.class);
-        com.shiyu.ai.education.implementation.application.ExamService service =
-                mock(com.shiyu.ai.education.implementation.application.ExamService.class);
         ExamRepository repo = mock(ExamRepository.class);
         ExamTakingRepository composition = mock(ExamTakingRepository.class);
         QuestionRepository questions = mock(QuestionRepository.class);
@@ -74,7 +72,7 @@ class EducationAgentTest {
                 .when(questions)
                 .insert(eq(new TenantId(1L)), any(QuestionBO.class));
 
-        ExamAgent agent = new ExamAgent(chat, points, service, repo, composition, questions);
+        ExamAgent agent = new ExamAgent(chat, points, repo, composition, questions);
         ExamBO exam = agent.generateExam(ACTOR, "MATH", 8, List.of(10L, 11L), 45, 7L);
         assertEquals(99L, exam.getId());
         assertEquals("MATH", exam.getSubjectCode());
@@ -115,12 +113,10 @@ class EducationAgentTest {
     void examAgentFailsWithoutPersistingWhenLlmPaperIsUnusable() {
         ChatEngine chat = mock(ChatEngine.class);
         KnowledgePointPort points = mock(KnowledgePointPort.class);
-        com.shiyu.ai.education.implementation.application.ExamService service =
-                mock(com.shiyu.ai.education.implementation.application.ExamService.class);
         ExamRepository repo = mock(ExamRepository.class);
         ExamTakingRepository composition = mock(ExamTakingRepository.class);
         QuestionRepository questions = mock(QuestionRepository.class);
-        ExamAgent agent = new ExamAgent(chat, points, service, repo, composition, questions);
+        ExamAgent agent = new ExamAgent(chat, points, repo, composition, questions);
 
         // 非 JSON 内容：明确失败，不落空考试。
         when(chat.chat(any()))
@@ -161,7 +157,6 @@ class EducationAgentTest {
 
     @Test
     void plannerAgentValidatesTargetAndDistributesDailyItems() {
-        ChatEngine chat = mock(ChatEngine.class);
         KnowledgePointPort points = mock(KnowledgePointPort.class);
         KnowledgePathPort paths = mock(KnowledgePathPort.class);
         StudyPlanRepository plans = mock(StudyPlanRepository.class);
@@ -176,12 +171,23 @@ class EducationAgentTest {
                 .when(plans)
                 .insert(eq(new TenantId(1L)), any(StudyPlanBO.class));
 
-        PlannerAgent agent = new PlannerAgent(chat, points, paths, plans, items);
+        PlannerAgent agent = new PlannerAgent(points, paths, plans, items);
         StudyPlanBO result =
                 agent.generatePlan(
                         ACTOR, 2L, 10L, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 5));
         assertEquals(55L, result.getId());
         assertEquals(0, result.getStatus());
+        // 落库并返回的是构造出的 plan 本体：带 targetKnowledgeId 与目标知识点名，不再丢弃。
+        assertEquals(10L, result.getTargetKnowledgeId());
+        assertEquals("学习计划: 函数", result.getName());
+        assertEquals(2L, result.getStudentId());
+        verify(plans)
+                .insert(
+                        eq(new TenantId(1L)),
+                        argThat(
+                                plan ->
+                                        Long.valueOf(10L).equals(plan.getTargetKnowledgeId())
+                                                && "学习计划: 函数".equals(plan.getName())));
         verify(items).insertBatch(eq(new TenantId(1L)), argThat(list -> list.size() == 3));
 
         when(points.getResponse(ACTOR, 99L)).thenReturn(null);

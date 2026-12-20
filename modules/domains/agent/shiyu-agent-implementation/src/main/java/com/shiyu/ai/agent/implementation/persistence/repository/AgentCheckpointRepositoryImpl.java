@@ -15,14 +15,16 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 负责 智能体 Checkpoint 的持久化查询、保存和删除，并维护数据访问边界。
+ * agent_checkpoint 表仓储：检查点快照的写入、按标识/执行查询与物理删除。
+ * 每个方法先经 TenantScope.requireMatches 校验传入 tenantId 与当前租户上下文一致，查询与删除条件恒带 tenant_id；insert 强制以传入 tenantId 覆写记录并回填自增 id。
+ * selectLatestByExecutionId 按 create_time、id 双倒序 limit 1 取最近快照，listByExecutionId 按 create_time、id 双升序返回全部快照；deleteByCheckpointId/deleteByExecutionId 为物理删除。
  */
 @Component
 public class AgentCheckpointRepositoryImpl
         implements com.shiyu.ai.agent.implementation.port.repository.AgentCheckpointRepository {
 
     /**
-     * agentCheckpointMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * agent_checkpoint 表 Mapper，快照写入、查询与物理删除经此执行。
      */
     @Resource private AgentCheckpointMapper agentCheckpointMapper;
 

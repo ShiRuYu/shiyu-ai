@@ -16,7 +16,8 @@ import lombok.extern.slf4j.Slf4j;
 import java.util.Map;
 
 /**
- * 执行 Output Format 相关流程节点的输入处理和状态转移。
+ * 输出格式化节点：把上游文本按配置转成 JSON、XML、Markdown、HTML 或纯文本，
+ * 也可套用模板，结果写入 FORMATTED_CONTENT 与 MESSAGES。
  *
  * @author shiyu-ai
  */
@@ -25,9 +26,7 @@ import java.util.Map;
 @Slf4j
 public class OutputFormatNode extends BaseNode {
 
-    /**
-     * 配置，表示当前对象中的对应属性。
-     */
+    /** 节点配置，决定输出格式、是否美化与模板；为空时构造器补默认值。 */
     private OutputFormatConfig config;
 
     /** 备选的输入字段键集合，按优先级从高到低排列 */
@@ -57,9 +56,7 @@ public class OutputFormatNode extends BaseNode {
         return new Builder();
     }
 
-    /**
-     * 构建 Builder 相关的对象、流程或运行时配置。
-     */
+    /** OutputFormatNode 的构建器，仅需可选的节点配置。 */
     public static class Builder {
         private OutputFormatConfig config;
 
@@ -85,10 +82,15 @@ public class OutputFormatNode extends BaseNode {
     }
 
     /**
-     * 执行 Output Format 相关业务数据，并返回处理结果。
+     * 按 content、response、result、output、answer、messages 的优先级取首个非空上游值并格式化。
      *
-     * @param input 用于完成本次业务处理的 input 参数。
-     * @return 返回 Output Format 相关操作生成的结果数据。
+     * <p>配置为已知格式（JSON、XML、MARKDOWN、HTML、TEXT、PLAIN_TEXT）时按该格式转换，
+     * 其中 TEXT 与 PLAIN_TEXT 等价（TEXT 为配置默认值与注册表选项，PLAIN_TEXT 为别名）：
+     * 纯文本先套用模板（替换 {content} 与 {result}），未配模板时按 prettyPrint 决定是否压缩空白。
+     * 未知格式同样走模板/美化回退。异常收敛为失败输出，不向外抛出。
+     *
+     * @param input 上游输出，含待格式化的文本字段
+     * @return 成功时 data 含 FORMATTED_CONTENT 与 MESSAGES（同一格式化文本）；异常时为失败输出
      */
     @Override
     protected NodeOutput doExecute(NodeInput input) throws Exception {
@@ -153,19 +155,22 @@ public class OutputFormatNode extends BaseNode {
                     return formatAsMarkdown(content);
                 case "HTML":
                     return formatAsHtml(content);
+                case "TEXT":
                 case "PLAIN_TEXT":
-                    return content;
+                    return formatAsPlainText(content);
                 default:
                     log.warn("未知的输出格式：{}，使用纯文本", format);
             }
         }
 
-        // 如果有模板，使用模板
+        return formatAsPlainText(content);
+    }
+
+    /** 纯文本格式化：有模板时套用模板，否则按 prettyPrint 决定是否压缩空白。 */
+    private String formatAsPlainText(String content) {
         if (config.getTemplate() != null && !config.getTemplate().isEmpty()) {
             return applyTemplate(content);
         }
-
-        // 默认返回原始内容（可能进行美化）
         return config.getPrettyPrint() != null && config.getPrettyPrint()
                 ? prettifyContent(content)
                 : content;
@@ -216,16 +221,19 @@ public class OutputFormatNode extends BaseNode {
     }
 
     /**
-     * 查询 Output Format 相关业务数据，并返回处理结果。
+     * 声明待格式化内容（content、response）与输出格式、美化开关两项配置。
      *
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @return 输入参数声明列表
      */
     @Override
     public java.util.List<NodeInputParam> getRequiredInputs() {
         return java.util.List.of(
                 NodeInputParam.previous("content", "string", "待格式化内容"),
                 NodeInputParam.previous("response", "object", "响应内容"),
-                NodeInputParam.config("outputFormat", "string", "输出格式（TEXT/JSON/MARKDOWN）"),
+                NodeInputParam.config(
+                        "outputFormat",
+                        "string",
+                        "输出格式（TEXT/PLAIN_TEXT/JSON/XML/MARKDOWN/HTML，TEXT 与 PLAIN_TEXT 等价）"),
                 NodeInputParam.config("prettyPrint", "boolean", "是否美化输出"));
     }
 }

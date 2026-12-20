@@ -24,7 +24,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 /**
- * 验证 工具 Approval Service 相关功能、边界条件、异常路径和协作行为。
+ * 验证 ToolApprovalService 审批抢占与并发唯一执行、过期不可批、CAS 冲突返回胜者状态、完成需已抢占。
  */
 class ToolApprovalServiceTest {
     @Test

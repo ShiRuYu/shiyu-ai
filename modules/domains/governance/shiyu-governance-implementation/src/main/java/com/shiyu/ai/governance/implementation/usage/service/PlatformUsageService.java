@@ -8,7 +8,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 提供 平台 用量 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 全平台（跨租户）用量统计服务，只读转发平台仓储。
+ *
+ * <p>与租户侧 UsageServiceImpl 的区别仅在统计范围：此处不做租户过滤，
+ * 只能供平台管理端使用；聚合口径与窗口钳制与租户侧一致。
  */
 @Service
 public final class PlatformUsageService {

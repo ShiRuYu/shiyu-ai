@@ -14,7 +14,9 @@ import lombok.EqualsAndHashCode;
 import java.io.Serial;
 
 /**
- * 表示 认证 Code 对应的持久化数据对象及其数据库字段。
+ * 权限码表 {@code auth_auth_code} 的持久化对象，与 {@link AuthCodeBO} 双向映射：
+ * {@code code} 为鉴权比对的权限编码、{@code name} 为展示名；全局定义、无租户列，
+ * 租户可用范围与角色持有关系分别落在租户-权限码、角色-权限码关系表。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -23,7 +25,7 @@ import java.io.Serial;
 public class AuthCodeDO extends BaseEntity {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号，固定为 1L。
      */
     @Serial private static final long serialVersionUID = 1L;
 

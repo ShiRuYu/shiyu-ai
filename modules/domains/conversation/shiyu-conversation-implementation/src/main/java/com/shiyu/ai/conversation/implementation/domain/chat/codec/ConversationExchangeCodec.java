@@ -10,26 +10,27 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
- * 解析或编解码 会话 Exchange 相关的外部内容和领域数据。
+ * 会话消息的导入导出编解码：JSONL（一行一条消息 JSON）与 Markdown（{@code ## 角色}
+ * 分段）两种文本格式互转。
  */
 public final class ConversationExchangeCodec {
     private ConversationExchangeCodec() {}
 
     /**
-     * 构建或转换 会话 Exchange 相关业务数据，并返回处理结果。
+     * 把消息逐条序列化为 JSON 并以换行连接成 JSONL 文本。
      *
-     * @param messages 用于完成本次业务处理的 messages 参数。
-     * @return 返回 会话 Exchange 相关操作生成的结果数据。
+     * @param messages 待导出的消息，按导出顺序排列
+     * @return JSONL 文本；无消息时为空串
      */
     public static String toJsonl(List<ConversationMessage> messages) {
         return messages.stream().map(JSONUtils::toJsonString).collect(Collectors.joining("\n"));
     }
 
     /**
-     * 构建或转换 会话 Exchange 相关业务数据，并返回处理结果。
+     * 把消息导出为 Markdown：每条以 {@code ## 角色名} 为标题，正文取纯文本内容。
      *
-     * @param messages 用于完成本次业务处理的 messages 参数。
-     * @return 返回 会话 Exchange 相关操作生成的结果数据。
+     * @param messages 待导出的消息，按导出顺序排列
+     * @return Markdown 文本；无消息时为空串
      */
     public static String toMarkdown(List<ConversationMessage> messages) {
         return messages.stream()
@@ -44,9 +45,11 @@ public final class ConversationExchangeCodec {
     }
 
     /**
-     * 执行 会话 Exchange 相关业务操作，并维护必要的状态和协作关系。
+     * 解析 JSONL 导入文本：逐行取 role（缺省 USER、统一转大写）与 textContent，
+     * textContent 为空时拼接 contentParts 中的文本片段；空行跳过。
      *
-     * @param unchecked 用于完成本次业务处理的 unchecked 参数。
+     * @param jsonl JSONL 文本，可为空
+     * @return 解析出的导入消息（不可变）；入参为空时返回空列表
      */
     @SuppressWarnings("unchecked")
     public static List<ImportedMessage> fromJsonl(String jsonl) {
@@ -72,10 +75,11 @@ public final class ConversationExchangeCodec {
     }
 
     /**
-     * 执行 会话 Exchange 相关业务数据，并返回处理结果。
+     * 解析 Markdown 导入文本：{@code ## 角色} 行开启新消息（角色转大写），其余行累积为
+     * 正文并去首尾空白；首个标题前的正文归为 USER。
      *
-     * @param markdown 用于完成本次业务处理的 markdown 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param markdown Markdown 文本，可为空
+     * @return 解析出的导入消息（不可变）；入参为空时返回空列表
      */
     public static List<ImportedMessage> fromMarkdown(String markdown) {
         if (markdown == null || markdown.isBlank()) return List.of();
@@ -93,8 +97,6 @@ public final class ConversationExchangeCodec {
         return List.copyOf(result);
     }
 
-    /**
-     * 封装 Imported 消息 相关的不可变数据及其字段约束。
-     */
+    /** 一条待导入消息：大写角色名与纯文本正文，落库时再映射为消息角色。 */
     public record ImportedMessage(String role, String content) {}
 }

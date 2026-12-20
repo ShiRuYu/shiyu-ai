@@ -21,7 +21,8 @@ import com.shiyu.ai.agent.contract.node.NodeFields.FieldKey;
 import com.shiyu.ai.education.contract.agent.EduFieldKey;
 
 /**
- * 执行 Ability Query 相关流程节点的输入处理和状态转移。
+ * 能力查询节点（TRANSFORM）：查知识点详情、其前置知识点和学生在该知识点上的
+ * Bloom 六维能力值，写入图上下文供教学、出题节点使用。无能力记录时总体掌握度按 0 计。
  */
 @Slf4j
 @Getter
@@ -29,25 +30,19 @@ import com.shiyu.ai.education.contract.agent.EduFieldKey;
 @SuppressWarnings("this-escape")
 public class AbilityQueryNode extends BaseNode {
 
-    /**
-     * knowledgePointService 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 知识点查询端口，按 ID 取知识点名称与描述。 */
     private final KnowledgePointPort knowledgePointService;
-    /**
-     * knowledgeRelationService 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 知识关系端口，取目标知识点的直接前置列表。 */
     private final KnowledgeRelationPort knowledgeRelationService;
-    /**
-     * abilityService 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 能力值服务，取学生在该知识点上的 Bloom 六维能力值。 */
     private final AbilityService abilityService;
 
     /**
-     * 执行 Ability Query 相关业务操作，并维护必要的状态和协作关系。
+     * 注入知识点、知识关系与能力值三路查询依赖，节点名固定为 {@code abilityQuery}。
      *
-     * @param knowledgePointService 用于完成本次业务处理的 knowledgePointService 参数。
-     * @param knowledgeRelationService 用于完成本次业务处理的 knowledgeRelationService 参数。
-     * @param abilityService 用于完成本次业务处理的 abilityService 参数。
+     * @param knowledgePointService 知识点查询端口
+     * @param knowledgeRelationService 知识关系端口，用于取前置知识点
+     * @param abilityService 学生能力值查询服务
      */
     public AbilityQueryNode(
             KnowledgePointPort knowledgePointService,
@@ -62,10 +57,13 @@ public class AbilityQueryNode extends BaseNode {
     }
 
     /**
-     * 执行 Ability Query 相关业务数据，并返回处理结果。
+     * 按 studentId 与 knowledgeId 查询知识点、前置列表与能力值并写入输出。
      *
-     * @param input 用于完成本次业务处理的 input 参数。
-     * @return 返回 Ability Query 相关操作生成的结果数据。
+     * <p>缺任一 ID 或知识点不存在时返回失败输出（不抛错）；缺 actor 上下文抛
+     * {@link IllegalStateException}，因为三路查询都要按租户/用户做访问控制。
+     *
+     * @param input 图输入，含 studentId、knowledgeId 与 actor 上下文
+     * @return 成功时含知识点、名称、描述、前置列表、能力值、总体掌握度及两个 ID 的输出
      */
     @Override
     protected NodeOutput doExecute(NodeInput input) throws Exception {
@@ -121,9 +119,9 @@ public class AbilityQueryNode extends BaseNode {
     }
 
     /**
-     * 查询 Ability Query 相关业务数据，并返回处理结果。
+     * 声明 API 入参：studentId 与 knowledgeId 均为必填。
      *
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @return 两个必填参数的声明列表
      */
     @Override
     public java.util.List<NodeInputParam> getRequiredInputs() {

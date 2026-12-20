@@ -16,7 +16,9 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 定义 Rag Retrieval 基础设施或应用能力的配置项及装配规则。
+ * RAG 检索节点配置：限定知识空间与来源类型，指定检索模式、
+ * 候选与最终返回数量、分数阈值及是否重排；
+ * 节点执行时逐项组装为 KnowledgeRetrievalRequest。
  */
 @Data
 @SuperBuilder
@@ -25,40 +27,34 @@ import java.util.Set;
 @EqualsAndHashCode(callSuper = true)
 public class RagRetrievalConfig extends NodeConfig {
 
-    /** 允许的来源类型集合。 */
+    /** 限定检索的知识空间 ID；为空时检索当前身份有权限的全部空间。 */
     @Builder.Default private List<Long> spaceIds = List.of();
+
+    /** 允许检索的来源类型，默认文档与知识条目。 */
 
     @Builder.Default
     private Set<KnowledgeSourceType> sourceTypes =
             Set.of(KnowledgeSourceType.DOCUMENT, KnowledgeSourceType.KNOWLEDGE_ENTRY);
 
-    /**
-     * retrievalMode 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 检索模式（关键词、向量或混合），默认 HYBRID。 */
     @Builder.Default private RetrievalMode retrievalMode = RetrievalMode.HYBRID;
 
-    /**
-     * candidateTopK 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 重排与截断前的候选数量，默认 20。 */
     @Builder.Default private Integer candidateTopK = 20;
 
-    /**
-     * topK 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 最终返回的命中数量，默认 5。 */
     @Builder.Default private Integer topK = 5;
 
-    /**
-     * scoreThreshold 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 命中最低分数阈值，默认 0。 */
     @Builder.Default private Double scoreThreshold = 0D;
 
-    /**
-     * enableRerank 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 是否对候选结果重排，默认 true。 */
     @Builder.Default private Boolean enableRerank = true;
 
     /**
-     * rerankTopK 属性，保存当前对象中的业务数据或协作依赖。
+     * 重排后保留数量上限，默认 5。知识检索 contract 无独立 rerankTopK 字段，
+     * 节点在启用重排时将其与 topK 取小后作为请求的 topK 传入；关闭重排、
+     * 或本值为 null/非正数时不截断，最终数量只由 topK 决定。
      */
     @Builder.Default private Integer rerankTopK = 5;
 }

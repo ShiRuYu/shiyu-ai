@@ -9,7 +9,9 @@ import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
 /**
- * 负责 学生 的持久化查询、保存和删除，并维护数据访问边界。
+ * {@code edu_student} 的 MyBatis-Flex Mapper，操作 StudentDO，走 agent 数据源。
+ * 通用增删改查由 BaseMapperFlex 提供；另声明 lockForStudentWrite，
+ * 以 SELECT ... FOR UPDATE 在当前租户内锁定学生行，串行化同一学生的并发写入。
  */
 @Mapper
 @UseDataSource("agent")

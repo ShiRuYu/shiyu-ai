@@ -5,15 +5,17 @@ import org.springframework.web.servlet.config.annotation.PathMatchConfigurer;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
- * 定义 教育 Web Mvc 基础设施或应用能力的配置项及装配规则。
+ * 教育域 Web 路径配置：为本模块控制器统一加 {@code /api/education} 前缀，
+ * 控制器自身只声明资源段（如 {@code /course}）。
  */
 @Configuration
 public class EducationWebMvcConfig implements WebMvcConfigurer {
 
     /**
-     * 执行 教育 Web Mvc 相关业务操作，并维护必要的状态和协作关系。
+     * 给 {@code web.controller} 包下的控制器注册 {@code /api/education} 路径前缀，
+     * 包外控制器不受影响。
      *
-     * @param configurer 用于完成本次业务处理的 configurer 参数。
+     * @param configurer Spring MVC 路径匹配配置器
      */
     @Override
     public void configurePathMatch(PathMatchConfigurer configurer) {

@@ -20,7 +20,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 验证 Node Factory 相关功能、边界条件、异常路径和协作行为。
+ * 验证 NodeFactory 单轨 Bean 创建器：自定义类型仅在创建器注册时可创建、批量创建失败不发布半成品、创建器异常如实上抛不静默降级。
  */
 class NodeFactoryTest {
     private final NodeFactory factory =
@@ -198,7 +198,7 @@ class NodeFactoryTest {
     }
 
     /**
-     * 验证 Service 相关功能、边界条件、异常路径和协作行为。
+     * 无依赖的测试节点，用于验证工厂批量创建与注册移除。
      */
     private static final class ServiceNode extends BaseNode {
 

@@ -26,7 +26,7 @@ import java.lang.reflect.Field;
 import java.util.List;
 
 /**
- * 验证 智能体 Execution Repository Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 验证执行仓储按租户持久化执行与节点、条件更新检查点不改状态、原子抢占已暂停执行且校验期望检查点。
  */
 class AgentExecutionRepositoryCoverageTest {
     private static final TenantId TENANT = new TenantId(7);
@@ -106,7 +106,11 @@ class AgentExecutionRepositoryCoverageTest {
                     .thenReturn(List.of(nodeResult));
 
             executions.insert(TENANT, execution);
+            execution.setId(11L);
             executions.update(TENANT, execution);
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> executions.update(TENANT, new AgentExecutionBO()));
             assertSame(executionResult, executions.selectByExecutionId(TENANT, "execution"));
             assertEquals(1, executions.selectBySessionId(TENANT, "session").size());
             assertEquals(1, executions.selectByUserId(TENANT, 7L, 10).size());
@@ -115,7 +119,12 @@ class AgentExecutionRepositoryCoverageTest {
             nodes.insert(TENANT, node);
             nodes.update(TENANT, node);
             assertEquals(1, nodes.selectByExecutionId(TENANT, "execution").size());
-            verify(executionMapper).update(any(AgentExecutionDO.class));
+            org.mockito.ArgumentCaptor<QueryWrapper> updateQuery =
+                    org.mockito.ArgumentCaptor.forClass(QueryWrapper.class);
+            verify(executionMapper)
+                    .updateByQuery(any(AgentExecutionDO.class), updateQuery.capture());
+            assertTrue(updateQuery.getValue().toSQL().toLowerCase().contains("tenant_id"));
+            verify(executionMapper, never()).update(any(AgentExecutionDO.class));
             verify(nodeMapper).updateByQuery(any(NodeExecutionDO.class), any(QueryWrapper.class));
         }
     }

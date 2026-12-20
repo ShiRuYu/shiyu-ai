@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 验证 用量 Controller 相关功能、边界条件、异常路径和协作行为。
+ * 验证用量控制器：全部查询返回成功结果、服务失败映射为端点专属安全消息。
  */
 class UsageControllerTest {
 

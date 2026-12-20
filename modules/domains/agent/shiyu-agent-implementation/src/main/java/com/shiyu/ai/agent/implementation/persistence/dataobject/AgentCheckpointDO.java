@@ -15,7 +15,9 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 表示 智能体 Checkpoint 对应的持久化数据对象及其数据库字段。
+ * agent_checkpoint 表行：一次执行在某个节点留下的状态快照，供暂停后恢复续跑时还原图状态。
+ * checkpointId 为检查点业务标识，executionId 与 nodeId 定位其所属执行与产生节点，stateData 存状态的 JSON 文本。
+ * 本类不继承 TenantEntity，tenantId 单独以 @Column(tenantId = true) 标注；仓储写入时强制覆写、查询与删除时显式带 tenant_id 条件。表无 status/delFlag，删除为物理删除。
  */
 @Data
 @Table("agent_checkpoint")
@@ -23,44 +25,44 @@ import java.time.LocalDateTime;
 public class AgentCheckpointDO implements Serializable {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 自增主键。
      */
     @Id(keyType = KeyType.Auto)
     private Long id;
 
     /**
-     * 租户标识，表示当前对象中的对应属性。
+     * 所属租户标识，仓储写入时强制覆写、查询时作过滤条件。
      */
     @Column(tenantId = true)
     private Long tenantId;
 
     /**
-     * checkpointId 属性，保存当前对象中的业务数据或协作依赖。
+     * 检查点业务标识，按标识查询与删除的定位键。
      */
     private String checkpointId;
 
     /**
-     * 执行标识，表示当前对象中的对应属性。
+     * 所属执行的业务标识。
      */
     private String executionId;
 
     /**
-     * nodeId 属性，保存当前对象中的业务数据或协作依赖。
+     * 产生该快照的节点标识。
      */
     private String nodeId;
 
     /**
-     * 状态数据，表示当前对象中的对应属性。
+     * 图状态快照的 JSON 文本，恢复续跑时解析还原。
      */
     private String stateData;
 
     /**
-     * createTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 快照创建时间，取最近快照时作排序键。
      */
     private LocalDateTime createTime;
 }

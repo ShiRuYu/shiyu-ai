@@ -13,15 +13,16 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 负责 In 记忆 工具 Approval 的持久化查询、保存和删除，并维护数据访问边界。
+ * 工具审批的内存仓储（ConcurrentHashMap，按审批 id 索引），数据不落盘。查询按租户与属主
+ * 过滤，状态更新以期望状态做 CAS 防并发重复决策，过期扫描把超时的 PENDING 置为 EXPIRED。
  */
 public class InMemoryToolApprovalRepository implements ToolApprovalRepository {
     private final Map<String, ToolApproval> values = new ConcurrentHashMap<>();
 
     /**
-     * 创建或保存 In 记忆 工具 Approval 相关业务操作，并维护必要的状态和协作关系。
+     * 以审批 id 为键存入审批；id 已存在时抛 IllegalStateException，不覆盖。
      *
-     * @param approval 用于完成本次业务处理的 approval 参数。
+     * @param approval 待存入的审批快照
      */
     @Override
     public void insert(ToolApproval approval) {
@@ -30,12 +31,12 @@ public class InMemoryToolApprovalRepository implements ToolApprovalRepository {
     }
 
     /**
-     * 查询 In 记忆 工具 Approval 相关业务数据，并返回处理结果。
+     * 列出某次运行的全部工具审批，按创建时间、id 升序。
      *
-     * @param runId 用于定位run的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param runId 运行 id
+     * @param tenantId 租户，不能为空
+     * @param ownerUserId 属主用户 id
+     * @return 审批列表，无匹配时为空列表
      */
     @Override
     public List<ToolApproval> list(String runId, TenantId tenantId, long ownerUserId) {
@@ -53,11 +54,11 @@ public class InMemoryToolApprovalRepository implements ToolApprovalRepository {
     }
 
     /**
-     * 查询 In 记忆 工具 Approval 相关业务数据，并返回处理结果。
+     * 列出某属主的全部工具审批（不限运行），按创建时间倒序、id 升序。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 租户，不能为空
+     * @param ownerUserId 属主用户 id
+     * @return 审批列表，无匹配时为空列表
      */
     @Override
     public List<ToolApproval> listAll(TenantId tenantId, long ownerUserId) {
@@ -72,12 +73,12 @@ public class InMemoryToolApprovalRepository implements ToolApprovalRepository {
     }
 
     /**
-     * 查询 In 记忆 工具 Approval 相关业务数据，并返回处理结果。
+     * 按审批 id 查审批，并校验租户与属主匹配。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param id 审批 id
+     * @param tenantId 租户，不能为空
+     * @param ownerUserId 属主用户 id
+     * @return 命中的审批；不存在或租户、属主不符时为 empty
      */
     @Override
     public Optional<ToolApproval> find(String id, TenantId tenantId, long ownerUserId) {
@@ -87,11 +88,12 @@ public class InMemoryToolApprovalRepository implements ToolApprovalRepository {
     }
 
     /**
-     * 更新或设置 In 记忆 工具 Approval 相关业务数据，并返回处理结果。
+     * CAS 更新审批：按 id 定位，仅当存量状态等于 expectedStatus 时整体替换为 approval，
+     * 防止并发重复决策。
      *
-     * @param approval 用于完成本次业务处理的 approval 参数。
-     * @param expectedStatus 用于完成本次业务处理的 expectedStatus 参数。
-     * @return 返回 In 记忆 工具 Approval 相关操作生成的结果数据。
+     * @param approval 含新状态与决策时间的审批快照
+     * @param expectedStatus 替换前应匹配的存量状态
+     * @return 1 表示已替换；0 表示审批不存在或状态不符
      */
     @Override
     public int update(ToolApproval approval, ToolApprovalStatus expectedStatus) {
@@ -107,11 +109,11 @@ public class InMemoryToolApprovalRepository implements ToolApprovalRepository {
     }
 
     /**
-     * 执行 In 记忆 工具 Approval 相关业务数据，并返回处理结果。
+     * 扫描全部审批，把该租户与属主下已超过过期时间的 PENDING 置为 EXPIRED 并写入决策时间。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回 In 记忆 工具 Approval 相关操作生成的结果数据。
+     * @param tenantId 租户，不能为空
+     * @param ownerUserId 属主用户 id
+     * @return 本次置为过期的条数
      */
     @Override
     public int expirePending(TenantId tenantId, long ownerUserId) {

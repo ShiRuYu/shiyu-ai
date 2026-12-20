@@ -1,7 +1,6 @@
 package com.shiyu.ai.education.implementation.agent;
 
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
-import com.shiyu.ai.education.implementation.application.ExamService;
 import com.shiyu.ai.education.implementation.domain.ExamType;
 import com.shiyu.ai.education.implementation.domain.QuestionPurpose;
 import com.shiyu.ai.education.implementation.domain.QuestionType;
@@ -30,28 +29,21 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 编排 考试 相关的智能体任务和模型协作。
+ * LLM 智能组卷入口：按学科、年级与知识点范围让模型生成整卷选择题，校验后落库为草稿考试。
+ *
+ * <p>落库内容包括考试、大题、题目及题目与大题的关联和分值；模型失败或返回不可解析时
+ * 直接抛错且不落空考试。组卷细节见 {@link #generateExam}。
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class ExamAgent {
 
-    /**
-     * chatEngine 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 对话引擎，组卷时调用 LLM 生成试卷 JSON。 */
     private final ChatEngine chatEngine;
-    /**
-     * knowledgePointService 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 知识点查询端口，按 ID 取知识点名称拼进组卷提示词；查不到的知识点跳过。 */
     private final KnowledgePointPort knowledgePointService;
-    /**
-     * 考试服务，表示当前对象中的对应属性。
-     */
-    private final ExamService examService;
-    /**
-     * 考试仓储，表示当前对象中的对应属性。
-     */
+    /** 考试仓储，用于落库生成的草稿考试。 */
     private final ExamRepository examRepository;
     /** 试卷组成仓储，用于落库试卷大题与题目关联。 */
     private final ExamTakingRepository composition;

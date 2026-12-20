@@ -14,7 +14,9 @@ import lombok.EqualsAndHashCode;
 import java.time.LocalDateTime;
 
 /**
- * 表示 课程 对应的持久化数据对象及其数据库字段。
+ * {@code edu_course} 行：一门课程。
+ * subjectCode/grade 标识学科与年级，textbookId/teacherId 分别关联教材与授课教师，
+ * totalHours 为总课时，viewCount 为累计浏览量；上下架与逻辑删除走继承的 status/delFlag。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -24,53 +26,53 @@ import java.time.LocalDateTime;
 public class CourseDO extends TenantEntity {
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 主键（自增），课程标识。
      */
     @Id(keyType = KeyType.Auto)
     private Long id;
 
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 课程名称。
      */
     private String name;
     /**
-     * 描述，表示当前对象中的对应属性。
+     * 课程简介。
      */
     private String description;
     /**
-     * 学科编码，表示当前对象中的对应属性。
+     * 课程所属学科编码，对应 edu_subject.code。
      */
     private String subjectCode;
     /**
-     * grade 属性，保存当前对象中的业务数据或协作依赖。
+     * 课程适用年级（数值）。
      */
     private Integer grade;
     /**
-     * textbookId 属性，保存当前对象中的业务数据或协作依赖。
+     * 关联教材标识，指向 edu_textbook。
      */
     private Long textbookId;
     /**
-     * 教师标识，表示当前对象中的对应属性。
+     * 授课教师标识，关联 edu_teacher，可为空（未指定授课教师）。
      */
     private Long teacherId;
     /**
-     * coverUrl 属性，保存当前对象中的业务数据或协作依赖。
+     * 课程封面图地址。
      */
     private String coverUrl;
     /**
-     * totalHours 属性，保存当前对象中的业务数据或协作依赖。
+     * 课程总课时数。
      */
     private Integer totalHours;
     /**
-     * viewCount 属性，保存当前对象中的业务数据或协作依赖。
+     * 课程累计浏览量。
      */
     private Long viewCount;
     /**
-     * 创建时间，表示当前对象中的对应属性。
+     * 课程记录的创建时间。
      */
     private LocalDateTime createdAt;
     /**
-     * 更新时间，表示当前对象中的对应属性。
+     * 课程记录的最近更新时间。
      */
     private LocalDateTime updatedAt;
 }

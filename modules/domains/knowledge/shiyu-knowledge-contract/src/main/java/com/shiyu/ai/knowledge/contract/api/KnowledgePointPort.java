@@ -5,7 +5,7 @@ import com.shiyu.ai.knowledge.contract.model.KnowledgeResponse;
 import java.util.List;
 
 /**
- * 定义 知识 Point 领域与外部能力交互的端口契约。
+ * 跨域只读获取知识点的端口，含学生辅导用的教育空间知识点列表与单点读取。
  */
 public interface KnowledgePointPort {
 

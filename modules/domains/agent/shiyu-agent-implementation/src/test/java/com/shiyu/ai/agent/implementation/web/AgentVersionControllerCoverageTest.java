@@ -21,7 +21,7 @@ import com.shiyu.ai.kernel.context.UserId;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 智能体 Version Controller Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 验证版本控制器覆盖版本生命周期、图节点边与画布端点，并映射缺失版本与变更失败。
  */
 class AgentVersionControllerCoverageTest {
     @Test

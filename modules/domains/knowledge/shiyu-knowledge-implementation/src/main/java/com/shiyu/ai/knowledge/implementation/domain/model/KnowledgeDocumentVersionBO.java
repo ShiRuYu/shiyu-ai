@@ -10,74 +10,75 @@ import lombok.EqualsAndHashCode;
 import java.time.LocalDateTime;
 
 /**
- * 表示 知识 文档 Version 领域对象的业务状态和属性。
+ * 文档的不可变版本：每次发布或重新入库生成一个新版本，保存该版的标题、正文、
+ * 原文件定位与校验和；切片挂在版本上，文档以 currentVersionId 指向生效版本。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
 @SuppressWarnings("serial")
 public class KnowledgeDocumentVersionBO extends TenantModel {
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 版本主键。
      */
     private Long id;
     /**
-     * documentId 属性，保存当前对象中的业务数据或协作依赖。
+     * 所属文档标识。
      */
     private Long documentId;
     /**
-     * spaceId 属性，保存当前对象中的业务数据或协作依赖。
+     * 所属知识空间标识。
      */
     private Long spaceId;
     /**
-     * versionNo 属性，保存当前对象中的业务数据或协作依赖。
+     * 版本号，在同一文档内递增。
      */
     private Integer versionNo;
     /**
-     * 标题，表示当前对象中的对应属性。
+     * 该版本的文档标题。
      */
     private String title;
     /**
-     * 内容，表示当前对象中的对应属性。
+     * 该版本的正文文本。
      */
     private String content;
     /**
-     * storageProvider 属性，保存当前对象中的业务数据或协作依赖。
+     * 该版本原文件所在存储服务的提供方标识。
      */
     private String storageProvider;
     /**
-     * storageObjectId 属性，保存当前对象中的业务数据或协作依赖。
+     * 该版本原文件在存储服务中的对象标识。
      */
     private Long storageObjectId;
     /**
-     * objectKey 属性，保存当前对象中的业务数据或协作依赖。
+     * 该版本原文件在对象存储中的键。
      */
     private String objectKey;
     /**
-     * mimeType 属性，保存当前对象中的业务数据或协作依赖。
+     * 该版本原文件的 MIME 类型。
      */
     private String mimeType;
     /**
-     * 文件大小，表示当前对象中的对应属性。
+     * 该版本原文件大小（字节）。
      */
     private Long fileSize;
     /**
-     * checksum 属性，保存当前对象中的业务数据或协作依赖。
+     * 该版本原文件的内容校验和。
      */
     private String checksum;
     /**
-     * lifecycleStatus 属性，保存当前对象中的业务数据或协作依赖。
+     * 该版本的生命周期状态：草稿、审核中、已发布或已归档。
      */
     private DocumentLifecycleStatus lifecycleStatus;
     /**
-     * parseStatus 属性，保存当前对象中的业务数据或协作依赖。
+     * 该版本的解析状态：待解析、解析完成或解析失败。
      */
     private DocumentParseStatus parseStatus;
     /**
-     * modelProfile 属性，保存当前对象中的业务数据或协作依赖。
+     * 该版本切片向量化所用的嵌入配置档案，取自所属空间的 embeddingProfile。
      */
     private String modelProfile;
     /**
-     * publishedAt 属性，保存当前对象中的业务数据或协作依赖。
+     * 该版本发布时间，未发布时为空。
      */
     private LocalDateTime publishedAt;
 }

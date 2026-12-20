@@ -11,16 +11,18 @@ import org.springframework.core.io.support.EncodedResource;
 import java.io.IOException;
 
 /**
- * 创建或提供 Yml Property Source 相关的业务组件和运行时能力。
+ * 让 {@code @PropertySource} 能加载 YAML：.yml/.yaml 资源解析为扁平 Properties 属性源，
+ * 其余资源走 Spring 默认工厂。
  */
 public class YmlPropertySourceFactory extends DefaultPropertySourceFactory {
 
     /**
-     * 创建或保存 Yml Property Source 相关业务数据，并返回处理结果。
+     * 按资源文件名后缀分流：YAML 解析为以文件名为名的 Properties 属性源，否则委托父类。
      *
-     * @param name 用于定位或筛选目标业务对象的业务值。
-     * @param resource 用于完成本次业务处理的 resource 参数。
-     * @return 返回 Yml Property Source 相关操作生成的结果数据。
+     * @param name 属性源名称（非 YAML 时使用）
+     * @param resource 待加载的配置文件资源
+     * @return 创建的属性源
+     * @throws IOException 资源读取失败时抛出
      */
     @Override
     public PropertySource<?> createPropertySource(String name, EncodedResource resource)

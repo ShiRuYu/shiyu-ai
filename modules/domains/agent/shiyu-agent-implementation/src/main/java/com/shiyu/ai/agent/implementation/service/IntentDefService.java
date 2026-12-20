@@ -10,20 +10,21 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.util.List;
 
 /**
- * 提供 Intent Def 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 意图定义管理服务：租户内意图定义的分页、详情、创建、修改、删除与下拉选项。
+ * 写操作后按 default Agent 重载意图定义工厂缓存；调用方租户或用户缺失时抛错。
  */
 public interface IntentDefService {
     /**
-     * 查询 Intent Def 相关业务数据，并返回处理结果。
+     * 按所属 Agent、名称、编码与分类分页列出当前租户未删除的意图定义，按优先级升序。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param pageNo 分页页码，从 1 开始。
-     * @param pageSize 每页返回的数据数量。
-     * @param agentId 用于定位agent的标识。
-     * @param name 用于定位或筛选目标业务对象的业务值。
-     * @param code 用于定位或筛选目标业务对象的业务值。
-     * @param category 用于完成本次业务处理的 category 参数。
-     * @return 返回总数及当前页数据，左值为总数，右值为数据列表。
+     * @param actor 调用方上下文，取其租户限定查询范围，租户或用户缺失时抛错
+     * @param pageNo 页码，从 1 开始；与 pageSize 任一为空时不分页
+     * @param pageSize 每页条数
+     * @param agentId 所属 Agent 标识精确筛选，为空时不限
+     * @param name 意图名称模糊筛选，为空时不限
+     * @param code 意图编码模糊筛选，为空时不限
+     * @param category 意图分类精确筛选，为空时不限
+     * @return 左值为符合条件的总数，右值为当前页意图定义
      */
     Pair<Long, List<IntentDefVO>> pageView(
             ActorContext actor,
@@ -35,55 +36,54 @@ public interface IntentDefService {
             String category);
 
     /**
-     * 查询 Intent Def 相关业务数据，并返回处理结果。
+     * 按主键读取当前租户的意图定义详情。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 Intent Def 相关操作生成的结果数据。
+     * @param actor 调用方上下文，取其租户限定查询范围
+     * @param id 意图定义主键
+     * @return 意图定义；不存在时为 null
      */
     IntentDefVO detailView(ActorContext actor, Long id);
 
     /**
-     * 创建或保存 Intent Def 相关业务数据，并返回处理结果。
+     * 新建意图定义并刷新意图定义工厂缓存，使新意图立即参与识别。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @return 返回 Intent Def 相关操作生成的结果数据。
+     * @param actor 调用方上下文，取其租户作为定义的归属
+     * @param request 所属 Agent、编码、名称、描述、分类、优先级、置信阈值、目标节点与状态
+     * @return 落库后的意图定义（含生成的主键）
      */
     IntentDefVO create(ActorContext actor, IntentDefRequest request);
 
     /**
-     * 更新或设置 Intent Def 相关业务数据，并返回处理结果。
+     * 按主键覆盖更新意图定义并刷新意图定义工厂缓存。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @return 返回 Intent Def 相关操作生成的结果数据。
+     * @param actor 调用方上下文，取其租户限定修改范围
+     * @param id 意图定义主键，覆盖 request 中可能带的主键
+     * @param request 更新后的意图字段
+     * @return 更新后的意图定义
      */
     IntentDefVO update(ActorContext actor, Long id, IntentDefRequest request);
 
     /**
-     * 删除指定业务对象或关联数据。
+     * 删除单条意图定义；删除前确有该记录时刷新意图定义工厂缓存。
      *
-     * @param actor 当前操作主体上下文。
-     * @param id 目标对象标识。
+     * @param actor 调用方上下文，取其租户限定删除范围
+     * @param id 意图定义主键
      */
     void deleteById(ActorContext actor, Long id);
 
     /**
-     * 删除指定业务对象或关联数据。
+     * 逐条删除多条意图定义，全部删完后统一刷新一次意图定义工厂缓存。
      *
-     * @param actor 当前操作主体上下文。
-     * @param ids 目标对象标识集合。
+     * @param actor 调用方上下文，取其租户限定删除范围
+     * @param ids 待删除的意图定义主键列表
      */
     void deleteByIds(ActorContext actor, List<Long> ids);
 
     /**
-     * 根据条件查询并返回所需数据。
+     * 列出当前租户意图定义的下拉选项（主键与名称）。
      *
-     * @param actor 当前操作主体上下文。
-     *
-     * @return 符合条件的结果集合。
+     * @param actor 调用方上下文，取其租户限定查询范围
+     * @return 意图定义选项列表
      */
     List<IdNameOptionVO> listAllOptions(ActorContext actor);
 }

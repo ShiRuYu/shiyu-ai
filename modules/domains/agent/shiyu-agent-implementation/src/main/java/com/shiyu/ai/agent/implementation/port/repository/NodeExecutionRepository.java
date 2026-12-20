@@ -6,31 +6,31 @@ import com.shiyu.ai.kernel.context.TenantId;
 import java.util.List;
 
 /**
- * 负责 Node Execution 的持久化查询、保存和删除，并维护数据访问边界。
+ * 节点执行记录的持久化端口，按租户隔离。
  */
 public interface NodeExecutionRepository {
     /**
-     * 创建或保存 Node Execution 相关业务操作，并维护必要的状态和协作关系。
+     * 插入节点执行记录并回填生成的主键。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param bo 用于完成本次业务处理的 bo 参数。
+     * @param tenantId 记录所属租户，以此参数为准
+     * @param bo 待插入的节点执行记录
      */
     void insert(TenantId tenantId, NodeExecutionBO bo);
 
     /**
-     * 更新或设置 Node Execution 相关业务操作，并维护必要的状态和协作关系。
+     * 按主键更新节点执行记录（限定租户），节点完成或失败后回写状态与耗时。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param bo 用于完成本次业务处理的 bo 参数。
+     * @param tenantId 记录所属租户，以此参数为准
+     * @param bo 待更新的节点执行记录，以其主键定位
      */
     void update(TenantId tenantId, NodeExecutionBO bo);
 
     /**
-     * 查询 Node Execution 相关业务数据，并返回处理结果。
+     * 查询某执行的全部节点执行记录，按开始时间升序。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param executionId 用于定位execution的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 执行所属租户
+     * @param executionId 执行标识
+     * @return 节点记录列表；无记录时为空列表
      */
     List<NodeExecutionBO> selectByExecutionId(TenantId tenantId, String executionId);
 }

@@ -20,14 +20,16 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 负责 Intent Def 的持久化查询、保存和删除，并维护数据访问边界。
+ * agent_intent_def 表仓储：意图定义的分页管理查询、运行时匹配查询与增删改；每个方法先经 TenantScope.requireMatches 校验租户上下文。
+ * selectPage 带 tenantId+delFlag=0，agentId/category 精确、name/code 模糊（传 null 不加条件），按 priority 升序，pageNo 与 pageSize 均非空时才分页；selectByAgentId/selectByCategory/selectAllOptions 只取 enabled='1'、status=1、delFlag=0 并按 priority 升序，前两者还包含 agent_id='default' 的全局意图；selectById 只按 tenantId+id 查，不过滤 delFlag 与 enabled。
+ * BO 与 DO 手工互转：examples、slots、parameterMapping、slotDefaults 序列化为 JSON 文本，requireSlotFilling、enabled 在布尔与 '1'/'0' 间转换。create 时 status 未给默认 1、delFlag 置 0；update 只改业务字段——status 以 BO 为准（未给则不写、保留原值，不强制启用），不写入 delFlag 且条件带 delFlag=0，不复活已删记录。update 按 tenantId+id+delFlag=0 条件更新但不校验影响行数；deleteById 为物理删除，deleteByIds 逐条循环删除而非批量 IN。
  */
 @Component
 public class IntentDefRepositoryImpl
         implements com.shiyu.ai.agent.implementation.port.repository.IntentDefRepository {
 
     /**
-     * intentDefMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * agent_intent_def 表 Mapper，意图分页、匹配查询与增删改经此执行。
      */
     @Resource private IntentDefMapper intentDefMapper;
 
@@ -124,6 +126,8 @@ public class IntentDefRepositoryImpl
         bo.setTenantId(tenantId.value());
         IntentDefDO intentDO = new IntentDefDO();
         copyToDo(bo, intentDO);
+        if (intentDO.getStatus() == null) intentDO.setStatus(1);
+        intentDO.setDelFlag(0);
         intentDefMapper.insertSelective(intentDO);
         bo.setId(intentDO.getId());
         return bo;
@@ -137,11 +141,13 @@ public class IntentDefRepositoryImpl
         IntentDefDO intentDO = new IntentDefDO();
         copyToDo(bo, intentDO);
         intentDO.setId(bo.getId());
+        intentDO.setDelFlag(null);
         intentDefMapper.updateByQuery(
                 intentDO,
                 QueryWrapper.create()
                         .eq(IntentDefDO::getTenantId, tenantId.value())
-                        .eq(IntentDefDO::getId, bo.getId()));
+                        .eq(IntentDefDO::getId, bo.getId())
+                        .eq(IntentDefDO::getDelFlag, 0));
         return bo;
     }
 
@@ -239,8 +245,8 @@ public class IntentDefRepositoryImpl
         d.setSlotDefaults(
                 bo.getSlotDefaults() != null ? JSONUtil.toJsonStr(bo.getSlotDefaults()) : null);
         d.setEnabled(Boolean.TRUE.equals(bo.getEnabled()) ? "1" : "0");
-        d.setStatus(1);
-        d.setDelFlag(0);
+        d.setStatus(bo.getStatus());
+        d.setDelFlag(bo.getDelFlag());
     }
 
     private static void requireTenant(TenantId tenantId) {

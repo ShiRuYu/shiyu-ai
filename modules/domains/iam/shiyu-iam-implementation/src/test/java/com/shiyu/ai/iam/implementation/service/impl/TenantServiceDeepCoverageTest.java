@@ -27,7 +27,7 @@ import java.lang.reflect.Method;
 import java.util.List;
 
 /**
- * 验证 租户 Service Deep Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖平台管理员视角的租户列表与不可达详情，以及租户创建、更新、删除的作用域失败路径。
  */
 @SuppressWarnings({"rawtypes", "unchecked"})
 class TenantServiceDeepCoverageTest {

@@ -4,32 +4,32 @@ import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.TenantId;
 
 /**
- * 创建或提供 嵌入 相关的业务组件和运行时能力。
+ * 文本嵌入端口：把文本编码为向量，供文档切片入库与查询向量化使用；
+ * 每个实现以 profile 标识自己，知识空间按 embeddingProfile 选用。
  */
 public interface EmbeddingProvider {
     /**
-     * 执行 嵌入 相关业务数据，并返回处理结果。
+     * 返回本实现所服务的嵌入配置档案标识，与空间的 embeddingProfile 对应。
      *
-     * @return 返回 嵌入 相关操作生成的结果数据。
+     * @return 配置档案标识，如 default
      */
     String profile();
 
     /**
-     * 执行 嵌入 相关业务数据，并返回处理结果。
+     * 把一段文本编码为嵌入向量。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param text 用于完成本次业务处理的 text 参数。
-     * @return 返回 嵌入 相关操作生成的结果数据。
+     * @param tenantId 文本所属租户，用于模型调度与用量归属
+     * @param text 待编码文本，如切片内容或查询文本
+     * @return 嵌入向量，维度由所用模型决定
      */
     float[] embed(TenantId tenantId, String text);
 
     /**
-     * 生成文本嵌入向量。
+     * 把一段文本编码为嵌入向量，租户取自调用方上下文。
      *
-     * @param actor 调用方上下文。
-     * @param text text 参数。
-     *
-     * @return 处理结果。
+     * @param actor 调用方上下文，不能为空
+     * @param text 待编码文本，如切片内容或查询文本
+     * @return 嵌入向量，维度由所用模型决定
      */
     default float[] embed(ActorContext actor, String text) {
         if (actor == null) {

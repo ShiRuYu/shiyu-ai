@@ -10,7 +10,7 @@ import static org.mockito.Mockito.when;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 用量 Web Socket Service 相关功能、边界条件、异常路径和协作行为。
+ * 验证用量 WebSocket 服务：有客户端才发布各类载荷、空会话跳过且广播失败容忍、未知成本以 null 加显式状态发布。
  */
 class UsageWebSocketServiceTest {
 

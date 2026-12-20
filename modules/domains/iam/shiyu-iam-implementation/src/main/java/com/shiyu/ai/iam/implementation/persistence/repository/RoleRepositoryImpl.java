@@ -30,34 +30,36 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
- * 负责 角色 的持久化查询、保存和删除，并维护数据访问边界。
+ * 角色仓储实现：经 RoleMapper 按租户与状态查角色、增改角色，删除角色时连带清理其菜单/权限码授权
+ * 与用户归属；另提供角色是否在当前租户作用域内、是否归属某租户、菜单集合是否都在租户可用范围内等校验，
+ * 以及按角色（集合）查/写/删菜单授权。
  */
 @Component
 public class RoleRepositoryImpl
         implements com.shiyu.ai.iam.implementation.port.repository.RoleRepository {
 
     /**
-     * 角色映射器，表示当前对象中的对应属性。
+     * 角色表 MyBatis 映射器。
      */
     @Resource private RoleMapper roleMapper;
 
     /**
-     * roleScopeMenuMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * 角色-菜单关系表 MyBatis 映射器。
      */
     @Resource private RoleScopeMenuMapper roleScopeMenuMapper;
 
     /**
-     * menuMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * 菜单表 MyBatis 映射器。
      */
     @Resource private MenuMapper menuMapper;
 
     /**
-     * userScopeRoleMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * 用户-角色范围关系表 MyBatis 映射器。
      */
     @Resource private UserScopeRoleMapper userScopeRoleMapper;
 
     /**
-     * roleScopeAuthCodeMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * 角色-权限码关系表 MyBatis 映射器。
      */
     @Resource private RoleScopeAuthCodeMapper roleScopeAuthCodeMapper;
 

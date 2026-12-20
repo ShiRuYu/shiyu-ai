@@ -12,36 +12,41 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 将 Magma Context Retrieval 在不同层之间进行适配、转换或组装。
+ * 把 MAGMA 记忆检索适配为 Agent 上下文召回：将 ContextQuery 转成 MemoryQuery，
+ * 再把记忆路径转成 ContextItem。仅响应 memory、magma 命名空间。
  */
 @Component
 public class MagmaContextRetrievalAdapter implements ContextRetrievalPort {
     /**
-     * memory 属性，保存当前对象中的业务数据或协作依赖。
+     * 记忆检索端口，实际召回与图扩展由其实现完成。
      */
     private final MemoryQueryPort memory;
 
     /**
-     * 执行 Magma Context Retrieval 相关业务操作，并维护必要的状态和协作关系。
+     * 注入记忆检索端口。
      *
-     * @param memory 用于完成本次业务处理的 memory 参数。
+     * @param memory 记忆检索端口
      */
     public MagmaContextRetrievalAdapter(MemoryQueryPort memory) {
         this.memory = memory;
     }
 
     /**
-     * 执行 Magma Context Retrieval 相关业务数据，并返回处理结果。
+     * 命名空间为空或不是 memory、magma（大小写不敏感）时直接返回空；filters 缺
+     * subjectType、subjectId 任一也返回空——记忆按主体隔离，无主体不查。否则以
+     * 深度 2、topK 为节点上限、2000 token 预算检索：事件内容作上下文正文，来源与
+     * 发生时间作引用，关系边编码为「图类型:关系码」标签。
      *
-     * @param query 用于筛选目标数据的查询条件。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param query Agent 上下文查询：租户、命名空间、文本、topK，
+     *              filters 须含 subjectType 与 subjectId
+     * @return 记忆事件转换的上下文条目；命名空间不匹配或缺主体时为空列表
      */
     @Override
     public List<ContextItem> retrieve(ContextQuery query) {
-        if (query.namespace() != null
-                && !query.namespace().isBlank()
-                && !"memory".equalsIgnoreCase(query.namespace())
-                && !"magma".equalsIgnoreCase(query.namespace())) return List.of();
+        if (query.namespace() == null
+                || query.namespace().isBlank()
+                || (!"memory".equalsIgnoreCase(query.namespace())
+                        && !"magma".equalsIgnoreCase(query.namespace()))) return List.of();
         String subjectType = query.filters().get("subjectType");
         String subjectId = query.filters().get("subjectId");
         if (subjectType == null

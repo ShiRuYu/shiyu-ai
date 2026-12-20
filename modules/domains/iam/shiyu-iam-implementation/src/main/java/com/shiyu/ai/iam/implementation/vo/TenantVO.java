@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 封装 租户 操作向调用方返回的传输数据。
+ * 租户返回视图：含父子层级、联系信息、域名、状态与审计时间，{@code children} 构成租户树。
  */
 @Data
 @SuppressWarnings("serial")
@@ -20,12 +20,12 @@ import java.util.List;
 public class TenantVO implements Serializable {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 租户 ID。
      */
     private Long id;
 
@@ -33,37 +33,37 @@ public class TenantVO implements Serializable {
     private Long parentId;
 
     /**
-     * 编码，表示当前对象中的对应属性。
+     * 租户编码，全局唯一。
      */
     private String code;
 
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 租户名称。
      */
     private String name;
 
     /**
-     * contactName 属性，保存当前对象中的业务数据或协作依赖。
+     * 租户联系人姓名。
      */
     private String contactName;
 
     /**
-     * contactPhone 属性，保存当前对象中的业务数据或协作依赖。
+     * 租户联系电话。
      */
     private String contactPhone;
 
     /**
-     * address 属性，保存当前对象中的业务数据或协作依赖。
+     * 租户地址。
      */
     private String address;
 
     /**
-     * domain 属性，保存当前对象中的业务数据或协作依赖。
+     * 租户绑定域名，可为空。
      */
     private String domain;
 
     /**
-     * intro 属性，保存当前对象中的业务数据或协作依赖。
+     * 租户简介。
      */
     private String intro;
 
@@ -83,17 +83,17 @@ public class TenantVO implements Serializable {
     private String remark;
 
     /**
-     * 状态，表示当前对象中的对应属性。
+     * 启用状态：1 正常，0 停用。
      */
     private Integer status;
 
     /**
-     * createTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 创建时间。
      */
     private LocalDateTime createTime;
 
     /**
-     * updateTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 最近更新时间。
      */
     private LocalDateTime updateTime;
 

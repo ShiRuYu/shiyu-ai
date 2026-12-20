@@ -20,7 +20,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 验证 Execution Controller Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 验证执行控制器执行/流式/生命周期结果映射，以及运行时失败与未找到状态。
  */
 class ExecutionControllerCoverageTest {
     @Test

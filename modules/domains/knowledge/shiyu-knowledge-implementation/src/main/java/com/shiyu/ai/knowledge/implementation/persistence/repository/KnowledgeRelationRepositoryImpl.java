@@ -17,12 +17,12 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 负责 知识 关系 的持久化查询、保存和删除，并维护数据访问边界。
+ * 知识点关系仓储实现：按租户与空间查询、删除未删除关系（可按源、目标、类型过滤），并为 space_id 为空的历史关系回填默认空间。
  */
 @Component
 public class KnowledgeRelationRepositoryImpl implements KnowledgeRelationRepository {
     /**
-     * relationMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * 知识点关系映射器。
      */
     @Resource private KnowledgeRelationMapper relationMapper;
 
@@ -37,12 +37,12 @@ public class KnowledgeRelationRepositoryImpl implements KnowledgeRelationReposit
     }
 
     /**
-     * 查询 知识 关系 相关业务数据，并返回处理结果。
+     * 查询指定租户、空间下以该知识点为目标的全部未删除关系（无排序）。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @param targetId 用于定位target的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 关系所属租户标识，为 null 时抛 IllegalArgumentException
+     * @param spaceId 知识空间标识
+     * @param targetId 目标知识点标识
+     * @return 关系列表；无匹配时返回空列表
      */
     @Override
     public List<KnowledgeRelationBO> findByTargetId(
@@ -95,11 +95,11 @@ public class KnowledgeRelationRepositoryImpl implements KnowledgeRelationReposit
     }
 
     /**
-     * 创建或保存 知识 关系 相关业务数据，并返回处理结果。
+     * 插入知识点关系：将租户标识写入 BO 与 DO（不回填自增标识）。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param bo 用于完成本次业务处理的 bo 参数。
-     * @return 返回 知识 关系 相关操作生成的结果数据。
+     * @param tenantId 关系所属租户标识
+     * @param bo 待插入关系
+     * @return 插入影响行数
      */
     @Override
     public int insert(TenantId tenantId, KnowledgeRelationBO bo) {
@@ -131,12 +131,12 @@ public class KnowledgeRelationRepositoryImpl implements KnowledgeRelationReposit
     }
 
     /**
-     * 删除或移除 知识 关系 相关业务数据，并返回处理结果。
+     * 分两次删除指定租户、空间下以该知识点为源、为目标的未删除关系。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @param knowledgeId 用于定位knowledge的标识。
-     * @return 返回 知识 关系 相关操作生成的结果数据。
+     * @param tenantId 关系所属租户标识，为 null 时抛 IllegalArgumentException
+     * @param spaceId 知识空间标识
+     * @param knowledgeId 知识点标识
+     * @return 两次删除影响行数之和；无匹配时返回 0
      */
     @Override
     public int deleteBySourceIdOrTargetId(TenantId tenantId, Long spaceId, Long knowledgeId) {
@@ -154,11 +154,11 @@ public class KnowledgeRelationRepositoryImpl implements KnowledgeRelationReposit
     }
 
     /**
-     * 查询 知识 关系 相关业务数据，并返回处理结果。
+     * 查询指定租户、空间下全部未删除知识点关系（无排序）。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 关系所属租户标识，为 null 时抛 IllegalArgumentException
+     * @param spaceId 知识空间标识
+     * @return 关系列表；无匹配时返回空列表
      */
     @Override
     public List<KnowledgeRelationBO> findBySpace(TenantId tenantId, Long spaceId) {
@@ -190,10 +190,10 @@ public class KnowledgeRelationRepositoryImpl implements KnowledgeRelationReposit
     }
 
     /**
-     * 更新或设置 知识 关系 相关业务操作，并维护必要的状态和协作关系。
+     * 为该租户 space_id 为空的未删除关系逐条回填默认空间。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
+     * @param tenantId 关系所属租户标识，为 null 时抛 IllegalArgumentException
+     * @param spaceId 要回填的默认知识空间标识
      */
     @Override
     public void assignDefaultSpace(TenantId tenantId, Long spaceId) {

@@ -17,11 +17,11 @@ public enum ExamType {
     AI_GENERATED("AI_GENERATED", "AI 组卷");
 
     /**
-     * 编码，表示当前对象中的对应属性。
+     * 考试类型编码，与 edu_exam.type 的落库取值一致（如 DAILY_QUIZ、AI_GENERATED）。
      */
     private final String code;
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 考试类型中文名称（随堂测验/单元测试/期中考试/期末考试/模拟考试/AI 组卷），展示用。
      */
     private final String name;
 }

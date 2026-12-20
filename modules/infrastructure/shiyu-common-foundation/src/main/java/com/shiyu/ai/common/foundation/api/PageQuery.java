@@ -10,15 +10,15 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * 封装 Page 操作所需的请求条件和输入数据。
+ * 分页查询入参：页码、页大小、单/多字段排序与动态过滤条件。
+ *
+ * <p>pageNum/pageSize 为空时按默认值（第 1 页、每页 10 条）计算起始索引。
  */
 @Data
 @SuppressWarnings("serial")
 public class PageQuery implements Serializable {
 
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本号。 */
     @Serial private static final long serialVersionUID = 1L;
 
     /** 分页大小 */
@@ -46,9 +46,9 @@ public class PageQuery implements Serializable {
     public static final int DEFAULT_PAGE_SIZE = 10;
 
     /**
-     * 查询 Page 相关业务数据，并返回处理结果。
+     * 当前页第一条记录的零基起始索引，即 {@code (pageNum-1)*pageSize}，空值取默认值。
      *
-     * @return 返回 Page 相关操作生成的结果数据。
+     * @return 起始索引，供 OFFSET 使用；不参与 JSON 序列化
      */
     @JsonIgnore
     public Integer getFirstNum() {
@@ -58,17 +58,17 @@ public class PageQuery implements Serializable {
     }
 
     /**
-     * {@code PageQuery} 创建并初始化当前类型实例。
+     * 无参构造，页码/页大小留空时计算取默认值。
      */
     public PageQuery() {
         // 默认构造函数
     }
 
     /**
-     * 查询 Page 相关业务操作，并维护必要的状态和协作关系。
+     * 以页大小与页码构造分页入参，排序与过滤条件另行设置。
      *
-     * @param pageSize 每页返回的数据数量。
-     * @param pageNum 用于完成本次业务处理的 pageNum 参数。
+     * @param pageSize 每页条数，可为 null（计算时取默认值 10）
+     * @param pageNum 页码，从 1 开始，可为 null（计算时取默认值 1）
      */
     public PageQuery(Integer pageSize, Integer pageNum) {
         this.pageSize = pageSize;

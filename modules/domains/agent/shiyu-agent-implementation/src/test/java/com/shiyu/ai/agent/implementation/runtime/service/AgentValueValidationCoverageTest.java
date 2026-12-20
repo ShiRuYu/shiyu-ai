@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
 import java.time.Instant;
 
 /**
- * 验证 智能体 Value Validation Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 验证应用/版本标识与默认值校验，以及审批与评估值对象的合法性约束。
  */
 class AgentValueValidationCoverageTest {
     @Test

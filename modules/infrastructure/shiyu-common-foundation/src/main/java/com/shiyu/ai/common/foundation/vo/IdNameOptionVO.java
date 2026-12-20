@@ -6,7 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * 封装 Id Name Option 操作向调用方返回的传输数据。
+ * 下拉选项视图对象：id、展示名称，及平台编码与业务值（如模型名称）。
  */
 @Data
 @Builder
@@ -14,14 +14,10 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class IdNameOptionVO {
 
-    /**
-     * 标识，表示当前对象中的对应属性。
-     */
+    /** 选项 ID。 */
     private Long id;
 
-    /**
-     * 名称，表示当前对象中的对应属性。
-     */
+    /** 选项展示名称。 */
     private String name;
 
     /** 平台编码 */

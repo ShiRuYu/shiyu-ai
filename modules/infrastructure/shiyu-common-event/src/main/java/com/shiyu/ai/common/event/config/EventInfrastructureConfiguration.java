@@ -23,17 +23,20 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * 定义 事件 Infrastructure 基础设施或应用能力的配置项及装配规则。
+ * 事件基础设施装配：按 {@code shiyu.infrastructure.event.provider} 三选一装配唯一的
+ * {@code @Primary} 领域事件发布器（in-process 为默认、postgres-outbox、kafka），
+ * 并提供 Kafka producer 与消费去重器等配套 bean。
  */
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(EventInfrastructureProperties.class)
 public class EventInfrastructureConfiguration {
 
     /**
-     * 执行 事件 Infrastructure 相关业务数据，并返回处理结果。
+     * 启动期校验事件配置并留存规范化后的 provider：非法 provider 或 relay 参数在此
+     * 直接失败，而不是拖到首次发布事件时才暴露。
      *
-     * @param properties 用于完成本次业务处理的 properties 参数。
-     * @return 返回 事件 Infrastructure 相关操作生成的结果数据。
+     * @param properties 事件基础设施配置，校验对象
+     * @return 仅承载已校验、已规范化 provider 名的标记 bean
      */
     @Bean
     public EventProviderValidator eventProviderValidator(EventInfrastructureProperties properties) {
@@ -83,11 +86,11 @@ public class EventInfrastructureConfiguration {
    }
 
     /**
-     * 执行 事件 Infrastructure 相关业务操作，并维护必要的状态和协作关系。
+     * provider=kafka 时创建 producer 工厂：字符串 key/value 序列化，acks=all、开启幂等、
+     * 无限重试、单连接最多 5 个在途请求，保证 relay 投递不丢不重排到不可接受程度。
      *
-     * @param event 本次流程携带的事件或业务数据。
-     * @param provider 用于完成本次业务处理的 provider 参数。
-     * @param kafka 用于完成本次业务处理的 kafka 参数。
+     * @param properties 事件配置，提供 bootstrap-servers
+     * @return Kafka producer 工厂，供 {@link #eventKafkaTemplate} 使用
      */
     @Bean
     @ConditionalOnProperty(
@@ -108,11 +111,11 @@ public class EventInfrastructureConfiguration {
    }
 
     /**
-     * 执行 事件 Infrastructure 相关业务操作，并维护必要的状态和协作关系。
+     * provider=kafka 时用 producer 工厂创建发送模板，relay 以它把信封 JSON 发到
+     * 主主题或死信主题（key 为 tenant_id）。
      *
-     * @param event 本次流程携带的事件或业务数据。
-     * @param provider 用于完成本次业务处理的 provider 参数。
-     * @param kafka 用于完成本次业务处理的 kafka 参数。
+     * @param factory 上面装配的 producer 工厂
+     * @return Kafka 发送模板
      */
     @Bean
     @ConditionalOnProperty(
@@ -147,11 +150,11 @@ public class EventInfrastructureConfiguration {
    }
 
     /**
-     * 执行 事件 Infrastructure 相关业务操作，并维护必要的状态和协作关系。
+     * provider=kafka 时装配消费去重器：Kafka 至少一次投递下，消费者以 eventId 落
+     * inbox 表判重，保证同一事件只处理一次。
      *
-     * @param event 本次流程携带的事件或业务数据。
-     * @param provider 用于完成本次业务处理的 provider 参数。
-     * @param kafka 用于完成本次业务处理的 kafka 参数。
+     * @param jdbc inbox 表的读写通道
+     * @return 事件消费去重器
      */
     @Bean
     @ConditionalOnProperty(
@@ -163,7 +166,8 @@ public class EventInfrastructureConfiguration {
     }
 
     /**
-     * 封装 事件 Provider 相关的不可变数据及其字段约束。
+     * 启动校验通过的标记：{@code provider} 为规范化后的取值，bean 存在即说明
+     * 事件配置已在启动期校验过。
      */
     public record EventProviderValidator(String provider) {}
 }

@@ -21,7 +21,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 验证 Import Preview Store 相关功能、边界条件、异常路径和协作行为。
+ * 验证导入预览存储：会话/角色预览绑定租户与载荷且单次使用、空白 token 被拒、过期预览清理。
  */
 class ImportPreviewStoreTest {
 

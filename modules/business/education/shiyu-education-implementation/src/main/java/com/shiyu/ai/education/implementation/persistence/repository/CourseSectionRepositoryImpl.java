@@ -13,7 +13,9 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 负责 课程 Section 的持久化查询、保存和删除，并维护数据访问边界。
+ * 课程小节的仓储实现，读写 edu_course_section 并转换为 CourseSectionBO。
+ * 按 tenant_id + chapter_id IN (chapterIds) 批量取多个章下的小节并按 order_no 升序；
+ * deleteByChapterIds 供删除课程时级联清理其小节（逻辑删除），章节集合为空时不发查询。
  */
 @Component
 public class CourseSectionRepositoryImpl
@@ -21,7 +23,7 @@ public class CourseSectionRepositoryImpl
                 .CourseSectionRepository {
 
     /**
-     * 课程小节映射器，表示当前对象中的对应属性。
+     * edu_course_section 表的数据访问 Mapper。
      */
     @Resource private CourseSectionMapper courseSectionMapper;
 
@@ -33,5 +35,15 @@ public class CourseSectionRepositoryImpl
                                 .in("chapter_id", chapterIds)
                                 .orderBy("order_no", true)),
                 CourseSectionBO.class);
+    }
+
+    public void deleteByChapterIds(TenantId tenantId, List<Long> chapterIds) {
+        if (chapterIds == null || chapterIds.isEmpty()) {
+            return;
+        }
+        courseSectionMapper.deleteByQuery(
+                QueryWrapper.create()
+                        .eq("tenant_id", tenantId.value())
+                        .in("chapter_id", chapterIds));
     }
 }

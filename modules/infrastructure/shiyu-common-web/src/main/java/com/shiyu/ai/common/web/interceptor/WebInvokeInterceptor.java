@@ -23,27 +23,21 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * 校验或约束 Web Invoke 相关的请求、状态和访问规则。
+ * Web 请求日志拦截器：入口生成/透传 {@code traceId} 并写入 MDC、记录请求开始与
+ * 脱敏后的参数，出口按状态码分级记录耗时与结果，最后清理 MDC 与用户全局上下文。
+ * 不做鉴权、不拦截请求。
  */
 public class WebInvokeInterceptor implements HandlerInterceptor {
 
-    /**
-     * 标识，表示当前对象中的对应属性。
-     */
+    /** 请求属性名：上游鉴权环节写入的当前用户标识，供本拦截器打日志时读取。 */
     public static final String ACTOR_USER_ID = "shiyu.actor.userId";
-    /**
-     * 标识，表示当前对象中的对应属性。
-     */
+    /** 请求属性名：上游鉴权环节写入的当前租户标识，供本拦截器打日志时读取。 */
     public static final String ACTOR_TENANT_ID = "shiyu.actor.tenantId";
 
-    /**
-     * 标识，表示当前对象中的对应属性。
-     */
+    /** 链路追踪标识的请求头名，同时也是 MDC 中的键名。 */
     private static final String TRACE_ID = "traceId";
     private static final String START_NANOS = WebInvokeInterceptor.class.getName() + ".startNanos";
-    /**
-     * MAX_LOG_VALUE_LENGTH 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 单条参数日志的最大长度，超出部分截断并标注 {@code ...(truncated)}。 */
     private static final int MAX_LOG_VALUE_LENGTH = 2048;
     private static final String[] SENSITIVE_FIELDS = {
         "token",
@@ -69,12 +63,15 @@ public class WebInvokeInterceptor implements HandlerInterceptor {
                             + "(\\\"(?:\\\\.|[^\\\"\\\\])*\\\"|'(?:\\\\.|[^'\\\\])*'|[^,}&\\s]+)");
 
     /**
-     * 执行 Web Invoke 相关业务数据，并返回处理结果。
+     * 请求入口：优先透传请求头中的 {@code traceId}，缺失时生成无连字符 UUID，
+     * 写入 MDC 并记录起始时间；随后记录请求方法、URI、用户/租户标识，以及脱敏后的
+     * 参数（JSON 请求只读 {@link RepeatedlyRequestWrapper} 的可重复读请求体，
+     * 其他请求读参数 Map；敏感字段值掩码、超长截断）。
      *
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @param response 用于完成本次业务处理的 response 参数。
-     * @param handler 用于完成本次业务处理的 handler 参数。
-     * @return 返回本次条件判断是否成立。
+     * @param request 当前请求
+     * @param response 当前响应，未使用
+     * @param handler 目标处理器，未使用
+     * @return 恒为 {@code true}，不拦截请求
      */
     @Override
     public boolean preHandle(
@@ -116,12 +113,12 @@ public class WebInvokeInterceptor implements HandlerInterceptor {
     }
 
     /**
-     * 执行 Web Invoke 相关业务操作，并维护必要的状态和协作关系。
+     * 空实现：请求完成日志统一在 {@link #afterCompletion} 输出，此处不做处理。
      *
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @param response 用于完成本次业务处理的 response 参数。
-     * @param handler 用于完成本次业务处理的 handler 参数。
-     * @param modelAndView 用于完成本次业务处理的 modelAndView 参数。
+     * @param request 当前请求
+     * @param response 当前响应
+     * @param handler 目标处理器
+     * @param modelAndView 处理器返回的模型视图（REST 接口通常为 {@code null}）
      */
     @Override
     public void postHandle(
@@ -133,12 +130,14 @@ public class WebInvokeInterceptor implements HandlerInterceptor {
     }
 
     /**
-     * 执行 Web Invoke 相关业务操作，并维护必要的状态和协作关系。
+     * 请求出口：按入口记录的起始时间算耗时并记录方法、URI、状态码与用户/租户标识；
+     * 有异常或状态码 ≥500 记 error、≥400 记 warn、其余记 info。无论成败，
+     * {@code finally} 中移除 MDC 的 {@code traceId} 并清理用户全局上下文。
      *
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @param response 用于完成本次业务处理的 response 参数。
-     * @param handler 用于完成本次业务处理的 handler 参数。
-     * @param ex 用于完成本次业务处理的 ex 参数。
+     * @param request 当前请求
+     * @param response 当前响应，取其状态码
+     * @param handler 目标处理器，未使用
+     * @param ex 处理过程中抛出的异常；正常完成时为 {@code null}
      */
     @Override
     public void afterCompletion(
@@ -179,10 +178,11 @@ public class WebInvokeInterceptor implements HandlerInterceptor {
     }
 
     /**
-     * 判断本次请求的数据类型是否为json
+     * 判断请求 {@code Content-Type} 是否以 {@code application/json} 开头（忽略大小写，
+     * 允许带 charset 等后缀）。
      *
-     * @param request request
-     * @return boolean
+     * @param request 当前请求
+     * @return 是 JSON 请求时为 {@code true}
      */
     private boolean isJsonRequest(HttpServletRequest request) {
         String contentType = request.getContentType();

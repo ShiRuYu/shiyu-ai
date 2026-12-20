@@ -13,13 +13,21 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 负责 用量 Record 的持久化查询、保存和删除，并维护数据访问边界。
+ * 用量记录的 MyBatis 映射器，固定走 agent 数据源。
+ *
+ * <p>普通方法都带 tenant_id 条件做租户隔离；带 AllTenants 后缀及
+ * selectAll* 方法不带租户条件，只供全平台跨租户统计使用，不得用于租户侧查询。
+ * 聚合窗口以 create_time 为准，token/费用明细不在 SQL 中汇总，
+ * 由仓储层解析 extInfo 后在内存中聚合。
  */
 @Mapper
 @UseDataSource("agent")
 public interface UsageRecordMapper extends BaseMapperFlex<UsageRecordDO> {
 
-    /** RECORD_COLUMNS 字段，保存columns。 */
+    /**
+     * 明细查询的列清单（驼峰别名对齐 DO 字段）；不含 source/correlation/cost/
+     * occurredAt，聚合所需的 token 与费用从 extInfo 解析。
+     */
     String RECORD_COLUMNS =
             "id, usage_type AS usageType, latency_ms AS latencyMs, "
                     + "user_id AS userId, session_id AS sessionId, ext_info AS extInfo, "
@@ -161,16 +169,15 @@ public interface UsageRecordMapper extends BaseMapperFlex<UsageRecordDO> {
             @Param("start") LocalDateTime start, @Param("tenantId") long tenantId);
 
     /**
-     * 查询 用量 Record 相关业务操作，并维护必要的状态和协作关系。
+     * 查询指定租户自 {@code start}（含）起的 LLM 用量记录，供当日配额 token 汇总。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param usageType 用于完成本次业务处理的 usageType 参数。
-     * @param latencyMs 用于完成本次业务处理的 latencyMs 参数。
-     * @param userId 当前操作涉及的用户标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param sessionId 用于定位session的标识。
-     * @param extInfo 用于完成本次业务处理的 extInfo 参数。
-     * @param start 用于完成本次业务处理的 start 参数。
+     * <p>不设结束时间上界，调用方传入当日零点即统计今日至今；结果不含
+     * input/output token 列，token 数由调用方从 extInfo 的 totalTokens 读取，
+     * 缺失该字段的记录按 0 计。
+     *
+     * @param tenantId 目标租户标识
+     * @param start 起始时间（含），通常为当日零点
+     * @return 该租户起始时间之后的 LLM 用量记录，无记录时为空集合
      */
     @Select(
             "SELECT r.id, r.usage_type AS usageType, r.latency_ms AS latencyMs, r.user_id AS"

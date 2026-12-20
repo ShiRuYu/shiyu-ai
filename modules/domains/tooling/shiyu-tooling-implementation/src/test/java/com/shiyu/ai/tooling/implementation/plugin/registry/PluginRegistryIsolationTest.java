@@ -11,7 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * 验证 插件 Registry Isolation 相关功能、边界条件、异常路径和协作行为。
+ * 验证生产模式插件注册表拒绝 in-process 安装。
  */
 class PluginRegistryIsolationTest {
     @Test

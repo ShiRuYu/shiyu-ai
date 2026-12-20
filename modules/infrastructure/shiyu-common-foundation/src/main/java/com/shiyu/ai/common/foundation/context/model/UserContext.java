@@ -11,65 +11,42 @@ import java.io.Serializable;
 import java.util.HashMap;
 
 /**
- * 实现 用户 相关的业务处理、协作逻辑或基础设施能力。
+ * 一次登录会话的用户上下文：身份、Token 有效期、登录环境与当前租户/角色。
+ *
+ * <p>{@code homeTenantId} 是身份归属租户，{@code currentTenantId} 是当前操作租户，
+ * 业务数据严格按后者过滤；两者在父租户超管切换子租户时不一致。
  */
 @Data
 @NoArgsConstructor
 @SuppressWarnings("serial")
 public class UserContext implements Serializable {
 
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本号。 */
     @Serial private static final long serialVersionUID = 1L;
 
-    /**
-     * 用户标识，表示当前对象中的对应属性。
-     */
+    /** 用户 ID。 */
     private Long userId;
-    /**
-     * 令牌，表示当前对象中的对应属性。
-     */
+    /** 登录令牌。 */
     private String token;
-    /**
-     * 用户类型，表示当前对象中的对应属性。
-     */
+    /** 用户类型。 */
     private UserTypeEnum userType;
-    /**
-     * loginTime 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 登录时间戳。 */
     private Long loginTime;
-    /**
-     * expireTime 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 令牌过期时间戳。 */
     private Long expireTime;
-    /**
-     * ipaddr 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 登录 IP 地址。 */
     private String ipaddr;
-    /**
-     * loginLocation 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 登录地点。 */
     private String loginLocation;
-    /**
-     * browser 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 登录浏览器。 */
     private String browser;
-    /**
-     * os 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 登录设备/操作系统类型。 */
     private DeviceTypeEnum os;
-    /**
-     * username 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 用户名。 */
     private String username;
-    /**
-     * nickName 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 用户昵称。 */
     private String nickName;
-    /**
-     * avatar 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 头像地址。 */
     private String avatar;
     private java.util.Map<String, Object> extInfo = new HashMap<>();
 
@@ -82,15 +59,13 @@ public class UserContext implements Serializable {
     /** 当前租户下生效的角色。 */
     private Long currentRoleId;
 
-    /**
-     * currentRoleCode 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 当前操作租户下生效的角色编码。 */
     private String currentRoleCode;
 
     /**
-     * 校验或判断 用户 相关业务数据，并返回处理结果。
+     * 当前角色是否为超级管理员。
      *
-     * @return 返回本次条件判断是否成立。
+     * @return currentRoleCode 为 tenant_super 或 super 时为 true
      */
     public boolean isSuperAdmin() {
         return "tenant_super".equals(currentRoleCode) || "super".equals(currentRoleCode);
@@ -103,9 +78,9 @@ public class UserContext implements Serializable {
     private Long switchFromTenantId;
 
     /**
-     * 校验或判断 用户 相关业务数据，并返回处理结果。
+     * 是否处于父租户超级管理员切换到子租户的操作模式。
      *
-     * @return 返回本次条件判断是否成立。
+     * @return switchMode 为 PARENT_SUPER_ADMIN 时为 true
      */
     public boolean isParentSuperAdminSwitch() {
         return "PARENT_SUPER_ADMIN".equals(switchMode);

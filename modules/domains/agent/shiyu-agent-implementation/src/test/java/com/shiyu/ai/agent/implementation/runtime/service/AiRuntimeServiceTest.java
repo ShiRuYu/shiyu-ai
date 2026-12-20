@@ -29,7 +29,7 @@ import java.time.Instant;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * 验证 AI Runtime Service 相关功能、边界条件、异常路径和协作行为。
+ * 验证 AiRuntimeService 发布校验（租户归属、图结构、预算与评估门禁）、运行准入与已发布指针一致性、事件并发追加与生成链接。
  */
 class AiRuntimeServiceTest {
     @Test

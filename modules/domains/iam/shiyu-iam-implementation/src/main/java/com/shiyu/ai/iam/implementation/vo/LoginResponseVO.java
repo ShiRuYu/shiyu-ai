@@ -9,21 +9,22 @@ import java.io.Serializable;
 import java.util.List;
 
 /**
- * 封装 Login Response 操作向调用方返回的传输数据。
+ * 登录成功返回：访问令牌及有效期、用户基本信息、当前/归属租户与可切换租户列表，
+ * 前端据此建立会话并渲染租户切换入口。
  */
 @Data
 @SuppressWarnings("serial")
 public class LoginResponseVO implements Serializable {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /** 用户 ID */
     private Long id;
 
-    /** 密码 */
+    /** 密码哈希占位，@JsonIgnore 保证不序列化下发 */
     @JsonIgnore private String password;
 
     /** 真实姓名 */
@@ -51,12 +52,12 @@ public class LoginResponseVO implements Serializable {
     private Long currentTenantId;
 
     /**
-     * homeTenantId 属性，保存当前对象中的业务数据或协作依赖。
+     * 归属（主）租户 ID，与当前租户不同表示正以切换身份进入其他租户。
      */
     private Long homeTenantId;
 
     /**
-     * switchMode 属性，保存当前对象中的业务数据或协作依赖。
+     * 租户切换模式：NORMAL 普通进入，PARENT_SUPER_ADMIN 父级超管委派进入子租户。
      */
     private String switchMode;
 

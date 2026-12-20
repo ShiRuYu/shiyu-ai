@@ -14,14 +14,16 @@ import lombok.EqualsAndHashCode;
 import java.io.Serial;
 
 /**
- * 表示 Dict 领域对象的业务状态和属性。
+ * 字典项领域对象：以 {@code tenantId} 归属租户，{@code dictType} 分组，
+ * {@code dictLabel}/{@code dictValue} 为展示文本与存储值，{@code dictSort} 决定同组内排序，
+ * {@code cssClass}/{@code listClass}/{@code isDefault} 控制前端样式与默认项，{@code status} 控制启停。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class DictBO extends BaseEntity {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号，固定为 1L。
      */
     @Serial private static final long serialVersionUID = 1L;
 

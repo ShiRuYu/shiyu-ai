@@ -40,7 +40,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 验证 用量 Record Repository Impl 相关功能、边界条件、异常路径和协作行为。
+ * 验证用量仓储：平台概览跨租户、LLM 记录聚合不依赖数据库 JSON 函数、未知成本单列计数、旧记录定价元数据处理、租户内插入与重复插入幂等、无效参数归一化。
  */
 class UsageRecordRepositoryImplTest {
 

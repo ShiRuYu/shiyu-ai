@@ -7,14 +7,15 @@ import org.jsoup.nodes.Document;
 import org.springframework.stereotype.Component;
 
 /**
- * 解析或编解码 Html 文档 相关的外部内容和领域数据。
+ * HTML 文档解析器（格式标识 {@code html}）：用 Jsoup 解析标记，取 {@code <title>} 为标题、
+ * 正文纯文本（去标签）为内容，不产出元数据。
  */
 @Component
 public class HtmlDocumentParser implements DocumentParser {
     /**
-     * 查询 Html 文档 相关业务数据，并返回处理结果。
+     * 返回本解析器注册的格式标识。
      *
-     * @return 返回 Html 文档 相关操作生成的结果数据。
+     * @return 固定为 {@code "html"}
      */
     @Override
     public String getSupportedFormat() {
@@ -22,10 +23,11 @@ public class HtmlDocumentParser implements DocumentParser {
     }
 
     /**
-     * 执行 Html 文档 相关业务数据，并返回处理结果。
+     * 用 Jsoup 解析 HTML：标题取文档 {@code <title>}，正文取去标签后的纯文本，元数据为空串；
+     * {@code content} 为 {@code null} 时按空串解析，得到空标题与空正文。
      *
-     * @param content 用于完成本次业务处理的 content 参数。
-     * @return 返回 Html 文档 相关操作生成的结果数据。
+     * @param content HTML 原始文本，可为 {@code null}
+     * @return 标题、正文纯文本与空元数据组成的解析结果
      */
     @Override
     public ParseResult parse(String content) {

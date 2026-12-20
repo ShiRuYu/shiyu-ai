@@ -9,14 +9,14 @@ import java.util.concurrent.Callable;
 import java.util.function.Supplier;
 
 /**
- * 实现 Otel Task Decorator 相关的业务处理、协作逻辑或基础设施能力。
+ * OpenTelemetry 任务装饰器：装饰时在提交线程捕获当前链路上下文，任务在工作线程
+ * 执行时恢复该上下文并新建一个子 Span（{@code async-task}/{@code async-callable}/
+ * {@code async-supplier}），任务结束即结束 Span，异常原样向外抛。
  */
 @SuppressWarnings("try")
 public class OtelTaskDecorator implements com.shiyu.ai.common.thread.api.TaskDecorator {
 
-    /**
-     * tracer 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 创建子 Span 用的 Tracer。 */
     private final Tracer tracer;
 
     /**
@@ -29,10 +29,11 @@ public class OtelTaskDecorator implements com.shiyu.ai.common.thread.api.TaskDec
     }
 
     /**
-     * 执行 Otel Task Decorator 相关业务数据，并返回处理结果。
+     * 在当前（提交）线程捕获链路上下文，包装出执行时恢复上下文并开
+     * {@code async-task} 子 Span 的任务。
      *
-     * @param runnable 用于完成本次业务处理的 runnable 参数。
-     * @return 返回 Otel Task Decorator 相关操作生成的结果数据。
+     * @param runnable 原始任务
+     * @return 带链路透传的任务
      */
     @Override
     public Runnable decorate(Runnable runnable) {
@@ -55,10 +56,11 @@ public class OtelTaskDecorator implements com.shiyu.ai.common.thread.api.TaskDec
     }
 
     /**
-     * 执行 Otel Task Decorator 相关业务数据，并返回处理结果。
+     * 在当前（提交）线程捕获链路上下文，包装出执行时恢复上下文并开
+     * {@code async-callable} 子 Span 的任务。
      *
-     * @param callable 用于完成本次业务处理的 callable 参数。
-     * @return 返回 Otel Task Decorator 相关操作生成的结果数据。
+     * @param callable 原始任务
+     * @return 带链路透传的任务，返回值与异常原样传递
      */
     @Override
     public <V> Callable<V> decorate(Callable<V> callable) {
@@ -81,10 +83,11 @@ public class OtelTaskDecorator implements com.shiyu.ai.common.thread.api.TaskDec
     }
 
     /**
-     * 执行 Otel Task Decorator 相关业务数据，并返回处理结果。
+     * 在当前（提交）线程捕获链路上下文，包装出执行时恢复上下文并开
+     * {@code async-supplier} 子 Span 的任务。
      *
-     * @param supplier 用于完成本次业务处理的 supplier 参数。
-     * @return 返回 Otel Task Decorator 相关操作生成的结果数据。
+     * @param supplier 原始任务
+     * @return 带链路透传的任务，返回值原样传递
      */
     @Override
     public <T> Supplier<T> decorate(Supplier<T> supplier) {

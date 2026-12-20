@@ -9,17 +9,18 @@ import java.util.HexFormat;
 import java.util.Optional;
 
 /**
- * 负责 Idempotency 的持久化查询、保存和删除，并维护数据访问边界。
+ * 幂等键仓储端口：以租户 + 用户 + 操作 + 幂等键四元组唯一占用一个资源 id，
+ * 并可保存请求指纹以识别同键不同内容的重试；占用靠唯一约束竞争，释放须资源 id 仍匹配。
  */
 public interface IdempotencyRepository {
     /**
-     * 查询 Idempotency 相关业务数据，并返回处理结果。
+     * 按四元组查询幂等键已占用的资源 id。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param operation 用于完成本次业务处理的 operation 参数。
-     * @param key 用于定位或筛选目标业务对象的业务值。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param tenantId 幂等记录所属租户
+     * @param ownerUserId 发起请求的用户 id
+     * @param operation 区分请求用途的操作名称
+     * @param key 调用方提供的幂等键
+     * @return 已占用的资源 id；未占用时为空，调用方可尝试 claim
      */
     Optional<String> find(TenantId tenantId, long ownerUserId, String operation, String key);
 

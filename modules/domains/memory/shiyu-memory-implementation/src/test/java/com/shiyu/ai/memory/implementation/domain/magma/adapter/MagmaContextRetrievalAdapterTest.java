@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 import java.util.Map;
 
 /**
- * 验证 Magma Context Retrieval Adapter 相关功能、边界条件、异常路径和协作行为。
+ * 验证 MAGMA 上下文检索适配器：缺 subject 时 fail-closed、subject 转发到记忆查询。
  */
 class MagmaContextRetrievalAdapterTest {
     @Test
@@ -34,6 +34,26 @@ class MagmaContextRetrievalAdapterTest {
                                         5,
                                         Map.of()))
                         .isEmpty());
+        verifyNoInteractions(memory);
+    }
+
+    @Test
+    void blankNamespaceReturnsEmptyWithoutCallingMemory() {
+        MemoryQueryPort memory = mock(MemoryQueryPort.class);
+        MagmaContextRetrievalAdapter adapter = new MagmaContextRetrievalAdapter(memory);
+
+        for (String namespace : new String[] {null, "", "  "}) {
+            assertTrue(
+                    adapter.retrieve(
+                                    new ContextQuery(
+                                            new TenantId(1),
+                                            new UserId(7),
+                                            namespace,
+                                            "progress",
+                                            5,
+                                            Map.of("subjectType", "USER", "subjectId", "7")))
+                            .isEmpty());
+        }
         verifyNoInteractions(memory);
     }
 

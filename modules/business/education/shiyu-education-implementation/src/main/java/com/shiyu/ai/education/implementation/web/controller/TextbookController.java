@@ -19,7 +19,9 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * 处理 教材 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 教材接口（{@code /api/education/textbook}）：教材的增删改查与按学科年级筛选，
+ * 章节在其下维护。读操作要求 {@code edu:textbook:list}，写操作分别要求
+ * {@code create/edit/delete} 权限；数据限于登录租户。
  */
 @Slf4j
 @RestController
@@ -27,15 +29,14 @@ import java.util.List;
 @RequiredArgsConstructor
 public class TextbookController {
 
-    /**
-     * textbookService 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 教材服务。 */
     private final TextbookService textbookService;
 
     /**
-     * 查询 教材 相关业务操作，并维护必要的状态和协作关系。
+     * 按 ID 取教材详情，限当前租户。
      *
-     * @param detail 用于完成本次业务处理的 detail 参数。
+     * @param id 教材 ID
+     * @return 教材信息；不存在时服务层返回空数据
      */
     @SaCheckPermission("edu:textbook:list")
     @GetMapping("/{id}")
@@ -44,10 +45,11 @@ public class TextbookController {
     }
 
     /**
-     * 查询 教材 相关业务数据，并返回处理结果。
+     * 分页列出当前租户的教材。
      *
-     * @param list 用于完成本次业务处理的 list 参数。
-     * @return 返回 教材 相关操作生成的结果数据。
+     * @param pageNum 页码，从 1 开始，默认 1
+     * @param pageSize 每页条数，默认 10
+     * @return 教材分页数据（含总数）
      */
     @SaCheckPermission("edu:textbook:list")
     @GetMapping
@@ -59,9 +61,11 @@ public class TextbookController {
     }
 
     /**
-     * 查询 教材 相关业务操作，并维护必要的状态和协作关系。
+     * 按学科与年级列出教材，两项均必填，不分页。
      *
-     * @param grade 用于完成本次业务处理的 grade 参数。
+     * @param subjectCode 学科编码，如 {@code MATH}
+     * @param grade 年级数值
+     * @return 符合条件的教材列表
      */
     @SaCheckPermission("edu:textbook:list")
     @GetMapping("/subject-grade")
@@ -73,9 +77,10 @@ public class TextbookController {
     }
 
     /**
-     * 执行 教材 相关业务操作，并维护必要的状态和协作关系。
+     * 新建教材，名称、学科、年级与出版社必填，状态为空时默认 1。
      *
-     * @param create 用于完成本次业务处理的 create 参数。
+     * @param request 名称、学科、年级、出版社、作者、版次与 ISBN 等字段
+     * @return 新建的教材（含生成的 ID）
      */
     @PostMapping
     @SaCheckPermission("edu:textbook:create")
@@ -85,9 +90,11 @@ public class TextbookController {
     }
 
     /**
-     * 执行 教材 相关业务操作，并维护必要的状态和协作关系。
+     * 修改教材字段；路径 ID 覆盖请求体 id，教材不存在时抛业务异常。
      *
-     * @param update 用于完成本次业务处理的 update 参数。
+     * @param id 教材 ID
+     * @param request 修改后的教材字段，必填项同新建
+     * @return 无业务数据，成功时仅返回成功状态
      */
     @PutMapping("/{id}")
     @SaCheckPermission("edu:textbook:edit")
@@ -98,9 +105,10 @@ public class TextbookController {
     }
 
     /**
-     * 执行 教材 相关业务操作，并维护必要的状态和协作关系。
+     * 删除教材并级联清理知识点关联，限当前租户；教材不存在或仍有章节/课程引用时拒绝删除。
      *
-     * @param delete 用于完成本次业务处理的 delete 参数。
+     * @param id 教材 ID
+     * @return 无业务数据，成功时仅返回成功状态
      */
     @DeleteMapping("/{id}")
     @SaCheckPermission("edu:textbook:delete")

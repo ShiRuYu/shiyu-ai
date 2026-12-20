@@ -7,64 +7,67 @@ import com.shiyu.ai.kernel.context.ActorContext;
 import java.util.List;
 
 /**
- * 提供 Wrong 题目 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 错题本服务：记录学生答错的题目、其作答与所属知识点，并跟踪后续连续答对次数。
+ * correctTimes 为连续答对次数（上限 2，非累计，答错清零）；状态由其推导：
+ * 达到 2 为 0 已攻克，否则 1 待攻克。新建时连续答对次数未填默认 0、状态默认 1 待攻克。
  */
 public interface WrongQuestionService {
 
     /**
-     * 根据标识获取目标记录。
+     * 按标识读取单条错题记录。
      *
-     * @param actor 调用方上下文。
-     * @param id 目标对象标识。
-     *
-     * @return 处理结果。
+     * @param actor 调用方上下文，其租户决定数据隔离范围
+     * @param id 错题记录标识
+     * @return 错题记录；不存在或不在本租户时为 null
      */
     WrongQuestionResponse getById(ActorContext actor, Long id);
 
     /**
-     * 查询 Wrong 题目 相关业务数据，并返回处理结果。
+     * 列出某学生的全部错题记录，不分页、不限状态。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param studentId 用于定位student的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 调用方上下文，其租户决定数据隔离范围
+     * @param studentId 学生标识
+     * @return 该学生的错题列表，无错题时为空列表
      */
     List<WrongQuestionResponse> listByStudentId(ActorContext actor, Long studentId);
 
     /**
-     * 根据学生和题目标识获取错题记录。
+     * 按学生与题目定位错题记录，用于判断该题是否已在错题本中。
      *
-     * @param actor 调用方上下文。
-     * @param studentId 学生标识。
-     * @param questionId questionId 参数。
-     *
-     * @return 处理结果。
+     * @param actor 调用方上下文，其租户决定数据隔离范围
+     * @param studentId 学生标识
+     * @param questionId 题目标识
+     * @return 错题记录；未收录时为 null
      */
     WrongQuestionResponse getByStudentAndQuestion(
             ActorContext actor, Long studentId, Long questionId);
 
     /**
-     * 创建错题记录。
+     * 新增错题记录，保存学生、题目、知识点与学生作答；
+     * 连续答对次数未填默认 0 并钳制到 0-2，状态按次数推导（2 为已攻克 0，否则待攻克 1），
+     * 请求中的状态不采纳。不做重复收录校验。
      *
-     * @param actor 调用方上下文。
-     * @param wrongQuestion wrongQuestion 参数。
-     *
-     * @return 处理后的错题记录。
+     * @param actor 调用方上下文，其租户决定数据隔离范围
+     * @param wrongQuestion 错题字段，含 studentId、questionId、knowledgeId、studentAnswer、correctTimes、status
+     * @return 落库后的错题记录，含生成的标识
      */
     WrongQuestionResponse create(ActorContext actor, WrongQuestionRequest wrongQuestion);
 
     /**
-     * 更新错题记录。
+     * 按请求中的标识覆盖更新错题字段；连续答对次数未填按 0、并钳制到 0-2，
+     * 状态按次数推导（2 为已攻克 0，否则待攻克 1），请求中的状态不采纳。
+     * 记录不存在时抛业务异常。
      *
-     * @param actor 调用方上下文。
-     * @param wrongQuestion wrongQuestion 参数。
+     * @param actor 调用方上下文，其租户决定数据隔离范围
+     * @param wrongQuestion 错题字段，id 指定待更新记录
      */
     void update(ActorContext actor, WrongQuestionRequest wrongQuestion);
 
     /**
-     * 根据标识删除目标记录。
+     * 按标识删除错题记录，即把该题移出错题本；记录不存在时抛业务异常。
      *
-     * @param actor 调用方上下文。
-     * @param id 目标对象标识。
+     * @param actor 调用方上下文，其租户决定数据隔离范围
+     * @param id 待删除的错题记录标识
      */
     void deleteById(ActorContext actor, Long id);
 }

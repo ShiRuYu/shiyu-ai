@@ -5,32 +5,32 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 /**
- * 封装 认证 Code 操作向调用方返回的传输数据。
+ * 权限码的接口返回视图，含编码、名称、启用状态与审计时间，不暴露租户授予关系。
  */
 @Data
 public class AuthCodeResponse {
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 权限码 ID。
      */
     private Long id;
     /**
-     * 编码，表示当前对象中的对应属性。
+     * 权限编码，如 {@code agent:document:read}。
      */
     private String code;
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 权限码展示名称。
      */
     private String name;
     /**
-     * 状态，表示当前对象中的对应属性。
+     * 启用状态：1 启用，0 停用。
      */
     private Integer status;
     /**
-     * createTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 创建时间。
      */
     private LocalDateTime createTime;
     /**
-     * updateTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 最近更新时间。
      */
     private LocalDateTime updateTime;
 }

@@ -12,7 +12,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * 表示 知识 Audit Log 对应的持久化数据对象及其数据库字段。
+ * knowledge_audit_log 表映射：空间内资源（resource_type/resource_id）的操作审计，action 为动作编码、detail_json 存操作明细；租户与审计字段由 TenantEntity 提供。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -22,29 +22,29 @@ import lombok.EqualsAndHashCode;
 public class KnowledgeAuditLogDO extends TenantEntity {
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 主键标识，自增生成。
      */
     @Id(keyType = KeyType.Auto)
     private Long id;
 
     /**
-     * spaceId 属性，保存当前对象中的业务数据或协作依赖。
+     * 操作发生的知识空间标识。
      */
     private Long spaceId;
     /**
-     * 资源类型，表示当前对象中的对应属性。
+     * 被操作资源类型编码。
      */
     private String resourceType;
     /**
-     * 资源标识，表示当前对象中的对应属性。
+     * 被操作资源标识。
      */
     private Long resourceId;
     /**
-     * action 属性，保存当前对象中的业务数据或协作依赖。
+     * 操作动作编码。
      */
     private String action;
     /**
-     * detailJson 属性，保存当前对象中的业务数据或协作依赖。
+     * 操作明细，JSON 文本。
      */
     private String detailJson;
 }

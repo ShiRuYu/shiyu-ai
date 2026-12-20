@@ -8,14 +8,16 @@ import java.util.Date;
 import java.util.List;
 
 /**
- * 表示 角色 领域对象的业务状态和属性。
+ * 角色领域对象：{@code tenantId} 为归属租户，{@code code} 为鉴权比对的角色编码、{@code name} 为展示名，
+ * {@code status} 控制启停。{@code permissions} 不是权限码而是该角色被授予的菜单 ID 集合
+ * （对应角色-菜单关系），在角色详情查询与保存时填充/消费。
  */
 @Data
 @SuppressWarnings("serial")
 public class RoleBO implements Serializable {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号，固定为 1L。
      */
     @Serial private static final long serialVersionUID = 1L;
 
@@ -23,7 +25,7 @@ public class RoleBO implements Serializable {
     private Long id;
 
     /**
-     * 租户标识，表示当前对象中的对应属性。
+     * 所属租户标识。
      */
     private Long tenantId;
 

@@ -17,11 +17,18 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
- * 提供 章节 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 教材章节树的维护，以及章节与知识点关联的全量替换。
+ * <p>所有方法要求 actor 非空并以其租户标识限定范围；删除章节前必须先删子章节，删除时一并清理知识点关联。
  */
 @Slf4j
 @Service
@@ -30,20 +37,20 @@ import java.util.Objects;
 public class ChapterServiceImpl implements ChapterService {
 
     /**
-     * 章节仓储，表示当前对象中的对应属性。
+     * 章节仓储，按租户与主键、教材、父章节读写章节。
      */
     private final ChapterRepository chapterRepository;
     /**
-     * knowledgeTextbookRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 章节知识点关联仓储，维护章节到知识点的挂载关系。
      */
     private final KnowledgeTextbookRepository knowledgeTextbookRepository;
 
     /**
-     * 查询 章节 相关业务数据，并返回处理结果。
+     * 按主键取单个章节。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 章节 相关操作生成的结果数据。
+     * @param actor 操作主体上下文，不得为空，取其租户标识限定查询范围
+     * @param id 章节主键
+     * @return 章节响应；不存在时为 null
      */
     @Override
     public ChapterResponse getById(ActorContext actor, Long id) {
@@ -52,11 +59,11 @@ public class ChapterServiceImpl implements ChapterService {
     }
 
     /**
-     * 查询 章节 相关业务数据，并返回处理结果。
+     * 列出某教材下的全部章节，不组装树形结构，顺序由仓储决定。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param textbookId 用于定位textbook的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 操作主体上下文，不得为空，取其租户标识限定查询范围
+     * @param textbookId 教材主键
+     * @return 该教材的章节响应列表
      */
     @Override
     public List<ChapterResponse> listByTextbookId(ActorContext actor, Long textbookId) {
@@ -66,11 +73,11 @@ public class ChapterServiceImpl implements ChapterService {
     }
 
     /**
-     * 查询 章节 相关业务数据，并返回处理结果。
+     * 列出某教材的根章节，根的判定由仓储完成。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param textbookId 用于定位textbook的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 操作主体上下文，不得为空，取其租户标识限定查询范围
+     * @param textbookId 教材主键
+     * @return 根章节响应列表
      */
     @Override
     public List<ChapterResponse> listRootChapters(ActorContext actor, Long textbookId) {
@@ -80,11 +87,11 @@ public class ChapterServiceImpl implements ChapterService {
     }
 
     /**
-     * 查询 章节 相关业务数据，并返回处理结果。
+     * 列出某章节的直接子章节。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param parentId 用于定位parent的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 操作主体上下文，不得为空，取其租户标识限定查询范围
+     * @param parentId 父章节主键
+     * @return 直接子章节响应列表
      */
     @Override
     public List<ChapterResponse> listByParentId(ActorContext actor, Long parentId) {
@@ -94,9 +101,83 @@ public class ChapterServiceImpl implements ChapterService {
     }
 
     /**
-     * 执行 章节 相关业务操作，并维护必要的状态和协作关系。
+     * 取某教材的完整章节树：一次取全部章节后按 parentId 在内存中递归组装。
+     * <p>同级按 chapterOrder 升序（为空排最后）、再按主键升序；parentId 为空、为 0 或指向集合外节点的章节作为根节点，不丢弃孤儿节点。
+     * 组装时记录已访问节点，parentId 构成环时不再重复展开；环上无法从根到达的节点补作根节点返回。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 操作主体上下文，不得为空，取其租户标识限定查询范围
+     * @param textbookId 教材主键
+     * @return 根章节响应列表，每个节点的 children 含其全部子孙章节，叶子节点 children 为空列表
+     */
+    @Override
+    public List<ChapterResponse> getChapterTree(ActorContext actor, Long textbookId) {
+        List<ChapterBO> chapters =
+                chapterRepository.selectByTextbookId(requireActor(actor).tenantId(), textbookId);
+        Map<Long, ChapterBO> byId = new HashMap<>();
+        Map<Long, List<ChapterBO>> childrenByParent = new HashMap<>();
+        for (ChapterBO chapter : chapters) {
+            if (chapter.getId() != null) {
+                byId.put(chapter.getId(), chapter);
+            }
+        }
+        List<ChapterBO> roots = new ArrayList<>();
+        for (ChapterBO chapter : chapters) {
+            Long parentId = chapter.getParentId();
+            if (parentId == null || parentId == 0L || !byId.containsKey(parentId)) {
+                roots.add(chapter);
+            } else {
+                childrenByParent.computeIfAbsent(parentId, key -> new ArrayList<>()).add(chapter);
+            }
+        }
+        Comparator<ChapterBO> order =
+                Comparator.comparing(
+                                ChapterBO::getChapterOrder,
+                                Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(
+                                ChapterBO::getId, Comparator.nullsLast(Comparator.naturalOrder()));
+        roots.sort(order);
+        childrenByParent.values().forEach(children -> children.sort(order));
+        Set<Long> visited = new HashSet<>();
+        List<ChapterResponse> tree = new ArrayList<>();
+        for (ChapterBO root : roots) {
+            tree.add(toTreeNode(root, childrenByParent, visited));
+        }
+        // parentId 成环的节点无法从根到达：补作根节点，环内已访问节点不再重复展开。
+        for (ChapterBO chapter : chapters) {
+            if (chapter.getId() == null || !visited.contains(chapter.getId())) {
+                tree.add(toTreeNode(chapter, childrenByParent, visited));
+            }
+        }
+        return tree;
+    }
+
+    private static ChapterResponse toTreeNode(
+            ChapterBO chapter, Map<Long, List<ChapterBO>> childrenByParent, Set<Long> visited) {
+        List<ChapterResponse> children = new ArrayList<>();
+        if (chapter.getId() == null || visited.add(chapter.getId())) {
+            for (ChapterBO child :
+                    childrenByParent.getOrDefault(chapter.getId(), List.of())) {
+                if (child.getId() == null || !visited.contains(child.getId())) {
+                    children.add(toTreeNode(child, childrenByParent, visited));
+                }
+            }
+        }
+        return new ChapterResponse(
+                chapter.getId(),
+                chapter.getTextbookId(),
+                chapter.getParentId(),
+                chapter.getName(),
+                chapter.getChapterOrder(),
+                children);
+    }
+
+    /**
+     * 新建章节并落库，事务内完成。
+     * <p>父章节为空时按 0（根）写入，排序号为空时按 0 写入，状态为空时按 1 写入；不校验教材与父章节是否存在。
+     *
+     * @param actor 操作主体上下文，不得为空，取其租户标识作为章节归属租户
+     * @param request 教材主键、章节名、父章节主键、排序号与状态
+     * @return 落库后的章节响应
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -109,9 +190,12 @@ public class ChapterServiceImpl implements ChapterService {
     }
 
     /**
-     * 执行 章节 相关业务操作，并维护必要的状态和协作关系。
+     * 覆盖更新章节的教材、名称、父章节、排序号与状态，事务内完成。
+     * <p>章节不存在时抛 {@code ServiceException}；父章节、排序号、状态为空时分别重置为 0、0、1，而非保留原值。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 操作主体上下文，不得为空，取其租户标识限定读写范围
+     * @param id 待更新章节主键
+     * @param request 更新后的教材主键、章节名、父章节主键、排序号与状态
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -126,14 +210,19 @@ public class ChapterServiceImpl implements ChapterService {
     }
 
     /**
-     * 执行 章节 相关业务操作，并维护必要的状态和协作关系。
+     * 删除章节并清理其知识点关联，事务内完成。
+     * <p>章节不存在时抛 {@code ServiceException}（章节不存在）；仍有子章节时抛 {@code ServiceException}（请先删除子章节）；先删关联再删章节本身。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 操作主体上下文，不得为空，取其租户标识限定删除范围
+     * @param id 待删除章节主键
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void delete(ActorContext actor, Long id) {
         actor = requireActor(actor);
+        if (chapterRepository.selectById(actor.tenantId(), id) == null) {
+            throw new ServiceException("章节不存在: " + id);
+        }
         if (!chapterRepository.selectByParentId(actor.tenantId(), id).isEmpty()) {
             throw new ServiceException("请先删除子章节");
         }
@@ -142,11 +231,11 @@ public class ChapterServiceImpl implements ChapterService {
     }
 
     /**
-     * 查询 章节 相关业务数据，并返回处理结果。
+     * 列出章节挂载的知识点主键，去掉空值并去重，保持关联查询中的首次出现顺序。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param chapterId 用于定位chapter的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 操作主体上下文，不得为空，取其租户标识限定查询范围
+     * @param chapterId 章节主键
+     * @return 去重后的知识点主键列表
      */
     @Override
     public List<Long> listKnowledgeIds(ActorContext actor, Long chapterId) {
@@ -160,9 +249,13 @@ public class ChapterServiceImpl implements ChapterService {
     }
 
     /**
-     * 执行 章节 相关业务操作，并维护必要的状态和协作关系。
+     * 全量替换章节挂载的知识点，事务内完成。
+     * <p>章节不存在时抛 {@code ServiceException}；先删除全部旧关联，入参为空（null）时只清空不重建。重建时去掉空值并去重、保持入参顺序，
+     * 新关联的教材主键取自章节本身，状态固定为 1。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 操作主体上下文，不得为空，取其租户标识限定读写范围
+     * @param chapterId 章节主键
+     * @param knowledgeIds 替换后的知识点主键集合，可为 null 表示清空
      */
     @Override
     @Transactional(rollbackFor = Exception.class)

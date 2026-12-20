@@ -8,7 +8,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * 封装 角色 Page 操作所需的请求条件和输入数据。
+ * 角色分页查询条件，继承通用分页参数，可按角色名称模糊过滤当前租户的角色。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -16,12 +16,12 @@ import lombok.EqualsAndHashCode;
 public class RolePageRequest extends PageQuery {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号。
      */
     private static final long serialVersionUID = 1L;
 
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 角色名称模糊查询条件，为空不过滤。
      */
     @Schema(description = "角色名称（模糊查询）")
     private String name;

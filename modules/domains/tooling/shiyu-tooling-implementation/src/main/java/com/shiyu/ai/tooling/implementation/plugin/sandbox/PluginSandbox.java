@@ -36,11 +36,11 @@ public class PluginSandbox {
                     });
 
     /**
-     * allowedPackages 属性，保存当前对象中的业务数据或协作依赖。
+     * 沙箱允许插件访问的包前缀白名单。
      */
     private final Set<String> allowedPackages;
     /**
-     * blockedPackages 属性，保存当前对象中的业务数据或协作依赖。
+     * 沙箱禁止插件访问的包前缀黑名单，优先于白名单。
      */
     private final Set<String> blockedPackages;
     /** 插件回调默认最长执行时间。 */
@@ -154,14 +154,17 @@ public class PluginSandbox {
     }
 
     /**
-     * 定义 Sandbox Callable 相关的协作契约和调用边界。
+     * 在沙箱守护线程中执行的插件回调。
+     *
+     * @param <T> 回调返回值类型
      */
     @FunctionalInterface
     public interface SandboxCallable<T> {
         /**
-         * 调用 Sandbox Callable 相关业务数据，并返回处理结果。
+         * 执行插件回调；抛出的异常由 executeInSandbox 按类型透传或包装。
          *
-         * @return 返回 Sandbox Callable 相关操作生成的结果数据。
+         * @return 回调结果
+         * @throws Exception 回调执行失败时抛出
          */
         T call() throws Exception;
     }

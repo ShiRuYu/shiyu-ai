@@ -7,16 +7,19 @@ import org.jsoup.Jsoup;
 import org.jsoup.safety.Safelist;
 
 /**
- * 校验或约束 Xss 相关的请求、状态和访问规则。
+ * {@link Xss} 约束的校验器：用 Jsoup 基础白名单净化后与原文比对，
+ * 净化会改动原文即说明含有白名单外标签或脚本，判定不通过。
  */
 public class XssValidator implements ConstraintValidator<Xss, String> {
 
     /**
-     * 校验或判断 Xss 相关业务数据，并返回处理结果。
+     * 校验字符串是否不含非法标签：{@code null} 或空串直接通过（必填与否由其他约束管），
+     * 其余用 Jsoup {@code Safelist.basic()} 净化后与原文全等才算通过——
+     * 因此连白名单内的标签只要被净化改写（如属性被剥离）也会判不通过。
      *
-     * @param value 用于完成本次业务处理的 value 参数。
-     * @param constraintValidatorContext 用于完成本次业务处理的 constraintValidatorContext 参数。
-     * @return 返回本次条件判断是否成立。
+     * @param value 待校验的字符串
+     * @param constraintValidatorContext 校验上下文，未使用
+     * @return 净化前后一致时为 {@code true}
      */
     @Override
     public boolean isValid(String value, ConstraintValidatorContext constraintValidatorContext) {

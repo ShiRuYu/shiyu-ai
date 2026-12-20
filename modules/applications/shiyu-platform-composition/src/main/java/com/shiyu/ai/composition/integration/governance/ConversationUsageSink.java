@@ -17,28 +17,30 @@ import java.time.Instant;
 import java.util.Map;
 
 /**
- * 接收并处理 会话 用量 相关的业务事件或统计数据。
+ * 把会话生成用量转记到治理层：以显式租户与属主用户构造 ActorContext，将 prompt/completion
+ * token（钳制到 [0, Integer.MAX_VALUE]）、延迟及平台、模型、会话元数据包装为 UsageMeasurement
+ * 事件上报；无租户与属主的重载直接抛异常，禁止无主用量入账。
  */
 @Component
 public class ConversationUsageSink implements GenerationUsageSink {
     /**
-     * 用量，表示当前对象中的对应属性。
+     * 治理层用量记录入口。
      */
     private final UsageGovernance usage;
 
     /**
-     * 执行 会话 用量 相关业务操作，并维护必要的状态和协作关系。
+     * 注入治理层用量记录入口。
      *
-     * @param usage 用于完成本次业务处理的 usage 参数。
+     * @param usage 用量上报契约，completed 时以事件信封形式写入。
      */
     public ConversationUsageSink(UsageGovernance usage) {
         this.usage = usage;
     }
 
     /**
-     * 执行 会话 用量 相关业务操作，并维护必要的状态和协作关系。
+     * 无租户与属主信息时拒绝记账，强制调用方走三参重载。
      *
-     * @param run 用于完成本次业务处理的 run 参数。
+     * @param run 已完成的生成运行，本重载不读取其字段。
      */
     @Override
     public void completed(GenerationRun run) {
@@ -47,11 +49,11 @@ public class ConversationUsageSink implements GenerationUsageSink {
     }
 
     /**
-     * 执行 会话 用量 相关业务操作，并维护必要的状态和协作关系。
+     * 将一次生成的 token 用量与延迟按属主记入治理层，元数据带平台、模型、会话与生成 id。
      *
-     * @param run 用于完成本次业务处理的 run 参数。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
+     * @param run 已完成的生成运行，提供 token 数、延迟与模型信息。
+     * @param tenantId 用量归属租户。
+     * @param ownerUserId 用量归属用户。
      */
     @Override
     public void completed(GenerationRun run, TenantId tenantId, UserId ownerUserId) {

@@ -75,6 +75,15 @@ public class ExamTakingRepositoryImpl implements ExamTakingRepository {
     }
 
     @Override
+    public boolean existsAttemptByExamId(TenantId tenantId, Long examId) {
+        return attempts.selectCountByQuery(
+                        QueryWrapper.create()
+                                .eq("tenant_id", tenantId.value())
+                                .eq("exam_id", examId))
+                > 0;
+    }
+
+    @Override
     public Long insertSection(TenantId tenantId, Long examId, String name,
             int orderNo, BigDecimal scorePerQuestion) {
         ExamSectionDO row = new ExamSectionDO();

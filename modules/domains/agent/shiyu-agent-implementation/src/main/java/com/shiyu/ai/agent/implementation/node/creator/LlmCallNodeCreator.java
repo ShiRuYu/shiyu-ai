@@ -12,28 +12,28 @@ import com.shiyu.ai.model.contract.api.ChatEngine;
 import org.springframework.stereotype.Component;
 
 /**
- * 根据输入配置创建 Llm Call Node 相关的流程节点或业务组件。
+ * LLM 调用节点创建器：把大模型对话引擎注入每个新建节点，节点类型为 LLM_CALL。
  */
 @Component
 public class LlmCallNodeCreator implements NodeCreator {
     /**
-     * chatEngine 属性，保存当前对象中的业务数据或协作依赖。
+     * 注入每个新建节点的大模型对话引擎。
      */
     private final ChatEngine chatEngine;
 
     /**
-     * 执行 Llm Call Node 相关业务操作，并维护必要的状态和协作关系。
+     * 创建 LLM 调用节点创建器。
      *
-     * @param chatEngine 用于完成本次业务处理的 chatEngine 参数。
+     * @param chatEngine 大模型对话引擎，构造注入后传给每个新建节点
      */
     public LlmCallNodeCreator(ChatEngine chatEngine) {
         this.chatEngine = chatEngine;
     }
 
     /**
-     * 查询 Llm Call Node 相关业务数据，并返回处理结果。
+     * 返回本创建器负责的节点类型。
      *
-     * @return 返回 Llm Call Node 相关操作生成的结果数据。
+     * @return LLM_CALL
      */
     @Override
     public NodeType getType() {
@@ -41,10 +41,10 @@ public class LlmCallNodeCreator implements NodeCreator {
     }
 
     /**
-     * 创建或保存 Llm Call Node 相关业务数据，并返回处理结果。
+     * 按配置创建LLM 调用节点实例并注入大模型对话引擎。
      *
-     * @param config 用于完成本次业务处理的 config 参数。
-     * @return 返回 Llm Call Node 相关操作生成的结果数据。
+     * @param config 节点配置，创建前已由工厂转换为本类型配置类
+     * @return LLM 调用节点实例
      */
     @Override
     public BaseNode create(NodeConfig config) {

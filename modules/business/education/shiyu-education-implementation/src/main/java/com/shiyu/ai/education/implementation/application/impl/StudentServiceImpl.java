@@ -1,6 +1,7 @@
 package com.shiyu.ai.education.implementation.application.impl;
 
 import com.shiyu.ai.common.foundation.api.PageData;
+import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.education.implementation.application.StudentService;
 import com.shiyu.ai.education.implementation.domain.model.StudentBO;
@@ -18,7 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 
 /**
- * 提供 学生 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 学生档案的查询、分页、新增、更新与删除，学生以用户主键关联登录账号。
+ * <p>新增时把 actor 的租户标识写入学生记录；更新或删除不存在的学生时抛异常，已有学习数据的学生拒绝删除。所有读写以 actor 的租户标识限定范围。
  */
 @Slf4j
 @Service
@@ -26,16 +28,16 @@ import java.util.List;
 public class StudentServiceImpl implements StudentService {
 
     /**
-     * 学生仓储，表示当前对象中的对应属性。
+     * 学生仓储，按租户与主键、用户主键读写学生并分页。
      */
     private final StudentRepository studentRepository;
 
     /**
-     * 查询 学生 相关业务数据，并返回处理结果。
+     * 按学生主键取单个学生档案。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 学生 相关操作生成的结果数据。
+     * @param actor 操作主体上下文，取其租户标识限定查询范围
+     * @param id 学生主键
+     * @return 学生响应；不存在时为 null
      */
     @Override
     public StudentResponse getById(ActorContext actor, Long id) {
@@ -44,11 +46,11 @@ public class StudentServiceImpl implements StudentService {
     }
 
     /**
-     * 查询 学生 相关业务数据，并返回处理结果。
+     * 按登录用户主键取其学生档案。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param userId 当前操作涉及的用户标识。
-     * @return 返回 学生 相关操作生成的结果数据。
+     * @param actor 操作主体上下文，取其租户标识限定查询范围
+     * @param userId 登录用户主键，不是学生主键
+     * @return 该用户的学生响应；未建档时为 null
      */
     @Override
     public StudentResponse getByUserId(ActorContext actor, Long userId) {
@@ -57,12 +59,12 @@ public class StudentServiceImpl implements StudentService {
     }
 
     /**
-     * 查询 学生 相关业务数据，并返回处理结果。
+     * 分页列出本租户学生。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param pageNum 用于完成本次业务处理的 pageNum 参数。
-     * @param pageSize 每页返回的数据数量。
-     * @return 返回 学生 相关操作生成的结果数据。
+     * @param actor 操作主体上下文，取其租户标识限定查询范围
+     * @param pageNum 页码，原样传给仓储
+     * @param pageSize 每页条数，原样传给仓储
+     * @return 本页学生响应与总条数
      */
     @Override
     public PageData<StudentResponse> page(ActorContext actor, int pageNum, int pageSize) {
@@ -74,9 +76,12 @@ public class StudentServiceImpl implements StudentService {
     }
 
     /**
-     * 执行 学生 相关业务操作，并维护必要的状态和协作关系。
+     * 新建学生档案并落库，事务内完成。
+     * <p>租户标识取自 actor 并写入记录；状态为空时按 1 写入。不校验用户主键与学号是否重复。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 操作主体上下文，取其租户标识作为学生归属租户
+     * @param request 姓名、用户主键、学号、年级、学段、学校、班级与状态
+     * @return 落库后的学生响应
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -96,35 +101,47 @@ public class StudentServiceImpl implements StudentService {
     }
 
     /**
-     * 执行 学生 相关业务操作，并维护必要的状态和协作关系。
+     * 覆盖更新学生档案，事务内完成。
+     * <p>以入参主键定位，学生不存在时抛 {@code ServiceException}（学生不存在）；状态为空时保留原值，其余字段为空会覆盖清空原值。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 操作主体上下文，取其租户标识限定读写范围
+     * @param request 学生主键及更新后的姓名、用户主键、学号、年级、学段、学校、班级与状态
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void update(ActorContext actor, StudentRequest request) {
         StudentBO bo = studentRepository.selectById(actor.tenantId(), request.getId());
-        if (bo != null) {
-            bo.setName(request.getName());
-            bo.setUserId(request.getUserId());
-            bo.setStudentNo(request.getStudentNo());
-            bo.setGrade(request.getGrade());
-            bo.setGradeLevel(request.getGradeLevel());
-            bo.setSchool(request.getSchool());
-            bo.setClassName(request.getClassName());
-            if (request.getStatus() != null) bo.setStatus(request.getStatus());
-            studentRepository.update(actor.tenantId(), bo);
+        if (bo == null) {
+            throw new ServiceException("学生不存在: " + request.getId());
         }
+        bo.setName(request.getName());
+        bo.setUserId(request.getUserId());
+        bo.setStudentNo(request.getStudentNo());
+        bo.setGrade(request.getGrade());
+        bo.setGradeLevel(request.getGradeLevel());
+        bo.setSchool(request.getSchool());
+        bo.setClassName(request.getClassName());
+        if (request.getStatus() != null) bo.setStatus(request.getStatus());
+        studentRepository.update(actor.tenantId(), bo);
     }
 
     /**
-     * 执行 学生 相关业务操作，并维护必要的状态和协作关系。
+     * 按主键删除学生档案，事务内完成。
+     * <p>学生不存在时抛 {@code ServiceException}（学生不存在）；已有能力分、学习记录、复习任务、学习计划、错题、成就或考试作答等
+     * 学习数据时拒绝删除，学习历史不随档案一并清除，应改用停用状态。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 操作主体上下文，取其租户标识限定删除范围
+     * @param id 待删除学生主键
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void deleteById(ActorContext actor, Long id) {
+        if (studentRepository.selectById(actor.tenantId(), id) == null) {
+            throw new ServiceException("学生不存在: " + id);
+        }
+        if (studentRepository.existsReferences(actor.tenantId(), id)) {
+            throw new ServiceException("学生已有学习数据，不能删除");
+        }
         studentRepository.deleteById(actor.tenantId(), id);
     }
 }

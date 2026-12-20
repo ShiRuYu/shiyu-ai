@@ -4,9 +4,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import com.shiyu.ai.education.implementation.application.AbilityService;
-import com.shiyu.ai.education.implementation.application.AnalyticsService;
-import com.shiyu.ai.education.implementation.application.ReviewService;
 import com.shiyu.ai.education.implementation.domain.ReviewScheduler;
 import com.shiyu.ai.education.implementation.domain.enums.ReviewTaskStatus;
 import com.shiyu.ai.education.implementation.domain.model.ReviewTaskBO;
@@ -26,7 +23,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * 验证 Report 复习 智能体 相关功能、边界条件、异常路径和协作行为。
+ * 验证报告智能体生成成功与回退学习报告，复习智能体排程、完成并过滤逾期任务。
  */
 class ReportReviewAgentTest {
     private static final ActorContext ACTOR =
@@ -45,9 +42,7 @@ class ReportReviewAgentTest {
         when(records.selectByStudent(ACTOR.tenantId(), 11L)).thenReturn(List.of(first, second));
         when(chat.chat(any()))
                 .thenReturn(ChatResponse.builder().success(true).content("report").build());
-        ReportAgent agent =
-                new ReportAgent(
-                        chat, mock(AnalyticsService.class), records, mock(AbilityService.class));
+        ReportAgent agent = new ReportAgent(chat, records);
         assertEquals("report", agent.generateOverviewReport(ACTOR, 11L));
 
         when(chat.chat(any()))
@@ -68,7 +63,7 @@ class ReportReviewAgentTest {
                                         11L, 22L, LocalDate.now().minusDays(1), 1),
                                 new ReviewScheduler.ReviewTask(
                                         11L, 22L, LocalDate.now().plusDays(2), 2)));
-        ReviewAgent agent = new ReviewAgent(scheduler, mock(ReviewService.class), tasks);
+        ReviewAgent agent = new ReviewAgent(scheduler, tasks);
         List<ReviewTaskBO> saved = agent.scheduleAfterLearning(ACTOR, 11L, 22L);
         assertEquals(2, saved.size());
         verify(tasks, times(2)).insert(eq(ACTOR.tenantId()), any(ReviewTaskBO.class));

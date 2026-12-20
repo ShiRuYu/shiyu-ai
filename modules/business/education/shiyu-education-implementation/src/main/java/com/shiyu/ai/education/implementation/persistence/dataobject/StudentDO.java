@@ -15,7 +15,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
- * 表示 学生 对应的持久化数据对象及其数据库字段。
+ * {@code edu_student} 行：学生档案。
+ * userId 关联登录账号，studentNo 为学号，grade/gradeLevel/school/className 描述就读信息，
+ * parentId 关联家长，learningStyle 为学习风格标签；租户隔离继承自 TenantEntity。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -25,61 +27,61 @@ import java.time.LocalDateTime;
 public class StudentDO extends TenantEntity {
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 主键（自增），学生档案标识。
      */
     @Id(keyType = KeyType.Auto)
     private Long id;
 
     /**
-     * 用户标识，表示当前对象中的对应属性。
+     * 学生关联的登录账号标识。
      */
     private Long userId;
     /**
-     * studentNo 属性，保存当前对象中的业务数据或协作依赖。
+     * 学号。
      */
     private String studentNo;
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 学生姓名。
      */
     private String name;
     /**
-     * gender 属性，保存当前对象中的业务数据或协作依赖。
+     * 性别（整数编码）。
      */
     private Integer gender;
     /**
-     * birthDate 属性，保存当前对象中的业务数据或协作依赖。
+     * 出生日期。
      */
     private LocalDate birthDate;
     /**
-     * grade 属性，保存当前对象中的业务数据或协作依赖。
+     * 所在年级（数值）。
      */
     private Integer grade;
     /**
-     * gradeLevel 属性，保存当前对象中的业务数据或协作依赖。
+     * 所在学段编码，与学科 gradeLevel 同口径（K0/K1/K2/K3）。
      */
     private String gradeLevel;
     /**
-     * school 属性，保存当前对象中的业务数据或协作依赖。
+     * 就读学校名称。
      */
     private String school;
     /**
-     * className 属性，保存当前对象中的业务数据或协作依赖。
+     * 所在班级名称。
      */
     private String className;
     /**
-     * 父级标识，表示当前对象中的对应属性。
+     * 家长的登录账号标识，可为空（未绑定家长）。
      */
     private Long parentId;
     /**
-     * learningStyle 属性，保存当前对象中的业务数据或协作依赖。
+     * 学习风格标签。
      */
     private String learningStyle;
     /**
-     * 创建时间，表示当前对象中的对应属性。
+     * 学生建档时间。
      */
     private LocalDateTime createdAt;
     /**
-     * 更新时间，表示当前对象中的对应属性。
+     * 学生档案的最近更新时间。
      */
     private LocalDateTime updatedAt;
 }

@@ -8,7 +8,7 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 
 /**
- * 封装 智能体 Version 操作向调用方返回的传输数据。
+ * Agent 版本摘要响应，用于版本列表与复制/新建后的回显，不含图配置。
  */
 @Data
 @Builder
@@ -17,42 +17,42 @@ import java.time.LocalDateTime;
 public class AgentVersionVO {
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 版本主键 ID。
      */
     private Long id;
 
     /**
-     * agentId 属性，保存当前对象中的业务数据或协作依赖。
+     * 所属 Agent 的业务标识。
      */
     private String agentId;
 
     /**
-     * versionNumber 属性，保存当前对象中的业务数据或协作依赖。
+     * 版本号，如 v1.0.0。
      */
     private String versionNumber;
 
     /**
-     * 描述，表示当前对象中的对应属性。
+     * 版本变更说明。
      */
     private String description;
 
     /**
-     * 状态，表示当前对象中的对应属性。
+     * 版本状态码：0 草稿、1 已发布、2 已归档。
      */
     private Integer status;
 
     /**
-     * statusDesc 属性，保存当前对象中的业务数据或协作依赖。
+     * 版本状态的中文描述，与 status 对应。
      */
     private String statusDesc;
 
     /**
-     * createTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 创建时间。
      */
     private LocalDateTime createTime;
 
     /**
-     * updateTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 最近修改时间。
      */
     private LocalDateTime updateTime;
 }

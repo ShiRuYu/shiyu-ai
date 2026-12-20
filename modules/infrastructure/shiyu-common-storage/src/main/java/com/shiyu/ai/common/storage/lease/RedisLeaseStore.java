@@ -10,7 +10,7 @@ import java.time.Duration;
 import java.util.List;
 
 /**
- * 管理 Redis Lease 相关的运行时状态、注册信息或临时数据。
+ * Redis 分布式租约：key 为 {prefix}:lease:{key}、值为 owner、带毫秒过期；获取/续租/释放均用 Lua 脚本保证判定与写入原子。key 或 owner 为空直接失败。
  */
 public final class RedisLeaseStore implements DistributedLeaseStore {
 
@@ -51,19 +51,19 @@ public final class RedisLeaseStore implements DistributedLeaseStore {
                     Long.class);
 
     /**
-     * Redis，表示当前对象中的对应属性。
+     * 字符串 Redis 模板。
      */
     private final StringRedisTemplate redis;
     /**
-     * 配置属性，表示当前对象中的对应属性。
+     * Redis 配置，提供 key 前缀。
      */
     private final RedisInfrastructureProperties properties;
 
     /**
-     * 执行 Redis Lease 相关业务操作，并维护必要的状态和协作关系。
+     * 注入 Redis 模板与配置。
      *
-     * @param redis 用于完成本次业务处理的 redis 参数。
-     * @param properties 用于完成本次业务处理的 properties 参数。
+     * @param redis 字符串 Redis 模板
+     * @param properties Redis 配置（key 前缀）
      */
     public RedisLeaseStore(StringRedisTemplate redis, RedisInfrastructureProperties properties) {
         this.redis = redis;
@@ -71,36 +71,41 @@ public final class RedisLeaseStore implements DistributedLeaseStore {
     }
 
     /**
-     * 执行 Redis Lease 相关业务数据，并返回处理结果。
+     * Lua 原子获取：key 不存在则 psetex 写入；已是本 owner 则 pexpire 续期；他人持有不抢占。
      *
-     * @param key 用于定位或筛选目标业务对象的业务值。
-     * @param owner 用于完成本次业务处理的 owner 参数。
-     * @param ttl 用于完成本次业务处理的 ttl 参数。
-     * @return 返回本次条件判断是否成立。
+     * @param key 租约键
+     * @param owner 持有者标识
+     *
+     * @param ttl 有效期（最少按 1ms）
+     * @return 成功持有/续持返回 true
      */
     @Override
     public boolean tryAcquire(String key, String owner, Duration ttl) {
+        if (ttl == null || ttl.isZero() || ttl.isNegative()) return false;
         return execute(ACQUIRE, key, owner, ttl) == 1L;
     }
 
     /**
-     * 执行 Redis Lease 相关业务数据，并返回处理结果。
+     * Lua 原子续租：仅当前值等于 owner 时 pexpire 延长。
      *
-     * @param key 用于定位或筛选目标业务对象的业务值。
-     * @param owner 用于完成本次业务处理的 owner 参数。
-     * @param ttl 用于完成本次业务处理的 ttl 参数。
-     * @return 返回本次条件判断是否成立。
+     * @param key 租约键
+     * @param owner 持有者标识
+     *
+     * @param ttl 续租时长
+     * @return 续租成功返回 true
      */
     @Override
     public boolean renew(String key, String owner, Duration ttl) {
+        // key 已过期时 Redis 中不存在，脚本 get 不等于 owner，续租自然拒绝，不会复活过期租约。
+        if (ttl == null || ttl.isZero() || ttl.isNegative()) return false;
         return execute(RENEW, key, owner, ttl) == 1L;
     }
 
     /**
-     * 执行 Redis Lease 相关业务操作，并维护必要的状态和协作关系。
+     * Lua 原子释放：仅当前值等于 owner 时删除 key。
      *
-     * @param key 用于定位或筛选目标业务对象的业务值。
-     * @param owner 用于完成本次业务处理的 owner 参数。
+     * @param key 租约键
+     * @param owner 持有者标识
      */
     @Override
     public void release(String key, String owner) {

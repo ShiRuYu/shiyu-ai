@@ -23,7 +23,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * 验证 消息 Controller Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 补充覆盖消息控制器：编辑消息与幂等重试生成、已有幂等键与校验失败分支。
  */
 class MessageControllerCoverageTest {
     private static final Instant NOW = Instant.now();

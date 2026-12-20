@@ -12,7 +12,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * 表示 知识 空间 对应的持久化数据对象及其数据库字段。
+ * knowledge_space 表映射：知识空间，含编码/领域、访问与审核模式、难度量表、嵌入/重排配置、分块策略与 active_index_version 生效索引版本。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -22,13 +22,13 @@ import lombok.EqualsAndHashCode;
 public class KnowledgeSpaceDO extends TenantEntity {
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 主键标识，自增生成。
      */
     @Id(keyType = KeyType.Auto)
     private Long id;
 
     /**
-     * 编码，表示当前对象中的对应属性。
+     * 空间编码，租户内按编码定位。
      */
     private String code;
 
@@ -36,51 +36,51 @@ public class KnowledgeSpaceDO extends TenantEntity {
     private String domainCode;
 
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 空间名称。
      */
     private String name;
     /**
-     * 描述，表示当前对象中的对应属性。
+     * 空间描述。
      */
     private String description;
     /**
-     * accessMode 属性，保存当前对象中的业务数据或协作依赖。
+     * 空间访问模式编码。
      */
     private String accessMode;
     /**
-     * reviewMode 属性，保存当前对象中的业务数据或协作依赖。
+     * 空间审核模式编码。
      */
     private String reviewMode;
     /**
-     * bindingMode 属性，保存当前对象中的业务数据或协作依赖。
+     * 空间绑定模式编码。
      */
     private String bindingMode;
     /**
-     * difficultyScaleId 属性，保存当前对象中的业务数据或协作依赖。
+     * 空间使用的难度量表标识。
      */
     private Long difficultyScaleId;
     /**
-     * 嵌入向量配置档案，表示当前对象中的对应属性。
+     * 嵌入模型配置档案。
      */
     private String embeddingProfile;
     /**
-     * rerankProfile 属性，保存当前对象中的业务数据或协作依赖。
+     * 重排模型配置档案。
      */
     private String rerankProfile;
     /**
-     * chunkStrategy 属性，保存当前对象中的业务数据或协作依赖。
+     * 分块策略编码。
      */
     private String chunkStrategy;
     /**
-     * chunkSize 属性，保存当前对象中的业务数据或协作依赖。
+     * 分块大小。
      */
     private Integer chunkSize;
     /**
-     * chunkOverlap 属性，保存当前对象中的业务数据或协作依赖。
+     * 相邻分块重叠大小。
      */
     private Integer chunkOverlap;
     /**
-     * activeIndexVersion 属性，保存当前对象中的业务数据或协作依赖。
+     * 当前生效索引版本。
      */
     private Long activeIndexVersion;
 }

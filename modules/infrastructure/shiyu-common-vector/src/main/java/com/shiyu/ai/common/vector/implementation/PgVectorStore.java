@@ -21,27 +21,23 @@ import java.util.Objects;
  */
 public final class PgVectorStore implements VectorStore {
 
-    /**
-     * JDBC，表示当前对象中的对应属性。
-     */
+    /** 访问 PostgreSQL 的 JdbcTemplate。 */
     private final JdbcTemplate jdbc;
-    /**
-     * namespace 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 数据隔离命名空间，对应表内 {@code vector_namespace} 列。 */
     private final String namespace;
-    /**
-     * 维度，表示当前对象中的对应属性。
-     */
+    /** 向量维度（1~16000），写入与检索均严格校验。 */
     private final int dimension;
     /** 将 ANN 扫描设置限制在当前事务，避免污染连接池中的后续请求。 */
     private final TransactionTemplate transactions;
 
     /**
-     * 执行 Pg 向量 相关业务操作，并维护必要的状态和协作关系。
+     * 绑定命名空间与维度并初始化表结构：校验 pgvector 扩展存在，建表（不存在时），
+     * 检查该命名空间已有数据维度一致，维度不大于 2000 时建 HNSW 余弦索引；
+     * 初始化在事务内以 advisory lock 串行化，避免并发建表/建索引冲突。
      *
-     * @param jdbc 用于完成本次业务处理的 jdbc 参数。
-     * @param namespace 用于完成本次业务处理的 namespace 参数。
-     * @param dimension 用于完成本次业务处理的 dimension 参数。
+     * @param jdbc PostgreSQL 的 JdbcTemplate，不可为 null 且须带 DataSource。
+     * @param namespace 命名空间，不可为空。
+     * @param dimension 向量维度，须在 1~16000 之间。
      */
     public PgVectorStore(JdbcTemplate jdbc, String namespace, int dimension) {
         this.jdbc = Objects.requireNonNull(jdbc, "JdbcTemplate must not be null");
@@ -63,9 +59,9 @@ public final class PgVectorStore implements VectorStore {
     }
 
     /**
-     * 执行 Pg 向量 相关业务数据，并返回处理结果。
+     * 返回后端类型标识。
      *
-     * @return 返回 Pg 向量 相关操作生成的结果数据。
+     * @return 固定为 {@code pgvector}。
      */
     @Override
     public String type() {
@@ -73,9 +69,9 @@ public final class PgVectorStore implements VectorStore {
     }
 
     /**
-     * 执行 Pg 向量 相关业务操作，并维护必要的状态和协作关系。
+     * 按（命名空间, id）插入或覆盖一条记录，元数据以 jsonb 保存（null 视为空对象），并刷新更新时间。
      *
-     * @param record 用于完成本次业务处理的 record 参数。
+     * @param record 向量记录，不可为 null，向量长度须等于维度。
      */
     @Override
     public void upsert(VectorRecord record) {
@@ -103,11 +99,11 @@ public final class PgVectorStore implements VectorStore {
     }
 
     /**
-     * 查询 Pg 向量 相关业务数据，并返回处理结果。
+     * 以默认请求（minScore=0、不过滤、ANN）检索。
      *
-     * @param queryVector 用于完成本次业务处理的 queryVector 参数。
-     * @param topK 用于完成本次业务处理的 topK 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param queryVector 查询向量，长度须等于维度。
+     * @param topK 最多返回条数；不大于 0 时返回空列表。
+     * @return 按余弦分数降序的记录，分数（0~1）写入元数据 {@code _score}。
      */
     @Override
     public List<VectorRecord> search(float[] queryVector, int topK) {
@@ -115,10 +111,12 @@ public final class PgVectorStore implements VectorStore {
     }
 
     /**
-     * 查询 Pg 向量 相关业务数据，并返回处理结果。
+     * 在本命名空间内按余弦距离检索：元数据条件以 jsonb 等值过滤（null 值匹配缺失或 JSON null），
+     * 分数 {@code (1-余弦距离)/2} 须达到 minScore。ANN 且维度不大于 2000 时走 HNSW 索引并在事务内
+     * 设置 iterative scan，结果不足 topK 时自动以 EXACT 精确补查；维度大于 2000 或 EXACT 时精确扫描排序。
      *
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param request 检索请求，不可为 null。
+     * @return 按分数降序的记录列表，分数写入元数据 {@code _score}。
      */
     @Override
     public List<VectorRecord> search(VectorSearchRequest request) {
@@ -198,9 +196,9 @@ public final class PgVectorStore implements VectorStore {
     }
 
     /**
-     * 删除或移除 Pg 向量 相关业务操作，并维护必要的状态和协作关系。
+     * 删除本命名空间下指定 id 的记录，不存在时无操作。
      *
-     * @param id 用于定位目标业务对象的标识。
+     * @param id 记录 id。
      */
     @Override
     public void delete(String id) {
@@ -211,7 +209,7 @@ public final class PgVectorStore implements VectorStore {
     }
 
     /**
-     * 执行 Pg 向量 相关业务操作，并维护必要的状态和协作关系。
+     * 删除本命名空间的全部记录（不删表与索引，其他命名空间不受影响）。
      */
     @Override
     public void rebuild() {
@@ -219,9 +217,9 @@ public final class PgVectorStore implements VectorStore {
     }
 
     /**
-     * 执行 Pg 向量 相关业务数据，并返回处理结果。
+     * 统计本命名空间的记录数。
      *
-     * @return 返回 Pg 向量 相关操作生成的结果数据。
+     * @return 记录条数（不限维度，与 {@link #count(Map)} 的维度限定不同）。
      */
     @Override
     public int size() {

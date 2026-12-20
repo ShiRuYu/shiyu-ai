@@ -188,8 +188,11 @@ public class AiAppService {
         if (versionId.equals(app.publishedVersionId()))
             throw new IllegalStateException(
                     "published app version must be replaced before archive");
+        apps.findVersion(appId, versionId, tenant(tenantId))
+                .orElseThrow(() -> new IllegalArgumentException("app version not found"));
         apps.archiveVersion(appId, versionId, tenant(tenantId));
-        return apps.findVersion(appId, versionId, tenant(tenantId)).orElseThrow();
+        return apps.findVersion(appId, versionId, tenant(tenantId))
+                .orElseThrow(() -> new IllegalArgumentException("app version not found"));
     }
 
     /**

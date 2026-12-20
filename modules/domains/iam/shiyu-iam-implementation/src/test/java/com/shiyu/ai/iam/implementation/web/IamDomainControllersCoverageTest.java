@@ -24,7 +24,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 验证 Iam Domain Controllers Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖角色、用户、租户与时区控制器的成功失败分支，并验证新建租户时在其作用域下开通知识库。
  */
 class IamDomainControllersCoverageTest {
     private final RoleService roles = mock(RoleService.class);

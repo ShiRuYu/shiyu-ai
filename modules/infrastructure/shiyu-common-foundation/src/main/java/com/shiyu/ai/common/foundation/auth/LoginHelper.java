@@ -1,9 +1,9 @@
 package com.shiyu.ai.common.foundation.auth;
 
-import com.shiyu.ai.common.foundation.context.UserContextHolder;
-
 /**
- * 提供 Login 相关的通用辅助操作，供业务和基础设施复用。
+ * 登录会话抽象：签发/刷新/注销 Token 并从 Token 反查用户，具体认证框架由实现类适配。
+ *
+ * <p>区分用户级操作（影响该用户全部会话）与单 Token 操作（只影响该会话）。
  */
 public abstract class LoginHelper {
 

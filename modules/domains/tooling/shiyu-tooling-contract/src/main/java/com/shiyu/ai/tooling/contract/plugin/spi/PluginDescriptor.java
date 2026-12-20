@@ -3,36 +3,38 @@ package com.shiyu.ai.tooling.contract.plugin.spi;
 import java.util.Map;
 
 /**
- * 实现 插件 Descriptor 相关的业务处理、协作逻辑或基础设施能力。
+ * 插件清单的运行时描述：id、名称、版本、描述、作者、入口类与配置来自清单，
+ * publisherKey 为签名校验通过的发布者公钥。loadedAt 为构造时刻，state 初始为
+ * INSTALLED 且只能按 {@link PluginState} 的迁移表变更。
  */
 public class PluginDescriptor {
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 插件唯一标识，取自插件清单。
      */
     private final String id;
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 插件名称，取自插件清单。
      */
     private final String name;
     /**
-     * 版本，表示当前对象中的对应属性。
+     * 插件版本号，取自插件清单。
      */
     private final String version;
     /**
-     * 描述，表示当前对象中的对应属性。
+     * 插件描述，取自插件清单，可空。
      */
     private final String description;
     /**
-     * author 属性，保存当前对象中的业务数据或协作依赖。
+     * 插件作者，取自插件清单，可空。
      */
     private final String author;
     /**
-     * entryClass 属性，保存当前对象中的业务数据或协作依赖。
+     * 插件入口类全限定名，加载时反射实例化。
      */
     private final String entryClass;
     /**
-     * 配置，表示当前对象中的对应属性。
+     * 插件配置键值，来自清单/安装参数，插件自行解释。
      */
     private final Map<String, Object> config;
     /**
@@ -40,11 +42,11 @@ public class PluginDescriptor {
      */
     private final String publisherKey;
     /**
-     * loadedAt 属性，保存当前对象中的业务数据或协作依赖。
+     * 描述符构造（插件加载）时刻，epoch 毫秒。
      */
     private final long loadedAt;
     /**
-     * 状态，表示当前对象中的对应属性。
+     * 插件当前生命周期状态，启停迁移经守卫校验。
      */
     private volatile PluginState state;
 
@@ -93,15 +95,16 @@ public class PluginDescriptor {
     }
 
     /**
-     * 执行 插件 Descriptor 相关业务操作，并维护必要的状态和协作关系。
+     * 以清单字段构造未验证来源的描述符（publisherKey 为 null）；loadedAt 取当前时间，
+     * 初始状态为 INSTALLED。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param name 用于定位或筛选目标业务对象的业务值。
-     * @param version 用于完成本次业务处理的 version 参数。
-     * @param description 用于完成本次业务处理的 description 参数。
-     * @param author 用于完成本次业务处理的 author 参数。
-     * @param entryClass 用于完成本次业务处理的 entryClass 参数。
-     * @param config 用于完成本次业务处理的 config 参数。
+     * @param id 插件唯一标识，注册表以此为键
+     * @param name 插件展示名称
+     * @param version 插件版本号
+     * @param description 插件描述
+     * @param author 插件作者
+     * @param entryClass 清单 entry-class 指定的入口类全限定名
+     * @param config 插件配置，启动时经 PluginContext 传给插件
      */
     public PluginDescriptor(
             String id,
@@ -115,16 +118,17 @@ public class PluginDescriptor {
     }
 
     /**
-     * 执行 插件 Descriptor 相关业务操作，并维护必要的状态和协作关系。
+     * 以清单字段与已验证的发布者公钥构造描述符；loadedAt 取当前时间，
+     * 初始状态为 INSTALLED。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param name 用于定位或筛选目标业务对象的业务值。
-     * @param version 用于完成本次业务处理的 version 参数。
-     * @param description 用于完成本次业务处理的 description 参数。
-     * @param author 用于完成本次业务处理的 author 参数。
-     * @param entryClass 用于完成本次业务处理的 entryClass 参数。
-     * @param config 用于完成本次业务处理的 config 参数。
-     * @param publisherKey 已验证的发布者公钥（Base64），为空表示未验证来源。
+     * @param id 插件唯一标识，注册表以此为键
+     * @param name 插件展示名称
+     * @param version 插件版本号
+     * @param description 插件描述
+     * @param author 插件作者
+     * @param entryClass 清单 entry-class 指定的入口类全限定名
+     * @param config 插件配置，启动时经 PluginContext 传给插件
+     * @param publisherKey 已验证的发布者公钥（Base64），为空表示未验证来源
      */
     public PluginDescriptor(
             String id,
@@ -149,72 +153,72 @@ public class PluginDescriptor {
 
     // Getters
     /**
-     * 查询 插件 Descriptor 相关业务数据，并返回处理结果。
+     * 插件唯一标识。
      *
-     * @return 返回 插件 Descriptor 相关操作生成的结果数据。
+     * @return 插件 id
      */
     public String getId() {
         return id;
     }
 
     /**
-     * 查询 插件 Descriptor 相关业务数据，并返回处理结果。
+     * 插件展示名称。
      *
-     * @return 返回 插件 Descriptor 相关操作生成的结果数据。
+     * @return 插件名称
      */
     public String getName() {
         return name;
     }
 
     /**
-     * 查询 插件 Descriptor 相关业务数据，并返回处理结果。
+     * 插件版本号。
      *
-     * @return 返回 插件 Descriptor 相关操作生成的结果数据。
+     * @return 版本号
      */
     public String getVersion() {
         return version;
     }
 
     /**
-     * 查询 插件 Descriptor 相关业务数据，并返回处理结果。
+     * 插件描述。
      *
-     * @return 返回 插件 Descriptor 相关操作生成的结果数据。
+     * @return 描述文本
      */
     public String getDescription() {
         return description;
     }
 
     /**
-     * 查询 插件 Descriptor 相关业务数据，并返回处理结果。
+     * 插件作者。
      *
-     * @return 返回 插件 Descriptor 相关操作生成的结果数据。
+     * @return 作者
      */
     public String getAuthor() {
         return author;
     }
 
     /**
-     * 查询 插件 Descriptor 相关业务数据，并返回处理结果。
+     * 清单 entry-class 指定的入口类全限定名。
      *
-     * @return 返回 插件 Descriptor 相关操作生成的结果数据。
+     * @return 入口类名
      */
     public String getEntryClass() {
         return entryClass;
     }
 
     /**
-     * 查询 插件 Descriptor 相关业务数据，并返回处理结果。
+     * 插件配置，启动时经 PluginContext 传给插件。
      *
-     * @return 返回 插件 Descriptor 相关操作生成的结果数据。
+     * @return 配置映射
      */
     public Map<String, Object> getConfig() {
         return config;
     }
 
     /**
-     * 查询 插件 Descriptor 相关业务数据，并返回处理结果。
+     * 描述符构造时刻。
      *
-     * @return 返回 插件 Descriptor 相关操作生成的结果数据。
+     * @return epoch 毫秒时间戳
      */
     public long getLoadedAt() {
         return loadedAt;
@@ -230,9 +234,9 @@ public class PluginDescriptor {
     }
 
     /**
-     * 查询 插件 Descriptor 相关业务数据，并返回处理结果。
+     * 当前生命周期状态。
      *
-     * @return 返回 插件 Descriptor 相关操作生成的结果数据。
+     * @return 插件状态
      */
     public PluginState getState() {
         return state;

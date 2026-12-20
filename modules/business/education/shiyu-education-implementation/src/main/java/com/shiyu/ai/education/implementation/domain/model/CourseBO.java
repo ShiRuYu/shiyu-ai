@@ -7,76 +7,51 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 表示 课程 领域对象的业务状态和属性。
+ * 课程主体，按学科编码与年级归类，可绑定配套教材与授课教师。
+ * status 决定学生目录可见性：只有已发布（1）且未删除的课程对学生可见。
  */
 @Data
 public class CourseBO implements Serializable {
 
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本标识。 */
     @Serial private static final long serialVersionUID = 1L;
 
-    /**
-     * 标识，表示当前对象中的对应属性。
-     */
+    /** 主键。 */
     private Long id;
 
-    /**
-     * 名称，表示当前对象中的对应属性。
-     */
+    /** 课程名称。 */
     private String name;
 
-    /**
-     * 描述，表示当前对象中的对应属性。
-     */
+    /** 课程简介。 */
     private String description;
 
-    /**
-     * 学科编码，表示当前对象中的对应属性。
-     */
+    /** 学科编码，对应 SubjectBO.code。 */
     private String subjectCode;
 
-    /**
-     * grade 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 适用年级。 */
     private Integer grade;
 
-    /**
-     * textbookId 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 配套教材，可为空。 */
     private Long textbookId;
 
-    /**
-     * 教师标识，表示当前对象中的对应属性。
-     */
+    /** 授课教师，可为空。 */
     private Long teacherId;
 
-    /**
-     * coverUrl 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 封面图地址。 */
     private String coverUrl;
 
-    /**
-     * totalHours 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 总课时数。 */
     private Integer totalHours;
 
-    /**
-     * viewCount 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 累计浏览次数。 */
     private Long viewCount;
 
-    /**
-     * 创建时间，表示当前对象中的对应属性。
-     */
+    /** 创建时间。 */
     private LocalDateTime createdAt;
 
-    /**
-     * 更新时间，表示当前对象中的对应属性。
-     */
+    /** 最近更新时间。 */
     private LocalDateTime updatedAt;
 
-    /** 状态（依据业务灵活定义） */
+    /** 状态：0 草稿，1 已发布，2 已下线。 */
     private Integer status;
 }

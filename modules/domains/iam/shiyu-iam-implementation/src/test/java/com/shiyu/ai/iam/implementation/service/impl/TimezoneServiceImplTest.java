@@ -14,7 +14,7 @@ import com.shiyu.ai.kernel.context.UserId;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 Timezone Service Impl 相关功能、边界条件、异常路径和协作行为。
+ * 验证时区查找拒绝空值与未知值、返回默认或已配置时区，且只为已存在用户校验并持久化。
  */
 class TimezoneServiceImplTest {
     private static final ActorContext ACTOR =

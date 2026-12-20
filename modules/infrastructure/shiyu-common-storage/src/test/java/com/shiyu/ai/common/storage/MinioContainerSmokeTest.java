@@ -23,7 +23,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 
 /**
- * 验证 RustFS 提供的 S3 兼容容器相关功能、边界条件、异常路径和协作行为。
+ * RustFS S3 兼容容器冒烟测试：上传/读取/列表/删除全程对象键不变。
  */
 @Testcontainers(disabledWithoutDocker = true)
 class MinioContainerSmokeTest {

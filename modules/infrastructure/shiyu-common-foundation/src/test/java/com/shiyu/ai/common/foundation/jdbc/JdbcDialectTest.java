@@ -12,7 +12,7 @@ import java.sql.SQLException;
 import java.util.List;
 
 /**
- * 验证 Jdbc Dialect 相关功能、边界条件、异常路径和协作行为。
+ * 验证 JDBC 方言探测与渲染：连接失败不猜测、无数据源报错、各厂商 upsert 与重试时间戳渲染、不可信标识符被拒。
  */
 class JdbcDialectTest {
 

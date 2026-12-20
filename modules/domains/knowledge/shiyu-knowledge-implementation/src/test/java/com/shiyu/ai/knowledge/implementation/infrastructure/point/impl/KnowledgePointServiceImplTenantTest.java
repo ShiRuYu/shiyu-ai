@@ -29,7 +29,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 /**
- * 验证 知识 Point Service Impl 租户 相关功能、边界条件、异常路径和协作行为。
+ * 验证知识点查找与增删改分页按租户空间收窄、租户作用域写入无行时失败，以及学生目录只含租户可见的教育空间。
  */
 class KnowledgePointServiceImplTenantTest {
 

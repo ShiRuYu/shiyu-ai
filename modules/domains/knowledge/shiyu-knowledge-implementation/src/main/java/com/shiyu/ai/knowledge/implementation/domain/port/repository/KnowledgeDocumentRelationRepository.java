@@ -6,38 +6,40 @@ import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeDocumentRelat
 import java.util.List;
 
 /**
- * 负责 知识 文档 关系 的持久化查询、保存和删除，并维护数据访问边界。
+ * 文档—文档关系仓储端口：按源端或目标端查询关系，
+ * 整体替换某源文档的出边，或删除某文档参与的全部关系。
  */
 public interface KnowledgeDocumentRelationRepository {
     /**
-     * 查询 知识 文档 关系 相关业务数据，并返回处理结果。
+     * 查询指定空间内以某文档为源端的全部未删除文档关系（出边）。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @param documentId 用于定位document的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 租户标识，所有查询与写入都限定在该租户内
+     * @param spaceId 知识空间标识
+     * @param documentId 源文档标识
+     * @return 关系列表；无出边时返回空列表
      */
     List<KnowledgeDocumentRelationBO> selectBySource(
             TenantId tenantId, Long spaceId, Long documentId);
 
     /**
-     * 查询 知识 文档 关系 相关业务数据，并返回处理结果。
+     * 查询指定空间内以某文档为目标端的全部未删除文档关系（入边）。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @param documentId 用于定位document的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 租户标识，所有查询与写入都限定在该租户内
+     * @param spaceId 知识空间标识
+     * @param documentId 目标文档标识
+     * @return 关系列表；无入边时返回空列表
      */
     List<KnowledgeDocumentRelationBO> selectByTarget(
             TenantId tenantId, Long spaceId, Long documentId);
 
     /**
-     * 执行 知识 文档 关系 相关业务操作，并维护必要的状态和协作关系。
+     * 整体替换指定空间内某源文档的出边：先删除其原有出边，再批量插入新关系；
+     * relations 为空时只删除、不插入。每条新关系的租户以 tenantId 为准覆盖。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @param sourceId 用于定位source的标识。
-     * @param relations 用于完成本次业务处理的 relations 参数。
+     * @param tenantId 租户标识，所有查询与写入都限定在该租户内
+     * @param spaceId 知识空间标识
+     * @param sourceId 源文档标识
+     * @param relations 替换后的出边列表，可为空列表
      */
     void replace(
             TenantId tenantId,
@@ -46,10 +48,10 @@ public interface KnowledgeDocumentRelationRepository {
             List<KnowledgeDocumentRelationBO> relations);
 
     /**
-     * 删除或移除 知识 文档 关系 相关业务操作，并维护必要的状态和协作关系。
+     * 删除租户内某文档参与的全部文档关系，包括以其为源端和为目标端的行（不限空间）。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param documentId 用于定位document的标识。
+     * @param tenantId 租户标识，所有查询与写入都限定在该租户内
+     * @param documentId 文档标识
      */
     void deleteByDocument(TenantId tenantId, Long documentId);
 }

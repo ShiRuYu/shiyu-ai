@@ -94,7 +94,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import com.shiyu.ai.agent.contract.node.NodeFields.FieldKey;
 
 /**
- * 验证 智能体 Runtime Impl Control 相关功能、边界条件、异常路径和协作行为。
+ * 验证运行时控制面：高风险工具审批暂停与恢复、流式订阅才创建执行、暂停/取消/断开的终态持久化与 worker 中断、租户绑定跨线程传递。
  */
 class AgentRuntimeImplControlTest {
 
@@ -2576,7 +2576,7 @@ class AgentRuntimeImplControlTest {
     }
 
     /**
-     * 验证 Execution Recorder 相关功能、边界条件、异常路径和协作行为。
+     * 记录执行落库的测试替身，供断言执行记录写入与等待首次插入。
      */
     private static final class ExecutionRecorder {
 
@@ -2634,7 +2634,7 @@ class AgentRuntimeImplControlTest {
     }
 
     /**
-     * 验证 Blocking 相关功能、边界条件、异常路径和协作行为。
+     * 进入后阻塞等待释放的测试节点，用于构造暂停/取消时序。
      */
     private static final class BlockingNode extends BaseNode {
 
@@ -2668,7 +2668,7 @@ class AgentRuntimeImplControlTest {
     }
 
     /**
-     * 验证 Releasing 相关功能、边界条件、异常路径和协作行为。
+     * 立即释放阻塞的测试节点，用于让被暂停的执行继续完成。
      */
     private static final class ReleasingNode extends BaseNode {
         private ReleasingNode() {
@@ -2717,7 +2717,7 @@ class AgentRuntimeImplControlTest {
     }
 
     /**
-     * 验证 Failing 相关功能、边界条件、异常路径和协作行为。
+     * 执行即抛错的测试节点，用于验证失败终态路径。
      */
     private static final class FailingNode extends BaseNode {
         private FailingNode() {

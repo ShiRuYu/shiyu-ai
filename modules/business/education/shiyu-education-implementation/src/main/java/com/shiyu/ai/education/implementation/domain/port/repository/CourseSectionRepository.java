@@ -6,15 +6,23 @@ import com.shiyu.ai.kernel.context.TenantId;
 import java.util.List;
 
 /**
- * 负责 课程 Section 的持久化查询、保存和删除，并维护数据访问边界。
+ * 课程小节的存取端口：按章节批量取小节避免逐章查询，以及删除课程时级联清理其小节。
  */
 public interface CourseSectionRepository {
     /**
-     * 查询 课程 Section 相关业务数据，并返回处理结果。
+     * 一次取多个课程章节的全部小节，按 orderNo 升序；不同章节的小节混排，调用方按 chapterId 分组。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param chapterIds 待处理的业务对象标识集合。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 课程小节所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param chapterIds 课程章节主键集合。
+     * @return 小节列表；这些章节均无小节时返回空列表。
      */
     List<CourseSectionBO> selectByChapterIds(TenantId tenantId, List<Long> chapterIds);
+
+    /**
+     * 删除该租户内这些章节的全部小节，供删除课程时级联清理其自有组成；章节集合为空时静默无操作。
+     *
+     * @param tenantId 课程小节所属租户，只删除该租户内的小节。
+     * @param chapterIds 课程章节主键集合。
+     */
+    void deleteByChapterIds(TenantId tenantId, List<Long> chapterIds);
 }

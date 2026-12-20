@@ -7,88 +7,57 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 表示 Node Execution 领域对象的业务状态和属性。
+ * 单个节点在一次执行中的运行记录：保存输入/输出、状态、错误、
+ * 起止时间与重试次数，按执行标识查询整条链路的节点明细。
  */
 @Data
 public class NodeExecutionBO implements Serializable {
 
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本标识。 */
     @Serial private static final long serialVersionUID = 1L;
 
-    /**
-     * 标识，表示当前对象中的对应属性。
-     */
+    /** 主键。 */
     private Long id;
 
-    /**
-     * 租户标识，表示当前对象中的对应属性。
-     */
+    /** 所属租户标识。 */
     private Long tenantId;
 
-    /**
-     * 执行标识，表示当前对象中的对应属性。
-     */
+    /** 所属执行标识。 */
     private String executionId;
 
-    /**
-     * nodeId 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 节点标识。 */
     private String nodeId;
 
-    /**
-     * nodeType 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 节点类型编码。 */
     private String nodeType;
 
-    /**
-     * 状态，表示当前对象中的对应属性。
-     */
+    /** 执行状态编码（0 运行中、1 成功、2 失败、3 暂停、4 取消）。 */
     private Integer status;
 
-    /**
-     * statusDesc 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 状态中文说明。 */
     private String statusDesc;
 
-    /**
-     * 输入数据，表示当前对象中的对应属性。
-     */
+    /** 节点输入快照。 */
     private String inputData;
 
-    /**
-     * 输出数据，表示当前对象中的对应属性。
-     */
+    /** 节点输出快照。 */
     private String outputData;
 
-    /**
-     * 错误消息，表示当前对象中的对应属性。
-     */
+    /** 失败时的错误信息。 */
     private String errorMessage;
 
-    /**
-     * startTime 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 节点开始时间。 */
     private LocalDateTime startTime;
 
-    /**
-     * endTime 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 节点结束时间。 */
     private LocalDateTime endTime;
 
-    /**
-     * durationMs 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 节点耗时（毫秒）。 */
     private Long durationMs;
 
-    /**
-     * retryCount 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 已重试次数。 */
     private Integer retryCount;
 
-    /**
-     * createTime 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 记录创建时间。 */
     private LocalDateTime createTime;
 }

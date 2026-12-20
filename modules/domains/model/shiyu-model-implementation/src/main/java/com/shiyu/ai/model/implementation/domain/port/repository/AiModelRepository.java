@@ -9,97 +9,97 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.util.List;
 
 /**
- * 负责 AI 模型 的持久化查询、保存和删除，并维护数据访问边界。
+ * AI 模型仓储端口：所有读写都限定在给定租户内，默认模型以 isDefault=Y 标记。
  */
 public interface AiModelRepository {
     /**
-     * 查询 AI 模型 相关业务数据，并返回处理结果。
+     * 分页查询未删除的模型，可按平台过滤，按 isDefault、sort 升序排列。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param platformId 用于定位platform的标识。
-     * @param pageNo 分页页码，从 1 开始。
-     * @param pageSize 每页返回的数据数量。
-     * @return 返回总数及当前页数据，左值为总数，右值为数据列表。
+     * @param tenantId 租户
+     * @param platformId 平台 ID，null 表示不限平台
+     * @param pageNo 页码，从 1 开始
+     * @param pageSize 每页条数
+     * @return 左值为总数，右值为当前页模型
      */
     Pair<Long, List<AiModelBO>> selectPage(
             TenantId tenantId, Long platformId, Number pageNo, Number pageSize);
 
     /**
-     * 查询 AI 模型 相关业务数据，并返回处理结果。
+     * 查询某平台下未删除且启用的全部模型，按 isDefault、sort 升序排列。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param platformId 用于定位platform的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 租户
+     * @param platformId 平台 ID
+     * @return 模型列表，无匹配时为空列表
      */
     List<AiModelBO> selectByPlatformId(TenantId tenantId, Long platformId);
 
     /**
-     * 查询 AI 模型 相关业务数据，并返回处理结果。
+     * 按租户与 ID 查单个模型，不附加删除/状态过滤。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 AI 模型 相关操作生成的结果数据。
+     * @param tenantId 租户
+     * @param id 模型 ID
+     * @return 模型，不存在时为 null
      */
     AiModelBO selectById(TenantId tenantId, Long id);
 
     /**
-     * 查询 AI 模型 相关业务数据，并返回处理结果。
+     * 查询某平台未删除且启用的默认模型（isDefault=Y）。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param platformId 用于定位platform的标识。
-     * @return 返回 AI 模型 相关操作生成的结果数据。
+     * @param tenantId 租户
+     * @param platformId 平台 ID
+     * @return 默认模型，未配置时为 null
      */
     AiModelBO selectDefaultByPlatformId(TenantId tenantId, Long platformId);
 
     /**
-     * 创建或保存 AI 模型 相关业务数据，并返回处理结果。
+     * 新增模型并回填自增 ID。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param bo 用于完成本次业务处理的 bo 参数。
-     * @return 返回 AI 模型 相关操作生成的结果数据。
+     * @param tenantId 租户
+     * @param bo 待保存的模型
+     * @return 已回填 ID 的模型
      */
     AiModelBO create(TenantId tenantId, AiModelBO bo);
 
     /**
-     * 更新或设置 AI 模型 相关业务数据，并返回处理结果。
+     * 按租户与 bo.id 更新模型字段。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param bo 用于完成本次业务处理的 bo 参数。
-     * @return 返回 AI 模型 相关操作生成的结果数据。
+     * @param tenantId 租户
+     * @param bo 含 ID 的模型新值
+     * @return 更新后的模型
      */
     AiModelBO update(TenantId tenantId, AiModelBO bo);
 
     /**
-     * 删除指定业务对象或关联数据。
+     * 删除指定模型。
      *
-     * @param tenantId 租户标识。
-     * @param id 目标对象标识。
+     * @param tenantId 租户
+     * @param id 模型 ID
      */
     void deleteById(TenantId tenantId, Long id);
 
     /**
-     * 删除指定业务对象或关联数据。
+     * 逐个删除指定模型。
      *
-     * @param tenantId 租户标识。
-     * @param ids 目标对象标识集合。
+     * @param tenantId 租户
+     * @param ids 模型 ID 列表
      */
     void deleteByIds(TenantId tenantId, List<Long> ids);
 
     /**
-     * 查询 AI 模型 相关业务数据，并返回处理结果。
+     * 查询未删除且启用的模型下拉选项，可按平台过滤，名称取 displayName、值取 modelName。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param platformId 用于定位platform的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 租户
+     * @param platformId 平台 ID，null 表示不限平台
+     * @return 模型选项列表
      */
     List<IdNameOptionVO> selectOptions(TenantId tenantId, Long platformId);
 
     /**
-     * 删除或移除 AI 模型 相关业务操作，并维护必要的状态和协作关系。
+     * 把同平台除 excludeId 外的默认模型全部改为非默认（isDefault=N），用于维护每平台至多一个默认。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param platformId 用于定位platform的标识。
-     * @param excludeId 用于定位exclude的标识。
+     * @param tenantId 租户
+     * @param platformId 平台 ID
+     * @param excludeId 保留默认标记的模型 ID，null 表示全部清除
      */
     void clearDefaultExcept(TenantId tenantId, Long platformId, Long excludeId);
 }

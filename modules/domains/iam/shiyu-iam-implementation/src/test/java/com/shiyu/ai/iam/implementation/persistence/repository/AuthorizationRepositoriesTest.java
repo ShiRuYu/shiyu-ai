@@ -18,7 +18,7 @@ import java.lang.reflect.Field;
 import java.util.List;
 
 /**
- * 验证 Authorization Repositories 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖权限码、租户与角色指派仓储，以及字典的租户作用域增删改查与校验。
  */
 @SuppressWarnings({"rawtypes", "unchecked"})
 class AuthorizationRepositoriesTest {

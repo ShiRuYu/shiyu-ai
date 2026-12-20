@@ -9,7 +9,7 @@ import jakarta.validation.constraints.NotNull;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 角色 Request Validation 相关功能、边界条件、异常路径和协作行为。
+ * 验证角色创建与更新命令必须携带目标租户，缺失时在校验阶段被拒绝。
  */
 class RoleRequestValidationTest {
 

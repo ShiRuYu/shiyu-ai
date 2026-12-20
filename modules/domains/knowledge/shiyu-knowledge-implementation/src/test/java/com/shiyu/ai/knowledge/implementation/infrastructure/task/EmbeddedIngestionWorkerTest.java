@@ -38,7 +38,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ScheduledExecutorService;
 
 /**
- * 验证 Embedded Ingestion Worker 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖摄取 Worker 的租户绑定、容量与认领、陈旧任务恢复、成功执行、存储失败重试与取消，以及重复认领和发布过期拒绝。
  */
 class EmbeddedIngestionWorkerTest {
     @Test

@@ -19,26 +19,23 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * 提供 Evaluation 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 评测数据集与运行的用例服务：建数据集、加用例、同步逐条执行并用确定性规则打分汇总通过率。
+ * 所有操作先校验租户非空；数据集与运行记录按租户加属主用户隔离，不存在时抛 {@code IllegalArgumentException}。
  */
 @Service
 public class EvaluationService {
-    /**
-     * 仓储，表示当前对象中的对应属性。
-     */
+    /** 数据集、用例与运行记录的存储端口。 */
     private final EvaluationRepository repository;
 
-    /**
-     * {@code EvaluationService} 创建并初始化当前类型实例。
-     */
+    /** 使用内存仓储创建服务，数据不持久化，适用于测试或无数据库场景。 */
     public EvaluationService() {
         this(new InMemoryEvaluationRepository());
     }
 
     /**
-     * 执行 Evaluation 相关业务操作，并维护必要的状态和协作关系。
+     * 使用指定仓储创建服务。
      *
-     * @param repository 用于完成本次业务处理的 repository 参数。
+     * @param repository 数据集、用例与运行记录的存储实现
      */
     @Autowired
     public EvaluationService(EvaluationRepository repository) {
@@ -46,13 +43,13 @@ public class EvaluationService {
     }
 
     /**
-     * 创建或保存 Evaluation 相关业务数据，并返回处理结果。
+     * 新建评测数据集：生成 UUID 标识与当前创建时间后落库。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param name 用于定位或筛选目标业务对象的业务值。
-     * @param description 用于完成本次业务处理的 description 参数。
-     * @return 返回 Evaluation 相关操作生成的结果数据。
+     * @param tenantId 数据集所属租户，不得为空
+     * @param ownerUserId 属主用户标识，后续查询与运行须与之匹配
+     * @param name 数据集名称
+     * @param description 数据集说明
+     * @return 已落库的数据集
      */
     public EvalDataset createDataset(
             TenantId tenantId, long ownerUserId, String name, String description) {
@@ -70,12 +67,13 @@ public class EvaluationService {
     }
 
     /**
-     * 获取并校验 Evaluation 相关业务数据，并返回处理结果。
+     * 按标识、租户与属主用户取数据集，取不到即抛异常，供后续操作做归属校验。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回 Evaluation 相关操作生成的结果数据。
+     * @param id 数据集标识
+     * @param tenantId 数据集所属租户，不得为空
+     * @param ownerUserId 属主用户标识
+     * @return 匹配的数据集
+     * @throws IllegalArgumentException 数据集不存在或归属不符时抛出
      */
     public EvalDataset requireDataset(String id, TenantId tenantId, long ownerUserId) {
         return repository
@@ -84,15 +82,15 @@ public class EvaluationService {
     }
 
     /**
-     * 创建或保存 Evaluation 相关业务数据，并返回处理结果。
+     * 向数据集追加一条用例：先校验数据集归属，再生成 UUID 标识落库。
      *
-     * @param datasetId 用于定位dataset的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param input 用于完成本次业务处理的 input 参数。
-     * @param expected 用于完成本次业务处理的 expected 参数。
-     * @param metadata 用于完成本次业务处理的 metadata 参数。
-     * @return 返回 Evaluation 相关操作生成的结果数据。
+     * @param datasetId 目标数据集标识
+     * @param tenantId 数据集所属租户，不得为空
+     * @param ownerUserId 属主用户标识，须与数据集属主一致
+     * @param input 用例输入，即运行时喂给被测对象的内容
+     * @param expected 期望输出，打分时与实际输出比对
+     * @param metadata 用例元数据，可含打分参数如 {@code budget}、{@code requiredField}、{@code expectedCitations}、{@code expectedDocumentIds}、{@code actualCost}、{@code costBudget}
+     * @return 已落库的用例
      */
     public EvalCase addCase(
             String datasetId,
@@ -117,12 +115,12 @@ public class EvaluationService {
     }
 
     /**
-     * 执行 Evaluation 相关业务数据，并返回处理结果。
+     * 列出数据集的全部用例，先校验数据集归属。
      *
-     * @param datasetId 用于定位dataset的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param datasetId 数据集标识
+     * @param tenantId 数据集所属租户，不得为空
+     * @param ownerUserId 属主用户标识，须与数据集属主一致
+     * @return 该数据集的用例列表
      */
     public List<EvalCase> cases(String datasetId, TenantId tenantId, long ownerUserId) {
         tenantId = requireTenant(tenantId);
@@ -131,15 +129,18 @@ public class EvaluationService {
     }
 
     /**
-     * 执行 Evaluation 相关业务数据，并返回处理结果。
+     * 同步顺序运行一次评测：对每条用例调用 {@code executor} 得到实际输出，用该指标的确定性打分器
+     * 打分；通过率等于通过用例数除以已打分用例数，数据不足的不可用结果（分数为 {@code null}）
+     * 不计入分母，无已打分用例（包括空数据集）时为 0。运行状态直接记为 {@code COMPLETED}，
+     * 创建与完成时间均为运行结束时刻。{@code executor} 抛异常时整次运行中断且不落库。
      *
-     * @param datasetId 用于定位dataset的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param appVersionId 用于定位app Version的标识。
-     * @param metric 用于完成本次业务处理的 metric 参数。
-     * @param executor 用于完成本次业务处理的 executor 参数。
-     * @return 返回 Evaluation 相关操作生成的结果数据。
+     * @param datasetId 数据集标识
+     * @param tenantId 数据集所属租户，不得为空
+     * @param ownerUserId 属主用户标识，须与数据集属主一致
+     * @param appVersionId 被测应用版本标识，仅记录到运行记录，不做存在性校验
+     * @param metric 打分指标；为 {@code null} 时打分回退为精确匹配，记录中仍原样保存
+     * @param executor 执行单条用例并返回实际输出的函数
+     * @return 已落库的运行记录，含通过率与逐条结果
      */
     public EvalRun run(
             String datasetId,
@@ -157,11 +158,11 @@ public class EvaluationService {
                                         new DeterministicEvaluator(metric)
                                                 .evaluate(test, executor.apply(test)))
                         .toList();
+        long scored = results.stream().filter(result -> result.score() != null).count();
         double passRate =
-                results.isEmpty()
+                scored == 0
                         ? 0D
-                        : results.stream().filter(EvalResult::passed).count()
-                                / (double) results.size();
+                        : results.stream().filter(EvalResult::passed).count() / (double) scored;
         EvalRun value =
                 new EvalRun(
                         UUID.randomUUID().toString(),
@@ -180,12 +181,13 @@ public class EvaluationService {
     }
 
     /**
-     * 获取并校验 Evaluation 相关业务数据，并返回处理结果。
+     * 按标识、租户与属主用户取运行记录，取不到即抛异常。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回 Evaluation 相关操作生成的结果数据。
+     * @param id 运行记录标识
+     * @param tenantId 运行记录所属租户，不得为空
+     * @param ownerUserId 属主用户标识
+     * @return 匹配的运行记录
+     * @throws IllegalArgumentException 运行记录不存在或归属不符时抛出
      */
     public EvalRun requireRun(String id, TenantId tenantId, long ownerUserId) {
         return repository
@@ -194,12 +196,12 @@ public class EvaluationService {
     }
 
     /**
-     * 执行 Evaluation 相关业务数据，并返回处理结果。
+     * 取一次运行的逐条打分结果，先按租户与属主校验运行记录归属。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param id 运行记录标识
+     * @param tenantId 运行记录所属租户，不得为空
+     * @param ownerUserId 属主用户标识
+     * @return 逐条打分结果列表
      */
     public List<EvalResult> results(String id, TenantId tenantId, long ownerUserId) {
         return requireRun(id, requireTenant(tenantId), ownerUserId).results();

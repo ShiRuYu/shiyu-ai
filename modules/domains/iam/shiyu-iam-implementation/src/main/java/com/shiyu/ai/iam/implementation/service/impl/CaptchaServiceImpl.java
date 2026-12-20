@@ -8,28 +8,62 @@ import jakarta.annotation.PreDestroy;
 
 import lombok.extern.slf4j.Slf4j;
 
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
-import java.util.Map;
+import java.util.List;
 import java.util.Random;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
+import javax.sql.DataSource;
+
 /**
- * 提供 Captcha 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 图形验证码：生成 6 位排除易混字符的 SVG 验证码，有效期 5 分钟，
+ * 每个 key 最多尝试 3 次、验证成功立即销毁防重放。验证码与尝试计数落业务库
+ * {@code auth_captcha} 表（启动时幂等建表），多实例部署共享同一存储，
+ * 在任一实例生成均可在其他实例校验；过期数据由定时任务清理。
  */
 @Slf4j
 @Service
-public class CaptchaServiceImpl implements CaptchaService {
+public class CaptchaServiceImpl implements CaptchaService, ApplicationRunner {
 
-    /** 验证码存储（使用 ConcurrentHashMap 保证线程安全） key: 验证码 key value: 验证码信息（包含 code 和 expireTime） */
-    private final Map<String, CaptchaData> captchaStore = new ConcurrentHashMap<>();
+    /** 业务库 JDBC 入口，验证码表与业务数据同库以便多实例共享。 */
+    private final JdbcTemplate jdbc;
 
-    /** 验证码尝试次数计数（同一 key 最多尝试 MAX_ATTEMPTS 次） */
-    private final Map<String, Integer> attemptCount = new ConcurrentHashMap<>();
+    /**
+     * 注入业务数据源，验证码读写都走该库的 {@code auth_captcha} 表。
+     *
+     * @param dataSource 业务数据库
+     */
+    public CaptchaServiceImpl(@Qualifier("agentDataSource") DataSource dataSource) {
+        this.jdbc = new JdbcTemplate(dataSource);
+    }
+
+    /**
+     * 基线初始化后幂等创建验证码表（基础设施自建表，不进 baseline 清单）。
+     *
+     * @param args 启动参数，未使用
+     */
+    @Override
+    public void run(ApplicationArguments args) {
+        ensureTable();
+    }
+
+    /** 幂等建表：key 主键、明文码、过期时刻与尝试计数，H2/PostgreSQL 通用 DDL。 */
+    private void ensureTable() {
+        jdbc.execute(
+                "CREATE TABLE IF NOT EXISTS auth_captcha ("
+                        + "captcha_key VARCHAR(64) PRIMARY KEY, "
+                        + "code VARCHAR(16) NOT NULL, "
+                        + "expire_time BIGINT NOT NULL, "
+                        + "attempts INT NOT NULL DEFAULT 0)");
+    }
 
     /** 每个验证码 key 允许的最大验证尝试次数 */
     private static final int MAX_ATTEMPTS = 3;
@@ -63,51 +97,60 @@ public class CaptchaServiceImpl implements CaptchaService {
     private final Random random = new Random();
 
     /**
-     * 实现 Captcha Data 相关的业务处理、协作逻辑或基础设施能力。
+     * 单个验证码的明文码与过期时刻（epoch 毫秒），不可变。
      */
     private static class CaptchaData {
-        /**
-         * 编码，表示当前对象中的对应属性。
-         */
+        /** 验证码明文，校验时与用户输入比对。 */
         private final String code;
-        /**
-         * expireTime 属性，保存当前对象中的业务数据或协作依赖。
-         */
+        /** 过期时刻（epoch 毫秒），超过后校验拒绝并被清理线程回收。 */
         private final long expireTime;
+        /** 已尝试校验次数，达到上限即销毁。 */
+        private final int attempts;
 
         /**
-         * 执行 Captcha Data 相关业务操作，并维护必要的状态和协作关系。
+         * 创建验证码记录。
          *
-         * @param code 用于定位或筛选目标业务对象的业务值。
-         * @param expireTime 用于完成本次业务处理的 expireTime 参数。
+         * @param code 验证码明文
+         * @param expireTime 过期时刻，epoch 毫秒
+         * @param attempts 已尝试校验次数
          */
-        public CaptchaData(String code, long expireTime) {
+        public CaptchaData(String code, long expireTime, int attempts) {
             this.code = code;
             this.expireTime = expireTime;
+            this.attempts = attempts;
         }
 
         /**
-         * 查询 Captcha Data 相关业务数据，并返回处理结果。
+         * 返回验证码明文。
          *
-         * @return 返回 Captcha Data 相关操作生成的结果数据。
+         * @return 验证码明文
          */
         public String getCode() {
             return code;
         }
 
         /**
-         * 查询 Captcha Data 相关业务数据，并返回处理结果。
+         * 返回过期时刻。
          *
-         * @return 返回 Captcha Data 相关操作生成的结果数据。
+         * @return 过期时刻，epoch 毫秒
          */
         public long getExpireTime() {
             return expireTime;
         }
 
         /**
-         * 校验或判断 Captcha Data 相关业务数据，并返回处理结果。
+         * 返回已尝试校验次数。
          *
-         * @return 返回本次条件判断是否成立。
+         * @return 已尝试次数
+         */
+        public int getAttempts() {
+            return attempts;
+        }
+
+        /**
+         * 判断验证码是否已过期。
+         *
+         * @return 当前时间已超过过期时刻为 true
          */
         public boolean isExpired() {
             return System.currentTimeMillis() > expireTime;
@@ -115,23 +158,21 @@ public class CaptchaServiceImpl implements CaptchaService {
     }
 
     /**
-     * 执行 Captcha 相关业务操作，并维护必要的状态和协作关系。
+     * 启动守护清理线程：每 5 分钟删除过期验证码行，防止表无限增长。
      */
     @PostConstruct
     public void init() {
         // 每 5 分钟清理过期验证码和尝试计数，防止内存泄漏
         cleanupScheduler.scheduleAtFixedRate(
                 () -> {
-                    long now = System.currentTimeMillis();
-                    captchaStore.entrySet().removeIf(e -> e.getValue().isExpired());
-                    // 清理已过期或已销毁的验证码对应的尝试计数
-                    attemptCount
-                            .keySet()
-                            .removeIf(
-                                    key -> {
-                                        CaptchaData data = captchaStore.get(key);
-                                        return data == null || data.isExpired();
-                                    });
+                    try {
+                        ensureTable();
+                        jdbc.update(
+                                "DELETE FROM auth_captcha WHERE expire_time < ?",
+                                System.currentTimeMillis());
+                    } catch (Exception e) {
+                        log.warn("清理过期验证码失败, errorType={}", e.getClass().getSimpleName());
+                    }
                 },
                 5,
                 5,
@@ -139,7 +180,7 @@ public class CaptchaServiceImpl implements CaptchaService {
     }
 
     /**
-     * 执行 Captcha 相关业务操作，并维护必要的状态和协作关系。
+     * 关停清理线程（最多等待 5 秒）；库中验证码行保留到过期清理，多实例共享不受单机停机影响。
      */
     @PreDestroy
     public void destroy() {
@@ -152,14 +193,12 @@ public class CaptchaServiceImpl implements CaptchaService {
             cleanupScheduler.shutdownNow();
             Thread.currentThread().interrupt();
         }
-        captchaStore.clear();
-        attemptCount.clear();
     }
 
     /**
-     * 执行 Captcha 相关业务数据，并返回处理结果。
+     * 生成新验证码：随机 6 位字符、UUID 唯一 key、带干扰线/点/曲线的 SVG 图片，落库并设 5 分钟过期。
      *
-     * @return 返回 Captcha 相关操作生成的结果数据。
+     * @return 验证码 key、SVG 图片与有效秒数
      */
     @Override
     public CaptchaVO generateCaptcha() {
@@ -172,9 +211,15 @@ public class CaptchaServiceImpl implements CaptchaService {
         // 生成 SVG 图片
         String svgImage = generateSvgCaptcha(code);
 
-        // 存储验证码信息
+        // 存储验证码信息（落库，多实例共享）
         long expireTime = System.currentTimeMillis() + CAPTCHA_EXPIRE_TIME;
-        captchaStore.put(key, new CaptchaData(code, expireTime));
+        ensureTable();
+        jdbc.update(
+                "INSERT INTO auth_captcha (captcha_key, code, expire_time, attempts)"
+                        + " VALUES (?, ?, ?, 0)",
+                key,
+                code,
+                expireTime);
 
         log.info("生成验证码：key={}, expireTime={}", key, expireTime);
 
@@ -183,32 +228,33 @@ public class CaptchaServiceImpl implements CaptchaService {
     }
 
     /**
-     * 校验或判断 Captcha 相关业务数据，并返回处理结果。
+     * 校验验证码：尝试次数在校验前递增，达到 3 次上限即销毁并拒绝；
+     * 验证码不存在或已过期返回 false（过期时销毁），比较忽略大小写，成功立即销毁防重放，失败保留至尝试上限。
      *
-     * @param key 用于定位或筛选目标业务对象的业务值。
-     * @param code 用于定位或筛选目标业务对象的业务值。
-     * @return 返回本次条件判断是否成立。
+     * @param key 生成验证码时返回的 key
+     * @param code 用户输入的验证码
+     * @return 校验通过为 true；入参为空、超尝试上限、不存在、过期或不匹配为 false
      */
     @Override
     public boolean validateCaptcha(String key, String code) {
         if (key == null || code == null) {
             return false;
         }
-
-        // 检查尝试次数上限
-        Integer attempts = attemptCount.getOrDefault(key, 0);
-        if (attempts >= MAX_ATTEMPTS) {
-            log.warn("验证码尝试超限：key={}, attempts={}", key, attempts);
-            destroyCaptcha(key);
-            return false;
-        }
-        attemptCount.put(key, attempts + 1);
-
-        CaptchaData captchaData = captchaStore.get(key);
+        ensureTable();
+        CaptchaData captchaData = find(key);
         if (captchaData == null) {
             log.warn("验证码不存在：key={}", key);
             return false;
         }
+        // 检查尝试次数上限（计数在库中，多实例共享同一上限）
+        if (captchaData.getAttempts() >= MAX_ATTEMPTS) {
+            log.warn("验证码尝试超限：key={}, attempts={}", key, captchaData.getAttempts());
+            destroyCaptcha(key);
+            return false;
+        }
+        // 原子递增尝试计数，避免并发校验绕过上限
+        jdbc.update(
+                "UPDATE auth_captcha SET attempts = attempts + 1 WHERE captcha_key = ?", key);
 
         // 检查是否过期
         if (captchaData.isExpired()) {
@@ -230,14 +276,28 @@ public class CaptchaServiceImpl implements CaptchaService {
         return valid;
     }
 
+    /** 按 key 查验证码行，不存在返回 null。 */
+    private CaptchaData find(String key) {
+        List<CaptchaData> rows =
+                jdbc.query(
+                        "SELECT code, expire_time, attempts FROM auth_captcha"
+                                + " WHERE captcha_key = ?",
+                        (rs, rowNum) ->
+                                new CaptchaData(
+                                        rs.getString(1), rs.getLong(2), rs.getInt(3)),
+                        key);
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
     /**
-     * 执行 Captcha 相关业务操作，并维护必要的状态和协作关系。
+     * 删除指定 key 的验证码行使其不可再校验（尝试计数随行一并删除）。
      *
-     * @param key 用于定位或筛选目标业务对象的业务值。
+     * @param key 待销毁的验证码 key
      */
     @Override
     public void destroyCaptcha(String key) {
-        captchaStore.remove(key);
+        ensureTable();
+        jdbc.update("DELETE FROM auth_captcha WHERE captcha_key = ?", key);
         log.debug("销毁验证码：key={}", key);
     }
 

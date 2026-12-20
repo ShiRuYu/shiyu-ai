@@ -6,36 +6,27 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * 表示 知识 教材 领域对象的业务状态和属性。
+ * 知识点在教材中的定位关联：某知识点出现在某教材的某章节，
+ * 供按章节取知识点、按知识点反查教材出处。
  */
 @Data
 public class KnowledgeTextbookBO implements Serializable {
 
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本标识。 */
     @Serial private static final long serialVersionUID = 1L;
 
-    /**
-     * 标识，表示当前对象中的对应属性。
-     */
+    /** 主键。 */
     private Long id;
 
-    /**
-     * knowledgeId 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 知识点。 */
     private Long knowledgeId;
 
-    /**
-     * textbookId 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 教材。 */
     private Long textbookId;
 
-    /**
-     * 章节标识，表示当前对象中的对应属性。
-     */
+    /** 所在教材章节，可为空。 */
     private Long chapterId;
 
-    /** 状态（依据业务灵活定义） */
+    /** 状态：1 正常，0 停用。 */
     private Integer status;
 }

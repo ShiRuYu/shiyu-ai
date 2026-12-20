@@ -28,10 +28,10 @@ public class SaTokenHelper extends LoginHelper {
     // ==================== 实现抽象方法 ====================
 
     /**
-     * 执行 Sa Token 相关业务数据，并返回处理结果。
+     * 为用户签发新 Token 登录，不踢出其已有会话（允许并发登录）。
      *
-     * @param userId 当前操作涉及的用户标识。
-     * @return 返回 Sa Token 相关操作生成的结果数据。
+     * @param userId 登录用户标识
+     * @return 新签发的 Token 值
      */
     @Override
     public String login(Long userId) {
@@ -40,10 +40,11 @@ public class SaTokenHelper extends LoginHelper {
     }
 
     /**
-     * 执行 Sa Token 相关业务数据，并返回处理结果。
+     * 踢出用户全部已有会话后重新登录签发 Token，同一用户同时只保留
+     * 本次会话。账号密码登录走此入口。
      *
-     * @param userId 当前操作涉及的用户标识。
-     * @return 返回 Sa Token 相关操作生成的结果数据。
+     * @param userId 登录用户标识
+     * @return 新签发的 Token 值
      */
     @Override
     public String loginWithKickout(Long userId) {
@@ -73,10 +74,11 @@ public class SaTokenHelper extends LoginHelper {
     }
 
     /**
-     * 查询 Sa Token 相关业务数据，并返回处理结果。
+     * 由 Token 反查其所属用户标识，不校验当前请求上下文。
      *
-     * @param token 用于完成本次业务处理的 token 参数。
-     * @return 返回 Sa Token 相关操作生成的结果数据。
+     * @param token 待反查的 Token
+     * @return Token 所属用户标识；Token 无效、已过期或解析失败时
+     *         返回 {@code null}
      */
     @Override
     public Long getUserIdByToken(String token) {
@@ -150,9 +152,10 @@ public class SaTokenHelper extends LoginHelper {
     }
 
     /**
-     * 查询 Sa Token 相关业务数据，并返回处理结果。
+     * 取当前会话 Token 的剩余有效期，供登录响应填写过期秒数。
      *
-     * @return 返回 Sa Token 相关操作生成的结果数据。
+     * @return 当前 Token 剩余有效秒数，遵循 Sa-Token 的约定
+     *         （如永不过期、已过期有特殊返回值）
      */
     @Override
     public long getTokenTimeout() {
@@ -160,9 +163,9 @@ public class SaTokenHelper extends LoginHelper {
     }
 
     /**
-     * 校验或判断 Sa Token 相关业务数据，并返回处理结果。
+     * 判断当前请求上下文是否已通过 Sa-Token 登录。
      *
-     * @return 返回本次条件判断是否成立。
+     * @return 当前上下文持有有效登录态返回 {@code true}，否则返回 {@code false}
      */
     @Override
     public boolean isFrameworkLogin() {
@@ -174,6 +177,20 @@ public class SaTokenHelper extends LoginHelper {
     /** 获取当前登录用户 ID（基于 Sa-Token） */
     public Long getCurrentUserId() {
         return StpUtil.getLoginIdAsLong();
+    }
+
+    /**
+     * 取当前请求会话的登录用户标识；无登录态或上下文不可用时返回 null，不抛错。
+     * 供服务层校验操作主体与会话本人一致，内部无会话调用返回 null 由调用方决定口径。
+     *
+     * @return 会话登录用户标识，无会话时为 null
+     */
+    public Long currentLoginUserIdOrNull() {
+        try {
+            return StpUtil.isLogin() ? StpUtil.getLoginIdAsLong() : null;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /** 获取当前 Token 值 */

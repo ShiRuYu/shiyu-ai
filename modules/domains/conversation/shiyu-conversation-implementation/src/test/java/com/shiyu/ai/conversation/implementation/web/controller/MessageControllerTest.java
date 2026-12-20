@@ -25,7 +25,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * 验证 消息 Controller 相关功能、边界条件、异常路径和协作行为。
+ * 验证消息控制器：编辑消息幂等回放、重试用户消息启动生成、准入未完成回放被拒、非法编辑与非用户重试被拒、幂等竞态与叶子移动冲突映射。
  */
 class MessageControllerTest {
     private final ConversationService service = mock(ConversationService.class);

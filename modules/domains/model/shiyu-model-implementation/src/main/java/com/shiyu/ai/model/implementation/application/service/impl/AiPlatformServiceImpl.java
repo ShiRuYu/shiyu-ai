@@ -22,7 +22,7 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 
 /**
- * 提供 AI 平台 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * AI 平台配置应用服务：按当前租户维护平台，适配器类型落库前统一解析为枚举名，设默认时清除其它平台的默认标记；更新时密钥可明确保留、替换或清除（清除与设置新密钥互斥），查询结果中外部配置的密钥会覆盖库中值。
  */
 @Slf4j
 @Service
@@ -148,7 +148,7 @@ public class AiPlatformServiceImpl implements AiPlatformService {
     @Resource private AiPlatformRepository aiPlatformRepository;
 
     /**
-     * platformProperties 属性，保存当前对象中的业务数据或协作依赖。
+     * 平台外部配置，查询时其密钥优先于库中保存值。
      */
     @Resource private PlatformProperties platformProperties;
 

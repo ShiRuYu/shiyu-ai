@@ -12,7 +12,7 @@ import com.shiyu.ai.knowledge.implementation.persistence.dataobject.KnowledgeIng
 
 
 /**
- * 负责 知识 Ingestion Job 的持久化查询、保存和删除，并维护数据访问边界。
+ * knowledge_ingestion_job 的映射器（agent 数据源，继承 MyBatis-Flex BaseMapperFlex）；自定义 SQL 锁定入库任务领取凭据，并以租户、状态、lock_version 与 del_flag=0 为条件维护索引重建租约与任务状态。
  */
 @Mapper
 @UseDataSource("agent")

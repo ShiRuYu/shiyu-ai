@@ -37,7 +37,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.Flow;
 
 /**
- * 验证 知识 文档 Upload Service Impl 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖 URL 导入的流式大小上限与超限取消、内网地址校验、文件安全上传判重清理，以及存储与登记失败的转译。
  */
 @SuppressWarnings({"rawtypes", "unchecked"})
 class KnowledgeDocumentUploadServiceImplTest {

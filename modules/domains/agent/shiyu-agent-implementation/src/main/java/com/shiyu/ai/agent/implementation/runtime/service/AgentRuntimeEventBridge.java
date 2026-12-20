@@ -13,13 +13,13 @@ import java.util.Map;
 import com.shiyu.ai.agent.contract.node.NodeFields.FieldKey;
 
 /**
- * 实现 智能体 Runtime 事件 Bridge 相关的业务处理、协作逻辑或基础设施能力。
+ * Agent 执行与 AI 运行记录（AiRun）之间的桥：执行启动时创建 Run 并写入开始事件，
+ * 执行中追加事件，终态时按执行状态收尾 Run。运行服务未装配或租户、属主缺失时
+ * 降级为不记录（返回 null 或 0）；但带应用标识的准入失败会向上抛错，不静默放行。
  */
 @Slf4j
 final class AgentRuntimeEventBridge {
-    /**
-     * runtime 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** AI 运行服务；为空时本桥所有方法降级为不记录。 */
     private final AiRuntimeService runtime;
 
     AgentRuntimeEventBridge(AiRuntimeService runtime) {

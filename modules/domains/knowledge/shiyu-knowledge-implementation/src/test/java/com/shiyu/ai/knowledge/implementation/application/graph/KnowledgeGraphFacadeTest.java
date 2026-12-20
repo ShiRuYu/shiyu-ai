@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 验证 知识 Graph Facade 相关功能、边界条件、异常路径和协作行为。
+ * 验证知识图谱门面把全部租户作用域图操作委托给底层图存储。
  */
 class KnowledgeGraphFacadeTest {
     @Test

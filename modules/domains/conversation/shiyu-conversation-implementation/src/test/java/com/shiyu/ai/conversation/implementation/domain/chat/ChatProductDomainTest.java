@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 /**
- * 验证 对话 Product Domain 相关功能、边界条件、异常路径和协作行为。
+ * 验证聊天产品领域规则：群聊规划在轮次预算处停止、世界书条目按预算截断。
  */
 class ChatProductDomainTest {
     @Test

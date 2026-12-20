@@ -33,7 +33,7 @@ import java.util.List;
 import java.util.Properties;
 
 /**
- * 验证 Resumable Upload Service 相关功能、边界条件、异常路径和协作行为。
+ * 验证分片续传服务：缺租户/缺用户被拒、建会话失败隐藏本地细节、过期持久会话与本地孤儿清理、持久模式状态只存 DB 且标题存附属文件、登记失败落通用错误。
  */
 class ResumableUploadServiceTest {
 

@@ -6,7 +6,7 @@ import lombok.Getter;
 import lombok.Setter;
 
 /**
- * 定义 文件 Infrastructure 基础设施或应用能力的配置项及装配规则。
+ * 文件基础设施配置（shiyu.infrastructure.file）：provider 为新配置项，未配置时回退到旧的 shiyu.storage.type。
  */
 @ConfigurationProperties(prefix = "shiyu.infrastructure.file")
 @Getter
@@ -14,15 +14,16 @@ import lombok.Setter;
 public class FileInfrastructureProperties {
 
     /**
-     * 提供者，表示当前对象中的对应属性。
+     * 文件后端 provider，如 local/s3/minio；为空表示沿用旧配置。
      */
     private String provider;
 
     /**
-     * 解析或路由 文件 Infrastructure 相关业务数据，并返回处理结果。
+     * 解析实际生效的 provider：新配置非空优先（去空白），否则用旧配置值。
      *
-     * @param legacyType 用于完成本次业务处理的 legacyType 参数。
-     * @return 返回 文件 Infrastructure 相关操作生成的结果数据。
+     * @param legacyType 旧配置 shiyu.storage.type 的值
+     *
+     * @return 生效的 provider 名
      */
     public String resolveProvider(String legacyType) {
         return provider == null || provider.isBlank() ? legacyType : provider.trim();

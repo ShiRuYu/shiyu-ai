@@ -14,7 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * 验证 Shi Yu Default Exception Handler 相关功能、边界条件、异常路径和协作行为。
+ * 验证默认异常处理映射：业务异常保留显式错误码、校验/状态冲突映射稳定 HTTP 码、安全异常细节不外泄、未知失败保留内部错误。
  */
 @Tag("dev")
 class ShiYuDefaultExceptionHandlerTest {

@@ -23,24 +23,24 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 管理 Jdbc Storage Metadata 相关的运行时状态、注册信息或临时数据。
+ * 元数据 JDBC 实现：storage_object / storage_upload_session / storage_upload_chunk 三表；每次操作校验 TenantScope 当前租户与目标行租户一致（防跨租户），对象软删（status=DELETED 且查询排除）。
  */
 @Repository
 public class JdbcStorageMetadataStore implements StorageMetadataStore {
 
     /**
-     * JDBC模板，表示当前对象中的对应属性。
+     * JDBC 模板，执行三表 SQL。
      */
     private final JdbcTemplate jdbcTemplate;
     /**
-     * dialect 属性，保存当前对象中的业务数据或协作依赖。
+     * 数据库方言，构造分片 upsert 语句。
      */
     private final JdbcDialect dialect;
 
     /**
-     * 执行 Jdbc Storage Metadata 相关业务操作，并维护必要的状态和协作关系。
+     * 注入 JdbcTemplate 并探测方言。
      *
-     * @param jdbcTemplate 用于完成本次业务处理的 jdbcTemplate 参数。
+     * @param jdbcTemplate JDBC 模板
      */
     public JdbcStorageMetadataStore(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
@@ -48,10 +48,10 @@ public class JdbcStorageMetadataStore implements StorageMetadataStore {
     }
 
     /**
-     * 创建或保存 Jdbc Storage Metadata 相关业务数据，并返回处理结果。
+     * 校验当前租户与 command.tenantId 一致后插入 storage_object，取自增 id（兼容 ID/id 键名）；取不到抛 IllegalStateException。
      *
-     * @param command 本次流程携带的事件或业务数据。
-     * @return 返回 Jdbc Storage Metadata 相关操作生成的结果数据。
+     * @param command 对象字段与初始状态
+     * @return 新对象 id
      */
     @Override
     public long createObject(CreateObject command) {
@@ -93,14 +93,16 @@ public class JdbcStorageMetadataStore implements StorageMetadataStore {
     }
 
     /**
-     * 执行 Jdbc Storage Metadata 相关业务操作，并维护必要的状态和协作关系。
+     * 按对象 id 反查租户并校验后，回填键/provider/大小/类型/校验和并置 status=AVAILABLE。
      *
-     * @param objectId 用于定位object的标识。
-     * @param objectKey 用于完成本次业务处理的 objectKey 参数。
-     * @param provider 用于完成本次业务处理的 provider 参数。
-     * @param size 每页返回的数据数量。
-     * @param contentType 用于完成本次业务处理的 contentType 参数。
-     * @param checksum 用于完成本次业务处理的 checksum 参数。
+     * @param objectId 对象 id
+     * @param objectKey 实际存储键
+     *
+     * @param provider 实际后端
+     * @param size 实际字节数
+     *
+     * @param contentType 实际类型
+     * @param checksum 内容校验和
      */
     @Override
     public void markObjectAvailable(
@@ -125,10 +127,10 @@ public class JdbcStorageMetadataStore implements StorageMetadataStore {
     }
 
     /**
-     * 执行 Jdbc Storage Metadata 相关业务操作，并维护必要的状态和协作关系。
+     * 置 status=FAILED，失败原因写入 metadata_json 列。
      *
-     * @param objectId 用于定位object的标识。
-     * @param message 本次流程携带的事件或业务数据。
+     * @param objectId 对象 id
+     * @param message 失败原因
      */
     @Override
     public void markObjectFailed(long objectId, String message) {
@@ -142,10 +144,10 @@ public class JdbcStorageMetadataStore implements StorageMetadataStore {
     }
 
     /**
-     * 执行 Jdbc Storage Metadata 相关业务操作，并维护必要的状态和协作关系。
+     * 软删：status 置 DELETED（已 DELETED 的不动），内容本体由调用方删。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param objectKey 用于完成本次业务处理的 objectKey 参数。
+     * @param tenantId 租户 id，须与当前租户一致
+     * @param objectKey 对象键
      */
     @Override
     public void markObjectDeleted(long tenantId, String objectKey) {
@@ -158,11 +160,12 @@ public class JdbcStorageMetadataStore implements StorageMetadataStore {
     }
 
     /**
-     * 更新或设置 Jdbc Storage Metadata 相关业务操作，并维护必要的状态和协作关系。
+     * 迁移后改 provider，仅对 AVAILABLE 对象生效。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param objectKey 用于完成本次业务处理的 objectKey 参数。
-     * @param provider 用于完成本次业务处理的 provider 参数。
+     * @param tenantId 租户 id
+     * @param objectKey 对象键
+     *
+     * @param provider 新后端
      */
     @Override
     public void updateObjectProvider(long tenantId, String objectKey, String provider) {
@@ -176,11 +179,12 @@ public class JdbcStorageMetadataStore implements StorageMetadataStore {
     }
 
     /**
-     * 查询 Jdbc Storage Metadata 相关业务数据，并返回处理结果。
+     * 按租户+键查未删除对象，多行取第一行。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param objectKey 用于完成本次业务处理的 objectKey 参数。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param tenantId 租户 id
+     * @param objectKey 对象键
+     *
+     * @return 对象记录或空
      */
     @Override
     public Optional<StorageObjectRecord> findObjectByKey(long tenantId, String objectKey) {
@@ -198,13 +202,15 @@ public class JdbcStorageMetadataStore implements StorageMetadataStore {
     }
 
     /**
-     * 查询 Jdbc Storage Metadata 相关业务数据，并返回处理结果。
+     * 分页查未删除对象，按 create_time 倒序、id 升序。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param namespace 用于完成本次业务处理的 namespace 参数。
-     * @param offset 用于完成本次业务处理的 offset 参数。
-     * @param limit 每页返回的数据数量。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 租户 id
+     * @param namespace 命名空间
+     *
+     * @param offset 起始偏移
+     * @param limit 最多条数
+     *
+     * @return 对象记录列表
      */
     @Override
     public List<StorageObjectRecord> listObjects(
@@ -223,10 +229,10 @@ public class JdbcStorageMetadataStore implements StorageMetadataStore {
     }
 
     /**
-     * 创建或保存 Jdbc Storage Metadata 相关业务数据，并返回处理结果。
+     * 插入上传会话，初始 status=UPLOADING。
      *
-     * @param command 本次流程携带的事件或业务数据。
-     * @return 返回 Jdbc Storage Metadata 相关操作生成的结果数据。
+     * @param command 会话字段（期望大小/校验和/总分片/临时路径/过期时间）
+     * @return 固定 1（非自增 id，会话以 sessionId 标识）
      */
     @Override
     public long createUploadSession(CreateUploadSession command) {
@@ -251,11 +257,12 @@ public class JdbcStorageMetadataStore implements StorageMetadataStore {
     }
 
     /**
-     * 查询 Jdbc Storage Metadata 相关业务数据，并返回处理结果。
+     * 按租户+sessionId 查会话。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param sessionId 用于定位session的标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param tenantId 租户 id
+     * @param sessionId 会话 id
+     *
+     * @return 会话记录或空
      */
     @Override
     public Optional<UploadSessionRecord> findUploadSession(long tenantId, String sessionId) {
@@ -286,10 +293,10 @@ public class JdbcStorageMetadataStore implements StorageMetadataStore {
     }
 
     /**
-     * 查询 Jdbc Storage Metadata 相关业务数据，并返回处理结果。
+     * 跨租户查过期会话供清理：expires_at 早于 now 且状态在 UPLOADING/FAILED/CANCELLED/COMPLETED 内；now 为 null 用当前时间。不做租户校验，调用方清理时须逐个切租户上下文。
      *
-     * @param now 用于完成本次业务处理的 now 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param now 过期判定时刻，可为 null
+     * @return 过期会话列表
      */
     @Override
     public List<UploadSessionRecord> findExpiredUploadSessions(Instant now) {
@@ -318,12 +325,13 @@ public class JdbcStorageMetadataStore implements StorageMetadataStore {
     }
 
     /**
-     * 执行 Jdbc Storage Metadata 相关业务操作，并维护必要的状态和协作关系。
+     * 按 (session_id, chunk_index) upsert 分片记录（status=UPLOADED），重复上报覆盖大小/校验和；同时刷新会话 update_time。
      *
-     * @param sessionId 用于定位session的标识。
-     * @param chunkIndex 用于完成本次业务处理的 chunkIndex 参数。
-     * @param size 每页返回的数据数量。
-     * @param checksum 用于完成本次业务处理的 checksum 参数。
+     * @param sessionId 会话 id
+     * @param chunkIndex 分片序号
+     *
+     * @param size 分片字节数
+     * @param checksum 分片校验和
      */
     @Override
     public void markChunkUploaded(String sessionId, int chunkIndex, long size, String checksum) {
@@ -353,10 +361,10 @@ public class JdbcStorageMetadataStore implements StorageMetadataStore {
     }
 
     /**
-     * 执行 Jdbc Storage Metadata 相关业务数据，并返回处理结果。
+     * 先校验会话属于当前租户，再按序号升序列出 UPLOADED 分片。
      *
-     * @param sessionId 用于定位session的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param sessionId 会话 id
+     * @return 已传分片序号列表
      */
     @Override
     public List<Integer> uploadedChunks(String sessionId) {
@@ -369,11 +377,12 @@ public class JdbcStorageMetadataStore implements StorageMetadataStore {
     }
 
     /**
-     * 更新或设置 Jdbc Storage Metadata 相关业务操作，并维护必要的状态和协作关系。
+     * 更新会话 status 与 error_message。
      *
-     * @param sessionId 用于定位session的标识。
-     * @param status 用于完成本次业务处理的 status 参数。
-     * @param errorMessage 用于完成本次业务处理的 errorMessage 参数。
+     * @param sessionId 会话 id
+     * @param status 新状态
+     *
+     * @param errorMessage 错误信息，可为 null
      */
     @Override
     public void updateUploadSessionStatus(String sessionId, String status, String errorMessage) {
@@ -388,9 +397,9 @@ public class JdbcStorageMetadataStore implements StorageMetadataStore {
     }
 
     /**
-     * 删除或移除 Jdbc Storage Metadata 相关业务操作，并维护必要的状态和协作关系。
+     * 先删分片记录再删会话行。
      *
-     * @param sessionId 用于定位session的标识。
+     * @param sessionId 会话 id
      */
     @Override
     public void deleteUploadSession(String sessionId) {

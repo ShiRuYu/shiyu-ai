@@ -9,7 +9,7 @@ import com.shiyu.ai.iam.implementation.domain.model.AuthCodeBO;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 认证 Code Assembler 相关功能、边界条件、异常路径和协作行为。
+ * 验证 AuthCodeAssembler 对空输入返回空、非空时完整复制权限码字段。
  */
 class AuthCodeAssemblerTest {
     @Test

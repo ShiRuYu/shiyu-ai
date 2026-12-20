@@ -1,9 +1,11 @@
 package com.shiyu.ai.education.implementation.application.impl;
 
 import com.shiyu.ai.common.foundation.api.PageData;
+import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.education.implementation.application.TextbookService;
 import com.shiyu.ai.education.implementation.domain.model.TextbookBO;
+import com.shiyu.ai.education.implementation.domain.port.repository.KnowledgeTextbookRepository;
 import com.shiyu.ai.education.implementation.domain.port.repository.TextbookRepository;
 import com.shiyu.ai.education.implementation.web.dto.TextbookResponse;
 import com.shiyu.ai.education.implementation.web.request.TextbookRequest;
@@ -18,7 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 
 /**
- * 提供 教材 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 教材档案的分页、查询、全量列出、新增、更新与删除，教材以学科编码与年级归类，章节树另行维护。
+ * <p>所有方法要求 actor 非空并以其租户标识限定范围；更新或删除不存在的教材时抛异常，仍有章节或课程引用时拒绝删除，知识点关联随删除级联清理。
  */
 @Slf4j
 @Service
@@ -26,12 +29,12 @@ import java.util.List;
 public class TextbookServiceImpl implements TextbookService {
 
     /**
-     * 查询 教材 相关业务数据，并返回处理结果。
+     * 分页列出本租户教材。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param pageNum 用于完成本次业务处理的 pageNum 参数。
-     * @param pageSize 每页返回的数据数量。
-     * @return 返回 教材 相关操作生成的结果数据。
+     * @param actor 操作主体上下文，不得为空，取其租户标识限定查询范围
+     * @param pageNum 页码，原样传给仓储
+     * @param pageSize 每页条数，原样传给仓储
+     * @return 本页教材响应与总条数
      */
     @Override
     public PageData<TextbookResponse> page(ActorContext actor, int pageNum, int pageSize) {
@@ -43,16 +46,21 @@ public class TextbookServiceImpl implements TextbookService {
     }
 
     /**
-     * textbookRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 教材仓储，按租户与主键、学科年级读写教材并分页、全量查询。
      */
     private final TextbookRepository textbookRepository;
 
     /**
-     * 查询 教材 相关业务数据，并返回处理结果。
+     * 知识点教材关联仓储，删除教材时级联清理关联。
+     */
+    private final KnowledgeTextbookRepository knowledgeTextbookRepository;
+
+    /**
+     * 按主键取单个教材。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 教材 相关操作生成的结果数据。
+     * @param actor 操作主体上下文，不得为空，取其租户标识限定查询范围
+     * @param id 教材主键
+     * @return 教材响应；不存在时为 null
      */
     @Override
     public TextbookResponse getById(ActorContext actor, Long id) {
@@ -61,12 +69,12 @@ public class TextbookServiceImpl implements TextbookService {
     }
 
     /**
-     * 查询 教材 相关业务数据，并返回处理结果。
+     * 列出同时匹配学科编码与年级的教材。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param subjectCode 用于完成本次业务处理的 subjectCode 参数。
-     * @param grade 用于完成本次业务处理的 grade 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 操作主体上下文，不得为空，取其租户标识限定查询范围
+     * @param subjectCode 学科编码，精确匹配
+     * @param grade 年级值，精确匹配
+     * @return 匹配的教材响应列表
      */
     @Override
     public List<TextbookResponse> listBySubjectAndGrade(
@@ -78,10 +86,10 @@ public class TextbookServiceImpl implements TextbookService {
     }
 
     /**
-     * 查询 教材 相关业务数据，并返回处理结果。
+     * 列出本租户全部教材，不分页。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 操作主体上下文，不得为空，取其租户标识限定查询范围
+     * @return 全部教材响应列表
      */
     public List<TextbookResponse> listAll(ActorContext actor) {
         List<TextbookBO> boList = textbookRepository.selectAll(requireActor(actor).tenantId());
@@ -89,9 +97,11 @@ public class TextbookServiceImpl implements TextbookService {
     }
 
     /**
-     * 执行 教材 相关业务操作，并维护必要的状态和协作关系。
+     * 新建教材并落库，事务内完成；状态为空时按 1 写入，不校验 ISBN 重复。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 操作主体上下文，不得为空，取其租户标识作为教材归属租户
+     * @param request 教材名、学科编码、年级、出版社、ISBN 与状态
+     * @return 落库后的教材响应
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -109,35 +119,48 @@ public class TextbookServiceImpl implements TextbookService {
     }
 
     /**
-     * 执行 教材 相关业务操作，并维护必要的状态和协作关系。
+     * 覆盖更新教材档案，事务内完成。
+     * <p>以入参主键定位，教材不存在时抛 {@code ServiceException}（教材不存在）；状态为空时保留原值，其余字段为空会覆盖清空原值。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 操作主体上下文，不得为空，取其租户标识限定读写范围
+     * @param request 教材主键及更新后的名称、学科编码、年级、出版社、ISBN 与状态
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void update(ActorContext actor, TextbookRequest request) {
         actor = requireActor(actor);
         TextbookBO bo = textbookRepository.selectById(actor.tenantId(), request.getId());
-        if (bo != null) {
-            bo.setName(request.getName());
-            bo.setSubjectCode(request.getSubjectCode());
-            bo.setGrade(request.getGrade());
-            bo.setPublisher(request.getPublisher());
-            bo.setIsbn(request.getIsbn());
-            if (request.getStatus() != null) bo.setStatus(request.getStatus());
-            textbookRepository.update(actor.tenantId(), bo);
+        if (bo == null) {
+            throw new ServiceException("教材不存在: " + request.getId());
         }
+        bo.setName(request.getName());
+        bo.setSubjectCode(request.getSubjectCode());
+        bo.setGrade(request.getGrade());
+        bo.setPublisher(request.getPublisher());
+        bo.setIsbn(request.getIsbn());
+        if (request.getStatus() != null) bo.setStatus(request.getStatus());
+        textbookRepository.update(actor.tenantId(), bo);
     }
 
     /**
-     * 执行 教材 相关业务操作，并维护必要的状态和协作关系。
+     * 按主键删除教材并级联清理其知识点关联，事务内完成。
+     * <p>教材不存在时抛 {@code ServiceException}（教材不存在）；仍有章节或课程引用该教材时拒绝删除，须先删除章节并解除课程引用。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 操作主体上下文，不得为空，取其租户标识限定删除范围
+     * @param id 待删除教材主键
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void deleteById(ActorContext actor, Long id) {
-        textbookRepository.deleteById(requireActor(actor).tenantId(), id);
+        actor = requireActor(actor);
+        if (textbookRepository.selectById(actor.tenantId(), id) == null) {
+            throw new ServiceException("教材不存在: " + id);
+        }
+        if (textbookRepository.existsReferences(actor.tenantId(), id)) {
+            throw new ServiceException("教材仍有章节或课程引用，不能删除");
+        }
+        knowledgeTextbookRepository.deleteByTextbookId(actor.tenantId(), id);
+        textbookRepository.deleteById(actor.tenantId(), id);
     }
 
     private static ActorContext requireActor(ActorContext actor) {

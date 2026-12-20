@@ -1,5 +1,6 @@
 package com.shiyu.ai.education.implementation.application.impl;
 
+import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.education.implementation.application.ReviewService;
 import com.shiyu.ai.education.implementation.domain.enums.ReviewTaskStatus;
@@ -18,7 +19,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 
 /**
- * 提供 复习 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 复习任务的排期查询、新增、部分更新、完成与删除。
+ * <p>状态码见复习任务状态枚举：0 待复习、1 复习中、2 已完成、3 未通过、4 已过期。新增时缺省为今天、第 1 轮、待复习，并经仓储按同租户同学生同知识点同复习日期幂等去重，重复新建返回已存任务不新增行；更新只改非空字段；任务不存在时更新与删除抛 {@code ServiceException}，完成仍静默无操作。复习任务是叶子记录，无下级组成且无其他表以其标识引用，删除时不级联、不拒绝，直接删除。
+ * 所有读写以 actor 的租户标识限定范围。
  */
 @Slf4j
 @Service
@@ -26,16 +29,16 @@ import java.util.List;
 public class ReviewServiceImpl implements ReviewService {
 
     /**
-     * reviewTaskRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 复习任务仓储，按租户与主键、学生、状态、知识点读写任务，并查今日任务。
      */
     private final ReviewTaskRepository reviewTaskRepository;
 
     /**
-     * 查询 复习 相关业务数据，并返回处理结果。
+     * 按主键取单个复习任务。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 复习 相关操作生成的结果数据。
+     * @param actor 操作主体上下文，取其租户标识限定查询范围
+     * @param id 复习任务主键
+     * @return 复习任务响应；不存在时为 null
      */
     @Override
     public ReviewTaskResponse getById(ActorContext actor, Long id) {
@@ -44,11 +47,11 @@ public class ReviewServiceImpl implements ReviewService {
     }
 
     /**
-     * 查询 复习 相关业务数据，并返回处理结果。
+     * 列出某学生今日到期的复习任务，今日范围由仓储判定。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param studentId 用于定位student的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 操作主体上下文，取其租户标识限定查询范围
+     * @param studentId 学生主键
+     * @return 今日复习任务响应列表
      */
     @Override
     public List<ReviewTaskResponse> listTodayTasks(ActorContext actor, Long studentId) {
@@ -58,12 +61,12 @@ public class ReviewServiceImpl implements ReviewService {
     }
 
     /**
-     * 查询 复习 相关业务数据，并返回处理结果。
+     * 列出某学生某状态的复习任务。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param studentId 用于定位student的标识。
-     * @param status 用于完成本次业务处理的 status 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 操作主体上下文，取其租户标识限定查询范围
+     * @param studentId 学生主键
+     * @param status 状态码，0 待复习、1 复习中、2 已完成、3 未通过、4 已过期
+     * @return 匹配状态的复习任务响应列表
      */
     @Override
     public List<ReviewTaskResponse> listByStudentAndStatus(
@@ -74,12 +77,12 @@ public class ReviewServiceImpl implements ReviewService {
     }
 
     /**
-     * 查询 复习 相关业务数据，并返回处理结果。
+     * 列出某学生在单个知识点上的复习任务。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param studentId 用于定位student的标识。
-     * @param knowledgeId 用于定位knowledge的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 操作主体上下文，取其租户标识限定查询范围
+     * @param studentId 学生主键
+     * @param knowledgeId 知识点主键
+     * @return 同时匹配学生与知识点的复习任务响应列表
      */
     @Override
     public List<ReviewTaskResponse> listByStudentAndKnowledge(
@@ -91,9 +94,12 @@ public class ReviewServiceImpl implements ReviewService {
     }
 
     /**
-     * 执行 复习 相关业务操作，并维护必要的状态和协作关系。
+     * 新建复习任务并落库，事务内完成，幂等去重由仓储按同租户同学生同知识点同复习日期判定。
+     * <p>复习日期为空时按今天写入，轮次为空时按第 1 轮写入，状态为空时按待复习（0）写入；结果分数与完成时间原样写入。去重命中时不新增行，入参对象被仓储回填为已存任务，返回的即已存任务。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 操作主体上下文，取其租户标识作为任务归属租户
+     * @param request 学生主键、知识点主键、复习日期、轮次、状态码、结果分数与完成时间
+     * @return 落库后的复习任务响应；去重命中时为已存任务
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -111,34 +117,42 @@ public class ReviewServiceImpl implements ReviewService {
                         ? request.getStatus()
                         : ReviewTaskStatus.PENDING.getCode());
         bo.setResultScore(request.getResultScore());
+        bo.setCompletedAt(request.getCompletedAt());
         reviewTaskRepository.insert(actor.tenantId(), bo);
         return MapstructUtils.convert(bo, ReviewTaskResponse.class);
     }
 
     /**
-     * 执行 复习 相关业务操作，并维护必要的状态和协作关系。
+     * 部分更新复习任务，事务内完成，只改入参非空的字段。
+     * <p>以入参主键定位，任务不存在时抛 {@code ServiceException}（复习任务不存在）；可改字段为学生、知识点、状态、轮次、复习日期、结果分数与完成时间。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 操作主体上下文，取其租户标识限定读写范围
+     * @param request 复习任务主键及待改的学生主键、知识点主键、状态码、轮次、复习日期、结果分数与完成时间，空字段不改
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void update(ActorContext actor, ReviewRequest request) {
         ReviewTaskBO bo = reviewTaskRepository.selectById(actor.tenantId(), request.getId());
-        if (bo != null) {
-            if (request.getStudentId() != null) bo.setStudentId(request.getStudentId());
-            if (request.getKnowledgeId() != null) bo.setKnowledgeId(request.getKnowledgeId());
-            if (request.getStatus() != null) bo.setStatus(request.getStatus());
-            if (request.getReviewRound() != null) bo.setReviewRound(request.getReviewRound());
-            if (request.getReviewDate() != null) bo.setReviewDate(request.getReviewDate());
-            if (request.getResultScore() != null) bo.setResultScore(request.getResultScore());
-            reviewTaskRepository.update(actor.tenantId(), bo);
+        if (bo == null) {
+            throw new ServiceException("复习任务不存在: " + request.getId());
         }
+        if (request.getStudentId() != null) bo.setStudentId(request.getStudentId());
+        if (request.getKnowledgeId() != null) bo.setKnowledgeId(request.getKnowledgeId());
+        if (request.getStatus() != null) bo.setStatus(request.getStatus());
+        if (request.getReviewRound() != null) bo.setReviewRound(request.getReviewRound());
+        if (request.getReviewDate() != null) bo.setReviewDate(request.getReviewDate());
+        if (request.getResultScore() != null) bo.setResultScore(request.getResultScore());
+        if (request.getCompletedAt() != null) bo.setCompletedAt(request.getCompletedAt());
+        reviewTaskRepository.update(actor.tenantId(), bo);
     }
 
     /**
-     * 执行 复习 相关业务操作，并维护必要的状态和协作关系。
+     * 把复习任务标记为已完成，事务内完成。
+     * <p>任务不存在时静默返回；状态置为已完成（2），写入结果分数（可为空，会覆盖原分数）并记录完成时间为当前时刻。不校验原状态，已完成的任务可再次完成并刷新分数与完成时间。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 操作主体上下文，取其租户标识限定读写范围
+     * @param id 复习任务主键
+     * @param resultScore 本次复习结果分数，可为 null
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -154,13 +168,20 @@ public class ReviewServiceImpl implements ReviewService {
     }
 
     /**
-     * 执行 复习 相关业务操作，并维护必要的状态和协作关系。
+     * 按主键删除复习任务，事务内完成。
+     * <p>任务不存在时抛 {@code ServiceException}（复习任务不存在）。复习任务是叶子记录：
+     * 无下级组成需要级联清理，也无其他表以其标识引用（它只向外引用学生与知识点），
+     * 故不设历史引用拒绝，存在即直接删除；已完成任务的历史随本次显式删除一并移除。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 操作主体上下文，取其租户标识限定删除范围
+     * @param id 待删除复习任务主键
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void delete(ActorContext actor, Long id) {
+        if (reviewTaskRepository.selectById(actor.tenantId(), id) == null) {
+            throw new ServiceException("复习任务不存在: " + id);
+        }
         reviewTaskRepository.deleteById(actor.tenantId(), id);
     }
 }

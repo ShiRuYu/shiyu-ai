@@ -9,17 +9,19 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 负责 角色 的持久化查询、保存和删除，并维护数据访问边界。
+ * 角色仓储：角色归属单一租户，并维护角色-菜单关联。
+ * 各方法要求 tenantId 为正数且与已绑定的租户上下文一致；部分方法以跨租户方式读取，
+ * 但仍以显式传入的 tenantId 等值过滤，不放宽租户范围。
  */
 public interface RoleRepository {
     /**
-     * 查询 角色 相关业务数据，并返回处理结果。
+     * 分页查询该租户未删除（delFlag=0）的角色，无显式排序。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param pageNo 分页页码，从 1 开始。
-     * @param pageSize 每页返回的数据数量。
-     * @param name 用于定位或筛选目标业务对象的业务值。
-     * @return 返回总数及当前页数据，左值为总数，右值为数据列表。
+     * @param tenantId 租户标识，必填且须为正数
+     * @param pageNo 分页页码，从 1 开始；为 null 时按 1 处理
+     * @param pageSize 每页返回的数据数量；为 null 时按 10 处理
+     * @param name 角色名称模糊匹配；为 null 或空时不加此条件
+     * @return 左值为符合条件的总数，右值为当前页列表（无数据时为空列表）
      */
     Pair<Long, List<RoleBO>> selectPage(
             TenantId tenantId, Number pageNo, Number pageSize, String name);
@@ -45,101 +47,106 @@ public interface RoleRepository {
     List<RoleBO> selectAllByTenant(String status, TenantId tenantId);
 
     /**
-     * 查询 角色 相关业务数据，并返回处理结果。
+     * 按主键在指定租户内查询角色（跨租户读取，但仍按 tenantId 等值过滤）；
+     * 未过滤状态与删除标记。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回 角色 相关操作生成的结果数据。
+     * @param id 角色标识；为 null 时返回 null
+     * @param tenantId 租户标识，必填且须为正数
+     * @return 角色；不存在或不属于该租户时返回 null
      */
     RoleBO selectById(Long id, TenantId tenantId);
 
     /**
-     * 创建或保存 角色 相关业务数据，并返回处理结果。
+     * 插入角色（选择性插入）；code 为空时以 name 填充 code。
      *
-     * @param roleBO 用于完成本次业务处理的 roleBO 参数。
-     * @return 返回 角色 相关操作生成的结果数据。
+     * @param roleBO 待插入的角色，tenantId 须为正数，否则抛 IllegalArgumentException
+     * @return 入参对象本身，主键已回填到其 id
      */
     RoleBO insert(RoleBO roleBO);
 
     /**
-     * 更新或设置 角色 相关业务数据，并返回处理结果。
+     * 按 id 与 tenantId 更新未删除的角色一行（跨租户写入，仍限定在 roleBO.tenantId 内）。
      *
-     * @param roleBO 用于完成本次业务处理的 roleBO 参数。
-     * @return 返回本次条件判断是否成立。
+     * @param roleBO 待更新的角色；为 null、id 为 null 或 tenantId 非正数时返回 false
+     * @return 更新到一行时返回 true，角色不存在、不属于该租户或已删除时返回 false
      */
     boolean update(RoleBO roleBO);
 
     /**
-     * 删除或移除 角色 相关业务数据，并返回处理结果。
+     * 物理删除角色及其在该租户下的关联：先删用户-角色、角色-菜单、角色-权限码关联，再删角色行。
      *
-     * @param roleId 用于定位role的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回本次条件判断是否成立。
+     * @param roleId 角色标识；为 null 时返回 false
+     * @param tenantId 租户标识，必填且须为正数
+     * @return 角色行被删除时返回 true；角色不存在或不属于该租户时返回 false（关联可能已被删除）
      */
     boolean deleteRoleAndRelations(Long roleId, TenantId tenantId);
 
     /**
-     * 校验或判断 角色 相关业务数据，并返回处理结果。
+     * 判断角色是否在当前租户范围内：属于 currentTenantId、启用（status=1）且未删除。
      *
-     * @param roleId 用于定位role的标识。
-     * @param currentTenantId 当前操作涉及的租户标识。
-     * @return 返回本次条件判断是否成立。
+     * @param roleId 角色标识；为 null 时返回 false
+     * @param currentTenantId 当前租户标识，必填且须为正数
+     * @return 角色在当前租户范围内时返回 true
      */
     boolean isRoleInScope(Long roleId, TenantId currentTenantId);
 
     /**
-     * 校验或判断 角色 相关业务数据，并返回处理结果。
+     * 判断角色是否归属指定租户且启用、未删除；以跨租户方式读取，
+     * 不依赖当前租户上下文的过滤，但 tenantId 仍须与已绑定上下文一致。
      *
-     * @param roleId 用于定位role的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回本次条件判断是否成立。
+     * @param roleId 角色标识；为 null 时返回 false
+     * @param tenantId 租户标识，必填且须为正数
+     * @return 角色归属该租户时返回 true
      */
     boolean isRoleOwnedByTenant(Long roleId, TenantId tenantId);
 
     /**
-     * 执行 角色 相关业务数据，并返回处理结果。
+     * 判断菜单是否全部在允许的租户范围内：每个菜单须启用、未删除，
+     * 自身 tenantId 在 allowedTenantIds 内，且存在 allowedTenantIds 内租户的租户-菜单关联。
      *
-     * @param menuIds 待处理的业务对象标识集合。
-     * @param allowedTenantIds 待处理的业务对象标识集合。
-     * @return 返回本次条件判断是否成立。
+     * @param menuIds 菜单标识列表；为 null 或空时返回 true，含 null 或重复标识时返回 false
+     * @param allowedTenantIds 允许的租户标识列表；为 null 或空时返回 false
+     * @return 全部菜单都在范围内时返回 true，任一不在或不存在时返回 false
      */
     boolean areMenusInTenantScope(List<Long> menuIds, List<Long> allowedTenantIds);
 
     /**
-     * 查询 角色 相关业务数据，并返回处理结果。
+     * 批量查询多个角色在该租户下被授予的菜单标识，只计启用且未删除的菜单，
+     * 每个角色的菜单按菜单 order、id 升序。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param roleIds 待处理的业务对象标识集合。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 租户标识，必填且须为正数
+     * @param roleIds 角色标识列表；为 null 或空时返回空 Map
+     * @return 角色标识到菜单标识列表的映射；无菜单的角色不出现在键中
      */
     Map<Long, List<Long>> selectMenuIdsByRoleIds(TenantId tenantId, List<Long> roleIds);
 
     /**
-     * 查询 角色 相关业务数据，并返回处理结果。
+     * 查询角色在该租户下被授予的菜单标识，只计启用且未删除的菜单，按菜单 order、id 升序。
      *
-     * @param roleId 用于定位role的标识。
-     * @param roleTenantId 当前操作涉及的租户标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param roleId 角色标识
+     * @param roleTenantId 角色所属租户标识，必填；与 tenantId 不一致时返回空列表
+     * @param tenantId 作用域租户标识，必填且须为正数
+     * @return 菜单标识列表；角色无菜单或两租户不一致时返回空列表
      */
     List<Long> selectMenuIdsByRoleId(Long roleId, TenantId roleTenantId, TenantId tenantId);
 
     /**
-     * 创建或保存 角色 相关业务操作，并维护必要的状态和协作关系。
+     * 批量插入角色-菜单关联，关联的租户记为 tenantId；menuIds 为 null 或空时不做任何事。
      *
-     * @param roleId 用于定位role的标识。
-     * @param roleTenantId 当前操作涉及的租户标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param menuIds 待处理的业务对象标识集合。
+     * @param roleId 角色标识
+     * @param roleTenantId 角色所属租户标识，必填；与 tenantId 不一致时抛 IllegalArgumentException
+     * @param tenantId 作用域租户标识，必填且须为正数
+     * @param menuIds 要授予的菜单标识列表
      */
     void insertRoleMenus(Long roleId, TenantId roleTenantId, TenantId tenantId, List<Long> menuIds);
 
     /**
-     * 删除或移除 角色 相关业务操作，并维护必要的状态和协作关系。
+     * 删除角色在该租户下的全部角色-菜单关联；
+     * roleTenantId 与 tenantId 不一致时直接返回、不删除任何关联。
      *
-     * @param roleId 用于定位role的标识。
-     * @param roleTenantId 当前操作涉及的租户标识。
-     * @param tenantId 当前操作涉及的租户标识。
+     * @param roleId 角色标识
+     * @param roleTenantId 角色所属租户标识，必填
+     * @param tenantId 作用域租户标识，必填且须为正数
      */
     void deleteRoleMenus(Long roleId, TenantId roleTenantId, TenantId tenantId);
 }

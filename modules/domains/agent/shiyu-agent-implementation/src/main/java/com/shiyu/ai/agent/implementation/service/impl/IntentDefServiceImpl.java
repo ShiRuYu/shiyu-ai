@@ -21,22 +21,23 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 
 /**
- * 提供 Intent Def 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * IntentDefService 实现：意图定义经仓储按租户读写，创建、修改、删除后以 default Agent
+ * 的启用定义重载意图定义工厂缓存；刷新失败只记错误日志，不回滚已落库的变更。
  */
 @Slf4j
 @Service
 public class IntentDefServiceImpl implements IntentDefService {
     /**
-     * 查询 Intent Def 相关业务数据，并返回处理结果。
+     * 分页列出意图定义并转 VO；actor 的租户或用户缺失时先抛错。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param n 用于完成本次业务处理的 n 参数。
-     * @param s 用于完成本次业务处理的 s 参数。
-     * @param a 用于完成本次业务处理的 a 参数。
-     * @param name 用于定位或筛选目标业务对象的业务值。
-     * @param code 用于定位或筛选目标业务对象的业务值。
-     * @param cat 用于完成本次业务处理的 cat 参数。
-     * @return 返回总数及当前页数据，左值为总数，右值为数据列表。
+     * @param actor 调用方上下文，取其租户限定查询范围
+     * @param n 页码，从 1 开始；与 s 任一为空时不分页
+     * @param s 每页条数
+     * @param a 所属 Agent 标识精确筛选，为空时不限
+     * @param name 意图名称模糊筛选，为空时不限
+     * @param code 意图编码模糊筛选，为空时不限
+     * @param cat 意图分类精确筛选，为空时不限
+     * @return 左值为符合条件的总数，右值为当前页意图定义，按优先级升序
      */
     @Override
     public Pair<Long, List<IntentDefVO>> pageView(
@@ -53,11 +54,11 @@ public class IntentDefServiceImpl implements IntentDefService {
     }
 
     /**
-     * 查询 Intent Def 相关业务数据，并返回处理结果。
+     * 按主键读取意图定义并转 VO；actor 的租户或用户缺失时先抛错。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 Intent Def 相关操作生成的结果数据。
+     * @param actor 调用方上下文，取其租户限定查询范围
+     * @param id 意图定义主键
+     * @return 意图定义；不存在时为 null
      */
     @Override
     public IntentDefVO detailView(ActorContext actor, Long id) {
@@ -66,11 +67,11 @@ public class IntentDefServiceImpl implements IntentDefService {
     }
 
     /**
-     * 创建或保存 Intent Def 相关业务数据，并返回处理结果。
+     * 把请求转 BO 落库新建，随后刷新意图定义工厂缓存，再转 VO 返回。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param r 用于完成本次业务处理的 r 参数。
-     * @return 返回 Intent Def 相关操作生成的结果数据。
+     * @param actor 调用方上下文，取其租户作为定义的归属
+     * @param r 所属 Agent、编码、名称、描述、分类、优先级、置信阈值、目标节点与状态
+     * @return 落库后的意图定义
      */
     @Override
     public IntentDefVO create(ActorContext actor, IntentDefRequest r) {
@@ -80,12 +81,12 @@ public class IntentDefServiceImpl implements IntentDefService {
     }
 
     /**
-     * 更新或设置 Intent Def 相关业务数据，并返回处理结果。
+     * 把请求转 BO 并以路径 id 为准覆盖更新，随后刷新意图定义工厂缓存，再转 VO 返回。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
-     * @param r 用于完成本次业务处理的 r 参数。
-     * @return 返回 Intent Def 相关操作生成的结果数据。
+     * @param actor 调用方上下文，取其租户限定修改范围
+     * @param id 意图定义主键
+     * @param r 更新后的意图字段
+     * @return 更新后的意图定义
      */
     @Override
     public IntentDefVO update(ActorContext actor, Long id, IntentDefRequest r) {
@@ -126,10 +127,10 @@ public class IntentDefServiceImpl implements IntentDefService {
     }
 
     /**
-     * 删除或移除 Intent Def 相关业务操作，并维护必要的状态和协作关系。
+     * 删除单条意图定义；删除前查得该记录时才刷新意图定义工厂缓存，不存在则只删不刷新。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
+     * @param actor 调用方上下文，取其租户限定删除范围
+     * @param id 意图定义主键
      */
     @Override
     public void deleteById(ActorContext actor, Long id) {
@@ -142,10 +143,10 @@ public class IntentDefServiceImpl implements IntentDefService {
     }
 
     /**
-     * 删除或移除 Intent Def 相关业务操作，并维护必要的状态和协作关系。
+     * 逐条删除列表中的意图定义，全部删完后无条件刷新一次意图定义工厂缓存。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param ids 待处理的业务对象标识集合。
+     * @param actor 调用方上下文，取其租户限定删除范围
+     * @param ids 待删除的意图定义主键列表
      */
     @Override
     public void deleteByIds(ActorContext actor, List<Long> ids) {
@@ -157,10 +158,10 @@ public class IntentDefServiceImpl implements IntentDefService {
     }
 
     /**
-     * 查询 Intent Def 相关业务数据，并返回处理结果。
+     * 列出当前租户意图定义的下拉选项（主键与名称）。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 调用方上下文，取其租户限定查询范围
+     * @return 意图定义选项列表
      */
     @Override
     public List<IdNameOptionVO> listAllOptions(ActorContext actor) {

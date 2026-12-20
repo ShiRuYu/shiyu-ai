@@ -48,7 +48,7 @@ import java.nio.file.Path;
 import java.util.Map;
 
 /**
- * 验证 Embedded 索引 Registry Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖嵌入式索引的清单校验、旧版本清理、构建失败移除残缺索引、混合排序模式与租户作用域，以及向量不可用时失败关闭。
  */
 class EmbeddedIndexRegistryCoverageTest {
 

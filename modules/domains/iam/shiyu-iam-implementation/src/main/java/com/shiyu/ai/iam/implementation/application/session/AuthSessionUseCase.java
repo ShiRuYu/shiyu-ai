@@ -5,7 +5,9 @@ import com.shiyu.ai.iam.implementation.utils.SaTokenHelper;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 定义 认证 Session 相关用例的输入、授权和业务结果。
+ * 会话用例：刷新（轮换）单个 Token 与注销单个 Token。两者都只作用于
+ * 传入的那一个 Token，不影响同一用户的其他会话；Token 无效或处理
+ * 异常时只记录日志、不向调用方抛错。
  */
 @Slf4j
 public final class AuthSessionUseCase {
@@ -22,10 +24,10 @@ public final class AuthSessionUseCase {
         this.saTokenHelper = saTokenHelper;
     }
     /**
-     * 执行 认证 Session 相关业务数据，并返回处理结果。
+     * 轮换 Token：旧 Token 有效时签发新 Token 并使旧 Token 失效。
      *
-     * @param oldToken 用于完成本次业务处理的 oldToken 参数。
-     * @return 返回 认证 Session 相关操作生成的结果数据。
+     * @param oldToken 当前持有的旧 Token
+     * @return 新 Token；旧 Token 无效或刷新异常时返回 {@code null}
      */
     public String refreshToken(String oldToken) {
         log.info("刷新Token");
@@ -47,9 +49,10 @@ public final class AuthSessionUseCase {
     }
 
     /**
-     * 执行 认证 Session 相关业务操作，并维护必要的状态和协作关系。
+     * 注销指定 Token 对应的会话，不影响该用户的其他 Token。
+     * Token 无效或注销异常时仅记录日志，不抛错。
      *
-     * @param token 用于完成本次业务处理的 token 参数。
+     * @param token 要注销的 Token
      */
     public void logout(String token) {
         log.info("注销退出");

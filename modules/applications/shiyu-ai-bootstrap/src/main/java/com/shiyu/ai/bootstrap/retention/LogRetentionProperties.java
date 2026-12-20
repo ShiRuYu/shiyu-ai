@@ -6,7 +6,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
 /**
- * 定义 Log Retention 基础设施或应用能力的配置项及装配规则。
+ * 历史日志保留配置（shiyu.retention.logs）：定时清理开关、文件最长保留天数与总量上限，
+ * 默认值分别为开、30 天、2 GiB。
  */
 @Data
 @Component
@@ -14,15 +15,15 @@ import org.springframework.stereotype.Component;
 public class LogRetentionProperties {
 
     /**
-     * 启用开关，表示当前对象中的对应属性。
+     * 是否启用定时清理；关闭后 LogRetentionService 不删任何文件。
      */
     private boolean enabled = true;
     /**
-     * maxAgeDays 属性，保存当前对象中的业务数据或协作依赖。
+     * 历史日志最长保留天数（按最后修改时间），清理时至少按 1 天计。
      */
     private int maxAgeDays = 30;
     /**
-     * maxTotalBytes 属性，保存当前对象中的业务数据或协作依赖。
+     * 历史日志总量上限（字节）；超限时从最旧文件开始删除。
      */
     private long maxTotalBytes = 2L * 1024 * 1024 * 1024;
 }

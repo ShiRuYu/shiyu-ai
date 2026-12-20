@@ -23,7 +23,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 验证 智能体 Service Impl 相关功能、边界条件、异常路径和协作行为。
+ * 验证 AgentServiceImpl 注册/加载/注销的租户作用域与系统回退、版本切换仅限已发布可执行图、事务提交后失效缓存。
  */
 class AgentServiceImplTest {
     private static final ActorContext ACTOR =

@@ -13,18 +13,18 @@ import lombok.Data;
 import lombok.ToString;
 
 /**
- * 封装 AI 平台 操作所需的请求条件和输入数据。
+ * 新增/更新 AI 平台的请求参数，同名映射为 AiPlatformBO；name、code 必填且 code 需通过平台编码校验，apiKey 不进 toString。
  */
 @Data
 @AutoMapper(target = AiPlatformBO.class, reverseConvertGenerate = false)
 public class AiPlatformRequest {
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 平台名称，必填。
      */
     @NotBlank private String name;
 
     /**
-     * 编码，表示当前对象中的对应属性。
+     * 平台编码，必填且需符合编码规则。
      */
     @NotBlank
     @ValidPlatformCode
@@ -36,11 +36,11 @@ public class AiPlatformRequest {
     private String adapterType;
 
     /**
-     * baseUrl 属性，保存当前对象中的业务数据或协作依赖。
+     * 平台 API 地址。
      */
     private String baseUrl;
     /**
-     * apiKey 属性，保存当前对象中的业务数据或协作依赖。
+     * 平台 API 密钥，最长 340 字符；更新时为空表示保留旧值。
      */
     @ToString.Exclude
     @Size(max = 340)
@@ -49,39 +49,40 @@ public class AiPlatformRequest {
     /** 更新平台时明确清除已保存的密钥；省略或为 false 表示保留旧值。 */
     private Boolean clearApiKey;
     /**
-     * temperature 属性，保存当前对象中的业务数据或协作依赖。
+     * 默认温度参数。
      */
     private Double temperature;
     /**
-     * maxTokens 属性，保存当前对象中的业务数据或协作依赖。
+     * 默认最大 token 数。
      */
     private Integer maxTokens;
     /**
-     * maxRetries 属性，保存当前对象中的业务数据或协作依赖。
+     * 默认最大重试次数。
      */
     private Integer maxRetries;
     /**
-     * availableModels 属性，保存当前对象中的业务数据或协作依赖。
+     * 可用模型列表 JSON 数组。
      */
     private String availableModels;
     /**
-     * extraConfig 属性，保存当前对象中的业务数据或协作依赖。
+     * 扩展配置 JSON 对象。
      */
     private String extraConfig;
     /**
-     * isDefault 属性，保存当前对象中的业务数据或协作依赖。
+     * 是否设为租户默认平台，Y/N。
      */
     private String isDefault;
     /**
-     * 状态，表示当前对象中的对应属性。
+     * 状态：1 启用、0 停用，与 BO/DO 的 Integer 口径一致；
+     * 请求侧旧客户端传字符串 "1"/"0" 时由 Jackson 数值字符串强转兼容。
      */
-    private String status;
+    private Integer status;
     /**
-     * sort 属性，保存当前对象中的业务数据或协作依赖。
+     * 排序值。
      */
     private Integer sort;
     /**
-     * remark 属性，保存当前对象中的业务数据或协作依赖。
+     * 备注。
      */
     private String remark;
 }

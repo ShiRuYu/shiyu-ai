@@ -22,12 +22,12 @@ import lombok.experimental.SuperBuilder;
 @EqualsAndHashCode(callSuper = true)
 public class ShortTermMemoryConfig extends NodeConfig {
 
-    /** 最大消息数量（默认 10） */
+    /** 滑动窗口回读的最近消息条数上限，用户提问与助手回复各计一条（默认 10） */
     @Builder.Default private Integer maxMessages = 10;
 
-    /** 是否启用滑动窗口（默认 true） */
+    /** 是否启用滑动窗口（默认 true）：启用时只回读最近 maxMessages 条，关闭时回读全部保留消息 */
     @Builder.Default private Boolean enableSlidingWindow = true;
 
-    /** 消息过期时间（毫秒，默认 3600000） */
+    /** 消息最大存活时长（毫秒，默认 3600000）：回读时超过此时长的消息被过滤并清理；小于等于 0 不启用过期过滤 */
     @Builder.Default private Long messageExpiryTime = 3600000L;
 }

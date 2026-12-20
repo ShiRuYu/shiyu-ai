@@ -8,91 +8,60 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
- * 表示 学生 领域对象的业务状态和属性。
+ * 学生档案：userId 关联登录账号，parentId 关联家长账号；
+ * grade 为年级数值，gradeLevel 为学段编码。
  */
 @Data
 public class StudentBO implements Serializable {
 
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本标识。 */
     @Serial private static final long serialVersionUID = 1L;
 
-    /**
-     * 标识，表示当前对象中的对应属性。
-     */
+    /** 主键。 */
     private Long id;
 
-    /**
-     * 租户标识，表示当前对象中的对应属性。
-     */
+    /** 所属租户。 */
     private Long tenantId;
 
-    /**
-     * 用户标识，表示当前对象中的对应属性。
-     */
+    /** 关联的登录用户。 */
     private Long userId;
 
-    /**
-     * studentNo 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 学号。 */
     private String studentNo;
 
-    /**
-     * 名称，表示当前对象中的对应属性。
-     */
+    /** 姓名。 */
     private String name;
 
-    /**
-     * gender 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 性别：1 男，2 女。 */
     private Integer gender;
 
-    /**
-     * birthDate 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 出生日期。 */
     private LocalDate birthDate;
 
-    /**
-     * grade 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 年级，取值 0-12。 */
     private Integer grade;
 
-    /**
-     * gradeLevel 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 学段编码：K0/K1/K2/K3。 */
     private String gradeLevel;
 
-    /**
-     * school 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 学校。 */
     private String school;
 
-    /**
-     * className 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 班级名称。 */
     private String className;
 
-    /**
-     * 父级标识，表示当前对象中的对应属性。
-     */
+    /** 家长的登录用户。 */
     private Long parentId;
 
-    /**
-     * learningStyle 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 学习风格：visual/auditory/kinesthetic。 */
     private String learningStyle;
 
-    /**
-     * 创建时间，表示当前对象中的对应属性。
-     */
+    /** 建档时间。 */
     private LocalDateTime createdAt;
 
-    /**
-     * 更新时间，表示当前对象中的对应属性。
-     */
+    /** 最近更新时间。 */
     private LocalDateTime updatedAt;
 
-    /** 状态（依据业务灵活定义） */
+    /** 状态：1 正常，0 停用。 */
     private Integer status;
 }

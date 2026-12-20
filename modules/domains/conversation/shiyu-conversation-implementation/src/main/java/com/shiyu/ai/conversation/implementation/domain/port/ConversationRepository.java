@@ -8,105 +8,111 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 负责 会话 的持久化查询、保存和删除，并维护数据访问边界。
+ * 会话与消息仓储端口，并承载生成完成 / 终态转换与后处理任务领取的原子提交。
+ * 查询一律按租户 + 属主过滤且不返回已软删（DELETED）会话；会话更新走 version 乐观锁；
+ * 生成完成等组合操作为默认方法，未被实现覆盖时返回 0 或空，表示未提交。
  */
 public interface ConversationRepository {
     /**
-     * 创建或保存 会话 相关业务操作，并维护必要的状态和协作关系。
+     * 插入一条新会话（纯插入不做 upsert，id 重复时抛数据访问异常）。
      *
-     * @param conversation 用于完成本次业务处理的 conversation 参数。
+     * @param conversation 待插入的会话，其租户须与当前租户上下文一致
      */
     void insertConversation(Conversation conversation);
 
     /**
-     * 查询 会话 相关业务数据，并返回处理结果。
+     * 按 id + 租户 + 属主查询未软删的会话。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param id 会话 id
+     * @param tenantId 会话所属租户
+     * @param ownerUserId 会话属主用户 id
+     * @return 命中的会话；不存在、非属主或已软删时为空（不区分原因）
      */
     Optional<Conversation> findConversation(String id, TenantId tenantId, long ownerUserId);
 
     /**
-     * 查询 会话 相关业务数据，并返回处理结果。
+     * 分页列出属主未软删的会话，按更新时间倒序、id 升序。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param limit 每页返回的数据数量。
-     * @param offset 用于完成本次业务处理的 offset 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 会话所属租户
+     * @param ownerUserId 会话属主用户 id
+     * @param limit 最多返回条数，实现钳制到 1..100
+     * @param offset 跳过条数，负数按 0 处理
+     * @return 本页会话列表，无数据时为空列表
      */
     List<Conversation> listConversations(
             TenantId tenantId, long ownerUserId, int limit, int offset);
 
     /**
-     * 查询 会话 相关业务数据，并返回处理结果。
+     * 列出以指定会话为父会话的全部未软删分支会话，按更新时间倒序、id 升序（不分页）。
      *
-     * @param parentConversationId 用于定位parent 会话的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param parentConversationId 父会话 id
+     * @param tenantId 会话所属租户
+     * @param ownerUserId 会话属主用户 id
+     * @return 分支会话列表，无分支时为空列表
      */
     List<Conversation> listBranches(
             String parentConversationId, TenantId tenantId, long ownerUserId);
 
     /**
-     * 更新或设置 会话 相关业务数据，并返回处理结果。
+     * 乐观锁更新会话的标题、状态、活动叶消息、滚动摘要、版本与更新时间。
+     * 仅当库中 version 等于 expectedVersion 且租户、属主匹配时才写入；
+     * 新 version 取 conversation 自身的值，调用方须先递增。
      *
-     * @param conversation 用于完成本次业务处理的 conversation 参数。
-     * @param expectedVersion 用于完成本次业务处理的 expectedVersion 参数。
-     * @return 返回 会话 相关操作生成的结果数据。
+     * @param conversation 待写入的会话最新状态
+     * @param expectedVersion 库中应匹配的当前 version
+     * @return 更新行数：1 表示成功，0 表示版本冲突或会话不存在 / 非属主
      */
     int updateConversation(Conversation conversation, long expectedVersion);
 
     /**
-     * 创建或保存 会话 相关业务操作，并维护必要的状态和协作关系。
+     * 插入一条消息。消息本身不带租户，租户由所属会话行反查并校验与当前上下文一致；
+     * 会话不存在时抛 IllegalArgumentException；不校验会话属主。
      *
-     * @param message 本次流程携带的事件或业务数据。
+     * @param message 待插入的消息（含父消息、内容分片、工具调用与序号）
      */
     void insertMessage(ConversationMessage message);
 
     /**
-     * 查询 会话 相关业务数据，并返回处理结果。
+     * 按消息 id 查询消息，经所属会话校验租户与属主，软删会话的消息不可见。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param id 消息 id
+     * @param tenantId 消息所属租户
+     * @param ownerUserId 所属会话的属主用户 id
+     * @return 命中的消息；不存在或所属会话不属于该用户时为空
      */
     Optional<ConversationMessage> findMessage(String id, TenantId tenantId, long ownerUserId);
 
     /**
-     * 查询 会话 相关业务数据，并返回处理结果。
+     * 列出会话内最近的消息，按序号倒序、id 升序，经所属会话校验租户与属主，软删会话返回空。
      *
-     * @param conversationId 用于定位conversation的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param limit 每页返回的数据数量。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param conversationId 会话 id
+     * @param tenantId 消息所属租户
+     * @param ownerUserId 所属会话的属主用户 id
+     * @param limit 最多返回条数，实现钳制到 1..1000
+     * @return 消息列表（最新在前），无数据时为空列表
      */
     List<ConversationMessage> listMessages(
             String conversationId, TenantId tenantId, long ownerUserId, int limit);
 
     /**
-     * 删除或移除 会话 相关业务数据，并返回处理结果。
+     * 软删会话：状态置为 DELETED 并递增 version，消息行保留不删。
+     * 已软删、不存在或非属主时不更新。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回 会话 相关操作生成的结果数据。
+     * @param id 会话 id
+     * @param tenantId 会话所属租户
+     * @param ownerUserId 会话属主用户 id
+     * @return 更新行数：1 表示已软删，0 表示未命中
      */
     int deleteConversation(String id, TenantId tenantId, long ownerUserId);
 
     /**
-     * 删除消息。
+     * 物理删除单条消息，仅限属主会话内、无子消息且未被会话活动叶 / 分支起点引用的消息；
+     * 被引用、不存在或非属主时不删除，也不级联删除子消息。
      *
-     * @param id 目标对象标识。
-     * @param tenantId 租户标识。
-     * @param ownerUserId 所有者用户标识。
-     *
-     * @return 受影响的记录数或生成的序号。
+     * @param id 消息 id
+     * @param tenantId 消息所属租户
+     * @param ownerUserId 所属会话的属主用户 id
+     * @return 删除行数：1 表示已删除，0 表示未命中或仍被引用
      */
     int deleteMessage(String id, TenantId tenantId, long ownerUserId);
 

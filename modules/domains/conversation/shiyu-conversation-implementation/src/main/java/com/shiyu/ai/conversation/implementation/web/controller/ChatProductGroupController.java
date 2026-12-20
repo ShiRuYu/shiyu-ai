@@ -150,7 +150,7 @@ public class ChatProductGroupController extends ChatProductControllerSupport {
                                 user())
                         .orElseThrow(() -> new IllegalArgumentException("conversation not found"));
         if (generationRepository.hasRunningConversation(
-                request.conversationId, new com.shiyu.ai.kernel.context.TenantId(tenant()))) {
+                request.conversationId, new com.shiyu.ai.kernel.context.TenantId(tenant()), user())) {
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.CONFLICT,
                     "a group turn is already running");
@@ -159,6 +159,7 @@ public class ChatProductGroupController extends ChatProductControllerSupport {
                 generationRepository.listConversation(
                         request.conversationId,
                         new com.shiyu.ai.kernel.context.TenantId(tenant()),
+                        user(),
                         1000);
         List<String> completedSpeakers =
                 priorRuns.stream()

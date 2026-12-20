@@ -31,33 +31,27 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * 处理 会话 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 会话 REST 接口（/api/conversation/conversations）：会话 CRUD、消息列表与发送、
+ * 活跃叶切换、提示词预览、分支、导出与两阶段导入。
+ *
+ * <p>所有操作按当前登录租户与用户隔离，他人会话一律按不存在处理；创建支持
+ * Idempotency-Key 幂等回放。
  */
 @Tag(name = "Conversation Platform")
 @RestController
 @RequestMapping("/api/conversation/conversations")
 public class ConversationController {
-    /**
-     * conversations 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 会话应用服务，负责创建、分支与导入追加。 */
     private final ConversationService conversations;
-    /**
-     * conversationRepository 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 会话仓储，用于查询与更新会话及消息。 */
     private final ConversationRepository conversationRepository;
     /** 消息发送编排服务，承接幂等校验、生成创建与准入拒绝回滚。 */
     private final ConversationMessageService messageService;
-    /**
-     * idempotency 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 幂等仓储，用于会话创建的幂等校验与回放。 */
     private final IdempotencyRepository idempotency;
-    /**
-     * importPreviews 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 导入预览存储，用于校验并消费导入预览令牌。 */
     private final ConversationImportPreviewStore importPreviews;
-    /**
-     * 提示词服务，表示当前对象中的对应属性。
-     */
+    /** 提示词组装服务，用于提示词预览。 */
     private final ConversationPromptService promptService;
 
     /**
@@ -86,11 +80,12 @@ public class ConversationController {
     }
 
     /**
-     * 创建或保存 会话 相关业务数据，并返回处理结果。
+     * 创建会话；带 Idempotency-Key 时按请求指纹幂等：同键同指纹回放已创建会话，
+     * 同键不同指纹返回 409，并发冲突时再尝试回放。
      *
-     * @param idempotencyKey 用于完成本次业务处理的 idempotencyKey 参数。
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @return 返回 会话 相关操作生成的结果数据。
+     * @param idempotencyKey 幂等键请求头，可为空表示不做幂等
+     * @param request 场景、标题、平台/模型与可选 systemPrompt
+     * @return 新创建或幂等回放的会话
      */
     @PostMapping
     public Result<Conversation> create(
@@ -136,11 +131,11 @@ public class ConversationController {
     }
 
     /**
-     * 查询 会话 相关业务数据，并返回处理结果。
+     * 分页列出当前用户的会话。
      *
-     * @param limit 每页返回的数据数量。
-     * @param offset 用于完成本次业务处理的 offset 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param limit 每页条数，默认 20
+     * @param offset 跳过条数，默认 0
+     * @return 当前页会话列表
      */
     @GetMapping
     public Result<List<Conversation>> list(
@@ -152,9 +147,10 @@ public class ConversationController {
     }
 
     /**
-     * 查询 会话 相关业务操作，并维护必要的状态和协作关系。
+     * 查询会话详情，不存在或不属于当前用户时抛错。
      *
-     * @param id 用于定位目标业务对象的标识。
+     * @param id 会话标识
+     * @return 会话详情
      */
     @GetMapping("/{id}")
     public Result<Conversation> detail(@PathVariable String id) {
@@ -165,10 +161,11 @@ public class ConversationController {
     }
 
     /**
-     * 执行 会话 相关业务数据，并返回处理结果。
+     * 列出会话消息（时间正序，含各分支）；先校验会话归属。
      *
-     * @param messages 用于完成本次业务处理的 messages 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param id 会话标识
+     * @param limit 最多返回条数，默认 1000
+     * @return 消息列表
      */
     @GetMapping("/{id}/messages")
     public Result<List<ConversationMessage>> messages(
@@ -183,9 +180,12 @@ public class ConversationController {
     }
 
     /**
-     * 执行 会话 相关业务操作，并维护必要的状态和协作关系。
+     * 部分更新会话标题与状态（未传字段保持原值，状态按枚举名解析）；版本乐观锁
+     * 失败返回 409。
      *
-     * @param id 用于定位目标业务对象的标识。
+     * @param id 会话标识
+     * @param request 可选的新标题与新状态
+     * @return 更新后的会话
      */
     @PatchMapping("/{id}")
     public Result<Conversation> update(
@@ -222,9 +222,10 @@ public class ConversationController {
     }
 
     /**
-     * 删除或移除 会话 相关业务操作，并维护必要的状态和协作关系。
+     * 删除会话；不存在或不属于当前用户时抛错。
      *
-     * @param id 用于定位目标业务对象的标识。
+     * @param id 会话标识
+     * @return 空结果
      */
     @DeleteMapping("/{id}")
     public Result<Void> delete(@PathVariable String id) {
@@ -281,10 +282,13 @@ public class ConversationController {
     }
 
     /**
-     * 执行 会话 相关业务数据，并返回处理结果。
+     * 把会话活跃叶切换到指定消息（决定后续生成所沿的分支）；消息标识可走查询参数
+     * 或请求体，消息不属于该会话返回 422。
      *
-     * @param leaf 用于完成本次业务处理的 leaf 参数。
-     * @return 返回 会话 相关操作生成的结果数据。
+     * @param id 会话标识
+     * @param messageId 目标活跃叶消息标识，可为空（改从请求体取）
+     * @param body 含 messageId 的请求体，可为空
+     * @return 空结果
      */
     @PostMapping("/{id}/active-leaf")
     public Result<Void> activeLeaf(
@@ -328,9 +332,11 @@ public class ConversationController {
     }
 
     /**
-     * 查询 会话 相关业务操作，并维护必要的状态和协作关系。
+     * 预览下一次生成将发送的提示词：活跃路径消息、按来源拆分的片段（system、检索
+     * 上下文、其余消息）及粗略 token 估算，并附模型消息 JSON 的 SHA-256 哈希。
      *
-     * @param preview 用于完成本次业务处理的 preview 参数。
+     * @param id 会话标识
+     * @return 提示词预览（估算值为本地字符估算，非精确计量）
      */
     @GetMapping("/{id}/prompt-preview")
     public Result<PromptPreview> promptPreview(@PathVariable String id) {
@@ -397,9 +403,11 @@ public class ConversationController {
     }
 
     /**
-     * 执行 会话 相关业务操作，并维护必要的状态和协作关系。
+     * 从指定消息分叉出新会话；消息不属于该会话返回 422。
      *
-     * @param branches 用于完成本次业务处理的 branches 参数。
+     * @param id 源会话标识
+     * @param messageId 分叉点消息标识
+     * @return 新分支会话
      */
     @PostMapping("/{id}/branches")
     public Result<Conversation> branch(@PathVariable String id, @RequestParam String messageId) {
@@ -419,9 +427,10 @@ public class ConversationController {
     }
 
     /**
-     * 查询 会话 相关业务操作，并维护必要的状态和协作关系。
+     * 列出从该会话分叉出的子会话；先校验源会话归属。
      *
-     * @param branches 用于完成本次业务处理的 branches 参数。
+     * @param id 源会话标识
+     * @return 分支会话列表
      */
     @GetMapping("/{id}/branches")
     public Result<List<Conversation>> branches(@PathVariable String id) {
@@ -433,12 +442,12 @@ public class ConversationController {
     }
 
     /**
-     * {@code export} 执行当前类型定义的业务操作。
+     * 导出会话消息（时间正序，至多 1000 条）：format=jsonl 返回 JSONL 纯文本，
+     * markdown/md 返回 Markdown，其余返回 JSON 消息列表。
      *
-     * @param id 参数值，用于执行当前操作。
-     * @param format 参数值，用于执行当前操作。
-     *
-     * @return 返回当前操作产生的结果。
+     * @param id 会话标识
+     * @param format 导出格式，可为空
+     * @return 按格式返回的导出内容
      */
     @GetMapping(value = "/{id}/export", produces = MediaType.APPLICATION_JSON_VALUE)
     public Object export(@PathVariable String id, @RequestParam(required = false) String format) {
@@ -464,13 +473,13 @@ public class ConversationController {
         return Result.success(messages);
     }
 
-   /**
-    * 执行 会话 相关业务操作，并维护必要的状态和协作关系。
-    *
-    * @param import 用于完成本次业务处理的 import 参数。
-    * @param APPLICATION_JSON_VALUE 用于完成本次业务处理的 APPLICATION_JSON_VALUE 参数。
-    * @param TEXT_PLAIN_VALUE 用于完成本次业务处理的 TEXT_PLAIN_VALUE 参数。
-    */
+    /**
+     * 确认导入：消费预览令牌取回预览消息，新建会话并按序逐条追加（角色无法识别时
+     * 按 USER）；内容为空或超过 4 MiB 返回 422，令牌无效或与内容不符时拒绝。
+     *
+     * @param request 导入格式、预览令牌、原文及新会话的场景/标题/平台/模型/systemPrompt
+     * @return 导入完成后的会话
+     */
    @PostMapping(
            value = "/import",
            consumes = {MediaType.APPLICATION_JSON_VALUE, MediaType.TEXT_PLAIN_VALUE})
@@ -516,9 +525,11 @@ public class ConversationController {
     }
 
     /**
-     * 执行 会话 相关业务操作，并维护必要的状态和协作关系。
+     * 导入预览：按 format（默认 jsonl，markdown/md 走 Markdown）解析原文并暂存，
+     * 签发一次性令牌供确认导入；内容为空或超过 4 MiB 返回 422，消息超过 10000 条拒绝。
      *
-     * @param preview 用于完成本次业务处理的 preview 参数。
+     * @param request 导入格式与原文（其余字段在确认导入时使用）
+     * @return 含令牌、过期时间与解析消息的预览结果
      */
     @PostMapping("/import/preview")
     public Result<ConversationImportPreviewStore.Preview> importPreview(
@@ -566,109 +577,83 @@ public class ConversationController {
         return ActorContextHttpAdapter.userId();
     }
 
-    /**
-     * 封装 Create 会话 操作所需的请求条件和输入数据。
-     */
+    /** 创建会话请求：场景（默认 general）、标题、平台/模型与可选 systemPrompt。 */
     @Data
     public static class CreateConversationRequest {
         private String sceneType = "general";
-        /**
-         * 标题，表示当前对象中的对应属性。
-         */
+        /** 会话标题，可为空。 */
         private String title;
-        /**
-         * platform 属性，保存当前对象中的业务数据或协作依赖。
-         */
+
+        /** 默认模型平台，可为空。 */
         private String platform;
-        /**
-         * model 属性，保存当前对象中的业务数据或协作依赖。
-         */
+
+        /** 默认模型，可为空。 */
         private String model;
-        /**
-         * systemPrompt 属性，保存当前对象中的业务数据或协作依赖。
-         */
+
+        /** 首条 system 消息内容，可为空。 */
         private String systemPrompt;
     }
 
-    /**
-     * 封装 消息 操作所需的请求条件和输入数据。
-     */
+    /** 发送消息/创建生成请求：消息内容与可选的平台/模型覆盖。 */
     @Data
     public static class MessageRequest {
         private String content;
-        /**
-         * platform 属性，保存当前对象中的业务数据或协作依赖。
-         */
+        /** 平台覆盖，可为空表示用会话默认。 */
         private String platform;
-        /**
-         * model 属性，保存当前对象中的业务数据或协作依赖。
-         */
+
+        /** 模型覆盖，可为空表示用会话默认。 */
         private String model;
     }
 
-    /**
-     * 封装 Active Leaf 操作所需的请求条件和输入数据。
-     */
+    /** 切换活跃叶请求：目标消息标识。 */
     @Data
     public static class ActiveLeafRequest {
         private String messageId;
     }
 
-    /**
-     * 封装 Update 会话 操作所需的请求条件和输入数据。
-     */
+    /** 更新会话请求：可选的新标题与新状态名，未传保持原值。 */
     @Data
     public static class UpdateConversationRequest {
         private String title;
-        /**
-         * 状态，表示当前对象中的对应属性。
-         */
+        /** 新状态枚举名，可为空表示保持原状态。 */
         private String status;
     }
 
     /**
-     * 封装 Import 操作所需的请求条件和输入数据。
+     * 导入请求：格式（默认 jsonl）与原文用于预览，预览令牌与新会话的场景/标题/
+     * 平台/模型/systemPrompt 用于确认导入。
      */
     @Data
     public static class ImportRequest {
         private String format = "jsonl";
-        /**
-         * previewToken 属性，保存当前对象中的业务数据或协作依赖。
-         */
+        /** 预览签发的一次性令牌，确认导入时必填。 */
         private String previewToken;
-        /**
-         * 标题，表示当前对象中的对应属性。
-         */
+
+        /** 新会话标题，可为空。 */
         private String title;
-        /**
-         * sceneType 属性，保存当前对象中的业务数据或协作依赖。
-         */
+
+        /** 新会话场景类型，默认 general。 */
         private String sceneType = "general";
-        /**
-         * platform 属性，保存当前对象中的业务数据或协作依赖。
-         */
+
+        /** 新会话默认模型平台，可为空。 */
         private String platform;
-        /**
-         * model 属性，保存当前对象中的业务数据或协作依赖。
-         */
+
+        /** 新会话默认模型，可为空。 */
         private String model;
-        /**
-         * systemPrompt 属性，保存当前对象中的业务数据或协作依赖。
-         */
+
+        /** 新会话首条 system 消息内容，可为空。 */
         private String systemPrompt;
-        /**
-         * 内容，表示当前对象中的对应属性。
-         */
+
+        /** 导入原文（JSONL 或 Markdown），必填且不超过 4 MiB。 */
         private String content;
     }
 
-    /**
-     * 封装 提示词 Segment 相关的不可变数据及其字段约束。
-     */
+    /** 提示词预览片段：来源（角色名或检索来源）、内容与估算 token 数。 */
     public record PromptSegment(String source, String content, long estimatedTokens) {}
 
     /**
-     * 封装 提示词 Preview 相关的不可变数据及其字段约束。
+     * 提示词预览结果：活跃路径消息、来源片段、估算 token 总数、是否截断/估算、
+     * 估算方式、模型参数、提示词哈希与检索上下文及轨迹。
      */
     public record PromptPreview(
             List<ConversationMessage> messages,

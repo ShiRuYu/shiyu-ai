@@ -6,26 +6,26 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * 封装 租户 Info 操作向调用方返回的传输数据。
+ * 租户简要信息：编码、名称与租户树展示路径，用于可用租户列表与切换入口。
  */
 @Data
 public class TenantInfoVO implements Serializable {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 租户 ID，切换租户时以此提交。
      */
     private Long id;
     /**
-     * 编码，表示当前对象中的对应属性。
+     * 租户编码。
      */
     private String code;
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 租户名称。
      */
     private String name;
 

@@ -16,7 +16,9 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 /**
- * 表示 考试 Section 对应的持久化数据对象及其数据库字段。
+ * {@code edu_exam_section} 行：考试中的一个大题（如选择题、填空题部分）。
+ * examId 指向所属考试，orderNo 为大题顺序，scorePerQ 为该大题每题默认分值；
+ * 大题下的题目见 ExamQuestionDO。
  */
 @Data
 @Table("edu_exam_section")
@@ -25,34 +27,34 @@ import java.time.LocalDateTime;
 public class ExamSectionDO extends TenantEntity {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本标识。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 主键（自增），大题标识。
      */
     @Id(keyType = KeyType.Auto)
     private Long id;
 
     /**
-     * 考试标识，表示当前对象中的对应属性。
+     * 所属考试标识，关联 edu_exam。
      */
     private Long examId;
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 大题名称，如「选择题」「填空题」。
      */
     private String name;
     /**
-     * 序号，表示当前对象中的对应属性。
+     * 大题在试卷中的排序号，升序排列。
      */
     private Integer orderNo;
     /**
-     * scorePerQ 属性，保存当前对象中的业务数据或协作依赖。
+     * 该大题每题的默认分值，单题实际分值见 ExamQuestionDO.score。
      */
     private BigDecimal scorePerQ;
     /**
-     * 创建时间，表示当前对象中的对应属性。
+     * 本大题记录的创建时间。
      */
     private LocalDateTime createdAt;
 }

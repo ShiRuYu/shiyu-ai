@@ -9,23 +9,24 @@ import io.github.linpeilie.annotations.AutoMapper;
 import lombok.Data;
 
 /**
- * 表示 租户 Menu 对应的持久化数据对象及其数据库字段。
+ * 租户-菜单关系表 {@code auth_tenant_menu} 的持久化对象，与 {@link TenantMenuBO} 双向映射：
+ * {@code tenantId}/{@code menuId} 分别指向租户与菜单节点，{@code status} 控制该菜单对该租户是否启用。
  */
 @Data
 @Table("auth_tenant_menu")
 @AutoMapper(target = TenantMenuBO.class, reverseConvertGenerate = true)
 public class TenantMenuDO {
     /**
-     * 租户标识，表示当前对象中的对应属性。
+     * 所属租户标识。
      */
     @Column(tenantId = true)
     private Long tenantId;
     /**
-     * menuId 属性，保存当前对象中的业务数据或协作依赖。
+     * 菜单标识，指向被授予/关联的菜单节点。
      */
     private Long menuId;
     /**
-     * 状态，表示当前对象中的对应属性。
+     * 状态：1 启用/生效，0 停用/失效。
      */
     private Integer status;
 }

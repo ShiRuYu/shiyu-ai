@@ -357,7 +357,7 @@ class ChatProductControllersTest {
                                         0,
                                         now,
                                         now)));
-        when(generations.hasRunningConversation("c1", new TenantId(7))).thenReturn(true);
+        when(generations.hasRunningConversation("c1", new TenantId(7), 8)).thenReturn(true);
         assertThrows(ResponseStatusException.class, () -> groupController.runTurn("g1", invalid));
     }
 
@@ -387,7 +387,7 @@ class ChatProductControllersTest {
                         now);
         when(conversations.findConversation("c1", new TenantId(7), 8))
                 .thenReturn(Optional.of(conversation));
-        when(generations.hasRunningConversation("c1", new TenantId(7))).thenReturn(false);
+        when(generations.hasRunningConversation("c1", new TenantId(7), 8)).thenReturn(false);
         GenerationRun completed =
                 new GenerationRun(
                         "old",
@@ -407,7 +407,7 @@ class ChatProductControllersTest {
                         0,
                         now,
                         now);
-        when(generations.listConversation("c1", new TenantId(7), 1000))
+        when(generations.listConversation("c1", new TenantId(7), 8, 1000))
                 .thenReturn(List.of(completed));
         ChatProductGroupController.TurnRunRequest exhausted = new ChatProductGroupController.TurnRunRequest();
         exhausted.conversationId = "c1";
@@ -419,7 +419,7 @@ class ChatProductControllersTest {
                 new GroupChat("g2", "Study", List.of(ava), SpeakerPolicy.ROUND_ROBIN, 2, 100);
         when(repository.findGroup(new TenantId(7), 8, "g2"))
                 .thenReturn(Optional.of(new GroupChatAsset("g2", 7, 8, open, now, now)));
-        when(generations.listConversation("c1", new TenantId(7), 1000)).thenReturn(List.of());
+        when(generations.listConversation("c1", new TenantId(7), 8, 1000)).thenReturn(List.of());
         when(conversations.findConversation("c1", new TenantId(7), 8))
                 .thenReturn(Optional.of(conversation));
         GenerationRun created =
@@ -592,8 +592,8 @@ class ChatProductControllersTest {
                         now);
         when(conversations.findConversation("c3", new TenantId(7), 8))
                 .thenReturn(Optional.of(noModel));
-        when(generations.hasRunningConversation("c3", new TenantId(7))).thenReturn(false);
-        when(generations.listConversation("c3", new TenantId(7), 1000)).thenReturn(List.of());
+        when(generations.hasRunningConversation("c3", new TenantId(7), 8)).thenReturn(false);
+        when(generations.listConversation("c3", new TenantId(7), 8, 1000)).thenReturn(List.of());
         ChatProductGroupController.TurnRunRequest request = new ChatProductGroupController.TurnRunRequest();
         request.conversationId = "c3";
         request.content = "hello";
@@ -626,7 +626,7 @@ class ChatProductControllersTest {
         when(repository.findGroup(new TenantId(7), 8, "g4")).thenReturn(Optional.of(asset));
         when(conversations.findConversation("c4", new TenantId(7), 8))
                 .thenReturn(Optional.of(conversation));
-        when(generations.hasRunningConversation("c4", new TenantId(7))).thenReturn(false);
+        when(generations.hasRunningConversation("c4", new TenantId(7), 8)).thenReturn(false);
         GenerationRun ignoredFailed =
                 new GenerationRun(
                         "failed",
@@ -665,7 +665,7 @@ class ChatProductControllersTest {
                         0,
                         now,
                         now);
-        when(generations.listConversation("c4", new TenantId(7), 1000))
+        when(generations.listConversation("c4", new TenantId(7), 8, 1000))
                 .thenReturn(List.of(ignoredFailed, ignoredNoSpeaker));
 
         ChatProductGroupController.TurnRunRequest missingContent =

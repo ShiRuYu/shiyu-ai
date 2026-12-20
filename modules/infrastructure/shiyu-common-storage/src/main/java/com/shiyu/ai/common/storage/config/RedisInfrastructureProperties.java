@@ -8,7 +8,7 @@ import lombok.Setter;
 import java.util.Locale;
 
 /**
- * 定义 Redis Infrastructure 基础设施或应用能力的配置项及装配规则。
+ * Redis 基础设施配置（shiyu.infrastructure.redis）：provider=disabled 时租约/限流/幂等走本地实现，=redis 时走 Redis 实现。
  */
 @ConfigurationProperties(prefix = "shiyu.infrastructure.redis")
 @Getter
@@ -16,19 +16,19 @@ import java.util.Locale;
 public class RedisInfrastructureProperties {
 
     /**
-     * 提供者，表示当前对象中的对应属性。
+     * provider 取值：disabled（默认，本地实现）或 redis。
      */
     private String provider = "disabled";
     /**
-     * 地址，表示当前对象中的对应属性。
+     * Redis 连接 URL，如 redis://127.0.0.1:6379/0；provider=redis 时必填。
      */
     private String url = "redis://127.0.0.1:6379/0";
     /**
-     * password 属性，保存当前对象中的业务数据或协作依赖。
+     * Redis 密码，无密码时留空。
      */
     private String password;
     /**
-     * keyPrefix 属性，保存当前对象中的业务数据或协作依赖。
+     * 所有 Redis key 的统一前缀，默认 shiyu，避免与同库其他应用撞键。
      */
     private String keyPrefix = "shiyu";
 
@@ -37,6 +37,7 @@ public class RedisInfrastructureProperties {
      * 校验与装配两边共用这一个方法，避免“校验认 Redis、装配只认 redis”的分叉。
      *
      * @param provider 原始配置值。
+     *
      * @return 归一化后的 provider 取值。
      */
     public static String normalizeProvider(String provider) {
@@ -46,16 +47,16 @@ public class RedisInfrastructureProperties {
     }
 
     /**
-     * 执行 Redis Infrastructure 相关业务数据，并返回处理结果。
+     * 本实例 provider 的归一化取值（去空白、转小写、空视为 disabled）。
      *
-     * @return 返回 Redis Infrastructure 相关操作生成的结果数据。
+     * @return 归一化后的 provider
      */
     public String normalizedProvider() {
         return normalizeProvider(provider);
     }
 
     /**
-     * {@code validate} 校验当前操作的输入或状态是否满足约束。
+     * 启动校验：provider 只允许 disabled/redis，选 redis 时 url 必填；不满足抛 IllegalStateException 阻止启动。
      */
     public void validate() {
         String selected = normalizedProvider();
@@ -70,10 +71,11 @@ public class RedisInfrastructureProperties {
     }
 
     /**
-     * 执行 Redis Infrastructure 相关业务数据，并返回处理结果。
+     * 拼带前缀的 Redis key：keyPrefix 与各非空 part 以冒号连接，空白 part 跳过。
      *
-     * @param parts 用于完成本次业务处理的 parts 参数。
-     * @return 返回 Redis Infrastructure 相关操作生成的结果数据。
+     * @param parts key 分段，如用途、租户、业务键
+     *
+     * @return 完整 Redis key
      */
     public String key(String... parts) {
         String prefix = keyPrefix == null || keyPrefix.isBlank() ? "shiyu" : keyPrefix.trim();

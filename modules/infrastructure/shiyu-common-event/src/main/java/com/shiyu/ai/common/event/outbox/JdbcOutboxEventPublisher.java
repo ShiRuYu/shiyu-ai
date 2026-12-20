@@ -16,16 +16,18 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * 发布 Jdbc Outbox 事件 相关的领域事件或基础设施消息。
+ * outbox 发布基类：{@code publish} 把信封 JSON 写入 {@code shiyu_event_outbox} 表，
+ * 并提供 Kafka 与 postgres-outbox 两路 relay 共用的取行、认领、退避与行状态更新；
+ * 自身不投递，投递到哪由子类 relay 决定。
  */
 public class JdbcOutboxEventPublisher implements DomainEventPublisher {
 
     /**
-     * JDBC，表示当前对象中的对应属性。
+     * outbox 表的读写通道。
      */
     protected final JdbcTemplate jdbc;
     /**
-     * 配置属性，表示当前对象中的对应属性。
+     * 事件配置，提供 relay 批量、租约、退避与尝试上限。
      */
     protected final EventInfrastructureProperties properties;
     /**
@@ -34,10 +36,10 @@ public class JdbcOutboxEventPublisher implements DomainEventPublisher {
     protected final String instanceId = UUID.randomUUID().toString();
 
     /**
-     * 执行 Jdbc Outbox 事件 相关业务操作，并维护必要的状态和协作关系。
+     * 保存依赖并幂等建表/补列（initializeSchema），使首次 publish 前 outbox 表结构就绪。
      *
-     * @param jdbc 用于完成本次业务处理的 jdbc 参数。
-     * @param properties 用于完成本次业务处理的 properties 参数。
+     * @param jdbc outbox 表的读写通道
+     * @param properties 事件配置，提供 relay 参数
      */
     public JdbcOutboxEventPublisher(JdbcTemplate jdbc, EventInfrastructureProperties properties) {
         this.jdbc = jdbc;
@@ -46,12 +48,13 @@ public class JdbcOutboxEventPublisher implements DomainEventPublisher {
     }
 
     /**
-     * 发布或发送 Jdbc Outbox 事件 相关业务操作，并维护必要的状态和协作关系。
+     * 校验信封租户与当前租户作用域一致后，把信封全文 JSON 插入 outbox 行
+     * （published_at 为空、attempts 为 0），等待子类 relay 投递。
      *
      * <p>写入参与调用方事务（REQUIRED）：调用方在事务内时 outbox 行随业务写一起提交或回滚；
      * 无调用方事务时本次写入自成一个事务。
      *
-     * @param event 本次流程携带的事件或业务数据。
+     * @param event 待落 outbox 的信封，tenantId 必填且须与当前租户作用域一致
      */
     @Override
     @Transactional

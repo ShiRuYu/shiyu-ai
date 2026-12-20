@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import com.shiyu.ai.common.web.auth.ActorContextHttpAdapter;
 import com.shiyu.ai.education.implementation.application.RecommendationService;
+import com.shiyu.ai.education.implementation.application.StudentAccessGuard;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.UserId;
@@ -26,8 +27,9 @@ import org.mockito.MockedStatic;
 class RecommendationControllerTest {
     private final RecommendationService recommendations = mock(RecommendationService.class);
     private final ChatEngine model = mock(ChatEngine.class);
+    private final StudentAccessGuard studentAccessGuard = mock(StudentAccessGuard.class);
     private final RecommendationController controller =
-            new RecommendationController(recommendations, model);
+            new RecommendationController(recommendations, model, studentAccessGuard);
     private final ActorContext actor =
             new ActorContext(new TenantId(17L), new UserId(23L), false);
 

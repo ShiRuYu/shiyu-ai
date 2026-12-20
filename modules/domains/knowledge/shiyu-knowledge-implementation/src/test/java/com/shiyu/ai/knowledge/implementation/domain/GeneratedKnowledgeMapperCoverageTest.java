@@ -14,7 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 验证 Generated 知识 Mapper Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 执行生成的知识 Mapper 空值与复制路径，确认生成代码可安全调用。
  */
 class GeneratedKnowledgeMapperCoverageTest {
 

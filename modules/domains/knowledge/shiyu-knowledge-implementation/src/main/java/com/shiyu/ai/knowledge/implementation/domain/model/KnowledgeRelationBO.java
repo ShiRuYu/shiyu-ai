@@ -7,7 +7,8 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * 表示 知识 关系 领域对象的业务状态和属性。
+ * 知识点之间的有向关系（知识图谱边）：源知识点以某种关系类型指向目标知识点，
+ * 带权重；图谱加载时据此构建 GraphNode 的父级、子级与相关标识。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -15,30 +16,30 @@ import lombok.EqualsAndHashCode;
 public class KnowledgeRelationBO extends TenantModel {
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 关系主键。
      */
     private Long id;
     /**
-     * spaceId 属性，保存当前对象中的业务数据或协作依赖。
+     * 所属知识空间标识；为空表示尚未归入默认空间的历史数据。
      */
     private Long spaceId;
     /**
-     * 来源标识，表示当前对象中的对应属性。
+     * 源知识点标识，关系的发出端。
      */
     private Long sourceId;
     /**
-     * 目标标识，表示当前对象中的对应属性。
+     * 目标知识点标识，关系的指向端。
      */
     private Long targetId;
     /**
-     * relationType 属性，保存当前对象中的业务数据或协作依赖。
+     * 关系类型：前置、后续、包含、相关、相似或属于。
      */
     private RelationType relationType;
     /**
-     * 权重，表示当前对象中的对应属性。
+     * 关系权重，创建时未指定则为 1.0。
      */
     private Double weight;
 
-    /** 状态（依据业务灵活定义） */
+    /** 启用状态：1 为启用。 */
     private Integer status;
 }

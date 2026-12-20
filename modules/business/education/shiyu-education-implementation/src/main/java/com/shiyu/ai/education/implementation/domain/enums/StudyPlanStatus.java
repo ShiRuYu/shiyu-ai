@@ -8,7 +8,7 @@ import lombok.Getter;
 import java.util.Arrays;
 
 /**
- * 定义 Study Plan 可用的枚举值及其业务语义。
+ * 学习计划状态码，落库于 StudyPlanBO.status：0 进行中（ACTIVE）、1 已完成、2 已放弃；查进行中计划即按 0 筛选。
  */
 @Getter
 @AllArgsConstructor
@@ -17,20 +17,16 @@ public enum StudyPlanStatus implements IntEnum {
     COMPLETED(1, "已完成"),
     ABANDONED(2, "已放弃");
 
-    /**
-     * 编码，表示当前对象中的对应属性。
-     */
+    /** 落库编码。 */
     private final Integer code;
-    /**
-     * desc 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 中文文案，展示用。 */
     private final String desc;
 
     /**
-     * 执行 Study Plan 相关业务数据，并返回处理结果。
+     * 按状态编码反查枚举。无匹配编码（含传入 null）时返回 null，调用方需判空。
      *
-     * @param code 用于定位或筛选目标业务对象的业务值。
-     * @return 返回 Study Plan 相关操作生成的结果数据。
+     * @param code 落库的状态编码。
+     * @return 编码对应的状态；无匹配时返回 null。
      */
     public static StudyPlanStatus fromCode(Integer code) {
         return Arrays.stream(values())

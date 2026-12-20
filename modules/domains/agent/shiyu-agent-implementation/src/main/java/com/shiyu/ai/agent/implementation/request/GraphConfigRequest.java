@@ -6,109 +6,112 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 封装 Graph Config 操作所需的请求条件和输入数据。
+ * Agent 版本的整图配置请求体，用于整体替换草稿版本的图配置或做保存前校验。nodes、edges、conditionalEdges 均以节点 ID 为键。
  */
 @Data
 public class GraphConfigRequest {
 
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 图名称。
      */
     private String name;
 
     /**
-     * 描述，表示当前对象中的对应属性。
+     * 图用途说明。
      */
     private String description;
 
     /**
-     * startNode 属性，保存当前对象中的业务数据或协作依赖。
+     * 执行入口节点 ID，须存在于 nodes 中。
      */
     private String startNode;
 
     /**
-     * endNode 属性，保存当前对象中的业务数据或协作依赖。
+     * 执行结束节点 ID，须存在于 nodes 中。
      */
     private String endNode;
 
     /**
-     * nodes 属性，保存当前对象中的业务数据或协作依赖。
+     * 节点配置表：键为节点 ID，值为该节点的类型与运行参数。
      */
     private Map<String, NodeConfigDTO> nodes;
 
     /**
-     * edges 属性，保存当前对象中的业务数据或协作依赖。
+     * 普通边表：键为源节点 ID，值为其后继节点 ID 列表。
      */
     private Map<String, List<String>> edges;
 
     /**
-     * conditionalEdges 属性，保存当前对象中的业务数据或协作依赖。
+     * 条件路由表：键为源节点 ID，值为该节点的条件分流配置。
      */
     private Map<String, ConditionalEdgeDTO> conditionalEdges;
 
     /**
-     * 封装 Node Config 操作向调用方返回的传输数据。
+     * 图中单个节点的配置：节点类型决定执行逻辑，properties/config 承载该类型专属参数。
      */
     @Data
     public static class NodeConfigDTO {
         /**
-         * nodeName 属性，保存当前对象中的业务数据或协作依赖。
+         * 节点展示名称。
          */
         private String nodeName;
         /**
-         * 描述，表示当前对象中的对应属性。
+         * 节点用途说明。
          */
         private String description;
         /**
-         * nodeType 属性，保存当前对象中的业务数据或协作依赖。
+         * 节点类型编码，须为已注册的节点类型（如 LLM、条件、意图等）。
          */
         private String nodeType;
         /**
-         * 启用开关，表示当前对象中的对应属性。
+         * 是否启用该节点；为空时加载按启用处理。
          */
         private Boolean enabled;
         /**
-         * timeout 属性，保存当前对象中的业务数据或协作依赖。
+         * 节点执行超时（毫秒）；为空时加载按默认 30000 处理。
          */
         private Long timeout;
         /**
-         * retryCount 属性，保存当前对象中的业务数据或协作依赖。
+         * 节点失败后的重试次数；为空时加载按默认 0（不重试）处理。
          */
         private Integer retryCount;
         /**
-         * retryInterval 属性，保存当前对象中的业务数据或协作依赖。
+         * 两次重试之间的间隔（毫秒）；为空时加载按默认 1000 处理。
          */
         private Long retryInterval;
         /**
-         * errorStrategy 属性，保存当前对象中的业务数据或协作依赖。
+         * 节点出错策略，如 THROW（抛错终止）；为空时加载按 THROW 处理。
          */
         private String errorStrategy;
         /**
-         * logLevel 属性，保存当前对象中的业务数据或协作依赖。
+         * 节点执行日志级别。
          */
         private String logLevel;
         /**
-         * 配置属性，表示当前对象中的对应属性。
+         * 节点业务属性（如提示词、模型、工具等类型专属入参），随图配置一并持久化。
          */
         private Map<String, Object> properties;
         /**
-         * 配置，表示当前对象中的对应属性。
+         * 节点附加配置，与 properties 合并后供节点运行时读取；同名键以 config 为准。
          */
         private Map<String, Object> config;
     }
 
     /**
-     * 封装 Conditional Edge 操作向调用方返回的传输数据。
+     * 条件节点的分流配置：按条件取值经 nodeMappings 路由，未命中时走 defaultTarget。
      */
     @Data
     public static class ConditionalEdgeDTO {
+        /**
+         * 条件未命中任何映射时的默认目标节点 ID。
+         */
         private String defaultTarget;
         /**
-         * nodeMappings 属性，保存当前对象中的业务数据或协作依赖。
+         * 条件取值到目标节点 ID 的映射表。
          */
         private Map<String, String> nodeMappings;
         /**
-         * conditionType 属性，保存当前对象中的业务数据或协作依赖。
+         * 条件判定方式，如意图编码匹配或分数区间路由，决定 nodeMappings 键的解释方式。
          */
         private String conditionType;
     }

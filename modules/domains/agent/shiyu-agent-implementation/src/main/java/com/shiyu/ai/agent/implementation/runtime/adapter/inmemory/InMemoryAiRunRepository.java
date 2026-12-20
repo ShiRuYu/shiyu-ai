@@ -12,7 +12,9 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 负责 In 记忆 AI 运行 的持久化查询、保存和删除，并维护数据访问边界。
+ * AI 运行及其事件流的内存仓储：运行与每个运行的事件列表存于 ConcurrentHashMap，事件追加
+ * 在该运行的列表上同步以保证序号连续；出现终态事件后拒绝追加，相同终态的重复追加幂等
+ * 返回原序号。数据不落盘。
  */
 public class InMemoryAiRunRepository implements AiRunRepository {
     private final Map<String, AiRun> runs = new ConcurrentHashMap<>();
@@ -21,9 +23,9 @@ public class InMemoryAiRunRepository implements AiRunRepository {
             Comparator.comparing(AiRun::createdAt).reversed().thenComparing(AiRun::id);
 
     /**
-     * 创建或保存 In 记忆 AI 运行 相关业务操作，并维护必要的状态和协作关系。
+     * 以运行 id 为键存入运行；id 已存在时抛 IllegalStateException，不覆盖。
      *
-     * @param run 用于完成本次业务处理的 run 参数。
+     * @param run 待存入的运行快照
      */
     @Override
     public void insert(AiRun run) {
@@ -32,12 +34,12 @@ public class InMemoryAiRunRepository implements AiRunRepository {
     }
 
     /**
-     * 查询 In 记忆 AI 运行 相关业务数据，并返回处理结果。
+     * 按运行 id 查运行，并校验租户与属主匹配。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param id 运行 id
+     * @param tenantId 租户，不能为空
+     * @param ownerUserId 属主用户 id
+     * @return 命中的运行；不存在或租户、属主不符时为 empty
      */
     @Override
     public Optional<AiRun> find(String id, TenantId tenantId, long ownerUserId) {
@@ -49,12 +51,12 @@ public class InMemoryAiRunRepository implements AiRunRepository {
     }
 
     /**
-     * 查询 In 记忆 AI 运行 相关业务数据，并返回处理结果。
+     * 列出某属主的运行，按创建时间倒序、id 升序。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param limit 每页返回的数据数量。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 租户，不能为空
+     * @param ownerUserId 属主用户 id
+     * @param limit 期望条数，钳制到 1..500
+     * @return 运行列表，无匹配时为空列表
      */
     @Override
     public List<AiRun> list(TenantId tenantId, long ownerUserId, int limit) {
@@ -69,12 +71,12 @@ public class InMemoryAiRunRepository implements AiRunRepository {
     }
 
     /**
-     * 查询 In 记忆 AI 运行 相关业务数据，并返回处理结果。
+     * 按 generationId 查运行并校验租户与属主，多条命中时取创建时间最新的一条。
      *
-     * @param generationId 用于定位generation的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param generationId 关联的生成任务 id
+     * @param tenantId 租户，不能为空
+     * @param ownerUserId 属主用户 id
+     * @return 命中的运行；无匹配时为 empty
      */
     @Override
     public Optional<AiRun> findByGeneration(
@@ -90,13 +92,14 @@ public class InMemoryAiRunRepository implements AiRunRepository {
     }
 
     /**
-     * 执行 In 记忆 AI 运行 相关业务数据，并返回处理结果。
+     * 把 generation 绑定到运行：运行不存在抛 IllegalArgumentException，已绑定时返回 0 不覆盖；
+     * 否则复制运行写入 generationId 且 version 加一，再经乐观锁 update 落存。
      *
-     * @param runId 用于定位run的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param generationId 用于定位generation的标识。
-     * @return 返回 In 记忆 AI 运行 相关操作生成的结果数据。
+     * @param runId 运行 id
+     * @param tenantId 租户，不能为空
+     * @param ownerUserId 属主用户 id
+     * @param generationId 待绑定的生成任务 id
+     * @return 1 表示已绑定；0 表示已绑定或版本冲突
      */
     @Override
     public int linkGeneration(
@@ -135,12 +138,12 @@ public class InMemoryAiRunRepository implements AiRunRepository {
     }
 
     /**
-     * 查询 In 记忆 AI 运行 相关业务数据，并返回处理结果。
+     * 按 executionId 查运行并校验租户与属主，多条命中时取创建时间最新的一条。
      *
-     * @param executionId 用于定位execution的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param executionId 关联的图执行 id
+     * @param tenantId 租户，不能为空
+     * @param ownerUserId 属主用户 id
+     * @return 命中的运行；无匹配时为 empty
      */
     @Override
     public Optional<AiRun> findByExecution(
@@ -156,11 +159,11 @@ public class InMemoryAiRunRepository implements AiRunRepository {
     }
 
     /**
-     * 更新或设置 In 记忆 AI 运行 相关业务数据，并返回处理结果。
+     * 在该运行事件列表的锁内做版本 CAS：存量 version 等于 expectedVersion 时整体替换为 run。
      *
-     * @param run 用于完成本次业务处理的 run 参数。
-     * @param expectedVersion 用于完成本次业务处理的 expectedVersion 参数。
-     * @return 返回 In 记忆 AI 运行 相关操作生成的结果数据。
+     * @param run 含新状态与新版本号的运行快照
+     * @param expectedVersion 替换前应匹配的存量版本号
+     * @return 1 表示已替换；0 表示运行不存在或版本不符
      */
     @Override
     public int update(AiRun run, long expectedVersion) {
@@ -254,16 +257,16 @@ public class InMemoryAiRunRepository implements AiRunRepository {
     }
 
     /**
-     * 执行 In 记忆 AI 运行 相关业务数据，并返回处理结果。
+     * 不带轮次、步骤与供应商请求关联地追加下一事件，委托十参重载完成序号分配与终态校验。
      *
-     * @param runId 用于定位run的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param type 用于完成本次业务处理的 type 参数。
-     * @param payload 本次流程携带的事件或业务数据。
-     * @param redacted 用于完成本次业务处理的 redacted 参数。
-     * @param createdAt 用于完成本次业务处理的 createdAt 参数。
-     * @return 返回 In 记忆 AI 运行 相关操作生成的结果数据。
+     * @param runId 运行 id
+     * @param tenantId 租户，不能为空
+     * @param ownerUserId 属主用户 id
+     * @param type 事件类型
+     * @param payload 事件序列化内容，为空时按 {} 处理
+     * @param redacted 事件内容是否已脱敏
+     * @param createdAt 事件时间，原样保存
+     * @return 分配的事件序号；已终态且为相同终态重复追加时返回原终态序号
      */
     @Override
     public long appendNextEvent(
@@ -279,19 +282,22 @@ public class InMemoryAiRunRepository implements AiRunRepository {
     }
 
     /**
-     * 执行 In 记忆 AI 运行 相关业务数据，并返回处理结果。
+     * 在运行事件列表的锁内以现有条数+1 分配序号追加事件，并把运行的 lastEventSeq 推进到该序号；
+     * 事件的会话、generation、execution、应用与 trace 字段从运行复制，父序号为 seq-1（首事件为空）。
+     * 已有终态事件时：相同终态、相同 payload 与相同脱敏标记视为幂等返回原序号，其余抛
+     * IllegalStateException；运行不存在或不属于该属主抛 IllegalArgumentException。
      *
-     * @param runId 用于定位run的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param type 用于完成本次业务处理的 type 参数。
-     * @param payload 本次流程携带的事件或业务数据。
-     * @param redacted 用于完成本次业务处理的 redacted 参数。
-     * @param createdAt 用于完成本次业务处理的 createdAt 参数。
-     * @param turnId 用于定位turn的标识。
-     * @param stepId 用于定位step的标识。
-     * @param providerRequestId 用于定位provider的标识。
-     * @return 返回 In 记忆 AI 运行 相关操作生成的结果数据。
+     * @param runId 运行 id
+     * @param tenantId 租户，不能为空
+     * @param ownerUserId 属主用户 id
+     * @param type 事件类型
+     * @param payload 事件序列化内容，为空时按 {} 处理
+     * @param redacted 事件内容是否已脱敏
+     * @param createdAt 事件时间，原样保存
+     * @param turnId 所属对话轮次 id，可为空
+     * @param stepId 所属步骤 id，可为空
+     * @param providerRequestId 模型供应商请求 id，可为空
+     * @return 分配的事件序号，幂等重复终态时为原终态序号
      */
     @Override
     public long appendNextEvent(
@@ -389,10 +395,12 @@ public class InMemoryAiRunRepository implements AiRunRepository {
     }
 
     /**
-     * 执行 In 记忆 AI 运行 相关业务数据，并返回处理结果。
+     * 按事件自带序号追加：运行不存在或租户不符抛 IllegalArgumentException；同 seq 已存在且类型、
+     * payload、脱敏标记一致时幂等返回该 seq，不一致抛 IllegalStateException；已有终态事件或
+     * seq 不等于现有条数+1 时抛 IllegalStateException。成功后推进运行的 lastEventSeq。
      *
-     * @param event 本次流程携带的事件或业务数据。
-     * @return 返回 In 记忆 AI 运行 相关操作生成的结果数据。
+     * @param event 待追加事件，其 seq 为期望序号
+     * @return 事件序号 event.seq()
      */
     @Override
     public long appendEvent(AiRunEvent event) {
@@ -433,14 +441,15 @@ public class InMemoryAiRunRepository implements AiRunRepository {
     }
 
     /**
-     * 执行 In 记忆 AI 运行 相关业务数据，并返回处理结果。
+     * 校验运行存在且属于该租户与属主（否则抛 IllegalArgumentException），取事件列表快照后按
+     * seq 升序返回 seq 大于 afterSeq 的事件。
      *
-     * @param runId 用于定位run的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param afterSeq 用于完成本次业务处理的 afterSeq 参数。
-     * @param limit 每页返回的数据数量。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param runId 运行 id
+     * @param tenantId 租户，不能为空
+     * @param ownerUserId 属主用户 id
+     * @param afterSeq 起始序号（不含），断点续读时传已收到的最大 seq
+     * @param limit 期望条数，钳制到 1..100000
+     * @return 事件列表，无匹配时为空列表
      */
     @Override
     public List<AiRunEvent> events(

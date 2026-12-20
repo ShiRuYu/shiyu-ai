@@ -67,6 +67,10 @@ UPDATES = [
     "modules/domains/conversation/shiyu-conversation-implementation/src/main/resources/db/updates/conversation/20261024_idempotency_fingerprint.sql",
     "modules/domains/conversation/shiyu-conversation-implementation/src/main/resources/db/updates/conversation/20261024_generation_postprocessing.sql",
     "modules/domains/agent/shiyu-agent-implementation/src/main/resources/db/updates/agent/20261027_version_numeric_delete_flag.sql",
+    "modules/domains/iam/shiyu-iam-implementation/src/main/resources/db/updates/iam/20261127_email_verified.sql",
+    "modules/domains/agent/shiyu-agent-implementation/src/main/resources/db/updates/agent/20261220_agent_prompt_template.sql",
+    "modules/business/education/shiyu-education-implementation/src/main/resources/db/updates/education/20261220_review_task_unique.sql",
+    "modules/business/education/shiyu-education-implementation/src/main/resources/db/updates/education/20261220_wrong_question_correct_times.sql",
 ]
 
 
@@ -88,7 +92,17 @@ def convert(text: str) -> str:
     text = re.sub(r"\bNULLS\s+DISTINCT\b", "", text, flags=re.I)
     text = re.sub(r"\s+NULLS\s+(?:FIRST|LAST)\b", "", text, flags=re.I)
     text = re.sub(r"\s+ON\s+UPDATE\s+CURRENT_TIMESTAMP\b", "", text, flags=re.I)
-    return re.sub(r"\s+COMMENT\s+'(?:''|[^'])*'", "", text, flags=re.I)
+    text = re.sub(r"\s+COMMENT\s+'(?:''|[^'])*'", "", text, flags=re.I)
+    # 复习任务同日唯一：仓储判重只看未删行（del_flag=0）。H2 无部分索引，源脚本以
+    # del_flag 入键近似；PostgreSQL 改为 del_flag=0 的部分唯一索引，与判重口径一致。
+    return re.sub(
+        r'(CREATE\s+UNIQUE\s+INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?'
+        r'"uk_rt_tenant_student_knowledge_date"\s+ON\s+"edu_review_task"\s*'
+        r'\("tenant_id",\s*"student_id",\s*"knowledge_id",\s*"review_date"),\s*"del_flag"\)',
+        r'\1) WHERE "del_flag" = 0',
+        text,
+        flags=re.I,
+    )
 
 
 def auto_update_columns(text: str) -> list[tuple[str, str]]:

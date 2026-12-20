@@ -81,7 +81,19 @@ final class BaselineUpdateRegistry {
                     new BaselineUpdate(
                             "classpath:db/updates/iam/20261127_email_verified.sql",
                             "classpath:db/updates/postgresql/iam/20261127_email_verified.sql",
-                            false));
+                            false),
+                    new BaselineUpdate(
+                            "classpath:db/updates/agent/20261220_agent_prompt_template.sql",
+                            "classpath:db/updates/postgresql/agent/20261220_agent_prompt_template.sql",
+                            false),
+                    new BaselineUpdate(
+                            "classpath:db/updates/education/20261220_review_task_unique.sql",
+                            "classpath:db/updates/postgresql/education/20261220_review_task_unique.sql",
+                            true),
+                    new BaselineUpdate(
+                            "classpath:db/updates/education/20261220_wrong_question_correct_times.sql",
+                            "classpath:db/updates/postgresql/education/20261220_wrong_question_correct_times.sql",
+                            true));
 
     private BaselineUpdateRegistry() {}
 

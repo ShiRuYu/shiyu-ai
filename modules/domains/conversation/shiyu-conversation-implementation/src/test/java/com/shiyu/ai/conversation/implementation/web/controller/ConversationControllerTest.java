@@ -29,7 +29,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * 验证 会话 Controller 相关功能、边界条件、异常路径和协作行为。
+ * 验证会话控制器：查询/变更/导出、幂等创建与导入预览、缺 actor 与非法载荷被拒、提示词分支预览、准入未完成时回放被拒、活跃叶子归属校验。
  */
 class ConversationControllerTest {
     private final ConversationService service = mock(ConversationService.class);

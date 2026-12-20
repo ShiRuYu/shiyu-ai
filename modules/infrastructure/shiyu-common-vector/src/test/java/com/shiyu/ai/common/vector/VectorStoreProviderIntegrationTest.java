@@ -25,7 +25,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 验证 向量 Store Provider Integration 相关功能、边界条件、异常路径和协作行为。
+ * 向量存储 provider 集成测试：数值过滤精度、持久化过滤删除重开、无索引向量的计数、命名空间隔离与维度校验、内存存储保留到命名空间被丢弃。
  */
 class VectorStoreProviderIntegrationTest {
 
@@ -210,6 +210,42 @@ class VectorStoreProviderIntegrationTest {
         provider.drop(options);
         assertThat(provider.open(options).size()).isZero();
         provider.close();
+    }
+
+    @Test
+    void droppingJVectorNamespaceDeletesOnlyItsDataFiles() {
+        VectorStoreProvider provider =
+                new ConfiguredVectorStoreProvider(
+                        properties("jvector", 2, tempDir.resolve("drop-root")));
+        VectorStoreOptions first = VectorStoreOptions.of("tenant/1", 2, null);
+        VectorStoreOptions second = VectorStoreOptions.of("tenant/2", 2, null);
+
+        try (VectorStore store = provider.open(first)) {
+            store.upsert(new VectorRecord("a", new float[] {1F, 0F}, Map.of()));
+            store.flush();
+        }
+        try (VectorStore store = provider.open(second)) {
+            store.upsert(new VectorRecord("b", new float[] {0F, 1F}, Map.of()));
+            store.flush();
+        }
+        Path firstDir = tempDir.resolve("drop-root").resolve("tenant_1");
+        Path secondDir = tempDir.resolve("drop-root").resolve("tenant_2");
+        assertThat(firstDir.resolve("hnsw.index")).exists();
+        assertThat(firstDir.resolve("metadata.dat")).exists();
+
+        provider.drop(first);
+
+        assertThat(firstDir.resolve("hnsw.index")).doesNotExist();
+        assertThat(firstDir.resolve("metadata.dat")).doesNotExist();
+        assertThat(secondDir.resolve("hnsw.index")).exists();
+        try (VectorStore reopened = provider.open(first)) {
+            assertThat(reopened.size()).isZero();
+        }
+        try (VectorStore reopened = provider.open(second)) {
+            assertThat(reopened.size()).isEqualTo(1);
+        }
+        // 重复 drop 不报错
+        provider.drop(first);
     }
 
     private VectorStoreProperties properties(String type, int dimension, Path dataDir) {

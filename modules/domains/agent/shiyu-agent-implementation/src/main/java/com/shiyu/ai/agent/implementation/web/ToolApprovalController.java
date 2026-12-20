@@ -30,18 +30,18 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 处理 工具 Approval 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 工具调用人工审批接口（/api/agent）：审批的发起、查询、批准/拒绝，以及批准后恢复执行、拒绝后取消执行和认领审批的人工核对。所有审批与 Run 均按当前租户与用户归属校验。
  */
 @RestController
 @RequestMapping("/api/agent")
 public class ToolApprovalController {
     /**
-     * approvals 属性，保存当前对象中的业务数据或协作依赖。
+     * 工具审批服务（审批记录的查询与状态推进）。
      */
     private final ToolApprovalService approvals;
     private final ToolApprovalTransitionService transitions;
     /**
-     * runtime 属性，保存当前对象中的业务数据或协作依赖。
+     * AI Run 记录服务，用于校验 Run 归属与读取关联执行。
      */
     private final AiRuntimeService runtime;
     private final AgentRuntime agentRuntime;
@@ -49,10 +49,10 @@ public class ToolApprovalController {
     private final AuditService auditService;
 
     /**
-     * 构建或转换 工具 Approval 相关业务操作，并维护必要的状态和协作关系。
+     * 创建仅含审批查询与决策能力的入口（无执行联动与审计）。
      *
-     * @param approvals 用于完成本次业务处理的 approvals 参数。
-     * @param runtime 用于完成本次业务处理的 runtime 参数。
+     * @param approvals 工具审批服务。
+     * @param runtime AI Run 记录服务。
      */
     public ToolApprovalController(ToolApprovalService approvals, AiRuntimeService runtime) {
         this(approvals, runtime, null, (AgentConversationCompletionPort) null, null);
@@ -111,9 +111,10 @@ public class ToolApprovalController {
     }
 
     /**
-     * 查询 工具 Approval 相关业务操作，并维护必要的状态和协作关系。
+     * 列出指定 Run 的全部工具审批，先校验该 Run 归属当前租户与用户。
      *
-     * @param approvals 用于完成本次业务处理的 approvals 参数。
+     * @param runId Run 标识。
+     * @return 该 Run 的审批列表。
      */
     @GetMapping("/runs/{runId}/approvals")
     public Result<List<ToolApproval>> list(@PathVariable String runId) {
@@ -122,9 +123,9 @@ public class ToolApprovalController {
     }
 
     /**
-     * 查询 工具 Approval 相关业务操作，并维护必要的状态和协作关系。
+     * 列出当前租户下本人全部工具审批。
      *
-     * @param approvals 用于完成本次业务处理的 approvals 参数。
+     * @return 审批列表。
      */
     @GetMapping("/approvals")
     public Result<List<ToolApproval>> listAll() {
@@ -132,9 +133,11 @@ public class ToolApprovalController {
     }
 
     /**
-     * 执行 工具 Approval 相关业务操作，并维护必要的状态和协作关系。
+     * 为指定 Run 发起一次工具调用审批（待审批状态），参数只保存脱敏后的文本。
      *
-     * @param approvals 用于完成本次业务处理的 approvals 参数。
+     * @param runId Run 标识。
+     * @param request 工具名与脱敏后的调用参数。
+     * @return 新建的待审批记录。
      */
     @PostMapping("/runs/{runId}/approvals")
     public Result<ToolApproval> request(
@@ -145,9 +148,10 @@ public class ToolApprovalController {
     }
 
     /**
-     * 执行 工具 Approval 相关业务操作，并维护必要的状态和协作关系。
+     * 批准一条待审批记录，仅改审批状态，不恢复关联执行。
      *
-     * @param approve 用于完成本次业务处理的 approve 参数。
+     * @param id 审批标识。
+     * @return 决策后的审批记录。
      */
     @PostMapping("/approvals/{id}/approve")
     public Result<ToolApproval> approve(@PathVariable String id) {
@@ -187,9 +191,10 @@ public class ToolApprovalController {
     }
 
     /**
-     * 执行 工具 Approval 相关业务操作，并维护必要的状态和协作关系。
+     * 拒绝一条待审批记录，仅改审批状态，不取消关联执行。
      *
-     * @param reject 用于完成本次业务处理的 reject 参数。
+     * @param id 审批标识。
+     * @return 决策后的审批记录。
      */
     @PostMapping("/approvals/{id}/reject")
     public Result<ToolApproval> reject(@PathVariable String id) {
@@ -354,13 +359,16 @@ public class ToolApprovalController {
     }
 
     /**
-     * 封装 Request 操作所需的请求条件和输入数据。
+     * 发起工具审批的请求体。
      */
     @Data
     public static class Request {
+        /**
+         * 待审批的工具名称。
+         */
         private String toolName;
         /**
-         * argumentsRedacted 属性，保存当前对象中的业务数据或协作依赖。
+         * 脱敏后的工具调用参数文本，默认空 JSON 对象；禁止传入未脱敏的原始参数。
          */
         private String argumentsRedacted = "{}";
     }

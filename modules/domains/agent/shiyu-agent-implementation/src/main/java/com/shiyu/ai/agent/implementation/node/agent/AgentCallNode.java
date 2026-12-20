@@ -21,7 +21,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 执行 智能体 Call 相关流程节点的输入处理和状态转移。
+ * 子 Agent 调用节点：经 {@link AgentRuntime} 同步执行目标 Agent 并把其输出
+ * 写入本节点结果。嵌套调用带环路与深度防护（见 {@link #MAX_NESTING_DEPTH}），
+ * 目标未成功完成或防护触发时返回失败结果而不抛异常。
  *
  * @author shiyu-ai
  */
@@ -42,7 +44,7 @@ public class AgentCallNode extends BaseNode {
     public static final int MAX_NESTING_DEPTH = 5;
 
     /**
-     * 配置，表示当前对象中的对应属性。
+     * 节点配置：目标 Agent ID/版本、输入映射与输出键。
      */
     private AgentCallConfig config;
 
@@ -63,23 +65,23 @@ public class AgentCallNode extends BaseNode {
     }
 
     /**
-     * 构建 Builder 相关的对象、流程或运行时配置。
+     * {@link AgentCallNode} 的构建器，{@code agentRuntime} 为必填依赖。
      */
     public static class Builder {
         /**
-         * 配置，表示当前对象中的对应属性。
+         * 待传入节点的配置，可为 null（构建时以空配置代替）。
          */
         private AgentCallConfig config;
         /**
-         * agentRuntime 属性，保存当前对象中的业务数据或协作依赖。
+         * 子 Agent 执行运行时，必填。
          */
         private AgentRuntime agentRuntime;
 
         /**
-         * 执行 Builder 相关业务数据，并返回处理结果。
+         * 设置节点配置。
          *
-         * @param config 用于完成本次业务处理的 config 参数。
-         * @return 返回 Builder 相关操作生成的结果数据。
+         * @param config 目标 Agent、输入映射与输出键等配置
+         * @return 本构建器
          */
         public Builder config(AgentCallConfig config) {
             this.config = config;
@@ -87,10 +89,10 @@ public class AgentCallNode extends BaseNode {
         }
 
         /**
-         * 执行 Builder 相关业务数据，并返回处理结果。
+         * 设置子 Agent 执行运行时。
          *
-         * @param agentRuntime 用于完成本次业务处理的 agentRuntime 参数。
-         * @return 返回 Builder 相关操作生成的结果数据。
+         * @param agentRuntime 执行目标 Agent 的运行时，不能为 null
+         * @return 本构建器
          */
         public Builder agentRuntime(AgentRuntime agentRuntime) {
             this.agentRuntime = agentRuntime;
@@ -98,9 +100,10 @@ public class AgentCallNode extends BaseNode {
         }
 
         /**
-         * 构建或转换 Builder 相关业务数据，并返回处理结果。
+         * 构建节点实例。
          *
-         * @return 返回 Builder 相关操作生成的结果数据。
+         * @return 新的 Agent 调用节点
+         * @throws IllegalStateException 未设置 agentRuntime 时
          */
         public AgentCallNode build() {
             if (agentRuntime == null) {
@@ -111,10 +114,15 @@ public class AgentCallNode extends BaseNode {
     }
 
     /**
-     * 执行 智能体 Call 相关业务数据，并返回处理结果。
+     * 同步调用目标 Agent：目标 ID/版本优先取配置、缺省时取输入参数；调用前
+     * 按输入中的嵌套调用链做环路与深度（上限 {@link #MAX_NESTING_DEPTH}）检查，
+     * 并把追加后的调用链显式带入子 Agent 输入。子 Agent 输入按配置的输入映射
+     * 透传，未配置映射时透传全部输入（除目标 ID/版本）。成功时把子 Agent 输出
+     * （剔除调用链）写入配置的输出键（缺省 {@code agentResult}），并附目标
+     * ID/版本；目标为空、环路、超深、未成功完成或异常时均返回失败结果。
      *
-     * @param input 用于完成本次业务处理的 input 参数。
-     * @return 返回 智能体 Call 相关操作生成的结果数据。
+     * @param input 上游输入，含当前 Agent ID、嵌套调用链与待透传参数
+     * @return 调用结果，成功时含子 Agent 输出，失败时 msg 说明原因
      */
     @Override
     protected NodeOutput doExecute(NodeInput input) throws Exception {
@@ -301,9 +309,9 @@ public class AgentCallNode extends BaseNode {
     }
 
     /**
-     * 查询 智能体 Call 相关业务数据，并返回处理结果。
+     * 声明配置项（目标 Agent ID、目标版本）与上游输入（用户 query）。
      *
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @return 必需输入声明列表
      */
     @Override
     public java.util.List<NodeInputParam> getRequiredInputs() {

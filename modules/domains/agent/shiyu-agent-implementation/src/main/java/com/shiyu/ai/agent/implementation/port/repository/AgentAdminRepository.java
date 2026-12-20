@@ -9,135 +9,135 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.util.List;
 
 /**
- * 负责 智能体 Admin 的持久化查询、保存和删除，并维护数据访问边界。
+ * Agent 定义与版本的持久化端口（管理端）：查询限定租户且排除已逻辑删除记录，
+ * 删除为置删除标记，新增回填生成的主键。
  */
 public interface AgentAdminRepository {
     /**
-     * 查询 智能体 Admin 相关业务数据，并返回处理结果。
+     * 分页查询未删除的 Agent 定义。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param pageNo 分页页码，从 1 开始。
-     * @param pageSize 每页返回的数据数量。
-     * @param name 用于定位或筛选目标业务对象的业务值。
-     * @param status 用于完成本次业务处理的 status 参数。
-     * @return 返回总数及当前页数据，左值为总数，右值为数据列表。
+     * @param tenantId 定义所属租户
+     * @param pageNo 页码，从 1 开始；与 pageSize 任一为 null 时不分页
+     * @param pageSize 每页条数
+     * @param name 名称模糊匹配关键字，空白时不筛选
+     * @param status 状态精确筛选，为 null 时不筛选
+     * @return 左值为符合条件的总数，右值为当前页定义
      */
     Pair<Long, List<AgentDefBO>> selectPage(
             TenantId tenantId, Number pageNo, Number pageSize, String name, Integer status);
 
     /**
-     * 查询 智能体 Admin 相关业务数据，并返回处理结果。
+     * 按主键查询未删除的 Agent 定义。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 智能体 Admin 相关操作生成的结果数据。
+     * @param tenantId 定义所属租户
+     * @param id 定义主键
+     * @return 定义；不存在或已删除时为 null
      */
     AgentDefBO selectById(TenantId tenantId, Long id);
 
     /**
-     * 查询 智能体 Admin 相关业务数据，并返回处理结果。
+     * 按业务标识查询未删除的 Agent 定义。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param agentId 用于定位agent的标识。
-     * @return 返回 智能体 Admin 相关操作生成的结果数据。
+     * @param tenantId 定义所属租户
+     * @param agentId Agent 业务标识
+     * @return 定义；不存在或已删除时为 null
      */
     AgentDefBO selectByAgentId(TenantId tenantId, String agentId);
 
     /**
-     * 根据条件查询并返回所需数据。
+     * 查询租户内全部启用（status=1）且未删除的 Agent 定义，按名称升序。
      *
-     * @param tenantId 租户标识。
-     *
-     * @return 符合条件的结果集合。
+     * @param tenantId 定义所属租户
+     * @return 启用的定义列表；无记录时为空列表
      */
     List<AgentDefBO> selectAllActive(TenantId tenantId);
 
     /**
-     * 创建或保存 智能体 Admin 相关业务数据，并返回处理结果。
+     * 新增 Agent 定义并回填生成的主键与租户。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param agentDefBO 用于完成本次业务处理的 agentDefBO 参数。
-     * @return 返回 智能体 Admin 相关操作生成的结果数据。
+     * @param tenantId 定义所属租户，以此参数为准
+     * @param agentDefBO 待新增的定义
+     * @return 回填主键后的同一对象
      */
     AgentDefBO create(TenantId tenantId, AgentDefBO agentDefBO);
 
     /**
-     * 更新或设置 智能体 Admin 相关业务数据，并返回处理结果。
+     * 更新已存在的 Agent 定义；租户内不存在时抛 IllegalStateException。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param agentDefBO 用于完成本次业务处理的 agentDefBO 参数。
-     * @return 返回 智能体 Admin 相关操作生成的结果数据。
+     * @param tenantId 定义所属租户
+     * @param agentDefBO 待更新的定义，以其主键定位
+     * @return 传入对象
      */
     AgentDefBO update(TenantId tenantId, AgentDefBO agentDefBO);
 
     /**
-     * 删除指定业务对象或关联数据。
+     * 按主键逻辑删除 Agent 定义（置删除标记）；不存在时无操作。
      *
-     * @param tenantId 租户标识。
-     * @param id 目标对象标识。
+     * @param tenantId 定义所属租户
+     * @param id 定义主键
      */
     void deleteById(TenantId tenantId, Long id);
 
     /**
-     * 删除或移除 智能体 Admin 相关业务操作，并维护必要的状态和协作关系。
+     * 按业务标识逻辑删除未删除的 Agent 定义；不存在时无操作。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param agentId 用于定位agent的标识。
+     * @param tenantId 定义所属租户
+     * @param agentId Agent 业务标识
      */
     void deleteByAgentId(TenantId tenantId, String agentId);
 
     /**
-     * 查询 智能体 Admin 相关业务数据，并返回处理结果。
+     * 查询某 Agent 未删除的全部版本，按创建时间倒序。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param agentId 用于定位agent的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 版本所属租户
+     * @param agentId Agent 业务标识
+     * @return 版本列表；无记录时为空列表
      */
     List<AgentVersionBO> selectVersionsByAgentId(TenantId tenantId, String agentId);
 
     /**
-     * 查询 智能体 Admin 相关业务数据，并返回处理结果。
+     * 按主键查询未删除的 Agent 版本。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param versionId 用于定位version的标识。
-     * @return 返回 智能体 Admin 相关操作生成的结果数据。
+     * @param tenantId 版本所属租户
+     * @param versionId 版本主键
+     * @return 版本；不存在或已删除时为 null
      */
     AgentVersionBO selectVersionById(TenantId tenantId, Long versionId);
 
     /**
-     * 查询 智能体 Admin 相关业务数据，并返回处理结果。
+     * 按 Agent 与版本号查询未删除的版本。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param agentId 用于定位agent的标识。
-     * @param versionNumber 用于完成本次业务处理的 versionNumber 参数。
-     * @return 返回 智能体 Admin 相关操作生成的结果数据。
+     * @param tenantId 版本所属租户
+     * @param agentId Agent 业务标识
+     * @param versionNumber 版本号
+     * @return 版本；不存在或已删除时为 null
      */
     AgentVersionBO selectVersionByAgentIdAndNumber(
             TenantId tenantId, String agentId, String versionNumber);
 
     /**
-     * 创建或保存 智能体 Admin 相关业务数据，并返回处理结果。
+     * 新增 Agent 版本并回填生成的主键与租户。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param versionBO 用于完成本次业务处理的 versionBO 参数。
-     * @return 返回 智能体 Admin 相关操作生成的结果数据。
+     * @param tenantId 版本所属租户，以此参数为准
+     * @param versionBO 待新增的版本
+     * @return 回填主键后的同一对象
      */
     AgentVersionBO createVersion(TenantId tenantId, AgentVersionBO versionBO);
 
     /**
-     * 更新或设置 智能体 Admin 相关业务数据，并返回处理结果。
+     * 更新已存在的 Agent 版本；租户内不存在时抛 IllegalStateException。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param versionBO 用于完成本次业务处理的 versionBO 参数。
-     * @return 返回 智能体 Admin 相关操作生成的结果数据。
+     * @param tenantId 版本所属租户
+     * @param versionBO 待更新的版本，以其主键定位
+     * @return 传入对象
      */
     AgentVersionBO updateVersion(TenantId tenantId, AgentVersionBO versionBO);
 
     /**
-     * 删除或移除 智能体 Admin 相关业务操作，并维护必要的状态和协作关系。
+     * 按主键逻辑删除 Agent 版本（置删除标记）；不存在时无操作。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param versionId 用于定位version的标识。
+     * @param tenantId 版本所属租户
+     * @param versionId 版本主键
      */
     void deleteVersionById(TenantId tenantId, Long versionId);
 }

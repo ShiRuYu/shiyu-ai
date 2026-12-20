@@ -14,7 +14,9 @@ import lombok.EqualsAndHashCode;
 import java.io.Serial;
 
 /**
- * 表示 租户 对应的持久化数据对象及其数据库字段。
+ * 租户表 {@code auth_tenant} 的持久化对象，与 {@link TenantBO} 双向映射：{@code parentId} 构成租户树
+ * （为空为根租户），{@code code} 为租户编码、{@code domain} 为绑定域名，联系人/负责人/电话/邮箱/地址为租户档案，
+ * {@code order} 排序；授予租户的菜单与权限码落在租户-菜单、租户-权限码关系表，不存本表。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -23,12 +25,12 @@ import java.io.Serial;
 public class TenantDO extends BaseEntity {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号，固定为 1L。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 租户主键，自增生成。
      */
     @Id(keyType = KeyType.Auto)
     private Long id;
@@ -37,37 +39,37 @@ public class TenantDO extends BaseEntity {
     private Long parentId;
 
     /**
-     * 编码，表示当前对象中的对应属性。
+     * 租户编码，全局唯一。
      */
     private String code;
 
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 租户名称。
      */
     private String name;
 
     /**
-     * contactName 属性，保存当前对象中的业务数据或协作依赖。
+     * 租户联系人姓名，可空。
      */
     private String contactName;
 
     /**
-     * contactPhone 属性，保存当前对象中的业务数据或协作依赖。
+     * 租户联系人电话，可空。
      */
     private String contactPhone;
 
     /**
-     * address 属性，保存当前对象中的业务数据或协作依赖。
+     * 租户地址，可空。
      */
     private String address;
 
     /**
-     * domain 属性，保存当前对象中的业务数据或协作依赖。
+     * 租户绑定的访问域名，可空。
      */
     private String domain;
 
     /**
-     * intro 属性，保存当前对象中的业务数据或协作依赖。
+     * 租户简介，可空。
      */
     private String intro;
 

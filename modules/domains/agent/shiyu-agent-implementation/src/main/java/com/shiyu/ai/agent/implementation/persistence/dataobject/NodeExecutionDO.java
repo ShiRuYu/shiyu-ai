@@ -14,7 +14,9 @@ import lombok.EqualsAndHashCode;
 import java.time.LocalDateTime;
 
 /**
- * 表示 Node Execution 对应的持久化数据对象及其数据库字段。
+ * agent_node_execution 表行：一次执行中单个节点的运行记录，一次执行可对应多行。
+ * executionId 归属到具体执行，nodeId 与 nodeType 定位节点，inputData/outputData 存节点入参与出参，errorMessage 存失败原因，retryCount 为已重试次数。
+ * 租户、审计与状态字段继承自 TenantEntity/BaseEntity；仓储按 tenant_id + execution_id 查询并按 startTime 升序排列，还原节点执行顺序。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -24,63 +26,63 @@ import java.time.LocalDateTime;
 public class NodeExecutionDO extends TenantEntity {
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 自增主键，条件更新的定位键之一。
      */
     @Id(keyType = KeyType.Auto)
     private Long id;
 
     /**
-     * 执行标识，表示当前对象中的对应属性。
+     * 所属执行的业务标识。
      */
     private String executionId;
 
     /**
-     * nodeId 属性，保存当前对象中的业务数据或协作依赖。
+     * 节点标识。
      */
     private String nodeId;
 
     /**
-     * nodeType 属性，保存当前对象中的业务数据或协作依赖。
+     * 节点类型编码。
      */
     private String nodeType;
 
     /**
-     * 输入数据，表示当前对象中的对应属性。
+     * 节点入参的文本记录。
      */
     private String inputData;
 
     /**
-     * 输出数据，表示当前对象中的对应属性。
+     * 节点出参的文本记录。
      */
     private String outputData;
 
     /**
-     * 错误消息，表示当前对象中的对应属性。
+     * 节点失败时的错误信息。
      */
     private String errorMessage;
 
     /**
-     * startTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 节点开始时间，按执行查询时的排序键。
      */
     private LocalDateTime startTime;
 
     /**
-     * endTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 节点结束时间，未结束时为空。
      */
     private LocalDateTime endTime;
 
     /**
-     * durationMs 属性，保存当前对象中的业务数据或协作依赖。
+     * 节点耗时，单位毫秒。
      */
     private Long durationMs;
 
     /**
-     * retryCount 属性，保存当前对象中的业务数据或协作依赖。
+     * 该节点已重试次数。
      */
     private Integer retryCount;
 
     /**
-     * createTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 记录创建时间。
      */
     private LocalDateTime createTime;
 }

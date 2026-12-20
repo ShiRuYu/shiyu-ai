@@ -30,7 +30,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 验证 生成 Runner Edge 相关功能、边界条件、异常路径和协作行为。
+ * 验证 GenerationRunner 边界：缺租户/缺输入/过期叶子被拒、CAS 丢失不释放共享准入、并发重复启动不抢预留、空与未知 provider 流落失败、provider 完成后 CAS 失败恢复助手消息。
  */
 class GenerationRunnerEdgeTest {
     @Test

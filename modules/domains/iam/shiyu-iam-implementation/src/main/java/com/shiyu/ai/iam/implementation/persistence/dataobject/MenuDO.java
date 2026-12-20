@@ -14,7 +14,9 @@ import lombok.EqualsAndHashCode;
 import java.io.Serial;
 
 /**
- * 表示 Menu 对应的持久化数据对象及其数据库字段。
+ * 菜单表 {@code auth_menu} 的持久化对象，与 {@link MenuBO} 双向映射：租户归属继承自 TenantEntity，
+ * {@code parentId} 构成菜单树，{@code type} 区分 CATALOG/MENU/LINK/EMBEDDED/BUTTON 等节点类型，
+ * {@code path}/{@code redirect}/{@code component}/{@code layout}/{@code keepAlive}/{@code show} 描述前端路由与呈现，{@code order} 排序。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -23,7 +25,7 @@ import java.io.Serial;
 public class MenuDO extends TenantEntity {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号，固定为 1L。
      */
     @Serial private static final long serialVersionUID = 1L;
 

@@ -7,51 +7,35 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 表示 教材 领域对象的业务状态和属性。
+ * 教材版本：同一学科、年级可有多个版本，以 publisher 区分（如人教版、北师大版），章节树见 ChapterBO。
  */
 @Data
 public class TextbookBO implements Serializable {
 
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本标识。 */
     @Serial private static final long serialVersionUID = 1L;
 
-    /**
-     * 标识，表示当前对象中的对应属性。
-     */
+    /** 主键。 */
     private Long id;
 
-    /**
-     * 名称，表示当前对象中的对应属性。
-     */
+    /** 教材名称。 */
     private String name;
 
-    /**
-     * 学科编码，表示当前对象中的对应属性。
-     */
+    /** 学科编码，对应 SubjectBO.code。 */
     private String subjectCode;
 
-    /**
-     * grade 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 适用年级。 */
     private Integer grade;
 
-    /**
-     * 发布器，表示当前对象中的对应属性。
-     */
+    /** 出版社或版本，如人教版。 */
     private String publisher;
 
-    /**
-     * isbn 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** ISBN，可为空。 */
     private String isbn;
 
-    /**
-     * createTime 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 创建时间。 */
     private LocalDateTime createTime;
 
-    /** 状态（依据业务灵活定义） */
+    /** 状态：1 正常，0 停用。 */
     private Integer status;
 }

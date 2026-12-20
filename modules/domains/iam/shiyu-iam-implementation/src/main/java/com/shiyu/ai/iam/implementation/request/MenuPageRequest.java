@@ -6,29 +6,29 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * 封装 Menu Page 操作所需的请求条件和输入数据。
+ * 菜单分页查询条件，继承通用分页参数，可按名称、编码、类型与状态过滤当前租户的菜单。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class MenuPageRequest extends PageQuery {
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号。
      */
     private static final long serialVersionUID = 1L;
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 菜单名称过滤条件，为空不过滤。
      */
     private String name;
     /**
-     * 编码，表示当前对象中的对应属性。
+     * 菜单编码过滤条件，为空不过滤。
      */
     private String code;
     /**
-     * 类型，表示当前对象中的对应属性。
+     * 菜单类型过滤条件：CATALOG/MENU/LINK/EMBEDDED，为空不过滤。
      */
     private String type;
     /**
-     * 状态，表示当前对象中的对应属性。
+     * 状态过滤条件：1 正常，0 停用，为空不过滤。
      */
     private Integer status;
 }

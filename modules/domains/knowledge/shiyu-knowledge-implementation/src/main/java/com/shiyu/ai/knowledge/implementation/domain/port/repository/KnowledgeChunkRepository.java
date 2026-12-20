@@ -6,31 +6,32 @@ import com.shiyu.ai.knowledge.implementation.domain.model.KnowledgeChunkBO;
 import java.util.List;
 
 /**
- * 负责 知识 Chunk 的持久化查询、保存和删除，并维护数据访问边界。
+ * 文档切片仓储端口：切片的新增、按文档删除、按空间读取，
+ * 以及历史无空间切片的默认空间归位；全部操作限定在传入租户内。
  */
 public interface KnowledgeChunkRepository {
     /**
-     * 创建或保存 知识 Chunk 相关业务操作，并维护必要的状态和协作关系。
+     * 插入一条切片，租户以 tenantId 为准覆盖 bo 中的租户字段，生成的主键回填到 bo。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param bo 用于完成本次业务处理的 bo 参数。
+     * @param tenantId 租户标识，所有查询与写入都限定在该租户内
+     * @param bo 待插入的切片，含所属文档、版本与空间
      */
     void insert(TenantId tenantId, KnowledgeChunkBO bo);
 
     /**
-     * 查询 知识 Chunk 相关业务数据，并返回处理结果。
+     * 按主键读取租户内一条未删除的切片。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 知识 Chunk 相关操作生成的结果数据。
+     * @param tenantId 租户标识，所有查询与写入都限定在该租户内
+     * @param id 切片标识
+     * @return 切片；不存在或已删除时返回 null
      */
     KnowledgeChunkBO getById(TenantId tenantId, Long id);
 
     /**
-     * 删除或移除 知识 Chunk 相关业务操作，并维护必要的状态和协作关系。
+     * 删除租户内某文档的全部切片（不限版本）。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param documentId 用于定位document的标识。
+     * @param tenantId 租户标识，所有查询与写入都限定在该租户内
+     * @param documentId 文档标识
      */
     void deleteByDocumentId(TenantId tenantId, Long documentId);
 
@@ -56,11 +57,11 @@ public interface KnowledgeChunkRepository {
             TenantId tenantId, Long documentId, Long sourceVersionId, Long targetVersionId);
 
     /**
-     * 查询 知识 Chunk 相关业务数据，并返回处理结果。
+     * 读取某空间内全部未删除切片，按文档标识、切片顺序号升序。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 租户标识，所有查询与写入都限定在该租户内
+     * @param spaceId 知识空间标识
+     * @return 切片列表；空间内无切片时返回空列表
      */
     List<KnowledgeChunkBO> findBySpace(TenantId tenantId, Long spaceId);
 
@@ -68,10 +69,10 @@ public interface KnowledgeChunkRepository {
     List<KnowledgeChunkBO> findByIds(TenantId tenantId, Long spaceId, List<Long> ids);
 
     /**
-     * 更新或设置 知识 Chunk 相关业务操作，并维护必要的状态和协作关系。
+     * 把租户内 spaceId 为空的历史切片批量归入指定默认空间，已有空间的切片不受影响。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
+     * @param tenantId 租户标识，所有查询与写入都限定在该租户内
+     * @param spaceId 默认知识空间标识
      */
     void assignDefaultSpace(TenantId tenantId, Long spaceId);
 }

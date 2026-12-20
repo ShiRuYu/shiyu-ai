@@ -8,27 +8,19 @@ import lombok.EqualsAndHashCode;
 import java.io.Serial;
 
 /**
- * 表示 资源 知识 领域对象的业务状态和属性。
+ * 资源与知识点的关联，sortOrder 决定同一知识点下资源的推荐顺序。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class ResourceKnowledgeBO extends TenantModel {
 
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本标识。 */
     @Serial private static final long serialVersionUID = 1L;
 
-    /**
-     * 资源标识，表示当前对象中的对应属性。
-     */
+    /** 资源。 */
     private Long resourceId;
-    /**
-     * knowledgeId 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 知识点。 */
     private Long knowledgeId;
-    /**
-     * sortOrder 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 推荐顺序，升序排列。 */
     private Integer sortOrder;
 }

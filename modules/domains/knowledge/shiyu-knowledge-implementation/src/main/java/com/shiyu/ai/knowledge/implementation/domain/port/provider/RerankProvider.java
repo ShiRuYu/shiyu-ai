@@ -5,13 +5,14 @@ import com.shiyu.ai.kernel.context.TenantId;
 import java.util.List;
 
 /**
- * 创建或提供 Rerank 相关的业务组件和运行时能力。
+ * 检索重排端口：按与查询的相关性对候选片段重新排序；
+ * 每个实现以 profile 标识自己，知识空间按 rerankProfile 选用。
  */
 public interface RerankProvider {
     /**
-     * 执行 Rerank 相关业务数据，并返回处理结果。
+     * 返回本实现所服务的重排配置档案标识，与空间的 rerankProfile 对应。
      *
-     * @return 返回 Rerank 相关操作生成的结果数据。
+     * @return 配置档案标识，如 platform
      */
     String profile();
 

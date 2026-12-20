@@ -25,6 +25,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -164,6 +165,14 @@ public class KnowledgeEnterpriseRepositoryImpl
         return spaceStore.pageSpacesByTenant(tenantId, pageNum, pageSize, keyword, domainCode);
     }
 
+    public PageData<KnowledgeSpaceBO> pageSpacesByTenant(TenantId tenantId, int pageNum, int pageSize, String keyword, String domainCode, Collection<Long> spaceIds) {
+        return spaceStore.pageSpacesByTenant(tenantId, pageNum, pageSize, keyword, domainCode, spaceIds);
+    }
+
+    public List<Long> findVisibleSpaceIds(TenantId tenantId, Long userId, Long roleId, List<String> acceptedRoles) {
+        return spaceStore.findVisibleSpaceIds(tenantId, userId, roleId, acceptedRoles);
+    }
+
     public KnowledgeSpaceBO insertSpace(TenantId tenantId, KnowledgeSpaceBO space) {
         return spaceStore.insertSpace(tenantId, space);
     }
@@ -288,6 +297,11 @@ public class KnowledgeEnterpriseRepositoryImpl
     public PageData<KnowledgeIngestionJobBO> pageJobsByTenant(
             TenantId tenantId, int pageNum, int pageSize, Long spaceId, IngestionJobStatus status) {
         return jobStore.pageJobsByTenant(tenantId, pageNum, pageSize, spaceId, status);
+    }
+
+    public PageData<KnowledgeIngestionJobBO> pageJobsByVisibleSpaces(
+            TenantId tenantId, int pageNum, int pageSize, Collection<Long> spaceIds, IngestionJobStatus status) {
+        return jobStore.pageJobsByVisibleSpaces(tenantId, pageNum, pageSize, spaceIds, status);
     }
 
     public List<KnowledgeIngestionJobBO> pollPendingJobs(int limit) {

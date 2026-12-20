@@ -23,34 +23,27 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 实现 智能体 Runtime Impl 相关的业务处理、协作逻辑或基础设施能力。
+ * AgentRuntime 入口实现：组装图执行器、执行状态存储、运行事件桥与生命周期服务，
+ * 执行、暂停、恢复、取消与历史查询均委托生命周期服务处理。
  */
 public class AgentRuntimeImpl implements AgentRuntime {
-    /**
-     * agentExecutor 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 图执行器，传入生命周期服务按节点图同步执行 Agent。 */
     private final AgentExecutor agentExecutor;
-    /**
-     * 状态存储，表示当前对象中的对应属性。
-     */
+    /** 执行状态存储，管理活跃/暂停实例与持久化状态对齐。 */
     private final AgentRuntimeStateStore stateStore;
-    /**
-     * eventBridge 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 运行事件桥，把执行生命周期同步到 AI Run 事件与用量记录。 */
     private final AgentRuntimeEventBridge eventBridge;
-    /**
-     * lifecycle 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 生命周期服务，实际承担执行、暂停、恢复、取消与历史查询。 */
     private final AgentExecutionLifecycle lifecycle;
 
     /**
-     * 执行 智能体 Runtime Impl 相关业务操作，并维护必要的状态和协作关系。
+     * 不带 AI 运行记录的便捷构造：runtime 传空，其余同完整构造。
      *
-     * @param cacheManager 用于完成本次业务处理的 cacheManager 参数。
-     * @param agentLoader 用于完成本次业务处理的 agentLoader 参数。
-     * @param executionRepository 用于完成本次业务处理的 executionRepository 参数。
-     * @param checkpointRepository 用于完成本次业务处理的 checkpointRepository 参数。
-     * @param eventPublisher 用于完成本次业务处理的 eventPublisher 参数。
+     * @param cacheManager 按租户缓存 Agent 定义
+     * @param agentLoader 从数据库加载已发布 Agent 版本
+     * @param executionRepository 持久化执行状态
+     * @param checkpointRepository 持久化图检查点
+     * @param eventPublisher 发布执行生命周期事件
      */
     public AgentRuntimeImpl(
             AgentCacheManager cacheManager,
@@ -68,14 +61,14 @@ public class AgentRuntimeImpl implements AgentRuntime {
     }
 
     /**
-     * 执行 智能体 Runtime Impl 相关业务操作，并维护必要的状态和协作关系。
+     * 带 AI 运行记录、不带工具审批的便捷构造：approvals 传空，其余同完整构造。
      *
-     * @param cacheManager 用于完成本次业务处理的 cacheManager 参数。
-     * @param agentLoader 用于完成本次业务处理的 agentLoader 参数。
-     * @param executionRepository 用于完成本次业务处理的 executionRepository 参数。
-     * @param checkpointRepository 用于完成本次业务处理的 checkpointRepository 参数。
-     * @param eventPublisher 用于完成本次业务处理的 eventPublisher 参数。
-     * @param runtime 用于完成本次业务处理的 runtime 参数。
+     * @param cacheManager 按租户缓存 Agent 定义
+     * @param agentLoader 从数据库加载已发布 Agent 版本
+     * @param executionRepository 持久化执行状态
+     * @param checkpointRepository 持久化图检查点
+     * @param eventPublisher 发布执行生命周期事件
+     * @param runtime 记录 AI 运行事件与用量
      */
     public AgentRuntimeImpl(
             AgentCacheManager cacheManager,
@@ -171,12 +164,12 @@ public class AgentRuntimeImpl implements AgentRuntime {
     }
 
     /**
-     * 调用 智能体 Runtime Impl 相关业务数据，并返回处理结果。
+     * 同步执行 Agent 当前版本，阻塞至完成、失败或暂停。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param agentId 用于定位agent的标识。
-     * @param input 用于完成本次业务处理的 input 参数。
-     * @return 返回 智能体 Runtime Impl 相关操作生成的结果数据。
+     * @param actor 发起执行的租户与用户上下文
+     * @param agentId 待执行 Agent 标识
+     * @param input 图输入参数，生命周期服务会注入 actor 等上下文
+     * @return 执行终态或暂停态快照（含输出）
      */
     @Override
     public Execution execute(ActorContext actor, String agentId, Map<String, Object> input) {
@@ -184,13 +177,13 @@ public class AgentRuntimeImpl implements AgentRuntime {
     }
 
     /**
-     * 调用 智能体 Runtime Impl 相关业务数据，并返回处理结果。
+     * 同步执行 Agent 指定版本，阻塞至完成、失败或暂停；执行状态与检查点落库。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param agentId 用于定位agent的标识。
-     * @param version 用于完成本次业务处理的 version 参数。
-     * @param input 用于完成本次业务处理的 input 参数。
-     * @return 返回 智能体 Runtime Impl 相关操作生成的结果数据。
+     * @param actor 发起执行的租户与用户上下文
+     * @param agentId 待执行 Agent 标识
+     * @param version 目标版本，为空时解析为 Agent 当前版本
+     * @param input 图输入参数，生命周期服务会注入 actor 等上下文
+     * @return 执行终态或暂停态快照（含输出）
      */
     @Override
     public Execution execute(
@@ -199,12 +192,12 @@ public class AgentRuntimeImpl implements AgentRuntime {
     }
 
     /**
-     * 调用 智能体 Runtime Impl 相关业务数据，并返回处理结果。
+     * 流式执行 Agent 当前版本，逐节点事件以 Map 形式推送。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param agentId 用于定位agent的标识。
-     * @param input 用于完成本次业务处理的 input 参数。
-     * @return 返回 智能体 Runtime Impl 相关操作生成的结果数据。
+     * @param actor 发起执行的租户与用户上下文
+     * @param agentId 待执行 Agent 标识
+     * @param input 图输入参数，生命周期服务会注入 actor 等上下文
+     * @return 节点事件流
      */
     @Override
     public Flux<Map<String, Object>> executeStream(
@@ -213,13 +206,13 @@ public class AgentRuntimeImpl implements AgentRuntime {
     }
 
     /**
-     * 调用 智能体 Runtime Impl 相关业务数据，并返回处理结果。
+     * 流式执行 Agent 指定版本，逐节点事件以 Map 形式推送。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param agentId 用于定位agent的标识。
-     * @param version 用于完成本次业务处理的 version 参数。
-     * @param input 用于完成本次业务处理的 input 参数。
-     * @return 返回 智能体 Runtime Impl 相关操作生成的结果数据。
+     * @param actor 发起执行的租户与用户上下文
+     * @param agentId 待执行 Agent 标识
+     * @param version 目标版本，为空时解析为 Agent 当前版本
+     * @param input 图输入参数，生命周期服务会注入 actor 等上下文
+     * @return 节点事件流
      */
     @Override
     public Flux<Map<String, Object>> executeStream(
@@ -228,10 +221,11 @@ public class AgentRuntimeImpl implements AgentRuntime {
     }
 
     /**
-     * 执行 智能体 Runtime Impl 相关业务操作，并维护必要的状态和协作关系。
+     * 请求暂停执行：状态以库为准，CAS 落库 RUNNING→PAUSED 后立即返回，
+     * 工作线程在下一节点边界真正停下；执行不存在或已终态时抛错。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param executionId 用于定位execution的标识。
+     * @param actor 发起暂停的租户与用户上下文（校验执行归属）
+     * @param executionId 待暂停的执行标识
      */
     @Override
     public void pause(ActorContext actor, String executionId) {
@@ -239,11 +233,12 @@ public class AgentRuntimeImpl implements AgentRuntime {
     }
 
     /**
-     * 执行 智能体 Runtime Impl 相关业务数据，并返回处理结果。
+     * 恢复暂停的执行：工作线程未停下时清暂停信号原地继续，
+     * 否则等其退出后从检查点续跑，避免双 worker 重跑节点。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param executionId 用于定位execution的标识。
-     * @return 返回 智能体 Runtime Impl 相关操作生成的结果数据。
+     * @param actor 发起恢复的租户与用户上下文（校验执行归属）
+     * @param executionId 待恢复的执行标识
+     * @return 恢复后的执行快照
      */
     @Override
     public Execution resume(ActorContext actor, String executionId) {
@@ -263,11 +258,11 @@ public class AgentRuntimeImpl implements AgentRuntime {
     }
 
     /**
-     * 查询 智能体 Runtime Impl 相关业务数据，并返回处理结果。
+     * 查询执行状态：优先内存活跃实例并与库中状态对齐，无活跃实例时读持久化记录。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param executionId 用于定位execution的标识。
-     * @return 返回 智能体 Runtime Impl 相关操作生成的结果数据。
+     * @param actor 查询者的租户与用户上下文（校验执行归属）
+     * @param executionId 执行标识
+     * @return 当前状态；执行不存在时返回 null
      */
     @Override
     public ExecutionStatus getStatus(ActorContext actor, String executionId) {
@@ -275,11 +270,11 @@ public class AgentRuntimeImpl implements AgentRuntime {
     }
 
     /**
-     * 查询 智能体 Runtime Impl 相关业务数据，并返回处理结果。
+     * 查询执行详情：优先内存活跃实例并与库中状态对齐，无活跃实例时由持久化记录重建。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param executionId 用于定位execution的标识。
-     * @return 返回 智能体 Runtime Impl 相关操作生成的结果数据。
+     * @param actor 查询者的租户与用户上下文（校验执行归属）
+     * @param executionId 执行标识
+     * @return 执行快照；执行不存在时返回 null
      */
     @Override
     public Execution getExecution(ActorContext actor, String executionId) {
@@ -287,12 +282,12 @@ public class AgentRuntimeImpl implements AgentRuntime {
     }
 
     /**
-     * 查询 智能体 Runtime Impl 相关业务数据，并返回处理结果。
+     * 按 Agent 查询执行历史：平台管理员可见本租户全部记录，普通用户仅见自己的。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param agentId 用于定位agent的标识。
-     * @param limit 每页返回的数据数量。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 查询者的租户与用户上下文
+     * @param agentId Agent 标识
+     * @param limit 最大返回条数，钳制到 1..100
+     * @return 执行历史列表
      */
     @Override
     public List<Execution> getHistory(ActorContext actor, String agentId, int limit) {
@@ -300,12 +295,12 @@ public class AgentRuntimeImpl implements AgentRuntime {
     }
 
     /**
-     * 查询 智能体 Runtime Impl 相关业务数据，并返回处理结果。
+     * 按用户查询执行历史：非平台管理员只能查自己，查他人或 userId 为空时抛错。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param userId 当前操作涉及的用户标识。
-     * @param limit 每页返回的数据数量。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 查询者的租户与用户上下文
+     * @param userId 被查询的用户标识
+     * @param limit 最大返回条数，钳制到 1..100
+     * @return 该用户的执行历史列表
      */
     @Override
     public List<Execution> getUserHistory(ActorContext actor, Long userId, int limit) {

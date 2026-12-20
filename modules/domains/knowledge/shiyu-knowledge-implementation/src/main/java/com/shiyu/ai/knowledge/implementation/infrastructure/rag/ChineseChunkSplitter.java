@@ -12,22 +12,25 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * 提供 Chinese Chunk Splitter 所属基础设施的适配、存储或运行支持。
+ * 中文文本分块器：先按标题行（Markdown 标题、第X章/节、数字与中文序号）切节，无标题时
+ * 按空行切段；超限段落再按句切、单句仍超限时按 token 上限硬切；最后把小段合并到
+ * 300–800 token 的分块，相邻块保留约 50 token 重叠。token 估算口径：汉字计 1，
+ * ASCII 词计 1，词内字符与空白计 0。
  */
 @Slf4j
 @Component
 public class ChineseChunkSplitter implements ChunkSplitter {
 
     /**
-     * MAX_TOKENS 属性，保存当前对象中的业务数据或协作依赖。
+     * 单块 token 上限：段落合并与硬切都以此为界。
      */
     private static final int MAX_TOKENS = 800;
     /**
-     * MIN_TOKENS 属性，保存当前对象中的业务数据或协作依赖。
+     * 单块 token 下限：合并时未达下限的块不提前收尾，继续并入后续段落。
      */
     private static final int MIN_TOKENS = 300;
     /**
-     * OVERLAP_TOKENS 属性，保存当前对象中的业务数据或协作依赖。
+     * 相邻分块的重叠 token 预算：下一块开头带上上一块尾部约此量的文本。
      */
     private static final int OVERLAP_TOKENS = 50;
 
@@ -39,10 +42,11 @@ public class ChineseChunkSplitter implements ChunkSplitter {
     private static final Pattern PARAGRAPH_PATTERN = Pattern.compile("\\n\\s*\\n|\\r\\n\\s*\\r\\n");
 
     /**
-     * 执行 Chinese Chunk Splitter 相关业务数据，并返回处理结果。
+     * 把文本切成带重叠的分块：先按标题切节（切不出多节时按空行切段），超限段落按句或
+     * 硬切到上限内，再合并小段到 300–800 token 并为相邻块添加约 50 token 重叠。
      *
-     * @param text 用于完成本次业务处理的 text 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param text 待分块文本，可为 {@code null} 或空白（此时返回空列表）
+     * @return 分块列表，每块含文本、序号与在原文中的起止位置
      */
     @Override
     public List<Chunk> split(String text) {

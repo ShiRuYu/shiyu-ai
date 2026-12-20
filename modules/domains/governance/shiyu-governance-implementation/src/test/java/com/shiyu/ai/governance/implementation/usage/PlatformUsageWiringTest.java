@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.mockito.Mockito.mock;
 
 /**
- * 验证 平台 用量 Wiring 相关功能、边界条件、异常路径和协作行为。
+ * 验证平台用量接线：注册平台服务后租户服务仍无歧义。
  */
 class PlatformUsageWiringTest {
     @Test

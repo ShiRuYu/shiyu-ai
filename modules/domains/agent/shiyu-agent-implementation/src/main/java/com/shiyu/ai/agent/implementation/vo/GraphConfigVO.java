@@ -8,7 +8,7 @@ import lombok.NoArgsConstructor;
 import java.util.Map;
 
 /**
- * 封装 Graph Config 操作向调用方返回的传输数据。
+ * 图结构配置的响应形态：nodes、edges、conditionalEdges 均为以节点 ID 为键的原始映射，供编辑器回显。
  */
 @Data
 @Builder
@@ -17,37 +17,37 @@ import java.util.Map;
 public class GraphConfigVO {
 
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 图名称。
      */
     private String name;
 
     /**
-     * 描述，表示当前对象中的对应属性。
+     * 图用途说明。
      */
     private String description;
 
     /**
-     * startNode 属性，保存当前对象中的业务数据或协作依赖。
+     * 执行入口节点 ID。
      */
     private String startNode;
 
     /**
-     * endNode 属性，保存当前对象中的业务数据或协作依赖。
+     * 执行结束节点 ID。
      */
     private String endNode;
 
     /**
-     * nodes 属性，保存当前对象中的业务数据或协作依赖。
+     * 节点配置表：键为节点 ID，值为该节点的原始配置映射。
      */
     private Map<String, Object> nodes;
 
     /**
-     * edges 属性，保存当前对象中的业务数据或协作依赖。
+     * 普通边表：键为源节点 ID，值为后继节点 ID 列表。
      */
     private Map<String, Object> edges;
 
     /**
-     * conditionalEdges 属性，保存当前对象中的业务数据或协作依赖。
+     * 条件路由表：键为源节点 ID，值为该节点的分流配置映射。
      */
     private Map<String, Object> conditionalEdges;
 }

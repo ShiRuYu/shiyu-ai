@@ -11,6 +11,7 @@ import com.shiyu.ai.education.implementation.application.ChapterService;
 import com.shiyu.ai.education.implementation.application.CourseService;
 import com.shiyu.ai.education.implementation.application.ExamService;
 import com.shiyu.ai.education.implementation.application.ResourceService;
+import com.shiyu.ai.education.implementation.application.StudentAccessGuard;
 import com.shiyu.ai.education.implementation.application.StudentService;
 import com.shiyu.ai.education.implementation.application.SubjectService;
 import com.shiyu.ai.education.implementation.application.TextbookService;
@@ -30,7 +31,7 @@ import org.mockito.MockedStatic;
 import java.util.List;
 
 /**
- * 验证 教育 Core Controller Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 验证教育核心控制器委托课程、考试、分析与章节端点。
  */
 class EducationCoreControllerCoverageTest {
 
@@ -46,9 +47,11 @@ class EducationCoreControllerCoverageTest {
         TextbookService textbookService = mock(TextbookService.class);
         ResourceService resourceService = mock(ResourceService.class);
 
-        CourseController course = new CourseController(courseService);
+        StudentAccessGuard studentAccessGuard = mock(StudentAccessGuard.class);
+        CourseController course = new CourseController(courseService, studentAccessGuard);
         ExamController exam = new ExamController(examService);
-        AnalyticsController analytics = new AnalyticsController(analyticsService);
+        AnalyticsController analytics =
+                new AnalyticsController(analyticsService, studentAccessGuard);
         ChapterController chapter = new ChapterController(chapterService);
         StudentController student = new StudentController(studentService);
         SubjectController subject = new SubjectController(subjectService);

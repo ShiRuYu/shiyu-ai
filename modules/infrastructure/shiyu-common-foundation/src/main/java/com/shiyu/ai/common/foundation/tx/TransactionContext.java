@@ -3,7 +3,7 @@ package com.shiyu.ai.common.foundation.tx;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * 实现 Transaction 相关的业务处理、协作逻辑或基础设施能力。
+ * 当前线程事务状态的只读查询门面，委托 Spring 事务同步管理器。
  */
 public final class TransactionContext {
 

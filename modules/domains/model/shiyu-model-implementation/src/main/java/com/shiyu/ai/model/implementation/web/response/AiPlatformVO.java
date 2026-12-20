@@ -13,7 +13,7 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 封装 AI 平台 操作向调用方返回的传输数据。
+ * AI 平台视图对象：由 AiPlatformBO 或 AiPlatformResponse 同名映射，供列表/详情接口返回，故意不包含 apiKey。
  */
 @Data
 @AutoMappers({
@@ -23,20 +23,20 @@ import java.time.LocalDateTime;
 public class AiPlatformVO implements Serializable {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 平台 ID。
      */
     private Long id;
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 平台名称。
      */
     private String name;
     /**
-     * 编码，表示当前对象中的对应属性。
+     * 平台编码。
      */
     private String code;
 
@@ -46,51 +46,52 @@ public class AiPlatformVO implements Serializable {
     private String adapterType;
 
     /**
-     * baseUrl 属性，保存当前对象中的业务数据或协作依赖。
+     * 平台 API 地址。
      */
     private String baseUrl;
     /**
-     * temperature 属性，保存当前对象中的业务数据或协作依赖。
+     * 默认温度参数。
      */
     private Double temperature;
     /**
-     * maxTokens 属性，保存当前对象中的业务数据或协作依赖。
+     * 默认最大 token 数。
      */
     private Integer maxTokens;
     /**
-     * maxRetries 属性，保存当前对象中的业务数据或协作依赖。
+     * 默认最大重试次数。
      */
     private Integer maxRetries;
     /**
-     * availableModels 属性，保存当前对象中的业务数据或协作依赖。
+     * 可用模型列表 JSON 数组。
      */
     private String availableModels;
     /**
-     * extraConfig 属性，保存当前对象中的业务数据或协作依赖。
+     * 扩展配置 JSON 对象。
      */
     private String extraConfig;
     /**
-     * isDefault 属性，保存当前对象中的业务数据或协作依赖。
+     * 是否租户默认平台，Y/N。
      */
     private String isDefault;
     /**
-     * 状态，表示当前对象中的对应属性。
+     * 状态：1 启用、0 停用，与 BO/DO 的 Integer 口径一致；
+     * 请求侧旧客户端传字符串 "1"/"0" 时由 Jackson 数值字符串强转兼容。
      */
-    private String status;
+    private Integer status;
     /**
-     * sort 属性，保存当前对象中的业务数据或协作依赖。
+     * 排序值。
      */
     private Integer sort;
     /**
-     * remark 属性，保存当前对象中的业务数据或协作依赖。
+     * 备注。
      */
     private String remark;
     /**
-     * createTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 创建时间。
      */
     private LocalDateTime createTime;
     /**
-     * updateTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 更新时间。
      */
     private LocalDateTime updateTime;
 }

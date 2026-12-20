@@ -5,25 +5,26 @@ import com.shiyu.ai.kernel.context.TenantId;
 import java.util.List;
 
 /**
- * 定义 向量 索引 相关的协作契约和调用边界。
+ * 向量索引端口：在指定租户、空间与索引版本上按查询向量做近邻召回；实现为嵌入式向量存储，
+ * 命中只带知识块标识与相似度分数，正文由上层回表补齐。
  */
 public interface VectorIndex {
 
     /**
-     * 查询 向量 索引 相关业务数据，并返回处理结果。
+     * 在指定索引版本上做向量近邻召回，按相似度降序返回。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @param version 用于完成本次业务处理的 version 参数。
-     * @param queryVector 用于完成本次业务处理的 queryVector 参数。
-     * @param topK 用于完成本次业务处理的 topK 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 索引所属租户标识
+     * @param spaceId 知识空间标识
+     * @param version 索引版本号，定位该版本的向量命名空间
+     * @param queryVector 查询文本的嵌入向量，维度须与建索引时一致
+     * @param topK 最多返回条数
+     * @return 命中列表，含知识块标识与相似度分数；无命中时为空列表
      */
     List<VectorHit> search(
             TenantId tenantId, Long spaceId, Long version, float[] queryVector, int topK);
 
     /**
-     * 封装 向量 Hit 相关的不可变数据及其字段约束。
+     * 向量命中：知识块标识与相似度分数。
      */
     record VectorHit(Long chunkId, double score) {}
 }

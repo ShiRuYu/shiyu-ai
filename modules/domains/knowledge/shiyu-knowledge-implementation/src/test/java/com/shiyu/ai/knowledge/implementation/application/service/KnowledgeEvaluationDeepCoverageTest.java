@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 /**
- * 验证 知识 Evaluation Deep Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖评测用例的分页、创建与运行及 topK 归一，并拒绝缺失的空间、用例与评测行。
  */
 class KnowledgeEvaluationDeepCoverageTest {
     @Test

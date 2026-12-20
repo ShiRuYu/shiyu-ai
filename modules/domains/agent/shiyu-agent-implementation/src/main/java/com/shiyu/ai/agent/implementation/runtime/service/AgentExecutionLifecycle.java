@@ -36,29 +36,23 @@ import java.util.function.Supplier;
 import com.shiyu.ai.agent.contract.node.NodeFields;
 
 /**
- * 实现 智能体 Execution Lifecycle 相关的业务处理、协作逻辑或基础设施能力。
+ * Agent 执行的生命周期编排：创建执行、解析定义与版本、启动运行记录，同步或流式
+ * 驱动图执行，并处理暂停（工作线程在节点边界停下）、恢复（原地抢占或从检查点续跑，
+ * 防双 worker）、取消与历史查询；执行状态以持久化为准，事件投影到 AI 运行记录。
  */
 @Slf4j
 final class AgentExecutionLifecycle {
-    /**
-     * cacheManager 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** Agent 定义缓存，命中直接用、未命中经加载器回源。 */
     private final AgentCacheManager cacheManager;
-    /**
-     * agentLoader 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** Agent 定义加载器，缓存未命中时按标识加载定义。 */
     private final AgentLoader agentLoader;
     /**
      * 执行仓储，表示当前对象中的对应属性。
      */
     private final AgentExecutionRepository executionRepository;
-    /**
-     * agentExecutor 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 图执行器，真正编译并运行 Agent 版本图。 */
     private final AgentExecutor agentExecutor;
-    /**
-     * checkpointStore 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 检查点存储，恢复时读取最近检查点续跑。 */
     private final CheckpointStore checkpointStore;
     /**
      * 状态存储，表示当前对象中的对应属性。
@@ -721,7 +715,8 @@ final class AgentExecutionLifecycle {
     }
 
     /**
-     * 表示 Execution Cancelled 相关的领域事件或异常信息。
+     * 取消信号：检查点记录或流式推进发现执行已取消、被接管或不再运行时抛出，
+     * 中断当前图推进，由上层按已取消或已终态收尾，不再写新状态。
      */
     static final class ExecutionCancelledException extends RuntimeException {
         @java.io.Serial private static final long serialVersionUID = 1L;

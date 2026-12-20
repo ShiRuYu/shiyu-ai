@@ -9,7 +9,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 /**
- * 提供 Spring 相关的通用辅助操作，供业务和基础设施复用。
+ * Spring 容器静态访问工具（继承 Hutool SpringUtil）：按名查 Bean 定义、取代理与上下文。
  */
 @Component
 public final class SpringUtils extends SpringUtil {
@@ -52,11 +52,7 @@ public final class SpringUtils extends SpringUtil {
         return getApplicationContext();
     }
 
-    /**
-     * 校验或判断 Spring 相关业务数据，并返回处理结果。
-     *
-     * @return 返回本次条件判断是否成立。
-     */
+    /** 当前环境是否启用虚拟线程（spring.threads.virtual）。 */
     public static boolean isVirtual() {
         return Threading.VIRTUAL.isActive(getBean(Environment.class));
     }

@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 /**
- * 验证 认证 Controller Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖登录限流与凭据校验、邮箱未验证提示、注册与验证码限流、上下文切换和登出等认证端点的映射。
  */
 class AuthControllerCoverageTest {
     private final AuthService auth = mock(AuthService.class);
@@ -219,9 +219,9 @@ class AuthControllerCoverageTest {
 
             SwitchRoleRequest role = new SwitchRoleRequest();
             role.setRoleId(3L);
-            when(auth.switchCurrentRole(9L, 3L)).thenReturn(false);
+            when(auth.switchCurrentRole(actor, 3L)).thenReturn(false);
             assertFalse(controller.switchCurrentRole(role).isSuccess());
-            when(auth.switchCurrentRole(9L, 3L)).thenReturn(true);
+            when(auth.switchCurrentRole(actor, 3L)).thenReturn(true);
             UserVO switchContext = new UserVO();
             switchContext.setExtInfo(
                     "{\"currentTenantId\":8,\"homeTenantId\":7,\"switchMode\":\"PARENT_SUPER_ADMIN\"}");
@@ -236,14 +236,14 @@ class AuthControllerCoverageTest {
             assertTrue(controller.switchCurrentRole(role).isSuccess());
 
             SwitchTenantRequest missingTenant = new SwitchTenantRequest();
-            when(auth.switchCurrentTenant(9L, null)).thenReturn(false);
+            when(auth.switchCurrentTenant(actor, null)).thenReturn(false);
             assertFalse(controller.switchTenant(missingTenant).isSuccess());
 
             SwitchTenantRequest tenant = new SwitchTenantRequest();
             tenant.setTenantId(8L);
-            when(auth.switchCurrentTenant(9L, new TenantId(8L))).thenReturn(false);
+            when(auth.switchCurrentTenant(actor, new TenantId(8L))).thenReturn(false);
             assertFalse(controller.switchTenant(tenant).isSuccess());
-            when(auth.switchCurrentTenant(9L, new TenantId(8L))).thenReturn(true);
+            when(auth.switchCurrentTenant(actor, new TenantId(8L))).thenReturn(true);
             assertTrue(controller.switchTenant(tenant).isSuccess());
 
             assertTrue(controller.logout("Bearer token").isSuccess());

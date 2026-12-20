@@ -21,7 +21,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 验证 记忆 Controller 相关功能、边界条件、异常路径和协作行为。
+ * 验证记忆控制器：事件查询与生命周期端点 subject 隔离、跨 subject 请求在调用记忆前被拒、平台管理员可访问任意 subject 与无范围轨迹。
  */
 class MemoryControllerTest {
     private static final TenantId TENANT = new TenantId(7L);
@@ -94,6 +94,37 @@ class MemoryControllerTest {
         assertNotNull(controller.trace("trace-1"));
         controller.rebuild("magma");
         verify(index).rebuild(TENANT, "magma");
+    }
+
+    @Test
+    void requestBodiesCarryRealValidationConstraints() throws Exception {
+        for (String field :
+                new String[] {"namespace", "subjectType", "subjectId", "eventType", "content"}) {
+            assertNotNull(
+                    MemoryController.EventRequest.class
+                            .getDeclaredField(field)
+                            .getAnnotation(jakarta.validation.constraints.NotBlank.class),
+                    field);
+        }
+        for (String field : new String[] {"confidence", "importance"}) {
+            assertNotNull(
+                    MemoryController.EventRequest.class
+                            .getDeclaredField(field)
+                            .getAnnotation(jakarta.validation.constraints.DecimalMin.class),
+                    field);
+            assertNotNull(
+                    MemoryController.EventRequest.class
+                            .getDeclaredField(field)
+                            .getAnnotation(jakarta.validation.constraints.DecimalMax.class),
+                    field);
+        }
+        for (String field : new String[] {"namespace", "subjectType", "subjectId", "text"}) {
+            assertNotNull(
+                    MemoryController.QueryRequest.class
+                            .getDeclaredField(field)
+                            .getAnnotation(jakarta.validation.constraints.NotBlank.class),
+                    field);
+        }
     }
 
     @Test

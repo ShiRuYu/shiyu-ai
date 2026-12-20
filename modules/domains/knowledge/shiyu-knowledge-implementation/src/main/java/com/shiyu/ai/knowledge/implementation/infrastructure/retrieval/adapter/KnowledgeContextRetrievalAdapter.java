@@ -15,29 +15,35 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * 将 知识 Context Retrieval 在不同层之间进行适配、转换或组装。
+ * 上下文检索适配器：把 Agent 运行时 {@code ContextRetrievalPort} 的通用查询翻译成知识域
+ * 检索请求——只响应命名空间为空、{@code knowledge} 或 {@code rag} 的查询，空间范围取过滤条件
+ * {@code spaceIds}（逗号分隔），候选数放大为 {@code max(topK*4, 20)} 并开启重排；命中再映射为
+ * {@code KNOWLEDGE_CHUNK} 上下文项，分数优先取重排分、否则取 RRF 分，附标题/章节引用与
+ * 空间、文档、版本标签。
  */
 @Component
 public class KnowledgeContextRetrievalAdapter implements ContextRetrievalPort {
     /**
-     * retrieval 属性，保存当前对象中的业务数据或协作依赖。
+     * 知识检索服务：实际执行跨空间召回与融合，本类只做查询与结果的形态翻译。
      */
     private final KnowledgeRetrievalService retrieval;
 
     /**
-     * 执行 知识 Context Retrieval 相关业务操作，并维护必要的状态和协作关系。
+     * 注入知识检索服务作为委托对象。
      *
-     * @param retrieval 用于完成本次业务处理的 retrieval 参数。
+     * @param retrieval 知识域检索服务
      */
     public KnowledgeContextRetrievalAdapter(KnowledgeRetrievalService retrieval) {
         this.retrieval = retrieval;
     }
 
     /**
-     * 执行 知识 Context Retrieval 相关业务数据，并返回处理结果。
+     * 翻译并执行一次上下文检索：命名空间不是空/{@code knowledge}/{@code rag} 时直接返回空列表；
+     * {@code spaceIds} 过滤条件非数字时抛 {@link IllegalArgumentException}；操作者身份由查询的租户与
+     * 属主用户构造，阈值取 0 且开启重排。
      *
-     * @param query 用于筛选目标数据的查询条件。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param query 通用上下文查询：命名空间、文本、topK 与过滤条件
+     * @return 上下文项列表，含正文、分数、引用与空间/文档/版本标签；命名空间不匹配时为空列表
      */
     @Override
     public List<ContextItem> retrieve(ContextQuery query) {

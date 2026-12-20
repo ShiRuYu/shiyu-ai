@@ -21,17 +21,17 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 负责 知识 文档 的持久化查询、保存和删除，并维护数据访问边界。
+ * 知识文档仓储实现：查询均限定租户与 del_flag=0，提供文档增删改、关键词/知识点/空间/校验和查询、空间内分页与默认空间回填。
  */
 @Component
 public class KnowledgeDocumentRepositoryImpl implements KnowledgeDocumentRepository {
     /**
-     * knowledgeDocumentMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * 知识文档映射器。
      */
     @Resource private KnowledgeDocumentMapper knowledgeDocumentMapper;
 
     /**
-     * knowledgeDocRelationMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * 文档-知识点关联映射器。
      */
     @Resource private KnowledgeDocRelationMapper knowledgeDocRelationMapper;
 
@@ -43,10 +43,10 @@ public class KnowledgeDocumentRepositoryImpl implements KnowledgeDocumentReposit
     }
 
     /**
-     * 查询 知识 文档 相关业务数据，并返回处理结果。
+     * 查询该租户全部未删除文档（不限空间与状态，无排序）。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 文档所属租户标识，为 null 时抛 IllegalArgumentException
+     * @return 文档列表；无匹配时返回空列表
      */
     @Override
     public List<KnowledgeDocumentBO> selectAll(TenantId tenantId) {
@@ -54,11 +54,11 @@ public class KnowledgeDocumentRepositoryImpl implements KnowledgeDocumentReposit
     }
 
     /**
-     * 创建或保存 知识 文档 相关业务数据，并返回处理结果。
+     * 插入文档：将租户标识写入 BO 与 DO，插入后把自增标识回填到 bo。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param bo 用于完成本次业务处理的 bo 参数。
-     * @return 返回 知识 文档 相关操作生成的结果数据。
+     * @param tenantId 文档所属租户标识
+     * @param bo 待插入文档，id 由数据库生成后回填
+     * @return 插入影响行数
      */
     @Override
     public int insert(TenantId tenantId, KnowledgeDocumentBO bo) {
@@ -71,11 +71,11 @@ public class KnowledgeDocumentRepositoryImpl implements KnowledgeDocumentReposit
     }
 
     /**
-     * 更新或设置 知识 文档 相关业务数据，并返回处理结果。
+     * 按租户与文档标识更新未删除文档；先校验 bo 的租户与 tenantId 一致且记录存在。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param bo 用于完成本次业务处理的 bo 参数。
-     * @return 返回 知识 文档 相关操作生成的结果数据。
+     * @param tenantId 文档所属租户标识，为 null 时抛 IllegalArgumentException
+     * @param bo 待更新文档，其 tenantId 必须与 tenantId 一致
+     * @return 更新影响行数；记录不存在时返回 0
      */
     @Override
     public int update(TenantId tenantId, KnowledgeDocumentBO bo) {
@@ -88,11 +88,11 @@ public class KnowledgeDocumentRepositoryImpl implements KnowledgeDocumentReposit
     }
 
     /**
-     * 删除或移除 知识 文档 相关业务数据，并返回处理结果。
+     * 删除该租户下指定标识的未删除文档。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 知识 文档 相关操作生成的结果数据。
+     * @param tenantId 文档所属租户标识，为 null 时抛 IllegalArgumentException
+     * @param id 文档标识
+     * @return 删除影响行数；不存在时返回 0
      */
     @Override
     public int deleteById(TenantId tenantId, Long id) {
@@ -101,12 +101,12 @@ public class KnowledgeDocumentRepositoryImpl implements KnowledgeDocumentReposit
     }
 
     /**
-     * 查询 知识 文档 相关业务数据，并返回处理结果。
+     * 在该租户全部未删除文档中内存过滤标题或正文包含关键词者，截取前 topK 条（无排序）。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param keyword 用于完成本次业务处理的 keyword 参数。
-     * @param topK 用于完成本次业务处理的 topK 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 文档所属租户标识，为 null 时抛 IllegalArgumentException
+     * @param keyword 标题/正文包含匹配的关键词
+     * @param topK 最多返回条数
+     * @return 匹配文档；无匹配时返回空列表
      */
     @Override
     public List<KnowledgeDocumentBO> searchByKeyword(TenantId tenantId, String keyword, int topK) {
@@ -121,11 +121,11 @@ public class KnowledgeDocumentRepositoryImpl implements KnowledgeDocumentReposit
     }
 
     /**
-     * 查询 知识 文档 相关业务数据，并返回处理结果。
+     * 经 knowledge_doc_relation 查关联到该知识点的文档，再按租户与未删除标记过滤文档本身（不限空间）。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param knowledgeId 用于定位knowledge的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 文档所属租户标识，为 null 时抛 IllegalArgumentException
+     * @param knowledgeId 知识点标识
+     * @return 关联文档；无关联时返回空列表
      */
     @Override
     public List<KnowledgeDocumentBO> selectByKnowledgeId(TenantId tenantId, Long knowledgeId) {
@@ -144,12 +144,12 @@ public class KnowledgeDocumentRepositoryImpl implements KnowledgeDocumentReposit
     }
 
     /**
-     * 查询 知识 文档 相关业务数据，并返回处理结果。
+     * 经 knowledge_doc_relation 查指定空间内关联到该知识点的文档，关联与文档均限定租户、空间与未删除标记。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @param knowledgeId 用于定位knowledge的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 文档所属租户标识，为 null 时抛 IllegalArgumentException
+     * @param spaceId 知识空间标识
+     * @param knowledgeId 知识点标识
+     * @return 关联文档；无关联时返回空列表
      */
     @Override
     public List<KnowledgeDocumentBO> selectByKnowledgeId(
@@ -208,12 +208,12 @@ public class KnowledgeDocumentRepositoryImpl implements KnowledgeDocumentReposit
     }
 
     /**
-     * 查询 知识 文档 相关业务数据，并返回处理结果。
+     * 查询该租户指定空间内校验和匹配的未删除文档，至多取一条。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @param checksum 用于完成本次业务处理的 checksum 参数。
-     * @return 返回 知识 文档 相关操作生成的结果数据。
+     * @param tenantId 文档所属租户标识，为 null 时抛 IllegalArgumentException
+     * @param spaceId 知识空间标识
+     * @param checksum 文档内容校验和
+     * @return 匹配文档；不存在时返回 null
      */
     @Override
     public KnowledgeDocumentBO findBySpaceAndChecksum(
@@ -227,11 +227,11 @@ public class KnowledgeDocumentRepositoryImpl implements KnowledgeDocumentReposit
     }
 
     /**
-     * 查询 知识 文档 相关业务数据，并返回处理结果。
+     * 查询该租户指定空间下全部未删除文档，按文档标识升序。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 文档所属租户标识，为 null 时抛 IllegalArgumentException
+     * @param spaceId 知识空间标识
+     * @return 文档列表；无匹配时返回空列表
      */
     @Override
     public List<KnowledgeDocumentBO> findBySpace(TenantId tenantId, Long spaceId) {
@@ -243,10 +243,10 @@ public class KnowledgeDocumentRepositoryImpl implements KnowledgeDocumentReposit
     }
 
     /**
-     * 更新或设置 知识 文档 相关业务操作，并维护必要的状态和协作关系。
+     * 为该租户 space_id 为空的未删除文档回填默认空间，并为缺失的生命周期/解析状态补 PUBLISHED/READY。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
+     * @param tenantId 文档所属租户标识，为 null 时抛 IllegalArgumentException
+     * @param spaceId 要回填的默认知识空间标识
      */
     @Override
     public void assignDefaultSpace(TenantId tenantId, Long spaceId) {

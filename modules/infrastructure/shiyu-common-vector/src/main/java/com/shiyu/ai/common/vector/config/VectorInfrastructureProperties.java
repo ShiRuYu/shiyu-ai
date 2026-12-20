@@ -6,16 +6,15 @@ import lombok.Getter;
 import lombok.Setter;
 
 /**
- * 定义 向量 Infrastructure 基础设施或应用能力的配置项及装配规则。
+ * 新版向量配置 {@code shiyu.infrastructure.vector.*}：目前只有 provider 一项，
+ * 非空时优先于 legacy 的 {@code shiyu.vector-store.type}（见 {@link #resolveProvider(String)}）。
  */
 @ConfigurationProperties(prefix = "shiyu.infrastructure.vector")
 @Getter
 @Setter
 public class VectorInfrastructureProperties {
 
-    /**
-     * 提供者，表示当前对象中的对应属性。
-     */
+    /** 向量后端类型（inmemory/jvector/pgvector）；为空时沿用 {@code shiyu.vector-store.type}。 */
     private String provider;
 
     /**

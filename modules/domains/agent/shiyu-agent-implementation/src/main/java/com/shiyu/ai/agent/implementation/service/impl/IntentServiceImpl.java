@@ -19,35 +19,39 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 提供 Intent 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * IntentService 实现：从意图定义工厂按 Agent 与分类取候选意图，拼含槽位要求的提示词
+ * 交聊天引擎判定，解析其 JSON 回复并校验编码在候选内、置信度不低于 0.5；
+ * 模型无响应或异常时返回 success 为假的结果而非抛错。
  */
 @Slf4j
 @Service
 public class IntentServiceImpl implements IntentService {
 
     /**
-     * chatEngine 属性，保存当前对象中的业务数据或协作依赖。
+     * 聊天引擎，意图判定经它调用大模型。
      */
     private final ChatEngine chatEngine;
 
     /**
-     * 执行 Intent 相关业务操作，并维护必要的状态和协作关系。
+     * 注入聊天引擎。
      *
-     * @param chatEngine 用于完成本次业务处理的 chatEngine 参数。
+     * @param chatEngine 聊天引擎
      */
     public IntentServiceImpl(ChatEngine chatEngine) {
         this.chatEngine = chatEngine;
     }
 
     /**
-     * 执行 Intent 相关业务数据，并返回处理结果。
+     * 识别用户意图：row 为空时按 default Agent 取候选意图，platform 为空时用 SiliconFlow；
+     * 候选含需槽位填充的意图时，提示词要求一并抽取槽位。回复编码不在候选内、置信度低于 0.5、
+     * 模型失败或解析异常时返回 success 为假并带原因。
      *
-     * @param row 用于完成本次业务处理的 row 参数。
-     * @param column 用于完成本次业务处理的 column 参数。
-     * @param query 用于筛选目标数据的查询条件。
-     * @param platform 用于完成本次业务处理的 platform 参数。
-     * @param modelName 用于完成本次业务处理的 modelName 参数。
-     * @return 返回 Intent 相关操作生成的结果数据。
+     * @param row Agent 标识，为空时使用 default
+     * @param column 意图分类，决定候选意图范围
+     * @param query 用户输入文本
+     * @param platform 模型平台编码，为空白时使用默认平台
+     * @param modelName 模型名称，为空时由平台选默认模型
+     * @return 意图编码、名称、置信度与抽取的槽位，或失败原因
      */
     @Override
     public IntentRecognitionResult recognize(
@@ -101,12 +105,12 @@ public class IntentServiceImpl implements IntentService {
     }
 
     /**
-     * 执行 Intent 相关业务数据，并返回处理结果。
+     * 以默认平台与默认模型识别意图，委托五参 recognize。
      *
-     * @param row 用于完成本次业务处理的 row 参数。
-     * @param column 用于完成本次业务处理的 column 参数。
-     * @param query 用于筛选目标数据的查询条件。
-     * @return 返回 Intent 相关操作生成的结果数据。
+     * @param row Agent 标识，为空时使用 default
+     * @param column 意图分类，决定候选意图范围
+     * @param query 用户输入文本
+     * @return 意图编码、名称、置信度与抽取的槽位，或失败原因
      */
     @Override
     public IntentRecognitionResult recognize(String row, String column, String query) {

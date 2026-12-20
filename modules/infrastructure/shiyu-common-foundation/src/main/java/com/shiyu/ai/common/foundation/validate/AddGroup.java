@@ -1,6 +1,6 @@
 package com.shiyu.ai.common.foundation.validate;
 
 /**
- * 定义 Add Group 相关的协作契约和调用边界。
+ * Bean Validation 分组标记：新增场景才校验的约束标注此组。
  */
 public interface AddGroup {}

@@ -14,7 +14,10 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 负责 知识 教材 的持久化查询、保存和删除，并维护数据访问边界。
+ * 知识点教材出处的仓储实现，读写 edu_knowledge_textbook。
+ * 查询均限定 tenant_id，可按章节、知识点或教材任一维度取关联列表；
+ * 删除可按 id、按章节整批、按教材整批、或按知识点+章节精确删除。
+ * 写入统一经 EducationWriteGuard 校验影响行数，零行即抛 IllegalStateException。
  */
 @Component
 public class KnowledgeTextbookRepositoryImpl
@@ -22,7 +25,7 @@ public class KnowledgeTextbookRepositoryImpl
                 .KnowledgeTextbookRepository {
 
     /**
-     * 映射器，表示当前对象中的对应属性。
+     * edu_knowledge_textbook 表的数据访问 Mapper。
      */
     @Resource private KnowledgeTextbookMapper mapper;
 
@@ -81,5 +84,12 @@ public class KnowledgeTextbookRepositoryImpl
                                 .eq(KnowledgeTextbookDO::getTenantId, tenantId.value())
                                 .eq("textbook_id", tid)),
                 KnowledgeTextbookBO.class);
+    }
+
+    public void deleteByTextbookId(TenantId tenantId, Long tid) {
+        mapper.deleteByQuery(
+                QueryWrapper.create()
+                        .eq(KnowledgeTextbookDO::getTenantId, tenantId.value())
+                        .eq("textbook_id", tid));
     }
 }

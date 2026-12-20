@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 /**
- * 验证 知识 Search And 关系 Controller Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖搜索默认与显式选项、索引重建及文档关系端点映射，并拒绝非法 API 版本。
  */
 class KnowledgeSearchAndRelationControllerCoverageTest {
     private final KnowledgeIndexService index = mock(KnowledgeIndexService.class);

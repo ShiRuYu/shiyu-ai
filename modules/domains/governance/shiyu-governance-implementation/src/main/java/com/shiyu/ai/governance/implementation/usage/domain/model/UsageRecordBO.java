@@ -8,19 +8,20 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 /**
- * 表示 用量 Record 领域对象的业务状态和属性。
+ * 一次模型调用的用量记录（领域对象），用量类型为 LLM 或 EMBEDDING 等。
+ *
+ * <p>以 tenantId 隔离租户统计；sourceType + sourceId 标识产生用量的业务事件，
+ * 落库时与 tenantId 组成唯一键做幂等去重，correlationId 关联同一业务事件的链路。
+ * 类型专属明细（平台/模型/token/费用等）放在 extInfo JSON 中，通用口径
+ * （inputTokens/outputTokens/cost）同时冗余为结构化字段供聚合与配额统计。
  */
 @Data
 public class UsageRecordBO implements Serializable {
 
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本标识。 */
     @Serial private static final long serialVersionUID = 1L;
 
-    /**
-     * 标识，表示当前对象中的对应属性。
-     */
+    /** 记录主键，写入时由服务生成无连字符 UUID。 */
     private String id;
 
     /** 用量类型：LLM / EMBEDDING */

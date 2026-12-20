@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * 处理 AI 平台 相关的 Web 请求，并将请求转换为应用服务调用。
+ * AI 平台配置接口（/api/model/platforms）：按 agent:platform:* 权限管控，租户取自当前登录主体；增删改、设默认与 reload 成功后调用 modelManager.markDirty() 使运行时模型配置失效重载，响应 VO/Response 均不回传 apiKey。
  */
 @Slf4j
 @Tag(name = "Ai Platform", description = "Ai Platform")
@@ -34,19 +34,19 @@ import java.util.List;
 public class AiPlatformController {
 
     /**
-     * aiPlatformService 属性，保存当前对象中的业务数据或协作依赖。
+     * 平台配置应用服务。
      */
     private final AiPlatformService aiPlatformService;
     /**
-     * modelManager 属性，保存当前对象中的业务数据或协作依赖。
+     * 运行时模型管理器，配置变更后标记失效。
      */
     private final ModelManager modelManager;
 
     /**
-     * 执行 AI 平台 相关业务操作，并维护必要的状态和协作关系。
+     * 注入平台服务与运行时模型管理器。
      *
-     * @param aiPlatformService 用于完成本次业务处理的 aiPlatformService 参数。
-     * @param modelManager 用于完成本次业务处理的 modelManager 参数。
+     * @param aiPlatformService 平台配置应用服务
+     * @param modelManager 运行时模型管理器
      */
     public AiPlatformController(AiPlatformService aiPlatformService, ModelManager modelManager) {
         this.aiPlatformService = aiPlatformService;
@@ -54,14 +54,13 @@ public class AiPlatformController {
     }
 
     /**
-     * {@code getPage} 查询并返回当前操作所需的数据。
+     * 分页查询平台，名称与编码支持模糊匹配。
      *
-     * @param name 参数值，用于执行当前操作。
-     * @param code 参数值，用于执行当前操作。
-     * @param pageNo 参数值，用于执行当前操作。
-     * @param pageSize 参数值，用于执行当前操作。
-     *
-     * @return 返回当前操作产生的结果。
+     * @param name 名称关键字，可空
+     * @param code 编码关键字，可空
+     * @param pageNo 页码，默认 1
+     * @param pageSize 每页条数，默认 10
+     * @return 总数与当前页平台 VO
      */
     @Operation(summary = "Get Page")
     @SaCheckPermission("agent:platform:list")
@@ -81,9 +80,9 @@ public class AiPlatformController {
     }
 
     /**
-     * 执行 AI 平台 相关业务操作，并维护必要的状态和协作关系。
+     * 查询全部启用的平台。
      *
-     * @param Enabled 用于完成本次业务处理的 Enabled 参数。
+     * @return 平台 VO 列表
      */
     @Operation(summary = "Get All Enabled")
     @SaCheckPermission("agent:platform:list")
@@ -95,9 +94,9 @@ public class AiPlatformController {
     }
 
     /**
-     * 执行 AI 平台 相关业务操作，并维护必要的状态和协作关系。
+     * 查询平台下拉选项（ID、名称、编码）。
      *
-     * @param Options 用于完成本次业务处理的 Options 参数。
+     * @return 平台选项列表
      */
     @Operation(summary = "Get Options")
     @SaCheckPermission("agent:platform:list")
@@ -107,9 +106,10 @@ public class AiPlatformController {
     }
 
     /**
-     * 执行 AI 平台 相关业务操作，并维护必要的状态和协作关系。
+     * 按 ID 查询平台详情。
      *
-     * @param Id 用于定位目标业务对象的标识。
+     * @param id 平台 ID
+     * @return 平台响应，不存在时返回 NOT_FOUND（平台不存在）
      */
     @Operation(summary = "Get by Id")
     @SaCheckPermission("agent:platform:list")
@@ -124,9 +124,10 @@ public class AiPlatformController {
     }
 
     /**
-     * 执行 AI 平台 相关业务操作，并维护必要的状态和协作关系。
+     * 按编码查询平台详情。
      *
-     * @param Code 用于定位或筛选目标业务对象的业务值。
+     * @param code 平台编码
+     * @return 平台响应，不存在时返回 NOT_FOUND（平台不存在）
      */
     @Operation(summary = "Get by Code")
     @SaCheckPermission("agent:platform:list")
@@ -141,9 +142,9 @@ public class AiPlatformController {
     }
 
     /**
-     * 执行 AI 平台 相关业务操作，并维护必要的状态和协作关系。
+     * 查询租户默认平台。
      *
-     * @param Default 用于完成本次业务处理的 Default 参数。
+     * @return 默认平台响应，未配置时返回 NOT_FOUND（未配置默认平台）
      */
     @Operation(summary = "Get Default")
     @SaCheckPermission("agent:platform:list")
@@ -158,9 +159,10 @@ public class AiPlatformController {
     }
 
     /**
-     * 执行 AI 平台 相关业务操作，并维护必要的状态和协作关系。
+     * 新增平台，成功后标记运行时配置失效。
      *
-     * @param Create 用于完成本次业务处理的 Create 参数。
+     * @param request 平台参数，name 与 code 必填
+     * @return 创建后的平台 VO，异常时返回失败（新增失败）
      */
     @Operation(summary = "Create")
     @SaCheckPermission("agent:platform:create")
@@ -181,9 +183,11 @@ public class AiPlatformController {
     }
 
     /**
-     * 执行 AI 平台 相关业务操作，并维护必要的状态和协作关系。
+     * 更新指定平台，成功后标记运行时配置失效；密钥保留/替换/清除规则见 AiPlatformServiceImpl。
      *
-     * @param Update 用于完成本次业务处理的 Update 参数。
+     * @param id 平台 ID
+     * @param request 平台新参数
+     * @return 更新后的平台 VO，异常时返回失败（修改失败）
      */
     @Operation(summary = "Update")
     @SaCheckPermission("agent:platform:edit")
@@ -205,9 +209,10 @@ public class AiPlatformController {
     }
 
     /**
-     * 执行 AI 平台 相关业务操作，并维护必要的状态和协作关系。
+     * 删除指定平台，成功后标记运行时配置失效。
      *
-     * @param Delete 用于完成本次业务处理的 Delete 参数。
+     * @param id 平台 ID
+     * @return 成功或失败（删除失败）
      */
     @Operation(summary = "Delete")
     @SaCheckPermission("agent:platform:delete")
@@ -224,9 +229,10 @@ public class AiPlatformController {
     }
 
     /**
-     * 执行 AI 平台 相关业务操作，并维护必要的状态和协作关系。
+     * 把指定平台设为租户默认平台，成功后标记运行时配置失效。
      *
-     * @param Default 用于完成本次业务处理的 Default 参数。
+     * @param id 平台 ID
+     * @return 设为默认后的平台 VO，异常时返回失败（设置失败）
      */
     @Operation(summary = "Set Default")
     @SaCheckPermission("agent:platform:set-default")
@@ -247,9 +253,9 @@ public class AiPlatformController {
     }
 
     /**
-     * 执行 AI 平台 相关业务操作，并维护必要的状态和协作关系。
+     * 仅标记运行时模型配置失效，触发下次调用时重载，不改动库中数据。
      *
-     * @param Reload 用于完成本次业务处理的 Reload 参数。
+     * @return 成功或失败（重新加载失败）
      */
     @Operation(summary = "Reload")
     @SaCheckPermission("agent:platform:edit")

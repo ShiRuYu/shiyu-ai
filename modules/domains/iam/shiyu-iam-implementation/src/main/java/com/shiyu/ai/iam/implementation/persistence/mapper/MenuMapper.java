@@ -8,7 +8,8 @@ import com.shiyu.ai.iam.implementation.persistence.dataobject.MenuDO;
 import org.apache.ibatis.annotations.Mapper;
 
 /**
- * 负责 Menu 的持久化查询、保存和删除，并维护数据访问边界。
+ * 菜单表 {@code auth_menu} 的 MyBatis-Flex Mapper（AGENT 数据源），
+ * 仅继承 BaseMapperFlex 的通用增删改查；按租户、父节点、节点类型与用户角色可见范围的查询由仓储层拼 QueryWrapper 完成。
  */
 @Mapper
 @UseDataSource(DataSourceConfig.AGENT)

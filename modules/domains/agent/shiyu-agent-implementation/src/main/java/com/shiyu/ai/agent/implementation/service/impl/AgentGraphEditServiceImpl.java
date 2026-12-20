@@ -118,6 +118,10 @@ public class AgentGraphEditServiceImpl implements AgentGraphEditService {
         nodeConfig.put(
                 "errorStrategy",
                 request.getErrorStrategy() != null ? request.getErrorStrategy() : "THROW");
+        nodeConfig.put("logLevel", request.getLogLevel() != null ? request.getLogLevel() : "INFO");
+        nodeConfig.put(
+                "properties",
+                request.getProperties() != null ? request.getProperties() : new HashMap<>());
         nodeConfig.put(
                 "config", request.getConfig() != null ? request.getConfig() : new HashMap<>());
         nodes.put(request.getNodeId(), nodeConfig);
@@ -149,8 +153,12 @@ public class AgentGraphEditServiceImpl implements AgentGraphEditService {
         if (request.getEnabled() != null) nodeConfig.put("enabled", request.getEnabled());
         if (request.getTimeout() != null) nodeConfig.put("timeout", request.getTimeout());
         if (request.getRetryCount() != null) nodeConfig.put("retryCount", request.getRetryCount());
+        if (request.getRetryInterval() != null)
+            nodeConfig.put("retryInterval", request.getRetryInterval());
         if (request.getErrorStrategy() != null)
             nodeConfig.put("errorStrategy", request.getErrorStrategy());
+        if (request.getLogLevel() != null) nodeConfig.put("logLevel", request.getLogLevel());
+        if (request.getProperties() != null) nodeConfig.put("properties", request.getProperties());
         if (request.getConfig() != null) nodeConfig.put("config", request.getConfig());
 
         saveGraphConfig(actor, v, graphData);
@@ -212,6 +220,8 @@ public class AgentGraphEditServiceImpl implements AgentGraphEditService {
 
     /**
      * 向草稿版本新增普通边或条件路由（带 conditionType 时写条件路由）。
+     * edgeType 为空时不校验；为 normal/conditional 时须与 conditionType 是否存在一致，
+     * 未知取值或两者冲突时抛错，避免边类型标记与实际落图结构不符。
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -219,6 +229,7 @@ public class AgentGraphEditServiceImpl implements AgentGraphEditService {
     public void addEdge(ActorContext actor, String agentId, Long versionId, EdgeRequest request) {
         AgentVersionBO v = support.getDraftVersionOrThrow(actor, agentId, versionId);
         Map<String, Object> graphData = parseGraphConfig(v.getGraphConfig());
+        validateEdgeType(request);
 
         if (request.getConditionType() != null) {
             Map<String, Object> conditionalEdges =
@@ -244,6 +255,22 @@ public class AgentGraphEditServiceImpl implements AgentGraphEditService {
         }
 
         saveGraphConfig(actor, v, graphData);
+    }
+
+    private static void validateEdgeType(EdgeRequest request) {
+        String edgeType = request.getEdgeType();
+        if (edgeType == null || edgeType.isBlank()) return;
+        switch (edgeType.trim().toLowerCase(java.util.Locale.ROOT)) {
+            case "normal" -> {
+                if (request.getConditionType() != null)
+                    throw new IllegalArgumentException("普通边不能同时提供 conditionType");
+            }
+            case "conditional" -> {
+                if (request.getConditionType() == null)
+                    throw new IllegalArgumentException("条件边须提供 conditionType");
+            }
+            default -> throw new IllegalArgumentException("未知边类型: " + edgeType);
+        }
     }
 
     /**

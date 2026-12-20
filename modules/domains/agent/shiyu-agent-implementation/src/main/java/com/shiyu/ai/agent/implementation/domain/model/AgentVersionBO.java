@@ -7,74 +7,45 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 表示 智能体 Version 领域对象的业务状态和属性。
+ * Agent 某版本的配置快照：graphConfig 为图结构 JSON、canvasConfig 为画布布局，
+ * status 区分草稿/已发布/已归档，extInfo 保存该版本聚合的节点入参定义。
  */
 @Data
 public class AgentVersionBO implements Serializable {
 
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本标识。 */
     @Serial private static final long serialVersionUID = 1L;
 
-    /**
-     * 标识，表示当前对象中的对应属性。
-     */
+    /** 主键。 */
     private Long id;
-    /**
-     * 租户标识，表示当前对象中的对应属性。
-     */
+    /** 所属租户标识。 */
     private Long tenantId;
-    /**
-     * agentId 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 所属 Agent 业务标识。 */
     private String agentId;
-    /**
-     * versionNumber 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 版本号。 */
     private String versionNumber;
-    /**
-     * 描述，表示当前对象中的对应属性。
-     */
+    /** 版本说明。 */
     private String description;
-    /**
-     * 状态，表示当前对象中的对应属性。
-     */
+    /** 版本状态编码（0 草稿、1 已发布、2 已归档）。 */
     private Integer status;
-    /**
-     * statusDesc 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 版本状态中文说明。 */
     private String statusDesc;
-    /**
-     * 图结构配置，表示当前对象中的对应属性。
-     */
+    /** 图结构配置 JSON（节点与边）。 */
     private String graphConfig;
-    /**
-     * canvasConfig 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 画布布局配置，供编辑器还原节点位置。 */
     private String canvasConfig;
 
     /** 扩展字段：版本所有节点的入参定义 JSON */
     private String extInfo;
 
-    /**
-     * delFlag 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 逻辑删除标记，查询只取未删除行。 */
     private String delFlag;
-    /**
-     * createBy 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 创建人。 */
     private String createBy;
-    /**
-     * createTime 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 创建时间。 */
     private LocalDateTime createTime;
-    /**
-     * updateBy 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 最后修改人。 */
     private String updateBy;
-    /**
-     * updateTime 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 最后修改时间。 */
     private LocalDateTime updateTime;
 }

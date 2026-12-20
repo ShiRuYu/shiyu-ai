@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 处理 知识 Audit 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 知识平台审计日志查询端点（/api/knowledge/audits），类级要求 knowledge:list；只按当前租户分页读取，不提供写入。
  */
 @RestController
 @RequestMapping("/api/knowledge/audits")
@@ -31,18 +31,18 @@ import org.springframework.web.bind.annotation.RestController;
 public class KnowledgeAuditController {
 
     /**
-     * 审计服务，表示当前对象中的对应属性。
+     * 审计日志分页查询服务。
      */
     private final KnowledgeAuditService auditService;
 
     /**
-     * 查询 知识 Audit 相关业务数据，并返回处理结果。
+     * 分页列出当前租户的审计日志，可按知识空间过滤；pageSize 上限 100。
      *
-     * @param pageNum 用于完成本次业务处理的 pageNum 参数。
-     * @param pageSize 每页返回的数据数量。
-     * @param spaceId 用于定位space的标识。
-     * @param version 用于完成本次业务处理的 version 参数。
-     * @return 返回 知识 Audit 相关操作生成的结果数据。
+     * @param pageNum 页码，从 1 开始，缺省 1
+     * @param pageSize 每页条数，缺省 20，上限截断为 100
+     * @param spaceId 知识空间 ID，为空时不限空间
+     * @param version 版本请求头，缺省为 1，仅接受 1 或 v1
+     * @return 审计日志分页，含资源、动作与明细 JSON
      */
     @GetMapping
     public Result<PageData<KnowledgeAuditResponse>> page(

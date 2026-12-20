@@ -16,7 +16,10 @@ import lombok.extern.slf4j.Slf4j;
 import java.util.List;
 
 /**
- * 执行 Intent 相关流程节点的输入处理和状态转移。
+ * 意图识别节点：把用户输入交给 {@link IntentService} 判定意图，输出意图编码、
+ * 置信度与槽位，并把匹配意图定义的参数映射、槽位默认值与槽位定义透传给下游
+ * （通常是工具节点）；条件边据意图编码决定路由。查询为空时直接失败并输出
+ * UNKNOWN，识别异常时失败并输出 ERROR，均不向上抛。
  *
  * @author shiyu-ai
  */
@@ -25,9 +28,7 @@ import java.util.List;
 @Slf4j
 public class IntentNode extends BaseNode {
 
-    /**
-     * 配置，表示当前对象中的对应属性。
-     */
+    /** 节点配置：意图分类、平台与模型名等，构造时为 null 则用默认配置。 */
     private IntentConfig config;
 
     /** 意图识别服务（必须依赖） */
@@ -57,16 +58,12 @@ public class IntentNode extends BaseNode {
     }
 
     /**
-     * 构建 Builder 相关的对象、流程或运行时配置。
+     * IntentNode 构建器：收集配置与意图识别服务，{@link #build()} 时校验服务非空。
      */
     public static class Builder {
-        /**
-         * 配置，表示当前对象中的对应属性。
-         */
+        /** 待注入的节点配置，可为 null（构造节点时补默认配置）。 */
         private IntentConfig config;
-        /**
-         * intentService 属性，保存当前对象中的业务数据或协作依赖。
-         */
+        /** 待注入的意图识别服务，构建时必填。 */
         private IntentService intentService;
 
         /**
@@ -112,10 +109,13 @@ public class IntentNode extends BaseNode {
     }
 
     /**
-     * 执行 Intent 相关业务数据，并返回处理结果。
+     * 识别用户输入的意图：查询为空直接返回失败（意图编码 UNKNOWN）；否则按配置的
+     * 分类、平台、模型与输入中的 agentId 调用意图服务，输出意图编码、名称、置信度
+     * 与槽位，并从意图定义工厂补上该意图的参数映射、槽位默认值与槽位定义（有才加）。
+     * 任何异常都收敛为失败输出（意图编码 ERROR），不向上抛。
      *
-     * @param input 用于完成本次业务处理的 input 参数。
-     * @return 返回 Intent 相关操作生成的结果数据。
+     * @param input 节点输入，取 query（用户文本）与 agentId（缺省 "default"）
+     * @return 含意图编码、名称、置信度、槽位及可选映射/默认值的节点输出
      */
     @Override
     public NodeOutput doExecute(NodeInput input) {
@@ -198,9 +198,10 @@ public class IntentNode extends BaseNode {
     }
 
     /**
-     * 查询 Intent 相关业务数据，并返回处理结果。
+     * 声明本节点需要的输入：API 必填的 query、上游传入的 agentId，
+     * 以及配置项 category 与 confidenceThreshold。
      *
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @return 输入参数声明列表，供图校验与参数组装使用
      */
     @Override
     public java.util.List<NodeInputParam> getRequiredInputs() {

@@ -24,7 +24,7 @@ import java.util.List;
 import javax.sql.DataSource;
 
 /**
- * 验证 Jdbc Idempotency Repository 相关功能、边界条件、异常路径和协作行为。
+ * 验证幂等 JDBC 仓储：缺失/不匹配租户范围在 JDBC 访问前被拒、租户范围内键查找与抢占幂等。
  */
 class JdbcIdempotencyRepositoryTest {
     @org.junit.jupiter.api.BeforeEach

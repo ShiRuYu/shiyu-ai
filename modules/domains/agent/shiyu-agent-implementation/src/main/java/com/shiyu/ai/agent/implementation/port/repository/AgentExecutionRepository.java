@@ -6,22 +6,24 @@ import com.shiyu.ai.kernel.context.TenantId;
 import java.util.List;
 
 /**
- * 负责 智能体 Execution 的持久化查询、保存和删除，并维护数据访问边界。
+ * Agent 执行记录的持久化端口：保存状态、输入输出与最近检查点指针。
+ * 暂停落库与恢复认领经状态条件更新完成，避免多实例互相覆盖。
  */
 public interface AgentExecutionRepository {
     /**
-     * 创建或保存 智能体 Execution 相关业务操作，并维护必要的状态和协作关系。
+     * 插入执行记录并回填生成的主键。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param bo 用于完成本次业务处理的 bo 参数。
+     * @param tenantId 执行所属租户，以此参数为准
+     * @param bo 待插入的执行记录
      */
     void insert(TenantId tenantId, AgentExecutionBO bo);
 
     /**
-     * 更新或设置 智能体 Execution 相关业务操作，并维护必要的状态和协作关系。
+     * 按主键无条件更新执行记录，不做状态校验；
+     * 状态流转应优先用 updateIfStatus 等条件更新。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param bo 用于完成本次业务处理的 bo 参数。
+     * @param tenantId 执行所属租户，以此参数为准
+     * @param bo 待更新的执行记录，以其主键定位
      */
     void update(TenantId tenantId, AgentExecutionBO bo);
 
@@ -44,20 +46,20 @@ public interface AgentExecutionRepository {
             TenantId tenantId, String executionId, String expectedCheckpointId);
 
     /**
-     * 查询 智能体 Execution 相关业务数据，并返回处理结果。
+     * 按执行标识查询记录，恢复与状态协调时以此为准。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param executionId 用于定位execution的标识。
-     * @return 返回 智能体 Execution 相关操作生成的结果数据。
+     * @param tenantId 执行所属租户
+     * @param executionId 执行标识
+     * @return 执行记录；不存在时为 null
      */
     AgentExecutionBO selectByExecutionId(TenantId tenantId, String executionId);
 
     /**
-     * 查询 智能体 Execution 相关业务数据，并返回处理结果。
+     * 查询某会话的全部执行，按开始时间升序。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param sessionId 用于定位session的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 执行所属租户
+     * @param sessionId 会话标识
+     * @return 执行记录列表；无记录时为空列表
      */
     List<AgentExecutionBO> selectBySessionId(TenantId tenantId, String sessionId);
 
@@ -72,12 +74,12 @@ public interface AgentExecutionRepository {
     List<AgentExecutionBO> selectByUserId(TenantId tenantId, long userId, int limit);
 
     /**
-     * 查询 智能体 Execution 相关业务数据，并返回处理结果。
+     * 查询某 Agent 最近的执行，按开始时间倒序。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param agentId 用于定位agent的标识。
-     * @param limit 每页返回的数据数量。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 执行所属租户
+     * @param agentId Agent 业务标识
+     * @param limit 最多返回条数，实际钳制在 1 到 100 之间
+     * @return 执行记录列表；无记录时为空列表
      */
     List<AgentExecutionBO> selectByAgentId(TenantId tenantId, String agentId, int limit);
 

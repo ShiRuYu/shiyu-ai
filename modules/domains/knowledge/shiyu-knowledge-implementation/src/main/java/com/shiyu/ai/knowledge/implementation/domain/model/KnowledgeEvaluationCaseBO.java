@@ -6,30 +6,31 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * 表示 知识 Evaluation Case 领域对象的业务状态和属性。
+ * 知识检索评测用例：一个评测问题及其期望命中的文档与期望答案，
+ * 用于度量某空间检索召回是否命中预期文档。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
 @SuppressWarnings("serial")
 public class KnowledgeEvaluationCaseBO extends TenantModel {
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 评测用例主键。
      */
     private Long id;
     /**
-     * spaceId 属性，保存当前对象中的业务数据或协作依赖。
+     * 所属知识空间标识，评测只在该空间内检索。
      */
     private Long spaceId;
     /**
-     * 题目，表示当前对象中的对应属性。
+     * 评测问题文本。
      */
     private String question;
     /**
-     * expectedDocIds 属性，保存当前对象中的业务数据或协作依赖。
+     * 期望命中的文档标识集合的文本形式，评测时解析为标识集合比对召回结果。
      */
     private String expectedDocIds;
     /**
-     * expectedAnswer 属性，保存当前对象中的业务数据或协作依赖。
+     * 期望答案文本。
      */
     private String expectedAnswer;
 }

@@ -27,7 +27,9 @@ import java.util.List;
 import com.shiyu.ai.education.contract.agent.EduFieldKey;
 
 /**
- * 执行 Practice 相关流程节点的输入处理和状态转移。
+ * 智能出题节点（LLM_CALL）：按学生总体掌握度映射难度（&lt;40 基础、40–69 中等、
+ * 70–89 困难、≥90 竞赛），让 LLM 生成选择题与填空题，逐行解析 JSON 并校验后
+ * 落库为公开练习题；非法题目行直接丢弃，LLM 失败时返回空题集的失败输出。
  */
 @Slf4j
 @Getter
@@ -35,9 +37,7 @@ import com.shiyu.ai.education.contract.agent.EduFieldKey;
 @SuppressWarnings("this-escape")
 public class PracticeNode extends BaseNode {
 
-    /**
-     * chatEngine 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 对话引擎，调用 LLM 按知识点与难度出题。 */
     private final ChatEngine chatEngine;
 
     /** 题目仓储：为 null 时只返回解析结果，不落库（兼容直接构造）。 */
@@ -50,19 +50,19 @@ public class PracticeNode extends BaseNode {
     static final int DEFAULT_GRADE = 7;
 
     /**
-     * 执行 Practice 相关业务操作，并维护必要的状态和协作关系。
+     * 无仓储构造：只返回解析出的题目不落库，默认出 5 题。
      *
-     * @param chatEngine 用于完成本次业务处理的 chatEngine 参数。
+     * @param chatEngine 出题用的对话引擎
      */
     public PracticeNode(ChatEngine chatEngine) {
         this(chatEngine, null);
     }
 
     /**
-     * 执行 Practice 相关业务操作，并维护必要的状态和协作关系。
+     * 带仓储构造：生成的题目落库，默认出 5 题，节点名固定为 {@code practice}。
      *
-     * @param chatEngine 用于完成本次业务处理的 chatEngine 参数。
-     * @param questionRepository 题目仓储，为 null 时只返回解析结果，不落库。
+     * @param chatEngine 出题用的对话引擎
+     * @param questionRepository 题目仓储，为 null 时只返回解析结果，不落库
      */
     public PracticeNode(ChatEngine chatEngine, QuestionRepository questionRepository) {
         super();
@@ -73,21 +73,21 @@ public class PracticeNode extends BaseNode {
     }
 
     /**
-     * 执行 Practice 相关业务操作，并维护必要的状态和协作关系。
+     * 无仓储构造并指定默认题数：只返回解析出的题目不落库。
      *
-     * @param chatEngine 用于完成本次业务处理的 chatEngine 参数。
-     * @param defaultCount 用于完成本次业务处理的 defaultCount 参数。
+     * @param chatEngine 出题用的对话引擎
+     * @param defaultCount 输入未给 practiceCount 时的出题数量
      */
     public PracticeNode(ChatEngine chatEngine, int defaultCount) {
         this(chatEngine, null, defaultCount);
     }
 
     /**
-     * 执行 Practice 相关业务操作，并维护必要的状态和协作关系。
+     * 全参构造：题目落库（仓储为 null 时不落库），并指定默认题数。
      *
-     * @param chatEngine 用于完成本次业务处理的 chatEngine 参数。
-     * @param questionRepository 题目仓储，为 null 时只返回解析结果，不落库。
-     * @param defaultCount 用于完成本次业务处理的 defaultCount 参数。
+     * @param chatEngine 出题用的对话引擎
+     * @param questionRepository 题目仓储，为 null 时只返回解析结果，不落库
+     * @param defaultCount 输入未给 practiceCount 时的出题数量
      */
     public PracticeNode(
             ChatEngine chatEngine, QuestionRepository questionRepository, int defaultCount) {
@@ -96,10 +96,14 @@ public class PracticeNode extends BaseNode {
     }
 
     /**
-     * 执行 Practice 相关业务数据，并返回处理结果。
+     * 依据上游传入的知识点与掌握度出题：定难度、定年级（缺失或非法时默认 7 年级），
+     * 调 LLM 后逐行解析校验并落库，落库失败的题丢弃。
      *
-     * @param input 用于完成本次业务处理的 input 参数。
-     * @return 返回 Practice 相关操作生成的结果数据。
+     * <p>缺知识点上下文返回失败输出；tenantId/userId 缺失或非正数抛
+     * {@link IllegalArgumentException}；LLM 失败返回题数为 0 的失败输出。
+     *
+     * @param input 图输入，含 knowledge、overallScore、practiceCount、grade 及租户/用户 ID
+     * @return 含题目列表、题数、落库数、难度等级与年级的输出，practiceDone 恒为 true
      */
     @Override
     protected NodeOutput doExecute(NodeInput input) throws Exception {
@@ -326,9 +330,10 @@ public class PracticeNode extends BaseNode {
     }
 
     /**
-     * 查询 Practice 相关业务数据，并返回处理结果。
+     * 声明入参：knowledge 与 overallScore 由上游节点传入，practiceCount（默认 5）
+     * 与 grade（1–12，默认 7）为可选 API 参数。
      *
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @return 四个参数的声明列表
      */
     @Override
     public java.util.List<NodeInputParam> getRequiredInputs() {

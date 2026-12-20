@@ -28,7 +28,7 @@ import org.junit.jupiter.api.Test;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * 验证 认证 Controller 相关功能、边界条件、异常路径和协作行为。
+ * 验证认证控制器：以认证审计上下文初始化租户默认值、从请求体轮换有效 access token。
  */
 @Tag("dev")
 class AuthControllerTest {

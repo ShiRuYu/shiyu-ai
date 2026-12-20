@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 Storage Migration Properties 相关功能、边界条件、异常路径和协作行为。
+ * 验证存储迁移配置：禁用时无需运维参数、启用时要求本地源与 S3 兼容目标。
  */
 class StorageMigrationPropertiesTest {
 

@@ -8,17 +8,17 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 将 提示词 在不同层之间进行适配、转换或组装。
+ * 从会话消息树中截取发给模型的历史窗口：按条数取尾部，或沿活跃叶的父链取当前分支路径。
  */
 public final class PromptAssembler {
     private PromptAssembler() {}
 
     /**
-     * 构建或转换 提示词 相关业务数据，并返回处理结果。
+     * 截取最近的消息窗口：超过上限时只保留尾部，上限钳制在 1 到 1000 之间。
      *
-     * @param messages 用于完成本次业务处理的 messages 参数。
-     * @param maxMessages 用于完成本次业务处理的 maxMessages 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param messages 按时间顺序排列的候选消息，可为空
+     * @param maxMessages 窗口条数上限
+     * @return 不可变的消息窗口；入参为空时返回空列表
      */
     public static List<ConversationMessage> assemble(
             List<ConversationMessage> messages, int maxMessages) {
@@ -30,12 +30,13 @@ public final class PromptAssembler {
     }
 
     /**
-     * 执行 提示词 相关业务数据，并返回处理结果。
+     * 沿活跃叶的父链回溯出当前分支路径（根到叶），再按窗口上限截尾；活跃叶为空或不在
+     * 消息集合中时回退为对全量消息取尾部窗口。回溯步数有上限，防止父链成环死循环。
      *
-     * @param messages 用于完成本次业务处理的 messages 参数。
-     * @param activeLeafMessageId 用于定位active Leaf 消息的标识。
-     * @param maxMessages 用于完成本次业务处理的 maxMessages 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param messages 会话全部消息（含其他分支），可为空
+     * @param activeLeafMessageId 当前活跃叶消息标识，可为空
+     * @param maxMessages 窗口条数上限，钳制规则同 {@link #assemble}
+     * @return 不可变的活跃路径消息窗口；入参为空时返回空列表
      */
     public static List<ConversationMessage> activePath(
             List<ConversationMessage> messages, String activeLeafMessageId, int maxMessages) {

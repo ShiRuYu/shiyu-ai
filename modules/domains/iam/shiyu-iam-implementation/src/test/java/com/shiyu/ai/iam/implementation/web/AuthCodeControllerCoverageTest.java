@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import java.util.List;
 
 /**
- * 验证 认证 Code Controller Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖权限码控制器全部操作的成功与失败映射，并确认 options 是唯一不分页的集合端点。
  */
 class AuthCodeControllerCoverageTest {
     private final AuthCodeService service = mock(AuthCodeService.class);

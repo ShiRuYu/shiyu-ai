@@ -24,7 +24,7 @@ import java.util.Map;
 import javax.sql.DataSource;
 
 /**
- * 验证 Magma Consolidation Worker 相关功能、边界条件、异常路径和协作行为。
+ * 验证记忆巩固 worker：只凭抢占的租约 token 完成/记失败、各数据库方言 upsert 建边、跳过他人抢占任务、撤销事件忽略、语义与因果边构建、中文记忆 Jaccard 相似度。
  */
 class MagmaConsolidationWorkerTest {
     @Test
@@ -266,7 +266,7 @@ class MagmaConsolidationWorkerTest {
                                 "NAMESPACE",
                                 "notes",
                                 "ATTRIBUTES",
-                                "{\"causesEventId\":\"cause-1\"}"));
+                                "{\"causedByEventId\":\"cause-1\"}"));
         when(jdbc.queryForObject(anyString(), eq(Integer.class), any(Object[].class)))
                 .thenReturn(0, 1, 1, 0);
         when(jdbc.query(

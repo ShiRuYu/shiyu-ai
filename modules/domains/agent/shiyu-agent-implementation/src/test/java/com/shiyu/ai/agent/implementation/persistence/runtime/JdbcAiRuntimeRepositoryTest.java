@@ -26,7 +26,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 验证 Jdbc AI Runtime Repository 相关功能、边界条件、异常路径和协作行为。
+ * 验证 JdbcAiRuntimeRepository 运行往返与租户隔离、事件幂等追加与终态保护、序号冲突与丢失更新的拒绝。
  */
 @SuppressWarnings({"rawtypes", "unchecked"})
 class JdbcAiRuntimeRepositoryTest {

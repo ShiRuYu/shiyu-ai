@@ -27,7 +27,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 提供 知识 Point 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 知识点服务实现：以知识点仓储落库、空间服务做权限校验（读需查看、写需编辑）；
+ * 新建后登记知识图节点，删除时级联清除关系边与文档关联；另提供学生辅导用的
+ * 已发布教育空间知识点清单（租户级访问的教育空间内全部知识点）。
  */
 @Service
 @RequiredArgsConstructor
@@ -37,36 +39,36 @@ public class KnowledgePointServiceImpl implements KnowledgePointService, Knowled
     private final KnowledgeSpaceRepository enterpriseRepository;
 
     /**
-     * 仓储，表示当前对象中的对应属性。
+     * 知识点仓储：分页、按标识查询、编码唯一性校验与增删改落库。
      */
     private final KnowledgeRepository repository;
     /**
-     * spaceService 属性，保存当前对象中的业务数据或协作依赖。
+     * 空间服务：校验操作者的空间查看/编辑权限。
      */
     private final KnowledgeSpaceService spaceService;
     /**
-     * knowledgeGraph 属性，保存当前对象中的业务数据或协作依赖。
+     * 知识图：新建时登记节点、删除时移除节点（均以失效缓存实现）。
      */
     private final KnowledgeGraph knowledgeGraph;
     /**
-     * relationService 属性，保存当前对象中的业务数据或协作依赖。
+     * 关系服务：图谱视图取前置/后续/关联邻居，删除时清除全部关系边。
      */
     private final KnowledgeRelationService relationService;
     /**
-     * documentRelationService 属性，保存当前对象中的业务数据或协作依赖。
+     * 文档关联服务：删除知识点时清空其文档关联。
      */
     private final KnowledgeDocumentRelationService documentRelationService;
 
     /**
-     * 查询 知识 Point 相关业务数据，并返回处理结果。
+     * 校验操作者可查看该空间后分页查询知识点，页大小上限截断为 100，结果逐条转视图。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param spaceId 用于定位space的标识。
-     * @param pageNum 用于完成本次业务处理的 pageNum 参数。
-     * @param pageSize 每页返回的数据数量。
-     * @param keyword 用于完成本次业务处理的 keyword 参数。
-     * @param category 用于完成本次业务处理的 category 参数。
-     * @return 返回 知识 Point 相关操作生成的结果数据。
+     * @param actor 操作者上下文，为 {@code null} 时抛业务异常
+     * @param spaceId 知识空间标识
+     * @param pageNum 页码
+     * @param pageSize 每页条数，超过 100 按 100 计
+     * @param keyword 关键词过滤，可为空
+     * @param category 分类过滤，可为空
+     * @return 当前页知识点视图与总条数
      */
     @Override
     public PageData<PointView> page(
@@ -90,11 +92,11 @@ public class KnowledgePointServiceImpl implements KnowledgePointService, Knowled
     }
 
     /**
-     * 查询 知识 Point 相关业务数据，并返回处理结果。
+     * 按标识取知识点并校验其空间查看权限后转视图；知识点不存在或无所属空间时抛业务异常。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param pointId 用于定位point的标识。
-     * @return 返回 知识 Point 相关操作生成的结果数据。
+     * @param actor 操作者上下文，为 {@code null} 时抛业务异常
+     * @param pointId 知识点标识
+     * @return 知识点视图
      */
     @Override
     public PointView get(ActorContext actor, Long pointId) {
@@ -105,11 +107,11 @@ public class KnowledgePointServiceImpl implements KnowledgePointService, Knowled
     }
 
     /**
-     * 查询 知识 Point 相关业务数据，并返回处理结果。
+     * 复用详情查询（含权限校验），再转成契约响应形态，邻居列表置空。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param pointId 用于定位point的标识。
-     * @return 返回 知识 Point 相关操作生成的结果数据。
+     * @param actor 操作者上下文，为 {@code null} 时抛业务异常
+     * @param pointId 知识点标识
+     * @return 知识点契约响应
      */
     @Override
     public KnowledgeResponse getResponse(ActorContext actor, Long pointId) {
@@ -141,11 +143,11 @@ public class KnowledgePointServiceImpl implements KnowledgePointService, Knowled
     }
 
     /**
-     * 执行 知识 Point 相关业务数据，并返回处理结果。
+     * 取知识点详情（含权限校验）后，拼上关系服务给出的前置、后续与关联三组邻居。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param pointId 用于定位point的标识。
-     * @return 返回 知识 Point 相关操作生成的结果数据。
+     * @param actor 操作者上下文，为 {@code null} 时抛业务异常
+     * @param pointId 知识点标识
+     * @return 图谱响应
      */
     @Override
     public KnowledgeGraphResponse graph(ActorContext actor, Long pointId) {
@@ -158,9 +160,13 @@ public class KnowledgePointServiceImpl implements KnowledgePointService, Knowled
     }
 
     /**
-     * 执行 知识 Point 相关业务操作，并维护必要的状态和协作关系。
+     * 校验空间编辑权限与空间内编码唯一后落库（状态启用、未删除，难度双写 difficulty 与
+     * difficultyLevel），再向知识图登记节点；任一步失败整事务回滚。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 操作者上下文，须有空间编辑权限
+     * @param spaceId 知识空间标识
+     * @param request 编码、名称、描述、难度、分类与标签
+     * @return 新建知识点的视图；编码已存在时抛业务异常
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -189,9 +195,13 @@ public class KnowledgePointServiceImpl implements KnowledgePointService, Knowled
     }
 
     /**
-     * 执行 知识 Point 相关业务操作，并维护必要的状态和协作关系。
+     * 校验空间编辑权限后按非空字段更新：名称非空白才覆盖，描述/难度/分类/标签非 {@code null}
+     * 才覆盖，难度双写两列；落库无行受影响时抛业务异常并回滚。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 操作者上下文，须有知识点所属空间的编辑权限
+     * @param pointId 知识点标识
+     * @param request 名称、描述、难度、分类与标签（为 {@code null} 表示不改）
+     * @return 更新后的知识点视图
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -220,9 +230,11 @@ public class KnowledgePointServiceImpl implements KnowledgePointService, Knowled
     }
 
     /**
-     * 执行 知识 Point 相关业务操作，并维护必要的状态和协作关系。
+     * 校验空间编辑权限后依次移除知识图节点、清除全部关系边、清空文档关联，最后按标识与
+     * 空间删行；删行无行受影响时抛业务异常并回滚。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 操作者上下文，须有知识点所属空间的编辑权限
+     * @param pointId 知识点标识
      */
     @Override
     @Transactional(rollbackFor = Exception.class)

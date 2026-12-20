@@ -57,7 +57,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
- * 验证 Dynamic Converter Registry 相关功能、边界条件、异常路径和协作行为。
+ * 验证动态转换注册表覆盖全部生产转换对（含认证相关），模型/平台/意图/审计字段映射不丢值。
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class DynamicConverterRegistryTest {
@@ -145,7 +145,7 @@ class DynamicConverterRegistryTest {
         modelRequest.setPlatformId(9L);
         modelRequest.setModelName("gpt-test");
         modelRequest.setDisplayName("Test model");
-        modelRequest.setStatus("1");
+        modelRequest.setStatus(1);
         AiModelBO model = converter.convert(modelRequest, AiModelBO.class);
 
         AiModelResponse modelResponse = converter.convert(model, AiModelResponse.class);
@@ -159,7 +159,7 @@ class DynamicConverterRegistryTest {
         AiPlatformRequest platformRequest = new AiPlatformRequest();
         platformRequest.setName("OpenAI");
         platformRequest.setCode("openai");
-        platformRequest.setStatus("0");
+        platformRequest.setStatus(0);
         AiPlatformBO platform = converter.convert(platformRequest, AiPlatformBO.class);
         AiPlatformResponse platformResponse = converter.convert(platform, AiPlatformResponse.class);
         AiPlatformVO platformView = converter.convert(platformResponse, AiPlatformVO.class);
@@ -189,7 +189,7 @@ class DynamicConverterRegistryTest {
         assertAll(
                 () -> assertEquals(9L, model.getPlatformId()),
                 () -> assertEquals(1, model.getStatus()),
-                () -> assertEquals("1", modelResponse.getStatus()),
+                () -> assertEquals(1, modelResponse.getStatus()),
                 () -> assertEquals("gpt-test", modelView.getModelName()),
                 () -> assertEquals("gpt-test", modelResponse.getModelName()),
                 () -> assertEquals(1, modelResponses.size()),
@@ -197,7 +197,7 @@ class DynamicConverterRegistryTest {
                 () -> assertNull(nullStatusModelResponse.getStatus()),
                 () -> assertEquals("OpenAI", platform.getName()),
                 () -> assertEquals(0, platform.getStatus()),
-                () -> assertEquals("0", platformResponse.getStatus()),
+                () -> assertEquals(0, platformResponse.getStatus()),
                 () -> assertEquals("OpenAI", platformView.getName()),
                 () -> assertEquals("greeting", intent.getCode()),
                 () -> assertEquals("1", intentResponse.getStatus()),

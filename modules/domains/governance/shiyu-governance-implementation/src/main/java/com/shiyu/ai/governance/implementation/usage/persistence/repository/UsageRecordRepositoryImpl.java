@@ -38,39 +38,37 @@ import java.util.function.Function;
 import javax.sql.DataSource;
 
 /**
- * 负责 用量 Record 的持久化查询、保存和删除，并维护数据访问边界。
+ * 用量记录仓储实现：写入幂等去重，并按日/周/月/模型聚合用量统计。
+ *
+ * <p>默认单租户模式：写入要求记录租户与当前 TenantScope 一致，查询强制带当前
+ * 租户条件；平台统计以 allTenants=true 构造时才跨租户且不要求 TenantScope。
+ * token 与费用不在 SQL 中汇总，而是取出窗口内记录后解析 extInfo 在内存聚合，
+ * 窗口统一钳制（天 ≤366、周 ≤52、月 ≤12）避免无界扫描；PostgreSQL/MySQL 下
+ * 按日/周/月调用与延迟聚合也在内存完成以避开方言日期函数，H2 走 mapper 的
+ * SQL 聚合。费用未知（costKnown=false）的调用单独计数，且只要存在未知费用，
+ * 汇总 total_cost 就返回 null 而非低估的金额。
  */
 @Slf4j
 @Component
 @Primary
 public class UsageRecordRepositoryImpl implements UsageRecordRepository {
 
-    /**
-     * ISO_WEEK 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** ISO 周字段，用于生成 yyyy-ww 形式的周聚合键。 */
     private static final WeekFields ISO_WEEK = WeekFields.ISO;
 
-    /**
-     * usageRecordMapper 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 用量记录映射器，负责落库与明细/聚合查询。 */
     private final UsageRecordMapper usageRecordMapper;
-    /**
-     * modelCatalog 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 模型目录，概览中统计已启用平台数与模型数。 */
     private final ModelCatalogPort modelCatalog;
-    /**
-     * dialect 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 数据源方言，决定按期聚合走内存还是 SQL。 */
     private final JdbcDialect dialect;
     private final boolean allTenants;
 
     /**
-     * 处理用量记录repositoryimpl。
+     * 以 H2 方言、单租户模式构造，主要供测试与本地装配使用。
      *
-     * @param usageRecordMapper usageRecordMapper 参数。
-     * @param modelCatalog modelCatalog 参数。
-     *
-     * @return 处理结果。
+     * @param usageRecordMapper 用量记录映射器
+     * @param modelCatalog 模型目录，用于概览的平台/模型计数
      */
     public UsageRecordRepositoryImpl(
             UsageRecordMapper usageRecordMapper, ModelCatalogPort modelCatalog) {
@@ -78,11 +76,11 @@ public class UsageRecordRepositoryImpl implements UsageRecordRepository {
     }
 
     /**
-     * 执行 用量 Record 相关业务操作，并维护必要的状态和协作关系。
+     * Spring 装配构造：从 agent 数据源探测数据库方言，单租户模式运行。
      *
-     * @param usageRecordMapper 用于完成本次业务处理的 usageRecordMapper 参数。
-     * @param modelCatalog 用于完成本次业务处理的 modelCatalog 参数。
-     * @param dataSource 用于完成本次业务处理的 dataSource 参数。
+     * @param usageRecordMapper 用量记录映射器
+     * @param modelCatalog 模型目录，用于概览的平台/模型计数
+     * @param dataSource agent 数据源，仅用于探测方言
      */
     @Autowired
     public UsageRecordRepositoryImpl(
@@ -104,9 +102,13 @@ public class UsageRecordRepositoryImpl implements UsageRecordRepository {
     }
 
     /**
-     * 创建或保存 用量 Record 相关业务操作，并维护必要的状态和协作关系。
+     * 写入一条用量记录，并把落库生成的主键回填到 {@code record}。
      *
-     * @param record 用于完成本次业务处理的 record 参数。
+     * <p>先校验 tenantId/userId 为正、sourceType/sourceId 非空，再要求记录租户与
+     * 当前 TenantScope 一致，防止跨租户串写；(tenant_id, source_type, source_id)
+     * 唯一冲突时抛出 DuplicateKeyException，不做去重吞没。
+     *
+     * @param record 待写入的用量记录，tenantId 必须与当前租户一致
      */
     @Override
     public void insert(UsageRecordBO record) {
@@ -118,10 +120,13 @@ public class UsageRecordRepositoryImpl implements UsageRecordRepository {
     }
 
     /**
-     * 创建或保存 用量 Record 相关业务数据，并返回处理结果。
+     * 幂等写入：同一租户下相同 sourceType + sourceId 的业务事件只落一条。
      *
-     * @param record 用于完成本次业务处理的 record 参数。
-     * @return 返回本次条件判断是否成立。
+     * <p>靠唯一键冲突判定重复并吞掉 DuplicateKeyException；校验失败、租户不匹配
+     * 等其他异常照常抛出，不会被误判为重复。
+     *
+     * @param record 待写入的用量记录
+     * @return true 表示本次新插入；false 表示该业务事件已记录过、本次跳过
      */
     @Override
     public boolean insertIfAbsent(UsageRecordBO record) {
@@ -134,10 +139,13 @@ public class UsageRecordRepositoryImpl implements UsageRecordRepository {
     }
 
     /**
-     * 执行 用量 Record 相关业务数据，并返回处理结果。
+     * 按日聚合全部用量类型（LLM/EMBEDDING 分行）的调用次数与平均延迟。
      *
-     * @param days 用于完成本次业务处理的 days 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * <p>单租户模式只统计当前租户；PostgreSQL/MySQL 在内存聚合且窗口钳制为
+     * 366 天，H2 走 SQL 聚合。结果按日期倒序。
+     *
+     * @param days 向前统计的天数，{@code <=0} 时直接返回空集合
+     * @return 每行含 usage_date、usage_type、call_count、avg_latency_ms
      */
     @Override
     public List<Map<String, Object>> aggregateByDay(int days) {
@@ -156,10 +164,12 @@ public class UsageRecordRepositoryImpl implements UsageRecordRepository {
     }
 
     /**
-     * 执行 用量 Record 相关业务数据，并返回处理结果。
+     * 按 ISO 周（yyyy-ww）聚合全部用量类型的调用次数与平均延迟，用量类型分行。
      *
-     * @param weeks 用于完成本次业务处理的 weeks 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * <p>单租户模式只统计当前租户；内存聚合路径窗口钳制为 52 周。结果按周倒序。
+     *
+     * @param weeks 向前统计的周数，{@code <=0} 时直接返回空集合
+     * @return 每行含 usage_week、usage_type、call_count、avg_latency_ms
      */
     @Override
     public List<Map<String, Object>> aggregateByWeek(int weeks) {
@@ -178,10 +188,12 @@ public class UsageRecordRepositoryImpl implements UsageRecordRepository {
     }
 
     /**
-     * 执行 用量 Record 相关业务数据，并返回处理结果。
+     * 按月（yyyy-MM）聚合全部用量类型的调用次数与平均延迟，用量类型分行。
      *
-     * @param months 用于完成本次业务处理的 months 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * <p>单租户模式只统计当前租户；内存聚合路径窗口钳制为 12 个月。结果按月倒序。
+     *
+     * @param months 向前统计的月数，{@code <=0} 时直接返回空集合
+     * @return 每行含 usage_month、usage_type、call_count、avg_latency_ms
      */
     @Override
     public List<Map<String, Object>> aggregateByMonth(int months) {
@@ -201,13 +213,16 @@ public class UsageRecordRepositoryImpl implements UsageRecordRepository {
     }
 
     /**
-     * 查询 用量 Record 相关业务数据，并返回处理结果。
+     * 用量概览：总调用数与平均延迟覆盖全部用量类型，token 与费用只汇总 LLM 记录。
      *
-     * <p>只统计最近 {@code days} 天内的记录；窗口上限 366 天，token / 费用等
-     * 口径与原来一致，只是不再全表扫描。
+     * <p>窗口钳制为 366 天（{@code days<=0} 时窗口为空）；token 取 extInfo 的
+     * totalTokens，缺失时用结构化 input+output 兜底。只要有费用未知的 LLM 调用，
+     * total_cost 返回 null 并以 unknown_cost_calls 计数，避免把未知费用按 0 低估。
+     * platform_count/model_count 是模型目录中已启用的平台/模型数，与用量无关。
      *
-     * @param days 向前统计的天数。
-     * @return 返回 用量 Record 相关操作生成的结果数据。
+     * @param days 向前统计的天数，上限 366
+     * @return 含 total_calls、total_tokens、total_cost、unknown_cost_calls、
+     *         avg_latency_ms、platform_count、model_count 的概览
      */
     @Override
     public Map<String, Object> getOverview(int days) {
@@ -236,12 +251,14 @@ public class UsageRecordRepositoryImpl implements UsageRecordRepository {
     }
 
     /**
-     * 执行 用量 Record 相关业务数据，并返回处理结果。
+     * 按平台 + 模型聚合 LLM 用量，平台/模型取自 extInfo，缺失时归入 UNKNOWN。
      *
-     * <p>只统计最近 {@code days} 天内的记录；窗口上限 366 天，分组与排序口径与原来一致。
+     * <p>窗口钳制为 366 天；按总 token 降序排列，token 相同再按平台、模型升序。
+     * 组内只要有费用未知的调用，该行 total_cost 为 null。
      *
-     * @param days 向前统计的天数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param days 向前统计的天数，上限 366
+     * @return 每行含 platform、model、call_count、total_tokens、total_cost、
+     *         unknown_cost_calls、avg_latency_ms
      */
     @Override
     public List<Map<String, Object>> aggregateByModel(int days) {
@@ -275,10 +292,10 @@ public class UsageRecordRepositoryImpl implements UsageRecordRepository {
     }
 
     /**
-     * 执行 用量 Record 相关业务数据，并返回处理结果。
+     * 按日聚合 LLM 用量的调用数、token、费用与平均延迟，结果按日期倒序。
      *
-     * @param days 用于完成本次业务处理的 days 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param days 向前统计的天数，钳制为 0~366；{@code <=0} 时窗口为空、返回空集合
+     * @return 每行含 usage_date 及 LLM 聚合指标；有未知费用时该行 total_cost 为 null
      */
     @Override
     public List<Map<String, Object>> aggregateLlmByDay(int days) {
@@ -288,10 +305,10 @@ public class UsageRecordRepositoryImpl implements UsageRecordRepository {
     }
 
     /**
-     * 执行 用量 Record 相关业务数据，并返回处理结果。
+     * 按 ISO 周（yyyy-ww）聚合 LLM 用量的调用数、token、费用与平均延迟，按周倒序。
      *
-     * @param weeks 用于完成本次业务处理的 weeks 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param weeks 向前统计的周数，钳制为 0~52；{@code <=0} 时返回空集合
+     * @return 每行含 usage_week 及 LLM 聚合指标；有未知费用时该行 total_cost 为 null
      */
     @Override
     public List<Map<String, Object>> aggregateLlmByWeek(int weeks) {
@@ -300,10 +317,10 @@ public class UsageRecordRepositoryImpl implements UsageRecordRepository {
     }
 
     /**
-     * 执行 用量 Record 相关业务数据，并返回处理结果。
+     * 按月（yyyy-MM）聚合 LLM 用量的调用数、token、费用与平均延迟，按月倒序。
      *
-     * @param months 用于完成本次业务处理的 months 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param months 向前统计的月数，钳制为 0~12；{@code <=0} 时返回空集合
+     * @return 每行含 usage_month 及 LLM 聚合指标；有未知费用时该行 total_cost 为 null
      */
     @Override
     public List<Map<String, Object>> aggregateLlmByMonth(int months) {
@@ -313,12 +330,13 @@ public class UsageRecordRepositoryImpl implements UsageRecordRepository {
     }
 
     /**
-     * 查询 用量 Record 相关业务数据，并返回处理结果。
+     * Embedding 用量概览：调用数、估算 token 总数、向量总数与平均延迟。
      *
-     * <p>只统计最近 {@code days} 天内的记录；窗口上限 366 天。
+     * <p>估算 token 与向量数取自 extInfo 的 estimatedTokens/vectorCount，
+     * 缺失按 0 计；窗口钳制为 366 天。Embedding 不计费用。
      *
-     * @param days 向前统计的天数。
-     * @return 返回 用量 Record 相关操作生成的结果数据。
+     * @param days 向前统计的天数，上限 366
+     * @return 含 total_calls、total_estimated_tokens、total_vectors、avg_latency_ms 的概览
      */
     @Override
     public Map<String, Object> getEmbeddingOverview(int days) {
@@ -336,10 +354,13 @@ public class UsageRecordRepositoryImpl implements UsageRecordRepository {
     }
 
     /**
-     * 执行 用量 Record 相关业务数据，并返回处理结果。
+     * 汇总指定租户今日（本地时区零点至今）LLM 调用的总 token，供日配额判定。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回 用量 Record 相关操作生成的结果数据。
+     * <p>单租户模式要求目标租户与当前 TenantScope 一致；token 只读 extInfo 的
+     * totalTokens，字段缺失或记录无 extInfo 时按 0 计，不回退结构化 token 列。
+     *
+     * @param tenantId 目标租户，不能为 null
+     * @return 今日 LLM 总 token，无记录时为 0
      */
     @Override
     public Long sumLlmTodayTokensByTenantId(TenantId tenantId) {
@@ -355,9 +376,11 @@ public class UsageRecordRepositoryImpl implements UsageRecordRepository {
     }
 
     /**
-     * 校验租户scoped记录。
+     * 校验写入记录的租户归属字段：record 非空、tenantId/userId 为正、
+     * sourceType/sourceId 非空（后者是幂等唯一键的一部分），不满足抛
+     * IllegalArgumentException。
      *
-     * @param record record 参数。
+     * @param record 待校验的用量记录
      */
     private static void validateTenantScopedRecord(UsageRecordBO record) {
         if (record == null) {
@@ -457,25 +480,18 @@ public class UsageRecordRepositoryImpl implements UsageRecordRepository {
     }
 
     /**
-     * 实现 Aggregate Row 相关的业务处理、协作逻辑或基础设施能力。
+     * 按期聚合的中间行：一个周期 + 用量类型分组的调用数与延迟累计，
+     * 平均延迟只对有 latencyMs 的记录求平均，无样本时为 null。
      */
     private static final class AggregateRow {
         private final String periodKey;
-        /**
-         * 用量类型，表示当前对象中的对应属性。
-         */
+        /** 用量类型（LLM/EMBEDDING 等），与周期共同构成聚合分组。 */
         private final String usageType;
-        /**
-         * calls 属性，保存当前对象中的业务数据或协作依赖。
-         */
+        /** 该分组的调用次数。 */
         private long calls;
-        /**
-         * latencyTotal 属性，保存当前对象中的业务数据或协作依赖。
-         */
+        /** 该分组有延迟样本记录的延迟总和（毫秒）。 */
         private long latencyTotal;
-        /**
-         * latencySamples 属性，保存当前对象中的业务数据或协作依赖。
-         */
+        /** 该分组中 latencyMs 非空的样本数，平均延迟的分母。 */
         private long latencySamples;
 
         private AggregateRow(String periodKey, String usageType) {
@@ -586,33 +602,26 @@ public class UsageRecordRepositoryImpl implements UsageRecordRepository {
     }
 
     /**
-     * 实现 用量 Metrics 相关的业务处理、协作逻辑或基础设施能力。
+     * 一组用量记录的内存聚合指标（调用数、延迟、token、费用）。
+     *
+     * <p>LLM 费用口径：extInfo 带 costKnown 时以其为准；历史记录无该字段时，
+     * 本地定价估算出的 0 元、以及 CONVERSATION_GENERATION 来源的费用视为未知。
+     * 未知费用的调用只计入 unknownCostCalls，且使汇总 total_cost 输出 null。
+     * Embedding 只累计 estimatedTokens 与 vectorCount，不计费用。
      */
     private static class UsageMetrics {
         private long calls;
-        /**
-         * latencySamples 属性，保存当前对象中的业务数据或协作依赖。
-         */
+        /** latencyMs 非空的样本数，平均延迟的分母。 */
         private long latencySamples;
-        /**
-         * totalLatency 属性，保存当前对象中的业务数据或协作依赖。
-         */
+        /** 有延迟样本记录的延迟总和（毫秒）。 */
         private long totalLatency;
-        /**
-         * totalTokens 属性，保存当前对象中的业务数据或协作依赖。
-         */
+        /** LLM 总 token（extInfo totalTokens，缺失时 input+output）。 */
         private long totalTokens;
-        /**
-         * totalEstimatedTokens 属性，保存当前对象中的业务数据或协作依赖。
-         */
+        /** Embedding 估算 token 总数。 */
         private long totalEstimatedTokens;
-        /**
-         * totalVectors 属性，保存当前对象中的业务数据或协作依赖。
-         */
+        /** Embedding 生成的向量总数。 */
         private long totalVectors;
-        /**
-         * totalCost 属性，保存当前对象中的业务数据或协作依赖。
-         */
+        /** 已知费用调用的费用合计；存在未知费用时对外输出 null。 */
         private BigDecimal totalCost = BigDecimal.ZERO;
         private long unknownCostCalls;
 
@@ -685,14 +694,10 @@ public class UsageRecordRepositoryImpl implements UsageRecordRepository {
         return Boolean.TRUE.equals(value) || "true".equalsIgnoreCase(String.valueOf(value));
     }
 
-    /**
-     * 实现 模型 Metrics 相关的业务处理、协作逻辑或基础设施能力。
-     */
+    /** 按平台 + 模型分组的 LLM 聚合指标，在通用指标上附带平台与模型名。 */
     private static final class ModelMetrics extends UsageMetrics {
         private final String platform;
-        /**
-         * model 属性，保存当前对象中的业务数据或协作依赖。
-         */
+        /** 模型名，extInfo 缺失时为 UNKNOWN。 */
         private final String model;
 
         private ModelMetrics(String platform, String model) {

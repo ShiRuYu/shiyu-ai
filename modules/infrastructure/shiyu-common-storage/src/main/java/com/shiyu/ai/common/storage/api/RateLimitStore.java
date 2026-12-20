@@ -10,17 +10,20 @@ import com.shiyu.ai.common.storage.security.*;
 import java.time.Duration;
 
 /**
- * 管理 Rate Limit 相关的运行时状态、注册信息或临时数据。
+ * 限流计数存储：在固定时间窗内按 key 累计消耗的许可数，超过上限拒绝，窗口过期后重新计数。
  */
 public interface RateLimitStore {
     /**
-     * 处理 Rate Limit 相关业务数据，并返回处理结果。
+     * 尝试在当前窗口内消耗 permits 个许可，累计不超过 limit 才放行。
      *
-     * @param key 用于定位或筛选目标业务对象的业务值。
-     * @param permits 用于完成本次业务处理的 permits 参数。
-     * @param limit 每页返回的数据数量。
-     * @param window 用于完成本次业务处理的 window 参数。
-     * @return 返回本次条件判断是否成立。
+     * @param key 限流维度键，如租户或接口标识
+     *
+     * @param permits 本次请求消耗的许可数
+     * @param limit 窗口内许可上限
+     *
+     * @param window 计数窗口时长，首个放行请求起算
+     * @return 未超限返回 true 并累计本次 permits；超限返回 false 且不累计（也不开启新窗口），
+     *     被拒请求不占用后续额度。参数非法（key 空、permits/limit 非正、window 非正）返回 false 且不累计
      */
     boolean consume(String key, long permits, long limit, Duration window);
 }

@@ -3,34 +3,31 @@ package com.shiyu.ai.governance.implementation.usage.model;
 import com.shiyu.ai.model.contract.model.PlatformCode;
 
 /**
- * 实现 模型 Pricing 相关的业务处理、协作逻辑或基础设施能力。
+ * 单个模型的本地兜底定价，按每 1K token 计价。
+ *
+ * <p>计费时优先使用 {@code BillingPriceProvider} 的单价快照；无快照时才按
+ * platform + model 在本地定价表中命中本对象估算费用，版本标记为
+ * {@code local-model-pricing}。两者都缺失时费用记为未知（costKnown=false），
+ * 而不是按 0 元计入总费用。
  */
 public class ModelPricing {
 
-    /**
-     * platform 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 模型所属平台编码，与 model 共同作为定价表键。 */
     private final String platform;
-    /**
-     * model 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 模型名，与 platform 共同作为定价表键。 */
     private final String model;
-    /**
-     * inputPricePer1K 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 输入（prompt）单价，每 1K token 的价格。 */
     private final double inputPricePer1K; // 输入价格 (每1k tokens)
-    /**
-     * outputPricePer1K 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 输出（completion）单价，每 1K token 的价格。 */
     private final double outputPricePer1K; // 输出价格 (每1k tokens)
 
     /**
-     * 执行 模型 Pricing 相关业务操作，并维护必要的状态和协作关系。
+     * 创建一条本地定价；构造时不校验单价非负，注册方需保证价格有效。
      *
-     * @param platform 用于完成本次业务处理的 platform 参数。
-     * @param model 用于完成本次业务处理的 model 参数。
-     * @param inputPricePer1K 用于完成本次业务处理的 inputPricePer1K 参数。
-     * @param outputPricePer1K 用于完成本次业务处理的 outputPricePer1K 参数。
+     * @param platform 平台编码
+     * @param model 模型名
+     * @param inputPricePer1K 输入单价（每 1K token）
+     * @param outputPricePer1K 输出单价（每 1K token）
      */
     public ModelPricing(
             String platform, String model, double inputPricePer1K, double outputPricePer1K) {
@@ -41,36 +38,36 @@ public class ModelPricing {
     }
 
     /**
-     * 查询 模型 Pricing 相关业务数据，并返回处理结果。
+     * 返回平台编码。
      *
-     * @return 返回 模型 Pricing 相关操作生成的结果数据。
+     * @return 平台编码
      */
     public String getPlatform() {
         return platform;
     }
 
     /**
-     * 查询 模型 Pricing 相关业务数据，并返回处理结果。
+     * 返回模型名。
      *
-     * @return 返回 模型 Pricing 相关操作生成的结果数据。
+     * @return 模型名
      */
     public String getModel() {
         return model;
     }
 
     /**
-     * 查询 模型 Pricing 相关业务数据，并返回处理结果。
+     * 返回输入单价（每 1K token）。
      *
-     * @return 返回 模型 Pricing 相关操作生成的结果数据。
+     * @return 输入单价（每 1K token）
      */
     public double getInputPricePer1K() {
         return inputPricePer1K;
     }
 
     /**
-     * 查询 模型 Pricing 相关业务数据，并返回处理结果。
+     * 返回输出单价（每 1K token）。
      *
-     * @return 返回 模型 Pricing 相关操作生成的结果数据。
+     * @return 输出单价（每 1K token）
      */
     public double getOutputPricePer1K() {
         return outputPricePer1K;

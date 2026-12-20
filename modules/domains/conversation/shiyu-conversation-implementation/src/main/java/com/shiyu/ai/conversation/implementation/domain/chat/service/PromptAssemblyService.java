@@ -16,22 +16,23 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 提供 提示词 Assembly 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 按固定层序拼装角色扮演提示词：平台安全、会话 system、角色卡、用户人设、世界书、
+ * 记忆（magma）、历史、当前消息；空层跳过，世界书只取启用条目并按优先级降序。
  */
 @Service
 public class PromptAssemblyService {
     /**
-     * 构建或转换 提示词 Assembly 相关业务数据，并返回处理结果。
+     * 按层序拼装提示词，世界书启用条目全部拼入（不做关键词过滤与预算截断）。
      *
-     * @param platformSafety 用于完成本次业务处理的 platformSafety 参数。
-     * @param conversationSystem 用于完成本次业务处理的 conversationSystem 参数。
-     * @param character 用于完成本次业务处理的 character 参数。
-     * @param persona 用于完成本次业务处理的 persona 参数。
-     * @param lorebook 用于完成本次业务处理的 lorebook 参数。
-     * @param magma 用于完成本次业务处理的 magma 参数。
-     * @param history 用于完成本次业务处理的 history 参数。
-     * @param current 用于完成本次业务处理的 current 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param platformSafety 平台安全层消息，可为空
+     * @param conversationSystem 会话级 system 消息，可为空
+     * @param character 角色卡，拼为一条 system 消息（名/描述/systemPrompt），可为空
+     * @param persona 用户人设，拼为一条 system 消息（名/身份/语气），可为空
+     * @param lorebook 世界书条目，仅启用者按优先级降序拼入，可为空
+     * @param magma 记忆层消息，可为空
+     * @param history 历史消息，可为空
+     * @param current 当前用户消息，置于末尾，可为空
+     * @return 按层序拼装的不可变消息序列
      */
     public List<ConversationMessage> assemble(
             List<ConversationMessage> platformSafety,
@@ -71,19 +72,21 @@ public class PromptAssemblyService {
     }
 
     /**
-     * 构建或转换 提示词 Assembly 相关业务数据，并返回处理结果。
+     * 按层序拼装提示词，世界书先按关键词命中过滤、再在 token 预算内按优先级降序取舍：
+     * 条目估算为内容长度/4 并受条目自身预算封顶，超预算条目跳过（不阻断后续条目），
+     * 内容超条目预算时截断。query 为空或条目无关键词时视为命中。
      *
-     * @param platformSafety 用于完成本次业务处理的 platformSafety 参数。
-     * @param conversationSystem 用于完成本次业务处理的 conversationSystem 参数。
-     * @param character 用于完成本次业务处理的 character 参数。
-     * @param persona 用于完成本次业务处理的 persona 参数。
-     * @param lorebook 用于完成本次业务处理的 lorebook 参数。
-     * @param magma 用于完成本次业务处理的 magma 参数。
-     * @param history 用于完成本次业务处理的 history 参数。
-     * @param current 用于完成本次业务处理的 current 参数。
-     * @param query 用于筛选目标数据的查询条件。
-     * @param lorebookTokenBudget 用于完成本次业务处理的 lorebookTokenBudget 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param platformSafety 平台安全层消息，可为空
+     * @param conversationSystem 会话级 system 消息，可为空
+     * @param character 角色卡，拼为一条 system 消息（名/描述/systemPrompt），可为空
+     * @param persona 用户人设，拼为一条 system 消息（名/身份/语气），可为空
+     * @param lorebook 世界书条目，仅启用且命中关键词者在预算内拼入，可为空
+     * @param magma 记忆层消息，可为空
+     * @param history 历史消息，可为空
+     * @param current 当前用户消息，置于末尾，可为空
+     * @param query 关键词匹配文本（通常为当前用户输入），可为空表示不过滤
+     * @param lorebookTokenBudget 世界书层 token 总预算，负值按 0 处理
+     * @return 按层序拼装的不可变消息序列
      */
     public List<ConversationMessage> assemble(
             List<ConversationMessage> platformSafety,

@@ -6,7 +6,12 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 /**
- * 定义 Task Decorator 相关的协作契约和调用边界。
+ * 任务装饰器：在任务提交时（提交线程上）捕获上下文，包装出在工作线程执行时
+ * 先恢复该上下文、执行后还原的任务，典型用途是透传租户/用户身份与链路追踪。
+ *
+ * <p>契约要点：{@link #decorate(Runnable)} 是唯一必须实现的方法，捕获动作必须发生在
+ * 调用它的线程上而非任务真正运行时；{@code Callable}/{@code Supplier} 的默认实现
+ * 都复用它，保证装饰真正作用于任务体。
  */
 @FunctionalInterface
 public interface TaskDecorator {

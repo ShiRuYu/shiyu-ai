@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
 import java.util.Map;
 
 /**
- * 封装 智能体 Version Detail 操作向调用方返回的传输数据。
+ * Agent 版本详情响应：含解析后的图配置与画布配置，供图编辑器回显。
  */
 @Data
 @Builder
@@ -18,57 +18,57 @@ import java.util.Map;
 public class AgentVersionDetailVO {
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 版本主键 ID。
      */
     private Long id;
 
     /**
-     * agentId 属性，保存当前对象中的业务数据或协作依赖。
+     * 所属 Agent 的业务标识。
      */
     private String agentId;
 
     /**
-     * versionNumber 属性，保存当前对象中的业务数据或协作依赖。
+     * 版本号，如 v1.0.0。
      */
     private String versionNumber;
 
     /**
-     * 描述，表示当前对象中的对应属性。
+     * 版本变更说明。
      */
     private String description;
 
     /**
-     * 状态，表示当前对象中的对应属性。
+     * 版本状态码：0 草稿、1 已发布、2 已归档。
      */
     private Integer status;
 
     /**
-     * statusDesc 属性，保存当前对象中的业务数据或协作依赖。
+     * 版本状态的中文描述，与 status 对应。
      */
     private String statusDesc;
 
     /**
-     * 图结构配置，表示当前对象中的对应属性。
+     * 解析后的图结构配置；版本尚无图配置时为空。
      */
     private GraphConfigVO graphConfig;
 
     /**
-     * canvasConfig 属性，保存当前对象中的业务数据或协作依赖。
+     * 画布布局配置 JSON 原文（节点坐标等前端布局信息），不参与执行。
      */
     private String canvasConfig;
 
     /**
-     * createTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 创建时间。
      */
     private LocalDateTime createTime;
 
     /**
-     * updateTime 属性，保存当前对象中的业务数据或协作依赖。
+     * 最近修改时间。
      */
     private LocalDateTime updateTime;
 
     /**
-     * 封装 Graph Config 操作向调用方返回的传输数据。
+     * 图结构配置的回显形态：nodes、edges、conditionalEdges 均为以节点 ID 为键的原始映射，结构与保存时一致。
      */
     @Data
     @Builder
@@ -76,31 +76,31 @@ public class AgentVersionDetailVO {
     @AllArgsConstructor
     public static class GraphConfigVO {
         /**
-         * 名称，表示当前对象中的对应属性。
+         * 图名称。
          */
         private String name;
         /**
-         * 描述，表示当前对象中的对应属性。
+         * 图用途说明。
          */
         private String description;
         /**
-         * startNode 属性，保存当前对象中的业务数据或协作依赖。
+         * 执行入口节点 ID。
          */
         private String startNode;
         /**
-         * endNode 属性，保存当前对象中的业务数据或协作依赖。
+         * 执行结束节点 ID。
          */
         private String endNode;
         /**
-         * nodes 属性，保存当前对象中的业务数据或协作依赖。
+         * 节点配置表：键为节点 ID，值为该节点的原始配置映射。
          */
         private Map<String, Object> nodes;
         /**
-         * edges 属性，保存当前对象中的业务数据或协作依赖。
+         * 普通边表：键为源节点 ID，值为后继节点 ID 列表。
          */
         private Map<String, Object> edges;
         /**
-         * conditionalEdges 属性，保存当前对象中的业务数据或协作依赖。
+         * 条件路由表：键为源节点 ID，值为该节点的分流配置映射。
          */
         private Map<String, Object> conditionalEdges;
     }

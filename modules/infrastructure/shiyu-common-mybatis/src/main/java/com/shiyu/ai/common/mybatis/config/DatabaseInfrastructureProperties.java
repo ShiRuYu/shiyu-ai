@@ -26,7 +26,7 @@ public class DatabaseInfrastructureProperties {
     private static final Set<String> SUPPORTED = Set.of("h2", "mysql", "postgresql");
 
     /**
-     * 提供者，表示当前对象中的对应属性。
+     * 声明的数据库类型（h2/mysql/postgresql），须与激活 profile 的实际数据源一致，启动时交叉校验。
      */
     private String provider = "h2";
 
@@ -39,9 +39,10 @@ public class DatabaseInfrastructureProperties {
     }
 
     /**
-     * 执行 数据库 Infrastructure 相关业务数据，并返回处理结果。
+     * 归一 provider 取值：null 或空白回退 h2，其余去首尾空白并转小写；
+     * 是否受支持不在此判断，由 {@link #validate()} 负责。
      *
-     * @return 返回 数据库 Infrastructure 相关操作生成的结果数据。
+     * @return 规范化后的数据库 provider 名
      */
     public String normalizedProvider() {
         return provider == null || provider.isBlank()
@@ -50,7 +51,8 @@ public class DatabaseInfrastructureProperties {
     }
 
     /**
-     * {@code validate} 校验当前操作的输入或状态是否满足约束。
+     * 校验规范化后的 provider 在 h2/mysql/postgresql 内，否则抛
+     * {@link IllegalArgumentException} 阻止启动。
      */
     public void validate() {
         String normalized = normalizedProvider();

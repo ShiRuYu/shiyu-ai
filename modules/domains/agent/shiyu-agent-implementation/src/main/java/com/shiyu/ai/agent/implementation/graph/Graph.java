@@ -27,7 +27,8 @@ import java.util.Set;
 import java.util.function.Function;
 
 /**
- * 表示 Graph 相关流程的节点、边和执行关系。
+ * Agent 图定义：节点、普通边、条件边、状态通道与起止节点。
+ * 编译结果缓存复用，任一结构变更都会使缓存失效并在下次编译时重建。
  */
 @Slf4j
 @Data
@@ -98,9 +99,9 @@ public class Graph {
     }
 
     /**
-     * 更新或设置 Graph 相关业务操作，并维护必要的状态和协作关系。
+     * 整体替换普通边（深拷贝各目标列表），并使已编译图失效。
      *
-     * @param edges 用于完成本次业务处理的 edges 参数。
+     * @param edges 源节点标识到目标节点标识列表的映射
      */
     public void setEdges(Map<String, List<String>> edges) {
         this.edges = mutableEdgeCopy(edges);
@@ -108,9 +109,9 @@ public class Graph {
     }
 
     /**
-     * 更新或设置 Graph 相关业务操作，并维护必要的状态和协作关系。
+     * 整体替换条件边（逐条拷贝配置），并使已编译图失效。
      *
-     * @param conditionalEdges 用于完成本次业务处理的 conditionalEdges 参数。
+     * @param conditionalEdges 源节点标识到条件边配置的映射
      */
     public void setConditionalEdges(Map<String, ConditionEdge> conditionalEdges) {
         this.conditionalEdges = mutableConditionalEdgeCopy(conditionalEdges);
@@ -118,9 +119,9 @@ public class Graph {
     }
 
     /**
-     * 更新或设置 Graph 相关业务操作，并维护必要的状态和协作关系。
+     * 整体替换状态通道，并使已编译图失效。
      *
-     * @param channels 用于完成本次业务处理的 channels 参数。
+     * @param channels 状态键到通道定义的映射，决定状态合并方式
      */
     public void setChannels(Map<String, Channel<?>> channels) {
         this.channels = mutableCopy(channels);
@@ -128,18 +129,18 @@ public class Graph {
     }
 
     /**
-     * 查询 Graph 相关业务数据，并返回处理结果。
+     * 读取节点表快照。
      *
-     * @return 返回 Graph 相关操作生成的结果数据。
+     * @return 不可变的节点标识到节点实例映射副本
      */
     public Map<String, BaseNode> getNodes() {
         return Collections.unmodifiableMap(new HashMap<>(nodes));
     }
 
     /**
-     * 查询 Graph 相关业务数据，并返回处理结果。
+     * 读取普通边快照。
      *
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @return 不可变的源节点到目标列表映射副本，目标列表亦不可变
      */
     public Map<String, List<String>> getEdges() {
         Map<String, List<String>> copy = new HashMap<>();
@@ -154,18 +155,18 @@ public class Graph {
     }
 
     /**
-     * 查询 Graph 相关业务数据，并返回处理结果。
+     * 读取条件边快照。
      *
-     * @return 返回 Graph 相关操作生成的结果数据。
+     * @return 不可变的源节点到条件边副本映射
      */
     public Map<String, ConditionEdge> getConditionalEdges() {
         return Collections.unmodifiableMap(mutableConditionalEdgeCopy(conditionalEdges));
     }
 
     /**
-     * 查询 Graph 相关业务数据，并返回处理结果。
+     * 读取状态通道快照。
      *
-     * @return 返回 Graph 相关操作生成的结果数据。
+     * @return 不可变的通道映射副本
      */
     public Map<String, Channel<?>> getChannels() {
         return Collections.unmodifiableMap(new HashMap<>(channels));
@@ -411,9 +412,10 @@ public class Graph {
     }
 
     /**
-     * 执行 Graph 相关业务数据，并返回处理结果。
+     * 编译为可执行的 CompiledGraph 并缓存；结构未变更时直接返回缓存。
      *
-     * @return 返回 Graph 相关操作生成的结果数据。
+     * @return 编译后的图
+     * @throws GraphStateException 图结构无效时抛出
      */
     public synchronized CompiledGraph<AgentState> compile() throws GraphStateException {
         log.info("开始编译 Graph: namePresent={}", this.name != null);

@@ -19,7 +19,7 @@ import java.util.List;
 import javax.sql.DataSource;
 
 /**
- * 验证 Jdbc 插件 Market Store 相关功能、边界条件、异常路径和协作行为。
+ * 验证插件市场 JDBC 存储：条目持久化、查询、映射与禁用。
  */
 class JdbcPluginMarketStoreTest {
     @Test

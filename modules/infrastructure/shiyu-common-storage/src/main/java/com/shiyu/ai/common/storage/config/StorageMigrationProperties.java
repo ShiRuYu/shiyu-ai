@@ -6,7 +6,7 @@ import lombok.Getter;
 import lombok.Setter;
 
 /**
- * 定义 Storage Migration 基础设施或应用能力的配置项及装配规则。
+ * 存量文件迁移配置（shiyu.storage.migration）：开启后启动时把 sourcePath 下文件迁到目标 S3/MinIO 后端。
  */
 @ConfigurationProperties(prefix = "shiyu.storage.migration")
 @Getter
@@ -14,24 +14,24 @@ import lombok.Setter;
 public class StorageMigrationProperties {
 
     /**
-     * 启用开关，表示当前对象中的对应属性。
+     * 是否启用启动迁移，默认关闭。
      */
     private boolean enabled;
     /**
-     * 来源路径，表示当前对象中的对应属性。
+     * 待迁移的本地源目录；启用时必填。
      */
     private String sourcePath;
     /**
-     * destinationProvider 属性，保存当前对象中的业务数据或协作依赖。
+     * 目标后端，只允许 s3 或 minio；启用时必填。
      */
     private String destinationProvider;
     /**
-     * namespace 属性，保存当前对象中的业务数据或协作依赖。
+     * 迁入的命名空间；启用时必填。
      */
     private String namespace;
 
     /**
-     * {@code validate} 校验当前操作的输入或状态是否满足约束。
+     * 启用时校验 sourcePath/namespace 非空且目标为 s3/minio，否则抛 IllegalStateException；未启用直接通过。
      */
     public void validate() {
         if (!enabled) return;

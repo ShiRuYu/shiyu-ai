@@ -1,7 +1,5 @@
 package com.shiyu.ai.education.implementation.agent;
 
-import com.shiyu.ai.education.implementation.application.AbilityService;
-import com.shiyu.ai.education.implementation.application.AnalyticsService;
 import com.shiyu.ai.education.implementation.domain.model.StudyRecordBO;
 import com.shiyu.ai.education.implementation.domain.port.repository.StudyRecordRepository;
 import com.shiyu.ai.kernel.context.ActorContext;
@@ -18,29 +16,18 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 编排 Report 相关的智能体任务和模型协作。
+ * 学习概览报告生成器：汇总学生学习记录的次数、平均得分与总时长，交给 LLM 写成鼓励式报告；
+ * LLM 调用失败时降级返回纯统计文本，不抛错。
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class ReportAgent {
 
-    /**
-     * chatEngine 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 对话引擎，调用 LLM 把统计数据写成报告正文。 */
     private final ChatEngine chatEngine;
-    /**
-     * analyticsService 属性，保存当前对象中的业务数据或协作依赖。
-     */
-    private final AnalyticsService analyticsService;
-    /**
-     * studyRecordRepository 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 学习记录仓储，按学生读取全部学习记录做统计。 */
     private final StudyRecordRepository studyRecordRepository;
-    /**
-     * abilityService 属性，保存当前对象中的业务数据或协作依赖。
-     */
-    private final AbilityService abilityService;
 
     /**
      * 生成学习概览报告

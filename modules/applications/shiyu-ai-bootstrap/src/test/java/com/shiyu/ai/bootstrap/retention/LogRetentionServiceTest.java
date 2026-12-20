@@ -14,7 +14,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
 /**
- * 验证 Log Retention Service 相关功能、边界条件、异常路径和协作行为。
+ * 验证日志保留清理：先删过期文件，再按总大小上限继续淘汰。
  */
 class LogRetentionServiceTest {
 

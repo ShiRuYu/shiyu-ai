@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 验证 Condition Edge Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 验证条件边按函数/谓词解析并回退默认目标、拒绝不完整条件边，以及图校验检出环与不可达节点。
  */
 class ConditionEdgeCoverageTest {
     @Test

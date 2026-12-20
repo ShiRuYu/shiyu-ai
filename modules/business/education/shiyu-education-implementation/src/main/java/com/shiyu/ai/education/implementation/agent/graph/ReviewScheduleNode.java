@@ -6,7 +6,6 @@ import com.shiyu.ai.agent.contract.node.NodeInput;
 import com.shiyu.ai.agent.contract.node.NodeInputParam;
 import com.shiyu.ai.agent.contract.node.NodeOutput;
 import com.shiyu.ai.agent.contract.node.NodeType;
-import com.shiyu.ai.education.implementation.application.ReviewService;
 import com.shiyu.ai.education.implementation.domain.ReviewScheduler;
 import com.shiyu.ai.education.implementation.domain.enums.ReviewTaskStatus;
 import com.shiyu.ai.education.implementation.domain.model.ReviewTaskBO;
@@ -23,7 +22,8 @@ import com.shiyu.ai.agent.contract.node.NodeFields.FieldKey;
 import com.shiyu.ai.education.contract.agent.EduFieldKey;
 
 /**
- * 执行 复习 Schedule 相关流程节点的输入处理和状态转移。
+ * 复习安排节点（TRANSFORM）：学习完成后按艾宾浩斯遗忘曲线生成多轮复习日期，
+ * 逐轮落库为待完成的复习任务，并把任务与日期写回图上下文。
  */
 @Slf4j
 @Getter
@@ -31,45 +31,36 @@ import com.shiyu.ai.education.contract.agent.EduFieldKey;
 @SuppressWarnings("this-escape")
 public class ReviewScheduleNode extends BaseNode {
 
-    /**
-     * reviewScheduler 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 复习排期器，按遗忘曲线算出各轮复习日期；不参与 JSON 序列化。 */
     @JsonIgnore private final ReviewScheduler reviewScheduler;
 
-    /**
-     * reviewService 属性，保存当前对象中的业务数据或协作依赖。
-     */
-    @JsonIgnore private final ReviewService reviewService;
-
-    /**
-     * reviewTaskRepository 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 复习任务仓储，逐轮落库待完成的复习任务。 */
     private final ReviewTaskRepository reviewTaskRepository;
 
     /**
-     * 执行 复习 Schedule 相关业务操作，并维护必要的状态和协作关系。
+     * 注入排期器与复习任务仓储，节点名固定为 {@code reviewSchedule}。
      *
-     * @param reviewScheduler 用于完成本次业务处理的 reviewScheduler 参数。
-     * @param reviewService 用于完成本次业务处理的 reviewService 参数。
-     * @param reviewTaskRepository 用于完成本次业务处理的 reviewTaskRepository 参数。
+     * @param reviewScheduler 按遗忘曲线计算各轮复习日期的排期器
+     * @param reviewTaskRepository 复习任务仓储，用于落库各轮任务
      */
     public ReviewScheduleNode(
             ReviewScheduler reviewScheduler,
-            ReviewService reviewService,
             ReviewTaskRepository reviewTaskRepository) {
         super();
         this.getConfig().setNodeType(NodeType.TRANSFORM);
         this.getConfig().setNodeName("reviewSchedule");
         this.reviewScheduler = reviewScheduler;
-        this.reviewService = reviewService;
         this.reviewTaskRepository = reviewTaskRepository;
     }
 
     /**
-     * 执行 复习 Schedule 相关业务数据，并返回处理结果。
+     * 以当前时刻为学习完成时间排期，把每一轮复习落库为 PENDING 任务。
      *
-     * @param input 用于完成本次业务处理的 input 参数。
-     * @return 返回 复习 Schedule 相关操作生成的结果数据。
+     * <p>缺 actor 上下文抛 {@link IllegalStateException}；缺 studentId 或
+     * knowledgeId 返回失败输出。重复执行会重复落库，无去重。
+     *
+     * @param input 图输入，含 studentId、knowledgeId 与 actor 上下文
+     * @return 含已落库任务、各轮复习日期与轮数的成功输出
      */
     @Override
     protected NodeOutput doExecute(NodeInput input) throws Exception {
@@ -125,9 +116,9 @@ public class ReviewScheduleNode extends BaseNode {
     }
 
     /**
-     * 查询 复习 Schedule 相关业务数据，并返回处理结果。
+     * 声明入参：studentId 与 knowledgeId 均由上游节点传入。
      *
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @return 两个上游参数的声明列表
      */
     @Override
     public java.util.List<NodeInputParam> getRequiredInputs() {

@@ -7,7 +7,9 @@ import com.shiyu.ai.education.implementation.persistence.dataobject.ResourceKnow
 import org.apache.ibatis.annotations.Mapper;
 
 /**
- * 负责 资源 知识 的持久化查询、保存和删除，并维护数据访问边界。
+ * {@code edu_resource_knowledge} 的 MyBatis-Flex Mapper，操作 ResourceKnowledgeDO，走 agent 数据源。
+ * 未声明自定义 SQL，增删改查与条件查询均由 BaseMapperFlex 提供，租户条件由调用方在 QueryWrapper 中显式添加。
+ * 由 RecommendationServiceImpl 直接查询，按知识点匹配推荐资源。
  */
 @Mapper
 @UseDataSource("agent")

@@ -29,7 +29,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 验证 工具 Approval Controller Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 验证审批控制器：批准恢复暂停执行、拒绝取消执行、已抢占审批的人工对账与未执行结案守卫。
  */
 class ToolApprovalControllerCoverageTest {
     @Test

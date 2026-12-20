@@ -7,7 +7,7 @@ import com.shiyu.ai.memory.contract.model.*;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 记忆 Query Intent 相关功能、边界条件、异常路径和协作行为。
+ * 验证记忆查询意图推断：因果问题、时间问题识别，其余默认语义意图。
  */
 class MemoryQueryIntentTest {
     @Test

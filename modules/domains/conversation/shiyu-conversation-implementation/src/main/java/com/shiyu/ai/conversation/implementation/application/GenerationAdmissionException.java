@@ -1,22 +1,20 @@
 package com.shiyu.ai.conversation.implementation.application;
 
 /**
- * 表示 生成 Admission 相关的领域事件或异常信息。
+ * 生成准入被拒绝时抛出的异常，携带可透传给调用方的错误码（如配额不足）。
+ *
+ * <p>调用方据此回滚已创建的生成记录并返回限流响应，而非当作普通失败落终态。
  */
 public class GenerationAdmissionException extends IllegalStateException {
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
     private static final long serialVersionUID = 1L;
-    /**
-     * 错误编码，表示当前对象中的对应属性。
-     */
+
+    /** 准入拒绝的错误码，原样保留入参（可为空）。 */
     private final String errorCode;
 
     /**
-     * 执行 生成 Admission 相关业务操作，并维护必要的状态和协作关系。
+     * 以准入拒绝错误码创建异常；错误码为空时异常消息回退为通用文案，但字段仍保留原值。
      *
-     * @param errorCode 用于完成本次业务处理的 errorCode 参数。
+     * @param errorCode 准入拒绝的错误码，可为空
      */
     public GenerationAdmissionException(String errorCode) {
         super(errorCode == null || errorCode.isBlank() ? "generation admission denied" : errorCode);
@@ -24,9 +22,9 @@ public class GenerationAdmissionException extends IllegalStateException {
     }
 
     /**
-     * 执行 生成 Admission 相关业务数据，并返回处理结果。
+     * 返回准入拒绝的错误码。
      *
-     * @return 返回 生成 Admission 相关操作生成的结果数据。
+     * @return 构造时传入的错误码，可能为空
      */
     public String errorCode() {
         return errorCode;

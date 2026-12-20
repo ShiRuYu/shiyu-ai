@@ -30,16 +30,18 @@ import java.util.Optional;
 import javax.sql.DataSource;
 
 /**
- * 负责 Jdbc 生成 的持久化查询、保存和删除，并维护数据访问边界。
+ * GenerationRepository 的 JDBC 实现（agentDataSource）：生成记录存 CHAT_GENERATION_RUN，
+ * 未终结生成在 CHAT_GENERATION_ACTIVE 占位以保证同一输入消息至多一个活动生成；
+ * 生成事件不单独建表，映射后写入关联 AI run 的事件流；另负责超时生成的扫描回收。
  */
 @Component
 public class JdbcGenerationRepository implements GenerationRepository {
     /**
-     * JDBC，表示当前对象中的对应属性。
+     * 基于 agent 数据源的 JDBC 访问入口。
      */
     private final JdbcTemplate jdbc;
     /**
-     * runtimeRuns 属性，保存当前对象中的业务数据或协作依赖。
+     * AI run 仓储：生成事件追加与 runtime 终态收尾经此转发。
      */
     private final AiRunRepository runtimeRuns;
     private final TransactionTemplate transactions;
@@ -59,10 +61,10 @@ public class JdbcGenerationRepository implements GenerationRepository {
     }
 
     /**
-     * 执行 Jdbc 生成 相关业务操作，并维护必要的状态和协作关系。
+     * 以 agent 数据源建 JdbcTemplate，并为超时回收建 TransactionTemplate（逐条在各自租户事务内处理）。
      *
-     * @param dataSource 用于完成本次业务处理的 dataSource 参数。
-     * @param runtimeRuns 用于完成本次业务处理的 runtimeRuns 参数。
+     * @param dataSource agent 数据源
+     * @param runtimeRuns AI run 仓储，用于事件追加与 runtime 收尾
      */
     public JdbcGenerationRepository(
             @Qualifier("agentDataSource") DataSource dataSource, AiRunRepository runtimeRuns) {
@@ -75,9 +77,10 @@ public class JdbcGenerationRepository implements GenerationRepository {
     }
 
     /**
-     * 创建或保存 Jdbc 生成 相关业务操作，并维护必要的状态和协作关系。
+     * 事务内登记生成：先按会话反查租户并校验上下文，再写 CHAT_GENERATION_ACTIVE 占位
+     * （唯一冲突转为 IllegalStateException，表示该输入消息已有活动生成），最后插入生成记录。
      *
-     * @param g 用于完成本次业务处理的 g 参数。
+     * @param g 待登记的生成运行
      */
     @Override
     @Transactional
@@ -141,10 +144,15 @@ public class JdbcGenerationRepository implements GenerationRepository {
         TenantScope.requireMatches(tenantId);
         int deleted =
                 jdbc.update(
+                        // 属主校验经所属会话；会话已被删除的孤儿生成仍可回滚清理，
+                        // 他人现存会话下的生成不删。
                         "DELETE FROM CHAT_GENERATION_RUN WHERE ID=? AND TENANT_ID=? AND"
-                                + " STATUS='CREATED'",
+                                + " STATUS='CREATED' AND (CONVERSATION_ID IN (SELECT ID FROM"
+                                + " CHAT_CONVERSATION WHERE OWNER_USER_ID=?) OR CONVERSATION_ID"
+                                + " NOT IN (SELECT ID FROM CHAT_CONVERSATION))",
                         id,
-                        tenantId.value());
+                        tenantId.value(),
+                        ownerUserId);
         if (deleted == 1) {
             jdbc.update(
                     "DELETE FROM CHAT_GENERATION_ACTIVE WHERE GENERATION_ID=? AND TENANT_ID=?",
@@ -171,65 +179,73 @@ public class JdbcGenerationRepository implements GenerationRepository {
     }
 
     /**
-     * 校验或判断 Jdbc 生成 相关业务数据，并返回处理结果。
+     * 查 CHAT_GENERATION_ACTIVE 中该会话 + 输入消息 + 租户的活动占位是否存在，JOIN 会话校验属主。
      *
-     * @param conversationId 用于定位conversation的标识。
-     * @param inputMessageId 用于定位input 消息的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回本次条件判断是否成立。
+     * @param conversationId 会话 id
+     * @param inputMessageId 输入消息 id
+     * @param tenantId 生成所属租户
+     * @return 存在活动占位时为 true
      */
     @Override
-    public boolean hasRunning(String conversationId, String inputMessageId, TenantId tenantId) {
+    public boolean hasRunning(
+            String conversationId, String inputMessageId, TenantId tenantId, long ownerUserId) {
         TenantScope.requireMatches(tenantId);
         Integer count =
                 jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM CHAT_GENERATION_ACTIVE WHERE CONVERSATION_ID=? AND"
-                                + " INPUT_MESSAGE_ID=? AND TENANT_ID=?",
+                        "SELECT COUNT(*) FROM CHAT_GENERATION_ACTIVE a JOIN CHAT_CONVERSATION c"
+                                + " ON c.ID=a.CONVERSATION_ID WHERE a.CONVERSATION_ID=? AND"
+                                + " a.INPUT_MESSAGE_ID=? AND a.TENANT_ID=? AND c.OWNER_USER_ID=?",
                         Integer.class,
                         conversationId,
                         inputMessageId,
-                        tenantId.value());
+                        tenantId.value(),
+                        ownerUserId);
         return count != null && count > 0;
     }
 
     /**
-     * 校验或判断 Jdbc 生成 相关业务数据，并返回处理结果。
+     * 查 CHAT_GENERATION_ACTIVE 中该会话 + 租户下是否存在任意活动占位，JOIN 会话校验属主。
      *
-     * @param conversationId 用于定位conversation的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回本次条件判断是否成立。
+     * @param conversationId 会话 id
+     * @param tenantId 生成所属租户
+     * @return 存在活动占位时为 true
      */
     @Override
-    public boolean hasRunningConversation(String conversationId, TenantId tenantId) {
+    public boolean hasRunningConversation(
+            String conversationId, TenantId tenantId, long ownerUserId) {
         TenantScope.requireMatches(tenantId);
         Integer count =
                 jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM CHAT_GENERATION_ACTIVE WHERE CONVERSATION_ID=? AND"
-                                + " TENANT_ID=?",
+                        "SELECT COUNT(*) FROM CHAT_GENERATION_ACTIVE a JOIN CHAT_CONVERSATION c"
+                                + " ON c.ID=a.CONVERSATION_ID WHERE a.CONVERSATION_ID=? AND"
+                                + " a.TENANT_ID=? AND c.OWNER_USER_ID=?",
                         Integer.class,
                         conversationId,
-                        tenantId.value());
+                        tenantId.value(),
+                        ownerUserId);
         return count != null && count > 0;
     }
 
     /**
-     * 查询 Jdbc 生成 相关业务数据，并返回处理结果。
+     * 查会话内全部生成记录，按 CREATED_AT、ID 升序；JOIN 会话校验租户与属主。
      *
-     * @param conversationId 用于定位conversation的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param limit 每页返回的数据数量。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param conversationId 会话 id
+     * @param tenantId 生成所属租户
+     * @param limit 最多返回条数，钳制到 1..1000
+     * @return 生成运行列表，无数据时为空列表
      */
     @Override
     public List<GenerationRun> listConversation(
-            String conversationId, TenantId tenantId, int limit) {
+            String conversationId, TenantId tenantId, long ownerUserId, int limit) {
         TenantScope.requireMatches(tenantId);
         return jdbc.query(
-                "SELECT g.* FROM CHAT_GENERATION_RUN g WHERE g.CONVERSATION_ID=? AND g.TENANT_ID=?"
-                        + " ORDER BY g.CREATED_AT,g.ID LIMIT ?",
+                "SELECT g.* FROM CHAT_GENERATION_RUN g JOIN CHAT_CONVERSATION c ON"
+                        + " c.ID=g.CONVERSATION_ID WHERE g.CONVERSATION_ID=? AND g.TENANT_ID=?"
+                        + " AND c.OWNER_USER_ID=? ORDER BY g.CREATED_AT,g.ID LIMIT ?",
                 this::map,
                 conversationId,
                 tenantId.value(),
+                ownerUserId,
                 Math.min(Math.max(limit, 1), 1000));
     }
 
@@ -428,10 +444,12 @@ public class JdbcGenerationRepository implements GenerationRepository {
     }
 
     /**
-     * 执行 Jdbc 生成 相关业务操作，并维护必要的状态和协作关系。
+     * 查生成关联的 runtime run 与会话属主（生成不存在抛 IllegalArgumentException，
+     * 未关联 runtime run 抛 IllegalStateException），事件类型映射为 AiRunEventType 后
+     * 由 runtime 侧分配序号追加；e 自身的 sequence 不落库。
      *
-     * @param e 用于完成本次业务处理的 e 参数。
-     * @param tenantId 当前操作涉及的租户标识。
+     * @param e 待追加的生成事件（类型与载荷）
+     * @param tenantId 生成所属租户
      */
     @Override
     public void appendEvent(GenerationEvent e, TenantId tenantId) {
@@ -448,22 +466,25 @@ public class JdbcGenerationRepository implements GenerationRepository {
     }
 
     /**
-     * 查询 Jdbc 生成 相关业务数据，并返回处理结果。
+     * 从 AI_RUN_EVENT 读取事件：JOIN 生成记录限定 runtime run，双重校验事件与生成的租户并校验会话属主，
+     * 按 SEQ 升序返回 SEQ 大于 afterSequence 的部分，类型反向映射（未知类型归 METADATA）。
      *
-     * @param generationId 用于定位generation的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param afterSequence 用于完成本次业务处理的 afterSequence 参数。
-     * @param limit 每页返回的数据数量。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param generationId 生成运行 id
+     * @param tenantId 生成所属租户
+     * @param afterSequence 只返回序号大于该值的事件
+     * @param limit 最多返回条数，钳制到 1..1000
+     * @return 事件列表，无新事件时为空列表
      */
     @Override
     public List<GenerationEvent> listEvents(
-            String generationId, TenantId tenantId, int afterSequence, int limit) {
+            String generationId, TenantId tenantId, long ownerUserId, int afterSequence, int limit) {
         TenantScope.requireMatches(tenantId);
         return jdbc.query(
                 "SELECT e.SEQ,e.TYPE,e.PAYLOAD,e.CREATED_AT FROM AI_RUN_EVENT e JOIN"
-                    + " CHAT_GENERATION_RUN g ON g.RUNTIME_RUN_ID=e.RUN_ID WHERE e.GENERATION_ID=?"
-                    + " AND e.TENANT_ID=? AND g.TENANT_ID=? AND e.SEQ>? ORDER BY e.SEQ LIMIT ?",
+                    + " CHAT_GENERATION_RUN g ON g.RUNTIME_RUN_ID=e.RUN_ID JOIN CHAT_CONVERSATION c"
+                    + " ON c.ID=g.CONVERSATION_ID WHERE e.GENERATION_ID=?"
+                    + " AND e.TENANT_ID=? AND g.TENANT_ID=? AND c.OWNER_USER_ID=? AND e.SEQ>?"
+                    + " ORDER BY e.SEQ LIMIT ?",
                 (r, n) ->
                         new GenerationEvent(
                                 generationId,
@@ -474,28 +495,33 @@ public class JdbcGenerationRepository implements GenerationRepository {
                 generationId,
                 tenantId.value(),
                 tenantId.value(),
+                ownerUserId,
                 afterSequence,
                 Math.min(Math.max(limit, 1), 1000));
     }
 
     /**
-     * 执行 Jdbc 生成 相关业务数据，并返回处理结果。
+     * 查该生成在 AI_RUN_EVENT 中的最大 SEQ 并加一（无事件时为 0）；
+     * 仅为预估，实际追加序号由 runtime 侧分配。
      *
-     * @param generationId 用于定位generation的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回 Jdbc 生成 相关操作生成的结果数据。
+     * @param generationId 生成运行 id
+     * @param tenantId 生成所属租户
+     * @return 下一个事件序号
      */
-    public int nextEventSequence(String generationId, TenantId tenantId) {
+    public int nextEventSequence(String generationId, TenantId tenantId, long ownerUserId) {
         TenantScope.requireMatches(tenantId);
         Integer max =
                 jdbc.queryForObject(
                         "SELECT COALESCE(MAX(e.SEQ),-1)+1 FROM AI_RUN_EVENT e JOIN"
-                                + " CHAT_GENERATION_RUN g ON g.RUNTIME_RUN_ID=e.RUN_ID WHERE"
-                                + " e.GENERATION_ID=? AND e.TENANT_ID=? AND g.TENANT_ID=?",
+                                + " CHAT_GENERATION_RUN g ON g.RUNTIME_RUN_ID=e.RUN_ID JOIN"
+                                + " CHAT_CONVERSATION c ON c.ID=g.CONVERSATION_ID WHERE"
+                                + " e.GENERATION_ID=? AND e.TENANT_ID=? AND g.TENANT_ID=?"
+                                + " AND c.OWNER_USER_ID=?",
                         Integer.class,
                         generationId,
                         tenantId.value(),
-                        tenantId.value());
+                        tenantId.value(),
+                        ownerUserId);
         return max == null ? 0 : max;
     }
 
@@ -578,7 +604,7 @@ public class JdbcGenerationRepository implements GenerationRepository {
     }
 
     /**
-     * 封装 生成 Runtime Link 相关的不可变数据及其字段约束。
+     * 生成关联的 runtime run 与会话属主；构造时校验 runtimeRunId 非空，未关联即抛 IllegalStateException。
      */
     private record GenerationRuntimeLink(String runtimeRunId, long ownerUserId) {
         private GenerationRuntimeLink {
@@ -610,7 +636,7 @@ public class JdbcGenerationRepository implements GenerationRepository {
     }
 
     /**
-     * 封装 Stale 生成 相关的不可变数据及其字段约束。
+     * 超时扫描命中的待回收生成，连同其属主与租户（回收时逐条切换租户上下文）。
      */
     private record StaleGeneration(GenerationRun run, long ownerUserId, long tenantId) {}
 

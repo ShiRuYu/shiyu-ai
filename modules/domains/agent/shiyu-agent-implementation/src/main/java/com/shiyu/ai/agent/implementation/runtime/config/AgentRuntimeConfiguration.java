@@ -17,7 +17,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * 定义 智能体 Runtime 基础设施或应用能力的配置项及装配规则。
+ * Agent 运行时装配配置：提供节点与图执行共用的重试/超时策略单例，并把 Agent 缓存与加载、
+ * 执行状态与检查点持久化、事件发布、AI 运行记录和工具审批组装为 AgentRuntime。
  */
 @Configuration
 public class AgentRuntimeConfiguration {

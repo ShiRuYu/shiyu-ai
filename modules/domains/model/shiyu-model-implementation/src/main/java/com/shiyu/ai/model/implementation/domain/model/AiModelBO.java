@@ -14,14 +14,14 @@ import lombok.EqualsAndHashCode;
 import java.io.Serial;
 
 /**
- * 表示 AI 模型 领域对象的业务状态和属性。
+ * AI 模型领域对象：隶属某个平台，modelName 为调用供应商时用的模型名；新增/编辑校验平台与模型名必填，编辑时 id 必填；isDefault=Y 表示该平台默认模型。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class AiModelBO extends BaseEntity {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号。
      */
     @Serial private static final long serialVersionUID = 1L;
 
@@ -64,6 +64,8 @@ public class AiModelBO extends BaseEntity {
     /** 平台名 */
     private String platformName;
 
-    /** 状态（依据业务灵活定义） */
+    /**
+     * 状态，1 为启用；按平台查询与默认模型查询只取启用记录。
+     */
     private Integer status;
 }

@@ -15,7 +15,8 @@ import java.io.Serializable;
 import java.util.List;
 
 /**
- * 封装 角色 操作所需的请求条件和输入数据。
+ * 角色创建/更新请求：角色归属单一租户（{@code tenantId} 必填），
+ * {@code permissions} 为该角色获授的菜单/权限 ID 集合，保存时整体替换。
  */
 @Data
 @AutoMapper(target = RoleBO.class, reverseConvertGenerate = false)
@@ -24,12 +25,12 @@ import java.util.List;
 public class RoleRequest implements Serializable {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /**
-     * 编码，表示当前对象中的对应属性。
+     * 角色编码，租户内唯一。
      */
     @NotBlank(message = "角色编码不能为空")
     @Schema(description = "角色编码")
@@ -41,26 +42,26 @@ public class RoleRequest implements Serializable {
     private Long tenantId;
 
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 角色名称。
      */
     @NotBlank(message = "角色名称不能为空")
     @Schema(description = "角色名称")
     private String name;
 
     /**
-     * 状态，表示当前对象中的对应属性。
+     * 状态："1" 正常，"0" 停用。
      */
     @Schema(description = "状态（0停用 1正常）")
     private String status;
 
     /**
-     * remark 属性，保存当前对象中的业务数据或协作依赖。
+     * 备注。
      */
     @Schema(description = "备注")
     private String remark;
 
     /**
-     * permissions 属性，保存当前对象中的业务数据或协作依赖。
+     * 授予该角色的菜单/权限 ID 列表，保存时整体替换原授权。
      */
     @Schema(description = "菜单/权限ID列表")
     private List<Long> permissions;

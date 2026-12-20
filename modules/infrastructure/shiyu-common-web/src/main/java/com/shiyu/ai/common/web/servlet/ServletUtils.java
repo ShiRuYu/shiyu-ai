@@ -27,7 +27,9 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * 提供 Servlet 相关的通用辅助操作，供业务和基础设施复用。
+ * 基于当前线程绑定请求的 Servlet 工具：从 {@code RequestContextHolder} 取请求/响应/会话，
+ * 读请求参数并做类型转换，判断 Ajax 请求，渲染 JSON 文本；通用 Servlet 操作继承自
+ * Hutool {@code JakartaServletUtil}。无绑定请求时调用会空指针，勿在异步线程直接使用。
  */
 @Slf4j
 public class ServletUtils extends JakartaServletUtil {
@@ -103,9 +105,9 @@ public class ServletUtils extends JakartaServletUtil {
     }
 
     /**
-     * 查询 Servlet 相关业务数据，并返回处理结果。
+     * 取当前线程绑定的 Servlet 请求属性（由 Spring MVC 在请求入口绑定）。
      *
-     * @return 返回 Servlet 相关操作生成的结果数据。
+     * @return 当前请求的 {@link ServletRequestAttributes}；无绑定请求时为 {@code null}
      */
     public static ServletRequestAttributes getRequestAttributes() {
         RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
@@ -130,10 +132,12 @@ public class ServletUtils extends JakartaServletUtil {
     }
 
     /**
-     * 校验或判断 Servlet 相关业务数据，并返回处理结果。
+     * 按常见 Ajax 特征判断请求：{@code Accept} 含 JSON、{@code X-Requested-With}
+     * 含 {@code XMLHttpRequest}、URI 以 {@code .json}/{@code .xml} 结尾（忽略大小写），
+     * 或参数 {@code __ajax} 为 {@code json}/{@code xml}，任一命中即视为 Ajax。
      *
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @return 返回本次条件判断是否成立。
+     * @param request 待判断的请求
+     * @return 命中任一 Ajax 特征时为 {@code true}
      */
     public static boolean isAjaxRequest(HttpServletRequest request) {
 
@@ -148,7 +152,8 @@ public class ServletUtils extends JakartaServletUtil {
         }
 
         String uri = request.getRequestURI();
-        if (StringUtils.equalsAnyIgnoreCase(uri, ".json", ".xml")) {
+        if (StringUtils.endsWithIgnoreCase(uri, ".json")
+                || StringUtils.endsWithIgnoreCase(uri, ".xml")) {
             return true;
         }
 
@@ -157,9 +162,10 @@ public class ServletUtils extends JakartaServletUtil {
     }
 
     /**
-     * 查询 Servlet 相关业务数据，并返回处理结果。
+     * 取当前线程绑定请求的客户端 IP，取址逻辑委托父类
+     * {@code JakartaServletUtil.getClientIP(request)}。
      *
-     * @return 返回 Servlet 相关操作生成的结果数据。
+     * @return 客户端 IP 文本
      */
     public static String getClientIP() {
         return getClientIP(getRequest());

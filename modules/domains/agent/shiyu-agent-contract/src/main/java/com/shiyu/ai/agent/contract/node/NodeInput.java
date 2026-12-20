@@ -10,7 +10,9 @@ import lombok.NoArgsConstructor;
 import java.util.Map;
 
 /**
- * 定义 Node Input 所属领域对外协作所需的稳定契约。
+ * 节点执行入参：以 Map 承载图共享状态传入的键值，节点按字符串键或
+ * {@code FieldKey} 取值。{@link #fromMap} 直接引用传入的 Map 而不拷贝，
+ * {@code addParameter} 为原地写入；键不存在或值为 null 时返回调用方给的默认值。
  */
 @Data
 @Builder

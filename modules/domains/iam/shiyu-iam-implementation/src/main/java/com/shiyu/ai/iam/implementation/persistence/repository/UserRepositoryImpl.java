@@ -24,24 +24,25 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 负责 用户 的持久化查询、保存和删除，并维护数据访问边界。
+ * 用户仓储实现：经 UserMapper 按用户名/邮箱/ID 查账号（另有只取启用账号的登录查询）、增改删用户，
+ * 经用户-角色与角色表查用户拥有的角色，并判断用户是否在当前租户作用域内可见。
  */
 @Component
 public class UserRepositoryImpl
         implements com.shiyu.ai.iam.implementation.port.repository.UserRepository {
 
     /**
-     * 用户映射器，表示当前对象中的对应属性。
+     * 用户表 MyBatis 映射器。
      */
     @Resource private UserMapper userMapper;
 
     /**
-     * userScopeRoleMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * 用户-角色范围关系表 MyBatis 映射器。
      */
     @Resource private UserScopeRoleMapper userScopeRoleMapper;
 
     /**
-     * 角色映射器，表示当前对象中的对应属性。
+     * 角色表 MyBatis 映射器。
      */
     @Resource private RoleMapper roleMapper;
 

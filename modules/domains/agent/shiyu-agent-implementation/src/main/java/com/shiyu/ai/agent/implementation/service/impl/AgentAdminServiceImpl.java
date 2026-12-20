@@ -29,26 +29,27 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 /**
- * 提供 智能体 Admin 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * AgentAdminService 实现：经仓储读写租户内 Agent 定义，详情附带版本列表，
+ * 创建、修改、删除在事务内完成并失效本租户该 Agent 的运行时缓存。
  */
 @Slf4j
 @Service
 public class AgentAdminServiceImpl implements AgentAdminService {
 
     /**
-     * agentAdminRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * Agent 定义与版本仓储，全部查询带租户与未删除条件。
      */
     private final AgentAdminRepository agentAdminRepository;
     /**
-     * agentService 属性，保存当前对象中的业务数据或协作依赖。
+     * Agent 运行时服务，定义变更后经它失效缓存。
      */
     private final AgentService agentService;
 
     /**
-     * 执行 智能体 Admin 相关业务操作，并维护必要的状态和协作关系。
+     * 注入仓储与运行时服务。
      *
-     * @param agentAdminRepository 用于完成本次业务处理的 agentAdminRepository 参数。
-     * @param agentService 用于完成本次业务处理的 agentService 参数。
+     * @param agentAdminRepository Agent 定义与版本仓储
+     * @param agentService Agent 运行时服务，用于失效缓存
      */
     public AgentAdminServiceImpl(
             AgentAdminRepository agentAdminRepository, AgentService agentService) {
@@ -57,14 +58,14 @@ public class AgentAdminServiceImpl implements AgentAdminService {
     }
 
     /**
-     * 查询 智能体 Admin 相关业务数据，并返回处理结果。
+     * 按名称模糊匹配与状态精确匹配，分页列出当前租户未删除的 Agent 定义并转列表项。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param pageNo 分页页码，从 1 开始。
-     * @param pageSize 每页返回的数据数量。
-     * @param name 用于定位或筛选目标业务对象的业务值。
-     * @param status 用于完成本次业务处理的 status 参数。
-     * @return 返回总数及当前页数据，左值为总数，右值为数据列表。
+     * @param actor 调用方上下文，取其租户限定查询范围
+     * @param pageNo 页码，从 1 开始；与 pageSize 任一为空时不分页
+     * @param pageSize 每页条数
+     * @param name Agent 名称模糊筛选，空白时不限
+     * @param status Agent 状态码精确筛选，为空时不限
+     * @return 左值为符合条件的总数，右值为当前页 Agent 列表项
      */
     @Override
     public Pair<Long, List<AgentVO>> getPage(
@@ -76,11 +77,11 @@ public class AgentAdminServiceImpl implements AgentAdminService {
     }
 
     /**
-     * 查询 智能体 Admin 相关业务数据，并返回处理结果。
+     * 按主键读取 Agent 详情：定义不存在返回 null；存在时附带全部版本列表，extInfo 解析为 Map。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 智能体 Admin 相关操作生成的结果数据。
+     * @param actor 调用方上下文，取其租户限定查询范围
+     * @param id Agent 定义主键
+     * @return Agent 详情，不存在或已删除时为 null
      */
     @Override
     public AgentDetailVO getById(ActorContext actor, Long id) {
@@ -105,9 +106,12 @@ public class AgentAdminServiceImpl implements AgentAdminService {
     }
 
     /**
-     * 执行 智能体 Admin 相关业务操作，并维护必要的状态和协作关系。
+     * 新建 Agent 定义：同租户 agentId 已存在时抛错，status 未给时默认 1（启用）；
+     * 事务内落库后失效本租户该 agentId 的运行时缓存。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 调用方上下文，取其租户作为新定义的归属
+     * @param request agentId、名称、描述与可选状态
+     * @return 落库后的 Agent 列表项
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -128,9 +132,13 @@ public class AgentAdminServiceImpl implements AgentAdminService {
     }
 
     /**
-     * 执行 智能体 Admin 相关业务操作，并维护必要的状态和协作关系。
+     * 修改 Agent 名称、描述与状态，仅覆盖 request 非空字段并刷新更新时间；不存在时抛错。
+     * 事务内落库后失效本租户该 Agent 的运行时缓存。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 调用方上下文，取其租户限定修改范围
+     * @param id Agent 定义主键
+     * @param request 待覆盖的名称、描述与状态，空字段保留原值
+     * @return 修改后的 Agent 列表项
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -147,9 +155,10 @@ public class AgentAdminServiceImpl implements AgentAdminService {
     }
 
     /**
-     * 执行 智能体 Admin 相关业务操作，并维护必要的状态和协作关系。
+     * 软删除 Agent 定义并失效运行时缓存；不存在时静默返回。事务内完成。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 调用方上下文，取其租户限定删除范围
+     * @param id Agent 定义主键
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -161,9 +170,9 @@ public class AgentAdminServiceImpl implements AgentAdminService {
     }
 
     /**
-     * 查询 智能体 Admin 相关业务数据，并返回处理结果。
+     * 枚举全部 NodeType 组装画布节点元数据：图标由编码小写加连字符化生成，颜色与字段定义取自节点类型注册表。
      *
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @return 每个节点类型一条元数据，顺序同枚举声明顺序
      */
     @Override
     public List<NodeTypeMetaVO> getNodeTypes() {
@@ -183,10 +192,10 @@ public class AgentAdminServiceImpl implements AgentAdminService {
     }
 
     /**
-     * 查询 智能体 Admin 相关业务数据，并返回处理结果。
+     * 列出当前租户启用中（status=1、未删除）的 Agent 选项，按名称升序，code 取 agentId。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 调用方上下文，取其租户限定查询范围
+     * @return 下拉选项列表
      */
     @Override
     public List<IdNameOptionVO> listAllOptions(ActorContext actor) {

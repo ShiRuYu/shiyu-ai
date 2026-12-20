@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 文件 Infrastructure Properties 相关功能、边界条件、异常路径和协作行为。
+ * 验证文件基础设施配置：provider 为空时保留旧 storageType、显式 provider 覆盖旧值。
  */
 class FileInfrastructurePropertiesTest {
 

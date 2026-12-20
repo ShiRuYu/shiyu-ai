@@ -14,16 +14,17 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 负责 In 记忆 AI 应用 的持久化查询、保存和删除，并维护数据访问边界。
+ * AI 应用与应用版本的内存仓储（ConcurrentHashMap，按 id 索引），语义对齐 JDBC 实现，
+ * 数据不落盘。查询按租户过滤、应用再按属主过滤；发布版本时归档旧发布版并更新应用指针。
  */
 public class InMemoryAiAppRepository implements AiAppRepository {
     private final Map<String, AiApp> apps = new ConcurrentHashMap<>();
     private final Map<String, AiAppVersion> versions = new ConcurrentHashMap<>();
 
     /**
-     * 创建或保存 In 记忆 AI 应用 相关业务操作，并维护必要的状态和协作关系。
+     * 以应用 id 为键存入应用；id 已存在时抛 IllegalStateException，不覆盖。
      *
-     * @param app 用于完成本次业务处理的 app 参数。
+     * @param app 待存入的应用快照
      */
     @Override
     public void insert(AiApp app) {
@@ -32,12 +33,12 @@ public class InMemoryAiAppRepository implements AiAppRepository {
     }
 
     /**
-     * 查询 In 记忆 AI 应用 相关业务数据，并返回处理结果。
+     * 按应用 id 查应用，并校验租户与属主匹配。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param id 应用 id
+     * @param tenantId 租户，不能为空
+     * @param ownerUserId 属主用户 id
+     * @return 命中的应用；不存在或租户、属主不符时为 empty
      */
     @Override
     public Optional<AiApp> find(String id, TenantId tenantId, long ownerUserId) {
@@ -49,11 +50,11 @@ public class InMemoryAiAppRepository implements AiAppRepository {
     }
 
     /**
-     * 查询 In 记忆 AI 应用 相关业务数据，并返回处理结果。
+     * 按应用 id 查应用，仅校验租户匹配、不限属主。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param id 应用 id
+     * @param tenantId 租户，不能为空
+     * @return 命中的应用；不存在或租户不符时为 empty
      */
     @Override
     public Optional<AiApp> findByTenant(String id, TenantId tenantId) {
@@ -62,12 +63,12 @@ public class InMemoryAiAppRepository implements AiAppRepository {
     }
 
     /**
-     * 查询 In 记忆 AI 应用 相关业务数据，并返回处理结果。
+     * 列出某属主的应用，按更新时间倒序、id 升序。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @param limit 每页返回的数据数量。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 租户，不能为空
+     * @param ownerUserId 属主用户 id
+     * @param limit 期望条数，钳制到 1..100
+     * @return 应用列表，无匹配时为空列表
      */
     @Override
     public List<AiApp> list(TenantId tenantId, long ownerUserId, int limit) {
@@ -82,9 +83,9 @@ public class InMemoryAiAppRepository implements AiAppRepository {
     }
 
     /**
-     * 创建或保存 In 记忆 AI 应用 相关业务操作，并维护必要的状态和协作关系。
+     * 以版本 id 为键存入版本；id 已存在时抛 IllegalStateException，不覆盖。
      *
-     * @param version 用于完成本次业务处理的 version 参数。
+     * @param version 待存入的版本快照
      */
     @Override
     public void insertVersion(AiAppVersion version) {
@@ -93,12 +94,12 @@ public class InMemoryAiAppRepository implements AiAppRepository {
     }
 
     /**
-     * 查询 In 记忆 AI 应用 相关业务数据，并返回处理结果。
+     * 按版本 id 查版本，并校验其所属应用与租户匹配。
      *
-     * @param appId 用于定位app的标识。
-     * @param versionId 用于定位version的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param appId 版本所属应用 id
+     * @param versionId 版本 id
+     * @param tenantId 租户，不能为空
+     * @return 命中的版本；不存在或应用、租户不符时为 empty
      */
     @Override
     public Optional<AiAppVersion> findVersion(String appId, String versionId, TenantId tenantId) {
@@ -110,11 +111,11 @@ public class InMemoryAiAppRepository implements AiAppRepository {
     }
 
     /**
-     * 执行 In 记忆 AI 应用 相关业务数据，并返回处理结果。
+     * 列出某应用的全部版本，按创建时间倒序、id 升序。
      *
-     * @param appId 用于定位app的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param appId 应用 id
+     * @param tenantId 租户，不能为空
+     * @return 版本列表，无匹配时为空列表
      */
     @Override
     public List<AiAppVersion> versions(String appId, TenantId tenantId) {
@@ -131,21 +132,19 @@ public class InMemoryAiAppRepository implements AiAppRepository {
     }
 
     /**
-     * 发布或发送 In 记忆 AI 应用 相关业务数据，并返回处理结果。
+     * 同步发布版本：仅 DRAFT 可发布，与 JDBC 实现一致，版本不存在、非草稿或租户不符时
+     * 返回 0 且不做改动（不抛错）；发布时归档同应用同租户的旧 PUBLISHED 版本，当前版置
+     * PUBLISHED 并写入发布时间，应用的 publishedVersionId 指向该版本且 updatedAt 同步为发布时间。
      *
-     * @param appId 用于定位app的标识。
-     * @param versionId 用于定位version的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回 In 记忆 AI 应用 相关操作生成的结果数据。
+     * @param appId 应用 id
+     * @param versionId 待发布版本 id
+     * @param tenantId 租户，不能为空
+     * @return 1 表示已发布；0 表示版本不存在、非草稿或租户不符
      */
     @Override
     public synchronized int publishVersion(String appId, String versionId, TenantId tenantId) {
-        AiAppVersion current =
-                findVersion(appId, versionId, tenantId)
-                        .orElseThrow(() -> new IllegalArgumentException("app version not found"));
-        if ("ARCHIVED".equals(current.status()))
-            throw new IllegalStateException("archived version cannot publish");
-        if ("PUBLISHED".equals(current.status())) return 0;
+        AiAppVersion current = findVersion(appId, versionId, tenantId).orElse(null);
+        if (current == null || !"DRAFT".equals(current.status())) return 0;
         Instant publishedAt = Instant.now();
         versions.replaceAll(
                 (id, version) ->
@@ -190,19 +189,18 @@ public class InMemoryAiAppRepository implements AiAppRepository {
     }
 
     /**
-     * 执行 In 记忆 AI 应用 相关业务数据，并返回处理结果。
+     * 同步归档草稿版本：仅 DRAFT 置为 ARCHIVED，与 JDBC 实现一致，版本不存在、非草稿或
+     * 租户不符时返回 0 且不做改动（不抛错）。
      *
-     * @param appId 用于定位app的标识。
-     * @param versionId 用于定位version的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回 In 记忆 AI 应用 相关操作生成的结果数据。
+     * @param appId 应用 id
+     * @param versionId 待归档版本 id
+     * @param tenantId 租户，不能为空
+     * @return 1 表示已归档；0 表示版本不存在、非草稿或租户不符
      */
     @Override
     public synchronized int archiveVersion(String appId, String versionId, TenantId tenantId) {
-        AiAppVersion current =
-                findVersion(appId, versionId, tenantId)
-                        .orElseThrow(() -> new IllegalArgumentException("app version not found"));
-        if (!"DRAFT".equals(current.status())) return 0;
+        AiAppVersion current = findVersion(appId, versionId, tenantId).orElse(null);
+        if (current == null || !"DRAFT".equals(current.status())) return 0;
         versions.put(
                 versionId,
                 new AiAppVersion(

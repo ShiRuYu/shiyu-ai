@@ -24,50 +24,55 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 提供 用量 Record 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 用量计量写入服务：把 LLM/Embedding 调用计量落库并推送实时用量事件。
+ *
+ * <p>事件入口 {@link #record} 校验 actor 与事件的租户/用户一致后幂等写入
+ * （同租户 sourceType + sourceId 只落一条，重复返回 DUPLICATE 且不重复推送）；
+ * 直调入口 recordUsage/recordEmbedding 每次生成随机 correlationId 直接插入，
+ * 不做幂等。LLM 费用优先用事件自带费用，其次 BillingPriceProvider 单价快照，
+ * 再其次本地 ModelPricing 估算，都缺失时记 costKnown=false 的未知费用，
+ * 落库 cost 列为 0 但不计入费用汇总。实时推送失败只记日志，不影响落库结果。
  */
 @Slf4j
 public class UsageRecordService implements UsageGovernance {
 
-    /**
-     * usageRecordRepository 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 用量记录仓储，负责幂等写入与租户校验。 */
     private final UsageRecordRepository usageRecordRepository;
     private final Map<String, ModelPricing> pricingMap = new ConcurrentHashMap<>();
-    /**
-     * realtimePublisher 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 可选的实时用量推送器，为 null 时只落库不推送。 */
     private UsageRealtimePublisher realtimePublisher;
-    /**
-     * billingPriceProvider 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 可选的计费单价端口，优先于本地定价表估算费用。 */
     private BillingPriceProvider billingPriceProvider;
 
     /**
-     * 执行 用量 Record 相关业务操作，并维护必要的状态和协作关系。
+     * 创建用量计量服务；实时推送器与计费单价端口通过 setter 可选注入。
      *
-     * @param usageRecordRepository 用于完成本次业务处理的 usageRecordRepository 参数。
+     * @param usageRecordRepository 用量记录仓储
      */
     public UsageRecordService(UsageRecordRepository usageRecordRepository) {
         this.usageRecordRepository = usageRecordRepository;
     }
 
     /**
-     * 更新或设置 用量 Record 相关业务操作，并维护必要的状态和协作关系。
+     * 注入实时用量推送器；不注入（或传 null）时用量只落库、不推送。
      *
-     * @param publisher 用于完成本次业务处理的 publisher 参数。
+     * @param publisher 实时用量推送器，可为 null
      */
     public void setRealtimePublisher(UsageRealtimePublisher publisher) {
         this.realtimePublisher = publisher;
     }
 
     /**
-     * 追加用量记录。
+     * 记录一条用量计量事件（幂等）。
      *
-     * @param actor 调用方上下文。
-     * @param envelope envelope 参数。
+     * <p>先校验 actor 的租户与用户和事件一致，不一致抛 DomainAccessDeniedException，
+     * 防止借他人身份计量。LLM 事件未带费用时按单价快照/本地定价补算；
+     * 明细（平台、模型、token、费用、costKnown、定价版本等）写入 extInfo JSON。
+     * 靠 (tenant, sourceType, sourceId) 唯一键去重：重复事件不落库、不推送。
      *
-     * @return 处理结果。
+     * @param actor 调用方上下文，租户与用户必须与事件一致
+     * @param envelope 用量计量事件信封，含租户、用户、correlationId 与计量明细
+     * @return RECORDED 表示本次新落库；DUPLICATE 表示该业务事件已记录过
      */
     @Override
     public UsageRecordResult record(
@@ -155,35 +160,41 @@ public class UsageRecordService implements UsageGovernance {
     }
 
     /**
-     * 更新或设置 用量 Record 相关业务操作，并维护必要的状态和协作关系。
+     * 注入计费单价端口；注入后 LLM 费用优先按其单价快照计算，
+     * 快照缺失时再回退本地定价表。
      *
-     * @param provider 用于完成本次业务处理的 provider 参数。
+     * @param provider 计费单价端口，可为 null（只用本地定价表）
      */
     public void setBillingPriceProvider(BillingPriceProvider provider) {
         this.billingPriceProvider = provider;
     }
 
     /**
-     * 创建或保存 用量 Record 相关业务操作，并维护必要的状态和协作关系。
+     * 注册一条本地兜底定价，按 platform:model 为键存入内存定价表；
+     * 同键重复注册时后者覆盖前者。
      *
-     * @param pricing 用于完成本次业务处理的 pricing 参数。
+     * @param pricing 本地定价（每 1K token 单价）
      */
     public void registerPricing(ModelPricing pricing) {
         pricingMap.put(pricing.getPlatform() + ":" + pricing.getModel(), pricing);
     }
 
     /**
-     * 追加用量。
+     * 直接记录一次 LLM 调用用量并推送实时事件（非幂等，每次调用落一条）。
      *
-     * @param platform platform 参数。
-     * @param model model 参数。
-     * @param promptTokens promptTokens 参数。
-     * @param completionTokens completionTokens 参数。
-     * @param latencyMs latencyMs 参数。
-     * @param tenantId 租户标识。
-     * @param userId 用户标识。
-     * @param sessionId sessionId 参数。
-     * @param generationRunId generationRunId 参数。
+     * <p>费用按单价快照/本地定价计算，无定价时记未知费用（costKnown=false）。
+     * generationRunId 非空时来源记为 GENERATION_RUN 且以其为 sourceId，
+     * 否则来源为 MODEL_CALL、sourceId 取 sessionId 或记录主键。
+     *
+     * @param platform 平台编码
+     * @param model 模型名
+     * @param promptTokens 输入 token 数
+     * @param completionTokens 输出 token 数
+     * @param latencyMs 调用延迟（毫秒）
+     * @param tenantId 归属租户，不能为 null
+     * @param userId 归属用户，必须为正数
+     * @param sessionId 会话标识，可为 null
+     * @param generationRunId 生成运行标识，可为 null；非空时作为来源标识 sourceId
      */
     public void recordUsage(
             String platform,
@@ -403,9 +414,9 @@ public class UsageRecordService implements UsageGovernance {
     }
 
     /**
-     * 查询 用量 Record 相关业务数据，并返回处理结果。
+     * 返回已注册的本地兜底定价条数（按 platform:model 去重后）。
      *
-     * @return 返回 用量 Record 相关操作生成的结果数据。
+     * @return 本地定价表大小
      */
     public int getPricingCount() {
         return pricingMap.size();

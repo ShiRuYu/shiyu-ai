@@ -37,7 +37,12 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 /**
- * 管理 模型 相关的运行时状态、注册信息或临时数据。
+ * 平台适配器注册表：启动时从数据库加载配置租户的启用平台并构建适配器，
+ * 无启用平台或加载失败时回退硬编码默认平台（OpenAI/DeepSeek/OpenRouter/硅基流动/Ollama）。
+ *
+ * <p>非配置租户不共用注册表：每次取适配器都按该租户自己的平台行现建，
+ * 平台停用或不存在即拒绝，避免借用其他租户的凭据。外部配置的 API Key
+ * 只覆盖配置租户的数据库凭据。还提供默认平台/模型解析与可路由目录派生。
  */
 @Slf4j
 @Service
@@ -46,32 +51,32 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
     private final Map<String, ModelAdapter> adapterMap = new ConcurrentHashMap<>();
 
     /**
-     * dbLoaded 属性，保存当前对象中的业务数据或协作依赖。
+     * 适配器是否来自数据库平台行；回退硬编码默认或 markDirty 后为 false。
      */
     private volatile boolean dbLoaded = false;
     /**
-     * initialized 属性，保存当前对象中的业务数据或协作依赖。
+     * 注册表是否已完成加载；为 false 时首次取适配器触发懒加载。
      */
     private volatile boolean initialized = false;
 
     /**
-     * platformRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * AI 平台仓储，读启用平台、默认平台与按代码查平台。
      */
     private final AiPlatformRepository platformRepository;
     /**
-     * modelRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * AI 模型仓储，读平台默认模型与模型清单。
      */
     private final AiModelRepository modelRepository;
     /**
-     * platformProperties 属性，保存当前对象中的业务数据或协作依赖。
+     * 平台外部配置：配置租户 id、各平台外部 API Key 与 DeepSeek 默认值。
      */
     private final PlatformProperties platformProperties;
     /**
-     * 执行 模型 相关业务操作，并维护必要的状态和协作关系。
+     * 装配模型管理器；适配器不在构造时加载，启动后由 {@link #run} 或首次访问触发。
      *
-     * @param platformRepository 用于完成本次业务处理的 platformRepository 参数。
-     * @param modelRepository 用于完成本次业务处理的 modelRepository 参数。
-     * @param platformProperties 用于完成本次业务处理的 platformProperties 参数。
+     * @param platformRepository AI 平台仓储
+     * @param modelRepository AI 模型仓储
+     * @param platformProperties 平台外部配置
      */
     public ModelManager(
             AiPlatformRepository platformRepository,
@@ -84,9 +89,9 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
     }
 
     /**
-     * 执行 模型 相关业务操作，并维护必要的状态和协作关系。
+     * 应用启动后加载平台适配器（见 {@link #reloadFromDb()}）。
      *
-     * @param args 用于完成本次业务处理的 args 参数。
+     * @param args 启动参数，未使用
      */
     @Override
     public void run(ApplicationArguments args) {
@@ -94,7 +99,10 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
     }
 
     /**
-     * 执行 模型 相关业务操作，并维护必要的状态和协作关系。
+     * 重建配置租户的适配器注册表：先清旧适配器模型缓存，再按数据库启用平台行逐个建适配器
+     * （DeepSeek 建原生适配器、adapterType=OLLAMA 建 Ollama 适配器、其余建通用适配器，
+     * 默认模型取平台默认模型行）；单个平台协议配置无效只跳过该平台。
+     * 无启用平台或加载异常时回退硬编码默认平台，dbLoaded 置 false。
      */
     public synchronized void reloadFromDb() {
         log.info("=== 开始加载平台适配器 ===");
@@ -264,9 +272,9 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
     }
 
     /**
-     * 创建或保存 模型 相关业务操作，并维护必要的状态和协作关系。
+     * 把适配器注册进配置租户注册表，同平台代码的旧适配器被覆盖（不清理其缓存）。
      *
-     * @param adapter 用于完成本次业务处理的 adapter 参数。
+     * @param adapter 待注册适配器，以其 platformType 为键
      */
     public void registerAdapter(ModelAdapter adapter) {
         String platformType = adapter.getPlatformType();
@@ -275,9 +283,9 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
     }
 
     /**
-     * 执行 模型 相关业务操作，并维护必要的状态和协作关系。
+     * 从注册表注销平台适配器并清空其模型缓存；平台不存在时无操作。
      *
-     * @param platformType 用于完成本次业务处理的 platformType 参数。
+     * @param platformType 平台代码
      */
     public void unregisterAdapter(String platformType) {
         ModelAdapter removed = adapterMap.remove(platformType);
@@ -288,22 +296,25 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
     }
 
     /**
-     * 查询 模型 相关业务数据，并返回处理结果。
+     * 取指定平台的同步聊天模型（模型名为空时用平台默认模型，实例由适配器缓存）。
      *
-     * @param platformType 用于完成本次业务处理的 platformType 参数。
-     * @param modelName 用于完成本次业务处理的 modelName 参数。
-     * @return 返回 模型 相关操作生成的结果数据。
+     * @param platformType 平台代码
+     * @param modelName 模型名，可为空
+     * @return 同步聊天模型；平台未配置凭据时可能为 null
+     * @throws IllegalArgumentException 平台适配器不存在或在当前租户不可用时抛出
      */
     public ChatModel getChatModel(String platformType, String modelName) {
         return getAdapter(platformType).getChatModel(modelName);
     }
 
     /**
-     * 查询 模型 相关业务数据，并返回处理结果。
+     * 按动态平台配置新建同步聊天模型：adapterType=OLLAMA 时现建 Ollama 适配器，
+     * 否则优先复用注册表中的同平台适配器（但模型参数取自配置），无注册时现建通用适配器。
      *
-     * @param config 用于完成本次业务处理的 config 参数。
-     * @param modelName 用于完成本次业务处理的 modelName 参数。
-     * @return 返回 模型 相关操作生成的结果数据。
+     * @param config 动态平台配置，不能为 null
+     * @param modelName 模型名；为 null 时用配置中的 modelName
+     * @return 新建的同步聊天模型；配置未带凭据时可能为 null
+     * @throws IllegalArgumentException config 为 null 时抛出
      */
     public ChatModel getChatModel(PlatformConfig config, String modelName) {
         if (config == null) {
@@ -315,32 +326,34 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
     }
 
     /**
-     * 查询 模型 相关业务数据，并返回处理结果。
+     * 按动态平台配置新建同步聊天模型，模型名取配置中的 modelName。
      *
-     * @param config 用于完成本次业务处理的 config 参数。
-     * @return 返回 模型 相关操作生成的结果数据。
+     * @param config 动态平台配置，不能为 null
+     * @return 新建的同步聊天模型；配置未带凭据时可能为 null
      */
     public ChatModel getChatModel(PlatformConfig config) {
         return getChatModel(config, null);
     }
 
     /**
-     * 查询 模型 相关业务数据，并返回处理结果。
+     * 取指定平台的流式聊天模型（模型名为空时用平台默认模型，实例由适配器缓存）。
      *
-     * @param platformType 用于完成本次业务处理的 platformType 参数。
-     * @param modelName 用于完成本次业务处理的 modelName 参数。
-     * @return 返回 模型 相关操作生成的结果数据。
+     * @param platformType 平台代码
+     * @param modelName 模型名，可为空
+     * @return 流式聊天模型；平台未配置凭据时可能为 null
+     * @throws IllegalArgumentException 平台适配器不存在或在当前租户不可用时抛出
      */
     public StreamingChatModel getStreamingChatModel(String platformType, String modelName) {
         return getAdapter(platformType).getStreamingChatModel(modelName);
     }
 
     /**
-     * 查询 模型 相关业务数据，并返回处理结果。
+     * 按动态平台配置新建流式聊天模型，适配器选择规则同 {@link #getChatModel(PlatformConfig, String)}。
      *
-     * @param config 用于完成本次业务处理的 config 参数。
-     * @param modelName 用于完成本次业务处理的 modelName 参数。
-     * @return 返回 模型 相关操作生成的结果数据。
+     * @param config 动态平台配置，不能为 null
+     * @param modelName 模型名；为 null 时用配置中的 modelName
+     * @return 新建的流式聊天模型；配置未带凭据时可能为 null
+     * @throws IllegalArgumentException config 为 null 时抛出
      */
     public StreamingChatModel getStreamingChatModel(PlatformConfig config, String modelName) {
         if (config == null) {
@@ -352,10 +365,10 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
     }
 
     /**
-     * 查询 模型 相关业务数据，并返回处理结果。
+     * 按动态平台配置新建流式聊天模型，模型名取配置中的 modelName。
      *
-     * @param config 用于完成本次业务处理的 config 参数。
-     * @return 返回 模型 相关操作生成的结果数据。
+     * @param config 动态平台配置，不能为 null
+     * @return 新建的流式聊天模型；配置未带凭据时可能为 null
      */
     public StreamingChatModel getStreamingChatModel(PlatformConfig config) {
         return getStreamingChatModel(config, null);
@@ -386,30 +399,33 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
     }
 
     /**
-     * 查询 模型 相关业务数据，并返回处理结果。
+     * 取指定平台默认模型的同步聊天模型。
      *
-     * @param platformType 用于完成本次业务处理的 platformType 参数。
-     * @return 返回 模型 相关操作生成的结果数据。
+     * @param platformType 平台代码
+     * @return 同步聊天模型；平台未配置凭据或默认模型时可能为 null 或抛异常
      */
     public ChatModel getDefaultChatModel(String platformType) {
         return getAdapter(platformType).getChatModel(null);
     }
 
     /**
-     * 查询 模型 相关业务数据，并返回处理结果。
+     * 取指定平台默认模型的流式聊天模型。
      *
-     * @param platformType 用于完成本次业务处理的 platformType 参数。
-     * @return 返回 模型 相关操作生成的结果数据。
+     * @param platformType 平台代码
+     * @return 流式聊天模型；平台未配置凭据或默认模型时可能为 null 或抛异常
      */
     public StreamingChatModel getDefaultStreamingChatModel(String platformType) {
         return getAdapter(platformType).getStreamingChatModel(null);
     }
 
     /**
-     * 查询 模型 相关业务数据，并返回处理结果。
+     * 取平台适配器：当前租户非配置租户时按该租户启用平台行现建（已知平台代码先规范化写法，
+     * 平台不存在或已停用抛异常）；配置租户走注册表，未初始化时先懒加载，
+     * 平台代码大小写不敏感匹配。
      *
-     * @param platformType 用于完成本次业务处理的 platformType 参数。
-     * @return 返回 模型 相关操作生成的结果数据。
+     * @param platformType 平台代码
+     * @return 平台适配器
+     * @throws IllegalArgumentException 适配器不存在或平台在当前租户不可用时抛出
      */
     public ModelAdapter getAdapter(String platformType) {
         TenantId scopedTenant = TenantScope.current().orElse(null);
@@ -463,10 +479,10 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
     }
 
     /**
-     * 校验或判断 模型 相关业务数据，并返回处理结果。
+     * 判断平台在当前租户下是否已注册且具备调用条件（凭据/地址已配置）。
      *
-     * @param platformType 用于完成本次业务处理的 platformType 参数。
-     * @return 返回本次条件判断是否成立。
+     * @param platformType 平台代码，须与注册键写法一致
+     * @return 平台存在且可用时为 true
      */
     public boolean isPlatformAvailable(String platformType) {
         ModelAdapter adapter = getAllAdapters().get(platformType);
@@ -474,9 +490,9 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
     }
 
     /**
-     * 查询 模型 相关业务数据，并返回处理结果。
+     * 列出当前租户下具备调用条件的平台代码。
      *
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @return 可用平台代码列表
      */
     public List<String> getAvailablePlatforms() {
         return getAllAdapters().values().stream()
@@ -486,9 +502,9 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
     }
 
     /**
-     * 执行 模型 相关业务数据，并返回处理结果。
+     * 列出当前租户各平台的默认模型描述：模型 id 取适配器默认模型名，空白时用平台代码代替。
      *
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @return 每平台一条的模型描述列表
      */
     @Override
     public List<ModelDescriptor> availableModels() {
@@ -589,10 +605,10 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
     }
 
     /**
-     * 解析或路由 模型 相关业务数据，并返回处理结果。
+     * 按模型名反查平台：与某平台默认模型名完全相等时返回该平台，否则返回默认平台。
      *
-     * @param model 用于完成本次业务处理的 model 参数。
-     * @return 返回 模型 相关操作生成的结果数据。
+     * @param model 模型名，可为空
+     * @return 平台代码
      */
     @Override
     public String resolvePlatform(String model) {
@@ -607,9 +623,9 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
     }
 
     /**
-     * 执行 模型 相关业务数据，并返回处理结果。
+     * 返回默认平台代码（见 {@link #getDefaultPlatform()}）。
      *
-     * @return 返回 模型 相关操作生成的结果数据。
+     * @return 默认平台代码
      */
     @Override
     public String defaultPlatform() {
@@ -617,9 +633,10 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
     }
 
     /**
-     * 查询 模型 相关业务数据，并返回处理结果。
+     * 取当前租户的全部平台适配器副本：非配置租户按其启用平台行逐个现建，
+     * 配置租户返回注册表拷贝，修改返回值不影响注册表。
      *
-     * @return 返回 模型 相关操作生成的结果数据。
+     * @return 平台代码到适配器的映射
      */
     public Map<String, ModelAdapter> getAllAdapters() {
         TenantId scopedTenant = TenantScope.current().orElse(null);
@@ -639,10 +656,10 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
     }
 
     /**
-     * 查询 模型 相关业务数据，并返回处理结果。
+     * 取平台默认模型名；平台未注册时返回 null（不抛异常）。
      *
-     * @param platformType 用于完成本次业务处理的 platformType 参数。
-     * @return 返回 模型 相关操作生成的结果数据。
+     * @param platformType 平台代码，须与注册键写法一致
+     * @return 默认模型名，平台不存在或未配置时为 null
      */
     public String getDefaultModelName(String platformType) {
         ModelAdapter adapter = getAllAdapters().get(platformType);
@@ -650,7 +667,8 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
     }
 
     /**
-     * 执行 模型 相关业务操作，并维护必要的状态和协作关系。
+     * 标记注册表为脏（dbLoaded 与 initialized 置 false），下次取适配器时重新从数据库加载；
+     * 平台配置变更后调用。
      */
     public void markDirty() {
         this.dbLoaded = false;
@@ -659,9 +677,10 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
     }
 
     /**
-     * 查询 模型 相关业务数据，并返回处理结果。
+     * 解析默认平台：优先当前租户数据库默认平台行，其次已注册平台代码排序后的第一个
+     * （保证确定性），注册表为空时回退硅基流动平台代码。
      *
-     * @return 返回 模型 相关操作生成的结果数据。
+     * @return 默认平台代码
      */
     public String getDefaultPlatform() {
         try {
@@ -698,18 +717,18 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
     }
 
     /**
-     * 校验或判断 模型 相关业务数据，并返回处理结果。
+     * 注册表当前是否来自数据库平台行（而非硬编码默认或待重载状态）。
      *
-     * @return 返回本次条件判断是否成立。
+     * @return 已从数据库加载时为 true
      */
     public boolean isDbLoaded() {
         return dbLoaded;
     }
 
     /**
-     * 执行 模型 相关业务操作，并维护必要的状态和协作关系。
+     * 清空指定平台适配器的模型实例缓存，使下次取模型按最新配置重建；平台不存在时无操作。
      *
-     * @param platformType 用于完成本次业务处理的 platformType 参数。
+     * @param platformType 平台代码
      */
     public void refreshCache(String platformType) {
         ModelAdapter adapter = adapterMap.get(platformType);
@@ -720,7 +739,7 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
     }
 
     /**
-     * 执行 模型 相关业务操作，并维护必要的状态和协作关系。
+     * 清空注册表中全部适配器的模型实例缓存。
      */
     public void refreshAllCache() {
         adapterMap.values().forEach(ModelAdapter::clearCache);

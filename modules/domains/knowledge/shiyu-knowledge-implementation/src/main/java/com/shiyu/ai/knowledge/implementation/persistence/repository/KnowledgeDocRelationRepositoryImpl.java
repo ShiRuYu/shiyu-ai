@@ -16,12 +16,12 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 负责 知识 Doc 关系 的持久化查询、保存和删除，并维护数据访问边界。
+ * 文档-知识点关联仓储实现：按租户与空间批量插入、按文档或知识点查询/删除关联，并为 space_id 为空的历史关联回填默认空间。
  */
 @Component
 public class KnowledgeDocRelationRepositoryImpl implements KnowledgeDocRelationRepository {
     /**
-     * 映射器，表示当前对象中的对应属性。
+     * knowledge_doc_relation 映射器。
      */
     @Resource private KnowledgeDocRelationMapper mapper;
 
@@ -32,11 +32,11 @@ public class KnowledgeDocRelationRepositoryImpl implements KnowledgeDocRelationR
     }
 
     /**
-     * 删除或移除 知识 Doc 关系 相关业务操作，并维护必要的状态和协作关系。
+     * 删除指定租户、空间下某知识点的全部未删除文档关联。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @param id 用于定位目标业务对象的标识。
+     * @param tenantId 记录所属租户标识，为 null 时抛 IllegalArgumentException
+     * @param spaceId 知识空间标识
+     * @param id 知识点标识
      */
     @Override
     public void deleteByKnowledgeId(TenantId tenantId, Long spaceId, Long id) {
@@ -47,12 +47,12 @@ public class KnowledgeDocRelationRepositoryImpl implements KnowledgeDocRelationR
     }
 
     /**
-     * 查询 知识 Doc 关系 相关业务数据，并返回处理结果。
+     * 查询指定租户、空间下某文档的全部未删除文档-知识点关联（无排序）。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 记录所属租户标识，为 null 时抛 IllegalArgumentException
+     * @param spaceId 知识空间标识
+     * @param id 文档标识
+     * @return 关联列表；无匹配时返回空列表
      */
     @Override
     public List<KnowledgeDocRelationBO> selectByDocId(TenantId tenantId, Long spaceId, Long id) {
@@ -64,12 +64,12 @@ public class KnowledgeDocRelationRepositoryImpl implements KnowledgeDocRelationR
     }
 
     /**
-     * 查询 知识 Doc 关系 相关业务数据，并返回处理结果。
+     * 查询指定租户、空间下某知识点的全部未删除文档-知识点关联（无排序）。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 记录所属租户标识，为 null 时抛 IllegalArgumentException
+     * @param spaceId 知识空间标识
+     * @param id 知识点标识
+     * @return 关联列表；无匹配时返回空列表
      */
     @Override
     public List<KnowledgeDocRelationBO> selectByKnowledgeId(
@@ -82,11 +82,11 @@ public class KnowledgeDocRelationRepositoryImpl implements KnowledgeDocRelationR
     }
 
     /**
-     * 删除或移除 知识 Doc 关系 相关业务操作，并维护必要的状态和协作关系。
+     * 删除指定租户、空间下某文档的全部未删除文档-知识点关联。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
-     * @param id 用于定位目标业务对象的标识。
+     * @param tenantId 记录所属租户标识，为 null 时抛 IllegalArgumentException
+     * @param spaceId 知识空间标识
+     * @param id 文档标识
      */
     @Override
     public void deleteByDocId(TenantId tenantId, Long spaceId, Long id) {
@@ -97,10 +97,10 @@ public class KnowledgeDocRelationRepositoryImpl implements KnowledgeDocRelationR
     }
 
     /**
-     * 更新或设置 知识 Doc 关系 相关业务操作，并维护必要的状态和协作关系。
+     * 为该租户 space_id 为空的未删除关联逐条回填默认空间。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param spaceId 用于定位space的标识。
+     * @param tenantId 记录所属租户标识，为 null 时抛 IllegalArgumentException
+     * @param spaceId 要回填的默认知识空间标识
      */
     @Override
     public void assignDefaultSpace(TenantId tenantId, Long spaceId) {

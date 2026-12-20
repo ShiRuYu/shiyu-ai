@@ -12,7 +12,11 @@ import java.util.HexFormat;
 import java.util.UUID;
 
 /**
- * 管理 Character Import Preview 相关的运行时状态、注册信息或临时数据。
+ * 角色卡导入的两阶段确认存储：预览时暂存解析出的卡并签发一次性令牌，确认导入时
+ * 凭令牌取回，确保落库的卡与用户预览时看到的一致。
+ *
+ * <p>条目绑定租户、用户、文件内容 SHA-256 摘要与文件名，10 分钟过期，缓存至多
+ * 1000 条；令牌一经消费即失效，校验失败同样作废。
  */
 @Component
 public final class CharacterImportPreviewStore {
@@ -31,14 +35,14 @@ public final class CharacterImportPreviewStore {
     }
 
     /**
-     * 校验或判断 Character Import Preview 相关业务数据，并返回处理结果。
+     * 暂存预览解析出的角色卡并签发一次性令牌，绑定租户、用户、文件摘要与文件名。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param userId 当前操作涉及的用户标识。
-     * @param payload 本次流程携带的事件或业务数据。
-     * @param filename 用于完成本次业务处理的 filename 参数。
-     * @param card 用于完成本次业务处理的 card 参数。
-     * @return 返回 Character Import Preview 相关操作生成的结果数据。
+     * @param tenantId 预览所属租户
+     * @param userId 发起预览的用户
+     * @param payload 上传文件原始字节，用于计算内容摘要
+     * @param filename 上传文件名
+     * @param card 已解析的角色卡
+     * @return 含令牌、过期时间、文件名与角色卡的预览结果
      */
     public Preview issue(
             TenantId tenantId, long userId, byte[] payload, String filename, CharacterCardV2 card) {
@@ -50,14 +54,16 @@ public final class CharacterImportPreviewStore {
     }
 
     /**
-     * 处理 Character Import Preview 相关业务数据，并返回处理结果。
+     * 消费预览令牌并取回暂存的角色卡：令牌先移除再校验，故无论成败都只能用一次；
+     * 过期、租户/用户不符、文件摘要或文件名与预览时不一致均拒绝。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param userId 当前操作涉及的用户标识。
-     * @param token 用于完成本次业务处理的 token 参数。
-     * @param payload 本次流程携带的事件或业务数据。
-     * @param filename 用于完成本次业务处理的 filename 参数。
-     * @return 返回 Character Import Preview 相关操作生成的结果数据。
+     * @param tenantId 确认导入的租户，须与预览一致
+     * @param userId 确认导入的用户，须与预览一致
+     * @param token 预览时签发的一次性令牌，不可为空
+     * @param payload 再次提交的文件原始字节，摘要须与预览一致
+     * @param filename 再次提交的文件名，须与预览一致
+     * @return 预览时暂存的角色卡
+     * @throws IllegalArgumentException 令牌为空，或预览无效/过期/与提交内容不符时抛出
      */
     public CharacterCardV2 consume(
             TenantId tenantId, long userId, String token, byte[] payload, String filename) {
@@ -87,9 +93,7 @@ public final class CharacterImportPreviewStore {
         }
     }
 
-    /**
-     * 封装 Entry 相关的不可变数据及其字段约束。
-     */
+    /** 暂存的预览条目：归属、文件摘要与文件名、角色卡及过期时间。 */
     private record Entry(
             TenantId tenantId,
             long userId,
@@ -98,8 +102,6 @@ public final class CharacterImportPreviewStore {
             CharacterCardV2 card,
             Instant expires) {}
 
-    /**
-     * 封装 Preview 相关的不可变数据及其字段约束。
-     */
+    /** 签发给调用方的预览结果：一次性令牌、过期时间、文件名与解析出的角色卡。 */
     public record Preview(String token, Instant expiresAt, String filename, CharacterCardV2 card) {}
 }

@@ -6,25 +6,25 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * 封装 租户 Page 操作所需的请求条件和输入数据。
+ * 租户分页查询条件，继承通用分页参数，可按名称、编码与状态过滤；可见范围受操作者租户作用域限制。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class TenantPageRequest extends PageQuery {
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号。
      */
     private static final long serialVersionUID = 1L;
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 租户名称过滤条件，为空不过滤。
      */
     private String name;
     /**
-     * 编码，表示当前对象中的对应属性。
+     * 租户编码过滤条件，为空不过滤。
      */
     private String code;
     /**
-     * 状态，表示当前对象中的对应属性。
+     * 状态过滤条件：1 正常，0 停用，为空不过滤。
      */
     private Integer status;
 }

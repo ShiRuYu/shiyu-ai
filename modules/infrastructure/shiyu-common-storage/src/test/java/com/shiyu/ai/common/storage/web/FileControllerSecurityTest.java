@@ -18,7 +18,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.bind.annotation.GetMapping;
 
 /**
- * 验证 文件 Controller 安全 相关功能、边界条件、异常路径和协作行为。
+ * 验证文件控制器权限：读写操作分别要求专用权限、文件列表暴露为集合资源。
  */
 @Tag("dev")
 class FileControllerSecurityTest {

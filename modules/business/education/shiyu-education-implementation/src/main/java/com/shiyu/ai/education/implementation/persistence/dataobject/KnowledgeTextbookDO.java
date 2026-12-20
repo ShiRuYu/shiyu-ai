@@ -14,7 +14,9 @@ import lombok.EqualsAndHashCode;
 import java.io.Serial;
 
 /**
- * 表示 知识 教材 对应的持久化数据对象及其数据库字段。
+ * {@code edu_knowledge_textbook} 行：知识点在教材中的出处定位。
+ * knowledgeId + textbookId + chapterId 三元组把知识点锚定到某教材的某章节，
+ * 供按章节或按知识点双向查询。
  */
 @Data
 @Table("edu_knowledge_textbook")
@@ -23,26 +25,26 @@ import java.io.Serial;
 public class KnowledgeTextbookDO extends TenantEntity {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本标识。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 主键（自增），一条知识点出处定位记录的标识。
      */
     @Id(keyType = KeyType.Auto)
     private Long id;
 
     /**
-     * knowledgeId 属性，保存当前对象中的业务数据或协作依赖。
+     * 知识点标识，与 textbookId、chapterId 共同定位出处。
      */
     private Long knowledgeId;
     /**
-     * textbookId 属性，保存当前对象中的业务数据或协作依赖。
+     * 教材标识，知识点出处所在教材。
      */
     private Long textbookId;
     /**
-     * 章节标识，表示当前对象中的对应属性。
+     * 知识点所在的教材章节标识，关联 edu_chapter，可为空（未定位到具体章节）。
      */
     private Long chapterId;
 }

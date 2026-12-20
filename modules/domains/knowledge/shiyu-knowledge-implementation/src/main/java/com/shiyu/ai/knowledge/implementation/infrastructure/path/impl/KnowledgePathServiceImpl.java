@@ -19,31 +19,32 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 提供 知识 Path 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 学习路径服务实现：先校验知识点存在且操作者有其空间的查看权限，再委托内存知识图
+ * 做拓扑排序、最短路径与前置筛选；跨空间路径查询直接拒绝。
  */
 @Service("knowledgePathServiceImpl")
 @RequiredArgsConstructor
 public class KnowledgePathServiceImpl implements KnowledgePathService, KnowledgePathPort {
 
     /**
-     * knowledgeGraph 属性，保存当前对象中的业务数据或协作依赖。
+     * 知识图：提供拓扑排序、最短路径与未掌握前置计算。
      */
     private final KnowledgeGraph knowledgeGraph;
     /**
-     * knowledgeRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 知识点仓储：校验知识点存在并定位其所属空间。
      */
     private final KnowledgeRepository knowledgeRepository;
     /**
-     * spaceService 属性，保存当前对象中的业务数据或协作依赖。
+     * 空间服务：校验操作者对知识点所属空间的查看权限。
      */
     private final KnowledgeSpaceService spaceService;
 
     /**
-     * 执行 知识 Path 相关业务数据，并返回处理结果。
+     * 校验目标知识点存在且操作者可查看其空间后，委托知识图返回目标及其前置节点的拓扑序列。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param targetKnowledgeId 用于定位target 知识的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 操作者上下文，为 {@code null} 时抛业务异常
+     * @param targetKnowledgeId 目标知识点标识
+     * @return 拓扑排序后的知识点标识序列，含目标本身
      */
     @Override
     public List<Long> generatePath(ActorContext actor, Long targetKnowledgeId) {
@@ -52,12 +53,13 @@ public class KnowledgePathServiceImpl implements KnowledgePathService, Knowledge
     }
 
     /**
-     * 查询 知识 Path 相关业务数据，并返回处理结果。
+     * 校验起终点均存在且可查看、且同属一个空间后，委托知识图沿子边广度优先求最短路径；
+     * 跨空间时抛业务异常。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param fromKnowledgeId 用于定位from 知识的标识。
-     * @param toKnowledgeId 用于定位to 知识的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 操作者上下文，为 {@code null} 时抛业务异常
+     * @param fromKnowledgeId 起点知识点标识
+     * @param toKnowledgeId 终点知识点标识
+     * @return 从起点到终点的节点标识序列；不可达时为空列表
      */
     @Override
     public List<Long> findPath(ActorContext actor, Long fromKnowledgeId, Long toKnowledgeId) {
@@ -70,12 +72,12 @@ public class KnowledgePathServiceImpl implements KnowledgePathService, Knowledge
     }
 
     /**
-     * 查询 知识 Path 相关业务数据，并返回处理结果。
+     * 校验目标知识点存在且操作者可查看其空间后，委托知识图筛出未掌握的前置节点。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param targetKnowledgeId 用于定位target 知识的标识。
-     * @param masteredIds 待处理的业务对象标识集合。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 操作者上下文，为 {@code null} 时抛业务异常
+     * @param targetKnowledgeId 目标知识点标识
+     * @param masteredIds 已掌握的知识点标识集合
+     * @return 未掌握的前置节点标识列表
      */
     @Override
     public List<Long> findMissingPrerequisites(

@@ -14,7 +14,7 @@ import lombok.EqualsAndHashCode;
 import java.time.LocalDateTime;
 
 /**
- * 表示 知识 文档 Version 对应的持久化数据对象及其数据库字段。
+ * knowledge_document_version 表映射：文档的一个版本快照，version_no 递增，含该版标题/正文、存储定位、生命周期/解析状态与发布时间。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -24,69 +24,69 @@ import java.time.LocalDateTime;
 public class KnowledgeDocumentVersionDO extends TenantEntity {
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 主键标识，自增生成。
      */
     @Id(keyType = KeyType.Auto)
     private Long id;
 
     /**
-     * documentId 属性，保存当前对象中的业务数据或协作依赖。
+     * 所属文档标识。
      */
     private Long documentId;
     /**
-     * spaceId 属性，保存当前对象中的业务数据或协作依赖。
+     * 所属知识空间标识。
      */
     private Long spaceId;
     /**
-     * versionNo 属性，保存当前对象中的业务数据或协作依赖。
+     * 版本序号。
      */
     private Integer versionNo;
     /**
-     * 标题，表示当前对象中的对应属性。
+     * 该版本标题。
      */
     private String title;
     /**
-     * 内容，表示当前对象中的对应属性。
+     * 该版本正文内容。
      */
     private String content;
     /**
-     * storageProvider 属性，保存当前对象中的业务数据或协作依赖。
+     * 对象存储提供方。
      */
     private String storageProvider;
     /**
-     * storageObjectId 属性，保存当前对象中的业务数据或协作依赖。
+     * 对象存储对象标识。
      */
     private Long storageObjectId;
     /**
-     * objectKey 属性，保存当前对象中的业务数据或协作依赖。
+     * 对象存储键。
      */
     private String objectKey;
     /**
-     * mimeType 属性，保存当前对象中的业务数据或协作依赖。
+     * 文件 MIME 类型。
      */
     private String mimeType;
     /**
-     * 文件大小，表示当前对象中的对应属性。
+     * 文件大小。
      */
     private Long fileSize;
     /**
-     * checksum 属性，保存当前对象中的业务数据或协作依赖。
+     * 内容校验和。
      */
     private String checksum;
     /**
-     * lifecycleStatus 属性，保存当前对象中的业务数据或协作依赖。
+     * 生命周期状态编码。
      */
     private String lifecycleStatus;
     /**
-     * parseStatus 属性，保存当前对象中的业务数据或协作依赖。
+     * 解析状态编码。
      */
     private String parseStatus;
     /**
-     * modelProfile 属性，保存当前对象中的业务数据或协作依赖。
+     * 该版本使用的模型配置档案。
      */
     private String modelProfile;
     /**
-     * publishedAt 属性，保存当前对象中的业务数据或协作依赖。
+     * 发布时间。
      */
     private LocalDateTime publishedAt;
 }

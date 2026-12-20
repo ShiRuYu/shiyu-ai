@@ -15,7 +15,9 @@ import java.io.Serial;
 import java.time.LocalDateTime;
 
 /**
- * 表示 课程 Section 对应的持久化数据对象及其数据库字段。
+ * {@code edu_course_section} 行：课程章下的一节。
+ * chapterId 指向所属 CourseChapterDO，orderNo 为节内排序号，
+ * contentUrl/videoUrl 为课件与视频地址，durationMin 为视频时长（分钟）。
  */
 @Data
 @Table("edu_course_section")
@@ -24,42 +26,42 @@ import java.time.LocalDateTime;
 public class CourseSectionDO extends TenantEntity {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本标识。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 主键（自增），课程小节标识。
      */
     @Id(keyType = KeyType.Auto)
     private Long id;
 
     /**
-     * 章节标识，表示当前对象中的对应属性。
+     * 所属课程章标识，关联 edu_course_chapter。
      */
     private Long chapterId;
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 小节名称。
      */
     private String name;
     /**
-     * 序号，表示当前对象中的对应属性。
+     * 小节在所属章内的排序号，升序排列。
      */
     private Integer orderNo;
     /**
-     * 内容地址，表示当前对象中的对应属性。
+     * 小节图文课件的内容地址，与 videoUrl 的视频地址相区分。
      */
     private String contentUrl;
     /**
-     * videoUrl 属性，保存当前对象中的业务数据或协作依赖。
+     * 小节视频地址。
      */
     private String videoUrl;
     /**
-     * durationMin 属性，保存当前对象中的业务数据或协作依赖。
+     * 视频时长（分钟）。
      */
     private Integer durationMin;
     /**
-     * 创建时间，表示当前对象中的对应属性。
+     * 本节记录的创建时间。
      */
     private LocalDateTime createdAt;
 }

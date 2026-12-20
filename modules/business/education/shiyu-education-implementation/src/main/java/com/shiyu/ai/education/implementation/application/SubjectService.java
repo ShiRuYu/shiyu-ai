@@ -8,73 +8,71 @@ import com.shiyu.ai.kernel.context.ActorContext;
 import java.util.List;
 
 /**
- * 提供 学科 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 学科服务：维护学科字典（编码、名称、适用学段、图标、排序），
+ * 供课程、教材、题目等按学科编码引用。状态未填时默认 1。
  */
 public interface SubjectService {
 
     /**
-     * 根据标识获取目标记录。
+     * 按标识读取单个学科。
      *
-     * @param actor 调用方上下文。
-     * @param id 目标对象标识。
-     *
-     * @return 处理结果。
+     * @param actor 调用方上下文，其租户决定数据隔离范围
+     * @param id 学科标识
+     * @return 学科详情；不存在或不在本租户时为 null
      */
     SubjectResponse getById(ActorContext actor, Long id);
 
     /**
-     * 根据编码获取目标记录。
+     * 按学科编码读取学科，编码即其他业务引用的 subjectCode。
      *
-     * @param actor 调用方上下文。
-     * @param code code 参数。
-     *
-     * @return 处理结果。
+     * @param actor 调用方上下文，其租户决定数据隔离范围
+     * @param code 学科编码
+     * @return 学科详情；不存在或不在本租户时为 null
      */
     SubjectResponse getByCode(ActorContext actor, String code);
 
     /**
-     * 分页查询学科。
+     * 分页列出本租户学科。
      *
-     * @param actor 调用方上下文。
-     * @param pageNum 页码。
-     * @param pageSize 每页条数。
-     *
-     * @return 分页查询结果。
+     * @param actor 调用方上下文，其租户决定数据隔离范围
+     * @param pageNum 页码
+     * @param pageSize 每页条数
+     * @return 当前页学科及总条数
      */
     PageData<SubjectResponse> page(ActorContext actor, int pageNum, int pageSize);
 
     /**
-     * 查询 学科 相关业务数据，并返回处理结果。
+     * 列出某学段下的全部学科，不分页。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param gradeLevel 用于完成本次业务处理的 gradeLevel 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 调用方上下文，其租户决定数据隔离范围
+     * @param gradeLevel 学段标识
+     * @return 该学段的学科列表，无匹配时为空列表
      */
     List<SubjectResponse> listByGradeLevel(ActorContext actor, String gradeLevel);
 
     /**
-     * 创建学科。
+     * 新建学科并落库，状态未填时默认 1。
      *
-     * @param actor 调用方上下文。
-     * @param subject 学科请求。
-     *
-     * @return 处理后的学科。
+     * @param actor 调用方上下文，其租户决定数据隔离范围
+     * @param subject 学科字段，含 code、name、gradeLevel、icon、sortOrder、status
+     * @return 落库后的学科，含生成的标识
      */
     SubjectResponse create(ActorContext actor, SubjectRequest subject);
 
     /**
-     * 更新学科。
+     * 按请求中的标识覆盖更新学科字段；状态未填时保留原值。
+     * 学科不存在时抛业务异常。
      *
-     * @param actor 调用方上下文。
-     * @param subject 学科请求。
+     * @param actor 调用方上下文，其租户决定数据隔离范围
+     * @param subject 学科字段，id 指定待更新学科
      */
     void update(ActorContext actor, SubjectRequest subject);
 
     /**
-     * 根据标识删除目标记录。
+     * 按标识删除学科；学科不存在、或其编码仍被课程/教材/题目/资源/考试引用时抛业务异常拒绝删除。
      *
-     * @param actor 调用方上下文。
-     * @param id 目标对象标识。
+     * @param actor 调用方上下文，其租户决定数据隔离范围
+     * @param id 待删除的学科标识
      */
     void deleteById(ActorContext actor, Long id);
 }

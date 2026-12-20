@@ -3,16 +3,17 @@ package com.shiyu.ai.tooling.contract.api;
 import java.util.Map;
 
 /**
- * 提供 工具 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 按名称执行已注册工具的统一入口：实现负责查找工具、校验参数并封装结果或错误。
+ * 外部或未知工具默认需要审批，见 {@link #requiresApproval(String)}。
  */
 public interface ToolService {
 
     /**
-     * 调用 工具 相关业务数据，并返回处理结果。
+     * 按名称执行工具。工具不存在或参数不合规时以失败结果返回，不抛异常。
      *
-     * @param toolName 用于完成本次业务处理的 toolName 参数。
-     * @param parameters 用于完成本次业务处理的 parameters 参数。
-     * @return 返回 工具 相关操作生成的结果数据。
+     * @param toolName 已注册的工具名称
+     * @param parameters 工具入参，键为参数名
+     * @return 执行结果；失败时 success 为 false，errorMessage 说明原因
      */
     ToolExecutionResult execute(String toolName, Map<String, Object> parameters);
 

@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 /**
- * 验证 数据库 Infrastructure Configuration 相关功能、边界条件、异常路径和协作行为。
+ * 验证数据库基础设施装配：无校验器 Bean 时属性可加载、未知 provider 启动即失败。
  */
 class DatabaseInfrastructureConfigurationTest {
 

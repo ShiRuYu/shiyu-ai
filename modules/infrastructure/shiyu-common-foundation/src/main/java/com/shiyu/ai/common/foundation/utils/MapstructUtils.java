@@ -7,13 +7,12 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 提供 Mapstruct 相关的通用辅助操作，供业务和基础设施复用。
+ * Bean 映射工具：经 Spring 容器中的 linpeilie Converter 做对象/集合/Map 互转，
+ * Converter 首次使用时懒加载并缓存；源或目标为空时返回 null。
  */
 public class MapstructUtils {
 
-    /**
-     * CONVERTER 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 懒加载并缓存的 Bean 映射转换器。 */
     private static volatile Converter CONVERTER;
 
     private static Converter getConverter() {

@@ -12,74 +12,75 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.util.List;
 
 /**
- * 提供 智能体 Admin 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * Agent 管理端服务：租户内 Agent 定义的分页与详情查询、创建、修改、删除，
+ * 以及画布节点类型元数据和启用中 Agent 的下拉选项。写操作在事务内落库后失效该 Agent 的运行时缓存。
  */
 public interface AgentAdminService {
 
     /**
-     * 查询 智能体 Admin 相关业务数据，并返回处理结果。
+     * 按名称模糊匹配与状态精确匹配，分页列出当前租户未删除的 Agent 定义。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param pageNo 分页页码，从 1 开始。
-     * @param pageSize 每页返回的数据数量。
-     * @param name 用于定位或筛选目标业务对象的业务值。
-     * @param status 用于完成本次业务处理的 status 参数。
-     * @return 返回总数及当前页数据，左值为总数，右值为数据列表。
+     * @param actor 调用方上下文，取其租户限定查询范围
+     * @param pageNo 页码，从 1 开始；与 pageSize 任一为空时不分页
+     * @param pageSize 每页条数
+     * @param name Agent 名称模糊筛选，空白时不限
+     * @param status Agent 状态码精确筛选，为空时不限
+     * @return 左值为符合条件的总数，右值为当前页 Agent 列表项
      */
     Pair<Long, List<AgentVO>> getPage(
             ActorContext actor, Number pageNo, Number pageSize, String name, Integer status);
 
     /**
-     * 根据标识获取目标记录。
+     * 按主键读取当前租户的 Agent 详情，并附带其全部版本列表与解析后的 extInfo。
      *
-     * @param actor 调用方上下文。
-     * @param id 目标对象标识。
-     *
-     * @return 处理结果。
+     * @param actor 调用方上下文，取其租户限定查询范围
+     * @param id Agent 定义主键
+     * @return Agent 详情；该租户下不存在或已删除时为 null
      */
     AgentDetailVO getById(ActorContext actor, Long id);
 
     /**
-     * 创建智能体管理数据。
+     * 在当前租户新建 Agent 定义：agentId 已被占用时抛错，status 未给时默认 1（启用）。
+     * 事务提交路径上失效该 agentId 在本租户的运行时缓存，避免读到旧定义。
      *
-     * @param actor 调用方上下文。
-     * @param request 请求对象。
-     *
-     * @return 处理后的智能体管理数据。
+     * @param actor 调用方上下文，取其租户作为新定义的归属
+     * @param request agentId、名称、描述与可选状态
+     * @return 落库后的 Agent 列表项（含生成的主键与当前版本）
      */
     AgentVO create(ActorContext actor, AgentRequest request);
 
     /**
-     * 更新智能体管理数据。
+     * 修改 Agent 的名称、描述与状态，仅覆盖 request 中非空字段，agentId 与当前版本不变；
+     * 不存在时抛错。落库后失效本租户该 Agent 的运行时缓存。
      *
-     * @param actor 调用方上下文。
-     * @param id 目标对象标识。
-     * @param request 请求对象。
-     *
-     * @return 处理结果。
+     * @param actor 调用方上下文，取其租户限定修改范围
+     * @param id Agent 定义主键
+     * @param request 待覆盖的名称、描述与状态，空字段保留原值
+     * @return 修改后的 Agent 列表项
      */
     AgentVO update(ActorContext actor, Long id, AgentRequest request);
 
     /**
-     * 根据标识删除目标记录。
+     * 软删除当前租户的 Agent 定义并失效其运行时缓存；不存在时静默返回，不抛错。
      *
-     * @param actor 调用方上下文。
-     * @param id 目标对象标识。
+     * @param actor 调用方上下文，取其租户限定删除范围
+     * @param id Agent 定义主键
      */
     void deleteById(ActorContext actor, Long id);
 
     /**
-     * 查询 智能体 Admin 相关业务数据，并返回处理结果。
+     * 列出画布可用的全部节点类型元数据：编码、名称、说明、图标、颜色与字段定义，
+     * 图标按编码小写并把下划线换成连字符生成，与租户无关。
      *
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @return 每个 NodeType 一条元数据，顺序同枚举声明顺序
      */
     List<NodeTypeMetaVO> getNodeTypes();
 
     /**
-     * 查询 智能体 Admin 相关业务数据，并返回处理结果。
+     * 列出当前租户启用中（status=1、未删除）的 Agent 下拉选项，按名称升序。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 调用方上下文，取其租户限定查询范围
+     * @return 选项列表，id 为主键、name 为名称、code 为 agentId
      */
     List<IdNameOptionVO> listAllOptions(ActorContext actor);
 }

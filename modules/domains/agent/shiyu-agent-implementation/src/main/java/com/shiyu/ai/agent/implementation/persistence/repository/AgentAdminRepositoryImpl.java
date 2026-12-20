@@ -18,19 +18,21 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 负责 智能体 Admin 的持久化查询、保存和删除，并维护数据访问边界。
+ * 智能体定义与版本的管理端仓储，同时操作 agent_def 与 agent_version 两表；所有查询都带 tenantId 与 delFlag=0，只见本租户未删除数据。
+ * selectPage 按 name 模糊、status 精确过滤（传 null 不加条件），pageNo 与 pageSize 均非空时才 limit 分页且不排序，返回总数与当页列表；selectAllActive 只取 status=1 并按 name 升序；版本列表按 createTime 倒序。
+ * create/createVersion 用 insertSelective 写入并回填自增 id 与 tenantId；update/updateVersion 先按 tenantId+id+delFlag=0 查存在性，不存在或已逻辑删除抛 IllegalStateException，再按 tenantId+id+delFlag=0 条件更新且不写入 delFlag（只改业务字段，不复活已删记录）；写入影响行数为 0 同样抛异常。delete 系列为逻辑删除（delFlag 置 1），记录不存在时静默返回，可重复调用。
  */
 @Component
 public class AgentAdminRepositoryImpl
         implements com.shiyu.ai.agent.implementation.port.repository.AgentAdminRepository {
 
     /**
-     * agentDefMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * agent_def 表 Mapper，定义分页、查询与逻辑删除经此执行。
      */
     @Resource private AgentDefMapper agentDefMapper;
 
     /**
-     * agentVersionMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * agent_version 表 Mapper，版本列表、查询与逻辑删除经此执行。
      */
     @Resource private AgentVersionMapper agentVersionMapper;
 
@@ -105,12 +107,19 @@ public class AgentAdminRepositoryImpl
         QueryWrapper queryWrapper = new QueryWrapper();
         queryWrapper.eq(AgentDefDO::getTenantId, tenantId.value());
         queryWrapper.eq(AgentDefDO::getId, agentDefBO.getId());
+        queryWrapper.eq(AgentDefDO::getDelFlag, 0);
         if (agentDefMapper.selectOneByQuery(queryWrapper) == null) {
             throw new IllegalStateException("Agent definition does not exist in actor tenant");
         }
         AgentDefDO update = MapstructUtils.convert(agentDefBO, AgentDefDO.class);
         update.setTenantId(tenantId.value());
-        requireAffected(agentDefMapper.update(update), "update agent definition");
+        update.setDelFlag(null);
+        QueryWrapper updateQuery = new QueryWrapper();
+        updateQuery.eq(AgentDefDO::getTenantId, tenantId.value());
+        updateQuery.eq(AgentDefDO::getId, agentDefBO.getId());
+        updateQuery.eq(AgentDefDO::getDelFlag, 0);
+        requireAffected(
+                agentDefMapper.updateByQuery(update, updateQuery), "update agent definition");
         return agentDefBO;
     }
 
@@ -190,12 +199,19 @@ public class AgentAdminRepositoryImpl
         QueryWrapper queryWrapper = new QueryWrapper();
         queryWrapper.eq(AgentVersionDO::getTenantId, tenantId.value());
         queryWrapper.eq(AgentVersionDO::getId, versionBO.getId());
+        queryWrapper.eq(AgentVersionDO::getDelFlag, 0);
         if (agentVersionMapper.selectOneByQuery(queryWrapper) == null) {
             throw new IllegalStateException("Agent version does not exist in actor tenant");
         }
         AgentVersionDO update = MapstructUtils.convert(versionBO, AgentVersionDO.class);
         update.setTenantId(tenantId.value());
-        requireAffected(agentVersionMapper.update(update), "update agent version");
+        update.setDelFlag(null);
+        QueryWrapper updateQuery = new QueryWrapper();
+        updateQuery.eq(AgentVersionDO::getTenantId, tenantId.value());
+        updateQuery.eq(AgentVersionDO::getId, versionBO.getId());
+        updateQuery.eq(AgentVersionDO::getDelFlag, 0);
+        requireAffected(
+                agentVersionMapper.updateByQuery(update, updateQuery), "update agent version");
         return versionBO;
     }
 

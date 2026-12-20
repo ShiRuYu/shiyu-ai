@@ -27,7 +27,7 @@ import java.time.ZoneId;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * 验证 模型 Router 相关功能、边界条件、异常路径和协作行为。
+ * 验证 ModelRouter：目录由注册表派生含新平台、裸模型名唯一才解析、能力匹配、未知模型与空路由被拒、不健康首选 fallback、并发失败计数、租户健康隔离与冷却探针、路由超时 fallback、策略范围与上限归一化。
  */
 class ModelRouterTest {
     @Test

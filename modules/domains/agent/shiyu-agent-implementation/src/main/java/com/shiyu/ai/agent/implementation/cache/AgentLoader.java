@@ -25,26 +25,24 @@ import java.util.*;
 import com.shiyu.ai.agent.contract.node.NodeFields.FieldKey;
 
 /**
- * 实现 智能体 Loader 相关的业务处理、协作逻辑或基础设施能力。
+ * 从数据库读取 Agent 定义与当前已发布版本，把版本中的 {@code graph_config} JSON 构建为可执行
+ * {@code Graph} 并组装 {@code AgentDefinition} 供缓存使用；构建时还会把各节点的必填入参定义
+ * 汇总去重后回写到版本与定义的 {@code ext_info.requiredInputs}。
  */
 @Slf4j
 @Component
 public class AgentLoader {
 
-    /**
-     * nodeFactory 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 按节点配置创建节点实例的工厂。 */
     private final NodeFactory nodeFactory;
-    /**
-     * agentAdminRepository 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 读取 Agent 定义、版本并回写 {@code ext_info} 的仓储。 */
     private final AgentAdminRepository agentAdminRepository;
 
     /**
-     * 执行 智能体 Loader 相关业务操作，并维护必要的状态和协作关系。
+     * 创建加载器。
      *
-     * @param nodeFactory 用于完成本次业务处理的 nodeFactory 参数。
-     * @param agentAdminRepository 用于完成本次业务处理的 agentAdminRepository 参数。
+     * @param nodeFactory 按节点类型创建节点实例的工厂
+     * @param agentAdminRepository 读取 Agent 定义与版本的仓储
      */
     public AgentLoader(NodeFactory nodeFactory, AgentAdminRepository agentAdminRepository) {
         this.nodeFactory = nodeFactory;
@@ -52,11 +50,14 @@ public class AgentLoader {
     }
 
     /**
-     * 执行 智能体 Loader 相关业务数据，并返回处理结果。
+     * 按租户与 Agent 标识查库加载定义：定义不存在或已停用（{@code status != 1}）、无当前版本、
+     * 当前版本不存在或未发布（{@code status != 1}）、版本无 Graph 配置，任一情况返回 {@code null}；
+     * 解析或构建抛异常时记录日志并返回 {@code null}。必填入参汇总回写 {@code ext_info} 失败只告警，
+     * 不影响返回。返回的定义只包含当前一个版本。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param agentId 用于定位agent的标识。
-     * @return 返回 智能体 Loader 相关操作生成的结果数据。
+     * @param actor 操作者上下文，提供租户标识
+     * @param agentId Agent 标识
+     * @return 组装完成的 Agent 定义；不可加载时返回 {@code null}
      */
     public AgentDefinition loadFromDb(ActorContext actor, String agentId) {
         log.info(
@@ -208,11 +209,14 @@ public class AgentLoader {
     }
 
     /**
-     * 构建或转换 智能体 Loader 相关业务数据，并返回处理结果。
+     * 把图配置 DTO 构建为可执行图：逐个节点经工厂创建（任一节点创建失败即抛异常中止）、
+     * 加入普通边与条件边（条件边按意图码或评分标志路由），最后 {@code graph.validate()} 校验拓扑。
+     * 图名、起止节点缺省时分别回退为 {@code <agentId>_graph} 与空字符串。
      *
-     * @param agentId 用于定位agent的标识。
-     * @param graphConfig 用于完成本次业务处理的 graphConfig 参数。
-     * @return 返回 智能体 Loader 相关操作生成的结果数据。
+     * @param agentId Agent 标识，仅用于缺省图名
+     * @param graphConfig 图配置，含节点、普通边与条件边定义
+     * @return 构建并校验通过的图
+     * @throws RuntimeException 任一节点创建失败时抛出，cause 为原始异常
      */
     public Graph buildGraph(String agentId, GraphConfigRequest graphConfig) {
         String graphName =

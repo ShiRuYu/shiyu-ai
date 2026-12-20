@@ -8,72 +8,71 @@ import com.shiyu.ai.kernel.context.ActorContext;
 import java.util.List;
 
 /**
- * 提供 考试 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 考试服务：维护考试基本信息（类型、学科、年级、教师、时长、总分、起止时间）。
+ * 新建考试一律落为草稿（状态 0）；只有草稿可编辑、可删除，已发布考试改删会被拒绝。
  */
 public interface ExamService {
 
     /**
-     * 分页查询exam。
+     * 分页列出本租户考试。
      *
-     * @param actor 调用方上下文。
-     * @param pageNum 页码。
-     * @param pageSize 每页条数。
-     *
-     * @return 分页查询结果。
+     * @param actor 调用方上下文，其租户决定数据隔离范围
+     * @param pageNum 页码
+     * @param pageSize 每页条数
+     * @return 当前页考试及总条数
      */
     PageData<ExamResponse> page(ActorContext actor, int pageNum, int pageSize);
 
     /**
-     * 根据标识获取目标记录。
+     * 按标识读取单个考试。
      *
-     * @param actor 调用方上下文。
-     * @param id 目标对象标识。
-     *
-     * @return 处理结果。
+     * @param actor 调用方上下文，其租户决定数据隔离范围
+     * @param id 考试标识
+     * @return 考试详情；不存在或不在本租户时为 null
      */
     ExamResponse getById(ActorContext actor, Long id);
 
     /**
-     * 查询 考试 相关业务数据，并返回处理结果。
+     * 列出某学科编码下的全部考试，不分页。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param subjectCode 用于完成本次业务处理的 subjectCode 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 调用方上下文，其租户决定数据隔离范围
+     * @param subjectCode 学科编码
+     * @return 该学科的考试列表，无匹配时为空列表
      */
     List<ExamResponse> listBySubjectCode(ActorContext actor, String subjectCode);
 
     /**
-     * 查询 考试 相关业务数据，并返回处理结果。
+     * 列出某教师创建的全部考试，不分页。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param teacherId 用于定位teacher的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 调用方上下文，其租户决定数据隔离范围
+     * @param teacherId 教师标识
+     * @return 该教师的考试列表，无匹配时为空列表
      */
     List<ExamResponse> listByTeacherId(ActorContext actor, Long teacherId);
 
     /**
-     * 创建考试。
+     * 新建考试并落库，状态强制为草稿（0），请求中的状态不生效。
      *
-     * @param actor 调用方上下文。
-     * @param exam 考试请求。
-     *
-     * @return 处理后的考试。
+     * @param actor 调用方上下文，其租户决定数据隔离范围
+     * @param exam 考试字段，含 name、type、subjectCode、grade、teacherId、durationMin、totalScore、startTime、endTime
+     * @return 落库后的考试，含生成的标识
      */
     ExamResponse create(ActorContext actor, ExamRequest exam);
 
     /**
-     * 更新考试。
+     * 覆盖更新考试字段，但仅限草稿：非草稿抛业务异常。
+     * 考试不存在时抛业务异常；状态字段不在可更新范围内。
      *
-     * @param actor 调用方上下文。
-     * @param exam 考试请求。
+     * @param actor 调用方上下文，其租户决定数据隔离范围
+     * @param exam 考试字段，id 指定待更新考试
      */
     void update(ActorContext actor, ExamRequest exam);
 
     /**
-     * 根据标识删除目标记录。
+     * 删除考试，但仅限草稿：考试不存在或非草稿均抛业务异常；删除时级联清理试卷组成，已有学生作答时拒绝删除。
      *
-     * @param actor 调用方上下文。
-     * @param id 目标对象标识。
+     * @param actor 调用方上下文，其租户决定数据隔离范围
+     * @param id 待删除的考试标识
      */
     void deleteById(ActorContext actor, Long id);
 

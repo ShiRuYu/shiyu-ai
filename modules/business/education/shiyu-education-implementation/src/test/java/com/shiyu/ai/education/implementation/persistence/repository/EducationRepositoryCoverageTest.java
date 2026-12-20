@@ -23,7 +23,7 @@ import java.lang.reflect.Type;
 import java.util.List;
 
 /**
- * 验证 教育 Repository Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 验证教育仓储全部租户作用域操作，租户内变更影响零行时拒绝学生/教材/计划/题目用量写入。
  */
 @SuppressWarnings({"rawtypes", "unchecked"})
 class EducationRepositoryCoverageTest {

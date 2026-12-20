@@ -15,7 +15,9 @@ import java.io.Serial;
 import java.math.BigDecimal;
 
 /**
- * 表示 考试 题目 对应的持久化数据对象及其数据库字段。
+ * {@code edu_exam_question} 行：题目编入考试大题的关联。
+ * examId + sectionId 定位大题，questionId 指向题库题目，
+ * orderNo 为大题内题序，score 为该题在本次考试中的分值。
  */
 @Data
 @Table("edu_exam_question")
@@ -24,34 +26,34 @@ import java.math.BigDecimal;
 public class ExamQuestionDO extends TenantEntity {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本标识。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 主键（自增），本题编排记录的标识。
      */
     @Id(keyType = KeyType.Auto)
     private Long id;
 
     /**
-     * 考试标识，表示当前对象中的对应属性。
+     * 所属考试标识，关联 edu_exam。
      */
     private Long examId;
     /**
-     * 小节标识，表示当前对象中的对应属性。
+     * 所属大题标识，关联 edu_exam_section（非课程小节）。
      */
     private Long sectionId;
     /**
-     * 题目标识，表示当前对象中的对应属性。
+     * 所选题目标识，关联 edu_question。
      */
     private Long questionId;
     /**
-     * 序号，表示当前对象中的对应属性。
+     * 本题在所属大题内的题序，升序排列。
      */
     private Integer orderNo;
     /**
-     * 分数，表示当前对象中的对应属性。
+     * 本题在本次考试中的满分分值。
      */
     private BigDecimal score;
 }

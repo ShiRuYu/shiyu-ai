@@ -5,14 +5,15 @@ import com.shiyu.ai.knowledge.implementation.application.port.document.DocumentP
 import org.springframework.stereotype.Component;
 
 /**
- * 解析或编解码 Text 文档 相关的外部内容和领域数据。
+ * 纯文本解析器（格式标识 {@code txt}）：正文原样保留，标题取首个非空行（截断至 100 字），
+ * 不产出元数据。
  */
 @Component
 public class TextDocumentParser implements DocumentParser {
     /**
-     * 查询 Text 文档 相关业务数据，并返回处理结果。
+     * 返回本解析器注册的格式标识。
      *
-     * @return 返回 Text 文档 相关操作生成的结果数据。
+     * @return 固定为 {@code "txt"}
      */
     @Override
     public String getSupportedFormat() {
@@ -20,10 +21,11 @@ public class TextDocumentParser implements DocumentParser {
     }
 
     /**
-     * 执行 Text 文档 相关业务数据，并返回处理结果。
+     * 原样保留纯文本为正文，标题取首个非空行并截断至 100 字，元数据为空串；
+     * {@code content} 为 {@code null} 时标题与正文均为空串。
      *
-     * @param content 用于完成本次业务处理的 content 参数。
-     * @return 返回 Text 文档 相关操作生成的结果数据。
+     * @param content 纯文本内容，可为 {@code null}
+     * @return 标题、正文与空元数据组成的解析结果
      */
     @Override
     public ParseResult parse(String content) {

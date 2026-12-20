@@ -9,56 +9,57 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 负责 Evaluation 的持久化查询、保存和删除，并维护数据访问边界。
+ * 评测数据集、用例与运行记录的存储端口。实现须按租户隔离，数据集与运行记录还须按属主用户隔离，
+ * 跨租户或跨用户的记录视为不存在。
  */
 public interface EvaluationRepository {
     /**
-     * 创建或保存 Evaluation 相关业务操作，并维护必要的状态和协作关系。
+     * 新增一个评测数据集（标识由调用方生成），不做更新；标识重复时实现应拒绝。
      *
-     * @param dataset 用于完成本次业务处理的 dataset 参数。
+     * @param dataset 待保存的数据集，含租户与属主用户
      */
     void insertDataset(EvalDataset dataset);
 
     /**
-     * 查询 Evaluation 相关业务数据，并返回处理结果。
+     * 按标识、租户与属主用户查询数据集，三者须同时匹配。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param id 数据集标识
+     * @param tenantId 数据集所属租户
+     * @param ownerUserId 数据集属主用户标识
+     * @return 匹配的数据集；不存在或归属不符时返回空
      */
     Optional<EvalDataset> findDataset(String id, TenantId tenantId, long ownerUserId);
 
     /**
-     * 创建或保存 Evaluation 相关业务操作，并维护必要的状态和协作关系。
+     * 向数据集追加一条评测用例；数据集存在性与归属由调用方先行校验。
      *
-     * @param evalCase 用于完成本次业务处理的 evalCase 参数。
+     * @param evalCase 待保存的用例，含所属数据集与租户
      */
     void insertCase(EvalCase evalCase);
 
     /**
-     * 查询 Evaluation 相关业务数据，并返回处理结果。
+     * 列出某数据集在该租户下的全部用例，无分页。
      *
-     * @param datasetId 用于定位dataset的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param datasetId 数据集标识
+     * @param tenantId 用例所属租户
+     * @return 该数据集的用例列表；无用例时返回空列表
      */
     List<EvalCase> listCases(String datasetId, TenantId tenantId);
 
     /**
-     * 创建或保存 Evaluation 相关业务操作，并维护必要的状态和协作关系。
+     * 新增一次评测运行记录，逐条打分结果随记录一并保存，不做更新。
      *
-     * @param run 用于完成本次业务处理的 run 参数。
+     * @param run 待保存的运行记录，含通过率与逐条结果
      */
     void insertRun(EvalRun run);
 
     /**
-     * 查询 Evaluation 相关业务数据，并返回处理结果。
+     * 按标识、租户与属主用户查询运行记录，三者须同时匹配。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param ownerUserId 当前操作涉及的用户标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param id 运行记录标识
+     * @param tenantId 运行记录所属租户
+     * @param ownerUserId 运行记录属主用户标识
+     * @return 匹配的运行记录；不存在或归属不符时返回空
      */
     Optional<EvalRun> findRun(String id, TenantId tenantId, long ownerUserId);
 }

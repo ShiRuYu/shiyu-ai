@@ -12,7 +12,9 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
 /**
- * 创建或提供 Existing 嵌入 相关的业务组件和运行时能力。
+ * 嵌入提供者适配：把知识域的 {@code EmbeddingProvider} 端口委托给模型域已有的
+ * {@code EmbeddingService}，不做缓存、批处理或降级，异常原样上抛；以 {@code @Primary}
+ * 作为默认实现。
  */
 @Primary
 @Component
@@ -20,14 +22,14 @@ import org.springframework.stereotype.Component;
 public class ExistingEmbeddingProvider implements EmbeddingProvider {
 
     /**
-     * 嵌入向量服务，表示当前对象中的对应属性。
+     * 模型域嵌入服务：实际计算文本向量，本类只做端口转发。
      */
     private final EmbeddingService embeddingService;
 
     /**
-     * 执行 Existing 嵌入 相关业务数据，并返回处理结果。
+     * 返回本提供者的配置档标识。
      *
-     * @return 返回 Existing 嵌入 相关操作生成的结果数据。
+     * @return 固定为 {@code "default"}
      */
     @Override
     public String profile() {
@@ -35,11 +37,11 @@ public class ExistingEmbeddingProvider implements EmbeddingProvider {
     }
 
     /**
-     * 执行 Existing 嵌入 相关业务数据，并返回处理结果。
+     * 委托模型域嵌入服务按租户计算文本向量。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param text 用于完成本次业务处理的 text 参数。
-     * @return 返回 Existing 嵌入 相关操作生成的结果数据。
+     * @param tenantId 文本所属租户标识
+     * @param text 待嵌入文本
+     * @return 嵌入向量，维度由模型域服务决定
      */
     @Override
     public float[] embed(TenantId tenantId, String text) {
@@ -47,11 +49,11 @@ public class ExistingEmbeddingProvider implements EmbeddingProvider {
     }
 
     /**
-     * 执行 Existing 嵌入 相关业务数据，并返回处理结果。
+     * 委托模型域嵌入服务按操作者上下文计算文本向量。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param text 用于完成本次业务处理的 text 参数。
-     * @return 返回 Existing 嵌入 相关操作生成的结果数据。
+     * @param actor 操作者上下文，提供租户与用户身份
+     * @param text 待嵌入文本
+     * @return 嵌入向量，维度由模型域服务决定
      */
     @Override
     public float[] embed(ActorContext actor, String text) {

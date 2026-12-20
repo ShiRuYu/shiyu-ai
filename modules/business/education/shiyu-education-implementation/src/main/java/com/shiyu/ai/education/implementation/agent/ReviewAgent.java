@@ -1,6 +1,5 @@
 package com.shiyu.ai.education.implementation.agent;
 
-import com.shiyu.ai.education.implementation.application.ReviewService;
 import com.shiyu.ai.education.implementation.domain.ReviewScheduler;
 import com.shiyu.ai.education.implementation.domain.enums.ReviewTaskStatus;
 import com.shiyu.ai.education.implementation.domain.model.ReviewTaskBO;
@@ -18,24 +17,17 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 /**
- * 编排 复习 相关的智能体任务和模型协作。
+ * 复习任务编排：学习完成后按艾宾浩斯遗忘曲线排多轮复习并落库，
+ * 并提供今日任务、过期未完成任务查询与完成回写。不调用 LLM。
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class ReviewAgent {
 
-    /**
-     * reviewScheduler 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 复习排期器，按遗忘曲线算出各轮复习日期。 */
     private final ReviewScheduler reviewScheduler;
-    /**
-     * reviewService 属性，保存当前对象中的业务数据或协作依赖。
-     */
-    private final ReviewService reviewService;
-    /**
-     * reviewTaskRepository 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 复习任务仓储，落库、查询与更新复习任务。 */
     private final ReviewTaskRepository reviewTaskRepository;
 
     /**

@@ -47,11 +47,11 @@ public class AgentVersionServiceImpl implements AgentVersionService {
     // ======================== 版本基础 CRUD ========================
 
     /**
-     * 查询 智能体 Version 相关业务数据，并返回处理结果。
+     * 列出某 Agent 的全部版本并转列表项，不校验 Agent 是否存在，无版本时返回空列表。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param agentId 用于定位agent的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 调用方上下文，取其租户限定版本归属
+     * @param agentId Agent 业务标识
+     * @return 版本列表项（含状态描述）
      */
     @Override
     public List<AgentVersionVO> getVersions(ActorContext actor, String agentId) {
@@ -63,12 +63,13 @@ public class AgentVersionServiceImpl implements AgentVersionService {
     }
 
     /**
-     * 查询 智能体 Version 相关业务数据，并返回处理结果。
+     * 按主键读版本并核对所属 Agent，不存在或不属于该 Agent 时返回 null；
+     * 图配置解析为结构化视图，解析失败时图视图为空但详情照常返回。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param agentId 用于定位agent的标识。
-     * @param versionId 用于定位version的标识。
-     * @return 返回 智能体 Version 相关操作生成的结果数据。
+     * @param actor 调用方上下文，取其租户限定版本归属
+     * @param agentId Agent 业务标识
+     * @param versionId 版本主键
+     * @return 版本详情或 null
      */
     @Override
     public AgentVersionDetailVO getVersionDetail(
@@ -79,9 +80,14 @@ public class AgentVersionServiceImpl implements AgentVersionService {
     }
 
     /**
-     * 执行 智能体 Version 相关业务操作，并维护必要的状态和协作关系。
+     * 新建草稿版本：Agent 不存在或同 Agent 下版本号重复时抛错；带 copyFromVersionId 时
+     * 复制源版本的图与画布配置，源版本不存在或属于其他 Agent 时抛错。
+     * 事务内落库后失效本租户该 Agent 的运行时缓存。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 调用方上下文，取其租户限定版本归属
+     * @param agentId Agent 业务标识
+     * @param request 新版本号、描述与可选复制源版本主键
+     * @return 新建的草稿版本列表项
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -119,13 +125,14 @@ public class AgentVersionServiceImpl implements AgentVersionService {
     }
 
     /**
-     * 更新或设置 智能体 Version 相关业务数据，并返回处理结果。
+     * 仅在 request.description 非空时覆盖版本描述并刷新更新时间，不动状态与图配置，
+     * 也不失效运行时缓存；版本不存在或不属于该 Agent 时抛错。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param agentId 用于定位agent的标识。
-     * @param versionId 用于定位version的标识。
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @return 返回 智能体 Version 相关操作生成的结果数据。
+     * @param actor 调用方上下文，取其租户限定版本归属
+     * @param agentId Agent 业务标识
+     * @param versionId 版本主键
+     * @param request 仅 description 生效
+     * @return 修改后的版本列表项
      */
     @Override
     public AgentVersionVO updateVersion(
@@ -140,11 +147,12 @@ public class AgentVersionServiceImpl implements AgentVersionService {
     }
 
     /**
-     * 删除或移除 智能体 Version 相关业务操作，并维护必要的状态和协作关系。
+     * 删除草稿版本并失效运行时缓存；版本不存在或不属于该 Agent 时静默返回，
+     * 已发布或已归档版本抛错。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param agentId 用于定位agent的标识。
-     * @param versionId 用于定位version的标识。
+     * @param actor 调用方上下文，取其租户限定版本归属
+     * @param agentId Agent 业务标识
+     * @param versionId 版本主键
      */
     @Override
     public void deleteVersion(ActorContext actor, String agentId, Long versionId) {
@@ -160,9 +168,12 @@ public class AgentVersionServiceImpl implements AgentVersionService {
     // ======================== 版本生命周期 ========================
 
     /**
-     * 执行 智能体 Version 相关业务操作，并维护必要的状态和协作关系。
+     * 发布草稿版本：非草稿、图配置为空、不是合法 JSON 或图结构校验不通过时抛错；
+     * 通过后状态置为已发布，事务内落库并失效运行时缓存。不改变 Agent 当前版本。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 调用方上下文，取其租户限定版本归属
+     * @param agentId Agent 业务标识
+     * @param versionId 版本主键
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -189,11 +200,12 @@ public class AgentVersionServiceImpl implements AgentVersionService {
     }
 
     /**
-     * 执行 智能体 Version 相关业务操作，并维护必要的状态和协作关系。
+     * 归档版本：已归档时抛错；正是 Agent 当前激活版本时抛错，须先切换当前版本。
+     * 状态置为已归档后失效运行时缓存。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param agentId 用于定位agent的标识。
-     * @param versionId 用于定位version的标识。
+     * @param actor 调用方上下文，取其租户限定版本归属
+     * @param agentId Agent 业务标识
+     * @param versionId 版本主键
      */
     @Override
     public void archiveVersion(ActorContext actor, String agentId, Long versionId) {
@@ -210,9 +222,12 @@ public class AgentVersionServiceImpl implements AgentVersionService {
     }
 
     /**
-     * 执行 智能体 Version 相关业务操作，并维护必要的状态和协作关系。
+     * 激活已发布版本：状态非已发布或图配置结构无效时抛错；把 Agent 定义的 currentVersion
+     * 改为该版本号，事务内落库并失效运行时缓存，后续执行即加载此版本。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 调用方上下文，取其租户限定版本归属
+     * @param agentId Agent 业务标识
+     * @param versionId 版本主键
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -232,12 +247,12 @@ public class AgentVersionServiceImpl implements AgentVersionService {
     }
 
     /**
-     * 执行 智能体 Version 相关业务数据，并返回处理结果。
+     * 复制版本即带复制源的新建草稿，直接委托 createVersion，含版本号查重与缓存失效。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param agentId 用于定位agent的标识。
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @return 返回 智能体 Version 相关操作生成的结果数据。
+     * @param actor 调用方上下文，取其租户限定版本归属
+     * @param agentId Agent 业务标识
+     * @param request 新版本号、描述与复制源版本主键 copyFromVersionId
+     * @return 复制出的草稿版本列表项
      */
     @Override
     public AgentVersionVO copyVersion(ActorContext actor, String agentId, VersionRequest request) {

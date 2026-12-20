@@ -12,27 +12,31 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 管理 Storage Metadata 相关的运行时状态、注册信息或临时数据。
+ * 存储元数据仓储契约：记录对象（文件）的归属、键、后端、大小、校验和与状态，以及分片上传会话与已传分片；内容本体不在此存。所有查询按 tenantId 隔离。
  */
 public interface StorageMetadataStore {
 
     /**
-     * 创建或保存 Storage Metadata 相关业务数据，并返回处理结果。
+     * 新建对象元数据行（初始 status 由 command 决定，通常为上传中），内容写入后用 markObjectAvailable 回填。
      *
-     * @param command 本次流程携带的事件或业务数据。
-     * @return 返回 Storage Metadata 相关操作生成的结果数据。
+     * @param command 租户/空间/命名空间、原始名、预生成 objectKey、provider、类型、大小、校验和与初始状态
+     *
+     * @return 新对象 id
      */
     long createObject(CreateObject command);
 
     /**
-     * 执行 Storage Metadata 相关业务操作，并维护必要的状态和协作关系。
+     * 内容写入成功后把对象置为可用，并回填实际落盘的键、后端、大小、类型与校验和。
      *
-     * @param objectId 用于定位object的标识。
-     * @param objectKey 用于完成本次业务处理的 objectKey 参数。
-     * @param provider 用于完成本次业务处理的 provider 参数。
-     * @param size 每页返回的数据数量。
-     * @param contentType 用于完成本次业务处理的 contentType 参数。
-     * @param checksum 用于完成本次业务处理的 checksum 参数。
+     * @param objectId createObject 返回的对象 id
+     *
+     * @param objectKey 实际存储键
+     * @param provider 实际存储后端标识
+     *
+     * @param size 实际字节数
+     * @param contentType 实际 MIME 类型
+     *
+     * @param checksum 内容校验和
      */
     void markObjectAvailable(
             long objectId,
@@ -43,122 +47,135 @@ public interface StorageMetadataStore {
             String checksum);
 
     /**
-     * 执行 Storage Metadata 相关业务操作，并维护必要的状态和协作关系。
+     * 内容写入失败后把对象置为失败并记录原因，供排查与清理。
      *
-     * @param objectId 用于定位object的标识。
-     * @param message 本次流程携带的事件或业务数据。
+     * @param objectId 对象 id
+     *
+     * @param message 失败原因
      */
     void markObjectFailed(long objectId, String message);
 
     /**
-     * 执行 Storage Metadata 相关业务操作，并维护必要的状态和协作关系。
+     * 把该租户下 objectKey 对应对象标记为已删除（软删，不删内容本体由调用方处理）。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param objectKey 用于完成本次业务处理的 objectKey 参数。
+     * @param tenantId 租户 id，限定只能删本租户对象
+     *
+     * @param objectKey 对象键
      */
     void markObjectDeleted(long tenantId, String objectKey);
 
     /**
-     * 更新object提供者。
+     * 迁移后更新对象的 provider 指向新后端；默认空实现供不落库的仓储忽略。
      *
-     * @param tenantId 租户标识。
-     * @param objectKey objectKey 参数。
-     * @param provider provider 参数。
+     * @param tenantId 租户 id
+     *
+     * @param objectKey 对象键
+     * @param provider 新后端标识
      */
     default void updateObjectProvider(long tenantId, String objectKey, String provider) {}
 
     /**
-     * 查询 Storage Metadata 相关业务数据，并返回处理结果。
+     * 按租户+对象键查对象元数据。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param objectKey 用于完成本次业务处理的 objectKey 参数。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param tenantId 租户 id
+     *
+     * @param objectKey 对象键
+     * @return 对象记录；不存在或不属于该租户时为空
      */
     Optional<StorageObjectRecord> findObjectByKey(long tenantId, String objectKey);
 
     /**
-     * 查询 Storage Metadata 相关业务数据，并返回处理结果。
+     * 分页列举某租户某命名空间下的对象元数据。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param namespace 用于完成本次业务处理的 namespace 参数。
-     * @param offset 用于完成本次业务处理的 offset 参数。
-     * @param limit 每页返回的数据数量。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 租户 id
+     *
+     * @param namespace 命名空间
+     * @param offset 起始偏移
+     *
+     * @param limit 最多返回条数
+     * @return 对象记录列表，无匹配时为空列表
      */
     List<StorageObjectRecord> listObjects(long tenantId, String namespace, int offset, int limit);
 
     /**
-     * 创建或保存 Storage Metadata 相关业务数据，并返回处理结果。
+     * 新建分片上传会话，记录期望大小/校验和、总分片数、临时路径与过期时间。
      *
-     * @param command 本次流程携带的事件或业务数据。
-     * @return 返回 Storage Metadata 相关操作生成的结果数据。
+     * @param command 会话 id、租户/空间/命名空间、文件名、类型、期望大小与校验和、总分片数、临时路径、过期时间
+     *
+     * @return 会话行 id
      */
     long createUploadSession(CreateUploadSession command);
 
     /**
-     * 查询 Storage Metadata 相关业务数据，并返回处理结果。
+     * 按租户+会话 id 查分片上传会话（断点续传时恢复进度）。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param sessionId 用于定位session的标识。
-     * @return 返回可能存在的业务对象；不存在时返回空值容器。
+     * @param tenantId 租户 id
+     *
+     * @param sessionId 会话 id
+     * @return 会话记录；不存在或不属于该租户时为空
      */
     Optional<UploadSessionRecord> findUploadSession(long tenantId, String sessionId);
 
     /**
-     * 查询 Storage Metadata 相关业务数据，并返回处理结果。
+     * 查已过期未完成的上传会话供清理临时文件；默认返回空（不落库实现无会话可清）。
      *
-     * @param now 用于完成本次业务处理的 now 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param now 当前时间，expiresAt 早于它视为过期
+     *
+     * @return 过期会话列表
      */
     default List<UploadSessionRecord> findExpiredUploadSessions(Instant now) {
         return List.of();
     }
 
     /**
-     * 执行 Storage Metadata 相关业务操作，并维护必要的状态和协作关系。
+     * 记录某分片已上传（重复上报同一分片应覆盖而非报错），供续传跳过与合并校验。
      *
-     * @param sessionId 用于定位session的标识。
-     * @param chunkIndex 用于完成本次业务处理的 chunkIndex 参数。
-     * @param size 每页返回的数据数量。
-     * @param checksum 用于完成本次业务处理的 checksum 参数。
+     * @param sessionId 会话 id
+     *
+     * @param chunkIndex 分片序号（从 0 起）
+     * @param size 分片字节数
+     *
+     * @param checksum 分片校验和
      */
     void markChunkUploaded(String sessionId, int chunkIndex, long size, String checksum);
 
     /**
-     * 执行 Storage Metadata 相关业务数据，并返回处理结果。
+     * 列出会话已上传的分片序号。
      *
-     * @param sessionId 用于定位session的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param sessionId 会话 id
+     *
+     * @return 已传分片序号列表
      */
     List<Integer> uploadedChunks(String sessionId);
 
     /**
-     * 更新或设置 Storage Metadata 相关业务操作，并维护必要的状态和协作关系。
+     * 更新上传会话状态（如完成/失败/取消）并记录错误信息。
      *
-     * @param sessionId 用于定位session的标识。
-     * @param status 用于完成本次业务处理的 status 参数。
-     * @param errorMessage 用于完成本次业务处理的 errorMessage 参数。
+     * @param sessionId 会话 id
+     *
+     * @param status 新状态
+     * @param errorMessage 失败原因，成功时可为 null
      */
     void updateUploadSessionStatus(String sessionId, String status, String errorMessage);
 
     /**
-     * 删除或移除 Storage Metadata 相关业务操作，并维护必要的状态和协作关系。
+     * 删除上传会话及其分片记录（合并完成或取消/过期清理后调用）。
      *
-     * @param sessionId 用于定位session的标识。
+     * @param sessionId 会话 id
      */
     void deleteUploadSession(String sessionId);
 
     /**
-     * 执行 Storage Metadata 相关业务数据，并返回处理结果。
+     * 是否为落库实现；Noop 实现返回 false，调用方据此决定能否依赖元数据做续传/清理。
      *
-     * @return 返回本次条件判断是否成立。
+     * @return 落库返回 true
      */
     default boolean persistent() {
         return true;
     }
 
     /**
-     * 封装 Create Object 相关的不可变数据及其字段约束。
+     * 新建对象命令：spaceId 可为 null（未归入空间）；objectKey/provider/status 为写入前的预定值，落盘后可被回填修正。
      */
     record CreateObject(
             long tenantId,
@@ -173,7 +190,7 @@ public interface StorageMetadataStore {
             String status) {}
 
     /**
-     * 封装 Create Upload Session 相关的不可变数据及其字段约束。
+     * 新建上传会话命令：expectedSize/expectedChecksum 用于合并后整文件校验，tempPath 为分片临时落盘位置，expiresAt 后会话可被清理。
      */
     record CreateUploadSession(
             String sessionId,
@@ -189,7 +206,7 @@ public interface StorageMetadataStore {
             Instant expiresAt) {}
 
     /**
-     * 封装 Storage Object 相关的不可变数据及其字段约束。
+     * 对象元数据行：status 表示上传中/可用/失败/已删除等生命周期状态，createTime/updateTime 为行创建与最近变更时间。
      */
     record StorageObjectRecord(
             long id,
@@ -207,7 +224,7 @@ public interface StorageMetadataStore {
             Instant updateTime) {}
 
     /**
-     * 封装 Upload Session 相关的不可变数据及其字段约束。
+     * 上传会话行：status 表示进行中/完成/失败等状态，其余字段与新建命令对应。
      */
     record UploadSessionRecord(
             String sessionId,

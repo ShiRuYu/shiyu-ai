@@ -7,7 +7,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 管理 向量 相关的运行时状态、注册信息或临时数据。
+ * 向量存储的统一接口：按 id 写入/删除向量记录，按余弦相似度检索并在结果元数据中回填 {@code _score}。
+ *
+ * <p>实现有内存（inmemory）、本地 HNSW 图索引（jvector）与 PostgreSQL pgvector 三种。
+ * 默认方法只做逐条转发；{@link #rebuild()} 默认无操作、{@link #size()} 默认返回 0，
+ * 需要清空或计数的实现须自行覆写。关闭时默认先 {@link #flush()} 落盘。
  */
 public interface VectorStore extends AutoCloseable {
 
@@ -54,12 +58,12 @@ public interface VectorStore extends AutoCloseable {
     }
 
     /**
-     * 刷新向量索引。
+     * 把内存中的索引/数据刷到持久化介质；无持久化的实现可保持默认空实现。
      */
     default void flush() {}
 
     /**
-     * 关闭vectorstore。
+     * 关闭存储，默认先 {@link #flush()}；持有连接或缓存的实现应覆写并释放。
      */
     @Override
     default void close() {

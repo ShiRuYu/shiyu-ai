@@ -9,23 +9,24 @@ import io.github.linpeilie.annotations.AutoMapper;
 import lombok.Data;
 
 /**
- * 表示 租户 认证 Code 对应的持久化数据对象及其数据库字段。
+ * 租户-权限码关系表 {@code auth_tenant_auth_code} 的持久化对象，与 {@link TenantAuthCodeBO} 双向映射：
+ * {@code tenantId}/{@code authCodeId} 分别指向租户与全局权限码，{@code status} 控制该权限码对该租户是否启用。
  */
 @Data
 @Table("auth_tenant_auth_code")
 @AutoMapper(target = TenantAuthCodeBO.class, reverseConvertGenerate = true)
 public class TenantAuthCodeDO {
     /**
-     * 租户标识，表示当前对象中的对应属性。
+     * 所属租户标识。
      */
     @Column(tenantId = true)
     private Long tenantId;
     /**
-     * authCodeId 属性，保存当前对象中的业务数据或协作依赖。
+     * 权限码标识，指向被授予的 auth code。
      */
     private Long authCodeId;
     /**
-     * 状态，表示当前对象中的对应属性。
+     * 状态：1 启用/生效，0 停用/失效。
      */
     private Integer status;
 }

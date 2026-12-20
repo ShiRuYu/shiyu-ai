@@ -14,7 +14,10 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 负责 Achievement 的持久化查询、保存和删除，并维护数据访问边界。
+ * 学生成就的仓储实现，读写 edu_achievement 并在 AchievementBO/AchievementDO 间转换。
+ * 仅提供按学生查询（限定 tenant_id、按 earned_at 倒序，最新获得在前）与插入，
+ * 插入后把自增 id 回填到 AchievementBO。
+ * 写入统一经 EducationWriteGuard 校验影响行数，零行即抛 IllegalStateException。
  */
 @Component
 public class AchievementRepositoryImpl
@@ -22,7 +25,7 @@ public class AchievementRepositoryImpl
                 .AchievementRepository {
 
     /**
-     * achievementMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * edu_achievement 表的数据访问 Mapper。
      */
     @Resource private AchievementMapper achievementMapper;
 

@@ -14,13 +14,12 @@ import java.util.Arrays;
 import java.util.UUID;
 
 /**
- * 提供 文件 相关的通用辅助操作，供业务和基础设施复用。
+ * 文件上传/下载的 Web 侧辅助：附件下载响应头、文件名百分号编码、上传扩展名校验，
+ * 以及生成随机文件名的安全落盘路径；通用文件操作继承自 Hutool {@link FileUtil}。
  */
 public class FileUtils extends FileUtil {
 
-    /**
-     * FILE_EXTENTION_SPLIT 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 文件名与扩展名之间的分隔符。 */
     private static final String FILE_EXTENTION_SPLIT = ".";
 
     /**
@@ -53,11 +52,12 @@ public class FileUtils extends FileUtil {
     }
 
     /**
-     * 校验或判断 文件 相关业务数据，并返回处理结果。
+     * 按扩展名校验上传文件：取原始文件名最后一个 {@code .} 之后的后缀转小写后，
+     * 与允许列表逐一比对（列表元素须为小写、不带点）。只看文件名，不校验文件内容。
      *
-     * @param file 用于完成本次业务处理的 file 参数。
-     * @param ALLOWED_EXTENSIONS 用于完成本次业务处理的 ALLOWED_EXTENSIONS 参数。
-     * @return 返回本次条件判断是否成立。
+     * @param file 上传文件；为 {@code null} 或空文件直接判定不通过
+     * @param ALLOWED_EXTENSIONS 允许的扩展名（小写、不带点），如 {@code {"png", "jpg"}}
+     * @return 后缀在允许列表中时为 {@code true}；文件名为空或无后缀时为 {@code false}
      */
     public static boolean isValidFileExtention(MultipartFile file, String[] ALLOWED_EXTENSIONS) {
         if (file == null || file.isEmpty()) {

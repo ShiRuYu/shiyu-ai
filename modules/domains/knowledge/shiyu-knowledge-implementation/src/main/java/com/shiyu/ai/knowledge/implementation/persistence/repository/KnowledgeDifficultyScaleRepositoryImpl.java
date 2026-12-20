@@ -20,7 +20,7 @@ import org.springframework.stereotype.Repository;
 import java.util.List;
 
 /**
- * 负责 知识 Difficulty Scale 的持久化查询、保存和删除，并维护数据访问边界。
+ * 难度量表仓储实现：按租户查询启用（status=1）且未删除的量表及其等级，等级按 level 升序。
  */
 @Repository
 @RequiredArgsConstructor
@@ -29,11 +29,11 @@ public class KnowledgeDifficultyScaleRepositoryImpl
                 .KnowledgeDifficultyScaleRepository {
 
     /**
-     * scaleMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * 难度量表映射器。
      */
     private final KnowledgeDifficultyScaleMapper scaleMapper;
     /**
-     * 级别映射器，表示当前对象中的对应属性。
+     * 难度量表等级映射器。
      */
     private final KnowledgeDifficultyScaleLevelMapper levelMapper;
 

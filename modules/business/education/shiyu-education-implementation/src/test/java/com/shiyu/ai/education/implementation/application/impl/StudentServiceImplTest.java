@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.shiyu.ai.common.foundation.api.PageData;
+import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.education.implementation.domain.model.StudentBO;
 import com.shiyu.ai.education.implementation.domain.port.repository.StudentRepository;
@@ -26,7 +27,7 @@ import org.mockito.MockedStatic;
 import org.springframework.dao.DuplicateKeyException;
 
 /**
- * 验证 学生 Service Impl 相关功能、边界条件、异常路径和协作行为。
+ * 验证 StudentServiceImpl 依赖租户用户唯一约束防重复创建，全部查询使用 actor 租户。
  */
 class StudentServiceImplTest {
 
@@ -88,7 +89,7 @@ class StudentServiceImplTest {
     }
 
     @Test
-    void updatesExistingStudentAndLeavesMissingStudentUntouched() {
+    void updatesExistingStudentAndRejectsMissingStudent() {
         StudentBO existing = new StudentBO();
         existing.setId(12L);
         existing.setStatus(1);
@@ -102,14 +103,30 @@ class StudentServiceImplTest {
         assertEquals(0, existing.getStatus());
         verify(repository).update(ACTOR.tenantId(), existing);
 
-        service.update(ACTOR, request);
+        assertThrows(ServiceException.class, () -> service.update(ACTOR, request));
         verify(repository, org.mockito.Mockito.times(1)).update(ACTOR.tenantId(), existing);
     }
 
     @Test
     void deletesByActorTenant() {
+        StudentBO existing = new StudentBO();
+        existing.setId(12L);
+        when(repository.selectById(ACTOR.tenantId(), 12L)).thenReturn(existing);
         service.deleteById(ACTOR, 12L);
         verify(repository).deleteById(ACTOR.tenantId(), 12L);
+    }
+
+    @Test
+    void rejectsDeletingMissingStudentOrStudentWithLearningData() {
+        when(repository.selectById(ACTOR.tenantId(), 12L)).thenReturn(null);
+        assertThrows(ServiceException.class, () -> service.deleteById(ACTOR, 12L));
+
+        StudentBO existing = new StudentBO();
+        existing.setId(13L);
+        when(repository.selectById(ACTOR.tenantId(), 13L)).thenReturn(existing);
+        when(repository.existsReferences(ACTOR.tenantId(), 13L)).thenReturn(true);
+        assertThrows(ServiceException.class, () -> service.deleteById(ACTOR, 13L));
+        verify(repository, never()).deleteById(any(), any());
     }
 
     private static StudentRequest request() {

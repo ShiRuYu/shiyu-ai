@@ -1,29 +1,24 @@
 package com.shiyu.ai.agent.implementation.event.model;
 
 /**
- * 表示 智能体 Execution Failed 相关的领域事件或异常信息。
+ * Agent 执行失败事件：执行失败后由执行事件协调器发布，事件类型 {@code AGENT_EXECUTION_FAILED}；
+ * 错误信息只携带稳定的公开失败代码，不暴露异常原文。当前由 {@code AgentEventListener} 异步记录告警日志。
  */
 public class AgentExecutionFailedEvent extends DomainEvent {
 
-    /**
-     * 执行标识，表示当前对象中的对应属性。
-     */
+    /** 本次执行的标识，与开始事件一致。 */
     private final String executionId;
-    /**
-     * agentId 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 被执行的 Agent 标识。 */
     private final String agentId;
-    /**
-     * 错误消息，表示当前对象中的对应属性。
-     */
+    /** 公开失败代码，非异常原文。 */
     private final String errorMessage;
 
     /**
-     * 执行 智能体 Execution Failed 相关业务操作，并维护必要的状态和协作关系。
+     * 构造执行失败事件。
      *
-     * @param executionId 用于定位execution的标识。
-     * @param agentId 用于定位agent的标识。
-     * @param errorMessage 用于完成本次业务处理的 errorMessage 参数。
+     * @param executionId 本次执行的标识
+     * @param agentId 被执行的 Agent 标识
+     * @param errorMessage 公开失败代码，非异常原文
      */
     public AgentExecutionFailedEvent(String executionId, String agentId, String errorMessage) {
         super("AGENT_EXECUTION_FAILED");
@@ -32,29 +27,17 @@ public class AgentExecutionFailedEvent extends DomainEvent {
         this.errorMessage = errorMessage;
     }
 
-    /**
-     * 查询 智能体 Execution Failed 相关业务数据，并返回处理结果。
-     *
-     * @return 返回 智能体 Execution Failed 相关操作生成的结果数据。
-     */
+    /** 返回本次执行的标识。 */
     public String getExecutionId() {
         return executionId;
     }
 
-    /**
-     * 查询 智能体 Execution Failed 相关业务数据，并返回处理结果。
-     *
-     * @return 返回 智能体 Execution Failed 相关操作生成的结果数据。
-     */
+    /** 返回被执行的 Agent 标识。 */
     public String getAgentId() {
         return agentId;
     }
 
-    /**
-     * 查询 智能体 Execution Failed 相关业务数据，并返回处理结果。
-     *
-     * @return 返回 智能体 Execution Failed 相关操作生成的结果数据。
-     */
+    /** 返回公开失败代码。 */
     public String getErrorMessage() {
         return errorMessage;
     }

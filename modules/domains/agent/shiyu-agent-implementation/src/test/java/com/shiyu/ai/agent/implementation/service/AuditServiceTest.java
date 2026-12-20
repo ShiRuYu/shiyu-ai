@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 /**
- * 验证 Audit Service 相关功能、边界条件、异常路径和协作行为。
+ * 验证 AuditService 成功/失败审计事件发布、普通审计失败不外抛、必需审计同步持久化且失败上抛。
  */
 class AuditServiceTest {
     @AfterEach

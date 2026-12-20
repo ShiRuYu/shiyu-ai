@@ -30,7 +30,7 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * 验证 租户 Repository 安全 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖租户父链断裂与环检测、模板只复制存活的非平台权限、菜单克隆与安全初始化，以及级联删除保留共享行。
  */
 @SuppressWarnings({"rawtypes", "unchecked"})
 class TenantRepositorySecurityTest {

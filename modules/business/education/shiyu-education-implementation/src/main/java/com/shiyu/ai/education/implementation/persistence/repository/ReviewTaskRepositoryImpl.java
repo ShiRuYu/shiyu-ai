@@ -15,7 +15,16 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * 负责 复习 Task 的持久化查询、保存和删除，并维护数据访问边界。
+ * 复习任务的仓储实现，读写 edu_review_task 并在 ReviewTaskBO/ReviewTaskDO 间转换。
+ * 查询均限定 tenant_id：今日任务以 review_date=当天 过滤并按 review_round 升序，
+ * 按状态查询按 review_date 升序，按学生+知识点查询按 review_round 升序；
+ * 更新与删除以 tenant_id + id 为条件。
+ * 新增幂等去重：insert 先按 (tenant_id, student_id, knowledge_id, review_date) 四元组判重
+ * （逻辑删除过滤，软删行不参与），命中已有任务时不新增、把已存任务回填到入参
+ * 并返回 0，使生成逻辑（服务层新建与 Agent 排期直调仓储）重复执行不产生重复任务；
+ * 并发下判重与插入非原子，由数据库唯一索引 uk_rt_tenant_student_knowledge_date 兜底
+ * （PostgreSQL 为 del_flag=0 部分索引，H2 以 del_flag 入键近似），并发撞索引时插入抛错。
+ * 除去重命中返回 0 外，写入经 EducationWriteGuard 校验影响行数，零行即抛 IllegalStateException。
  */
 @Component
 public class ReviewTaskRepositoryImpl
@@ -23,7 +32,7 @@ public class ReviewTaskRepositoryImpl
                 .ReviewTaskRepository {
 
     /**
-     * reviewTaskMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * edu_review_task 表的数据访问 Mapper。
      */
     @Resource private ReviewTaskMapper reviewTaskMapper;
 
@@ -70,12 +79,44 @@ public class ReviewTaskRepositoryImpl
     }
 
     public int insert(TenantId tenantId, ReviewTaskBO entity) {
+        ReviewTaskDO existing = selectExistingSameDayTask(tenantId, entity);
+        if (existing != null) {
+            // 幂等命中：不新增行，把已存任务回填到入参，调用方拿到的是真实已存任务。
+            entity.setId(existing.getId());
+            entity.setReviewRound(existing.getReviewRound());
+            entity.setStatus(existing.getStatus());
+            entity.setResultScore(existing.getResultScore());
+            entity.setCompletedAt(existing.getCompletedAt());
+            return 0;
+        }
         ReviewTaskDO dataObj = MapstructUtils.convert(entity, ReviewTaskDO.class);
         dataObj.setTenantId(tenantId.value());
         int rows =
                 EducationWriteGuard.require(reviewTaskMapper.insert(dataObj), "insert review task");
         entity.setId(dataObj.getId());
         return rows;
+    }
+
+    /**
+     * 按去重键 (tenant_id, student_id, knowledge_id, review_date) 查已存任务。
+     * 任一键字段为空时不判重（返回 null），交由原插入路径与表非空约束处理；
+     * 存量若已有重复行，取 id 最小的一条，避免单行查询因多行报错。
+     */
+    private ReviewTaskDO selectExistingSameDayTask(TenantId tenantId, ReviewTaskBO entity) {
+        if (entity.getStudentId() == null
+                || entity.getKnowledgeId() == null
+                || entity.getReviewDate() == null) {
+            return null;
+        }
+        List<ReviewTaskDO> existing =
+                reviewTaskMapper.selectListByQuery(
+                        QueryWrapper.create()
+                                .eq("tenant_id", tenantId.value())
+                                .eq("student_id", entity.getStudentId())
+                                .eq("knowledge_id", entity.getKnowledgeId())
+                                .eq("review_date", entity.getReviewDate())
+                                .orderBy("id"));
+        return existing == null || existing.isEmpty() ? null : existing.getFirst();
     }
 
     public int update(TenantId tenantId, ReviewTaskBO entity) {

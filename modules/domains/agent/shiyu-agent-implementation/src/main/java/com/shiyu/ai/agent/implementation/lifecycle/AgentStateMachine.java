@@ -7,7 +7,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 实现 智能体 State Machine 相关的业务处理、协作逻辑或基础设施能力。
+ * Agent 执行状态的合法迁移表，仅做校验、不持有状态：{@code PENDING} 可到 {@code RUNNING} 或 {@code CANCELLED}；
+ * {@code RUNNING} 可到 {@code COMPLETED}、{@code FAILED}、{@code PAUSED} 或 {@code CANCELLED}；
+ * {@code PAUSED} 可恢复 {@code RUNNING} 或 {@code CANCELLED}；{@code COMPLETED}、{@code FAILED}、{@code CANCELLED} 为终态，不可再迁移。
  */
 public class AgentStateMachine {
 

@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 /**
- * 验证 智能体 Definition Controller Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 验证智能体定义控制器映射 CRUD、注册、版本与节点类型操作，缺失与服务失败不泄露内部错误。
  */
 class AgentDefinitionControllerCoverageTest {
     @Test

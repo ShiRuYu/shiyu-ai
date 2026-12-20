@@ -24,7 +24,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * 验证 生成 Runner Branch 相关功能、边界条件、异常路径和协作行为。
+ * 验证 GenerationRunner 分支路径：取消后忽略 provider 事件、运行时投影失败落失败态、非叶子输入在预留前被拒、CAS 丢失保留胜出准入。
  */
 class GenerationRunnerBranchTest {
     @Test

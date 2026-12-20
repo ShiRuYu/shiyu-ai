@@ -12,29 +12,25 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 
 /**
- * 管理 Shutdown 相关的运行时状态、注册信息或临时数据。
+ * 应用关闭时统一停掉容器内全部 {@link ExecutorService} 线程池的生命周期组件。
  */
 @Slf4j
 @Component
 public class ShutdownManager {
 
-    /**
-     * executorServices 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 容器内全部线程池，应用关闭时逐个停掉。 */
     private final List<ExecutorService> executorServices;
 
     /**
-     * 执行 Shutdown 相关业务操作，并维护必要的状态和协作关系。
+     * 注入容器内全部线程池 Bean，关闭时逐个停掉。
      *
-     * @param executorServices 用于完成本次业务处理的 executorServices 参数。
+     * @param executorServices 待托管关闭的线程池列表
      */
     public ShutdownManager(List<ExecutorService> executorServices) {
         this.executorServices = executorServices;
     }
 
-    /**
-     * 执行 Shutdown 相关业务操作，并维护必要的状态和协作关系。
-     */
+    /** 容器销毁前逐个优雅关闭线程池；单个失败只记日志，不阻断其余关闭。 */
     @PreDestroy
     public void destroy() {
         shutdownAsyncManager();

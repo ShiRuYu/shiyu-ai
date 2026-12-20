@@ -9,7 +9,8 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * 定义 事件 Infrastructure 基础设施或应用能力的配置项及装配规则。
+ * {@code shiyu.infrastructure.event.*} 配置：选择事件 provider，并给出 outbox relay 的
+ * 间隔、批量、租约、退避与死信参数；provider=kafka 时另需主题与 broker 地址。
  */
 @ConfigurationProperties(prefix = "shiyu.infrastructure.event")
 @Getter
@@ -17,31 +18,31 @@ import java.util.Set;
 public class EventInfrastructureProperties {
 
     /**
-     * 提供者，表示当前对象中的对应属性。
+     * 事件投递方式：in-process（默认）/ postgres-outbox / kafka，归一规则见 normalizedProvider。
      */
     private String provider = "in-process";
     /**
-     * topic 属性，保存当前对象中的业务数据或协作依赖。
+     * Kafka 主主题，relay 把信封 JSON 投递到这里；仅 provider=kafka 时使用。
      */
     private String topic = "shiyu.domain-events.v1";
     /**
-     * bootstrapServers 属性，保存当前对象中的业务数据或协作依赖。
+     * Kafka broker 地址列表；仅 provider=kafka 时使用。
      */
     private String bootstrapServers = "127.0.0.1:9092";
     /**
-     * deadLetterTopic 属性，保存当前对象中的业务数据或协作依赖。
+     * 主主题投递耗尽 maxAttempts 后改投的死信主题；仅 provider=kafka 时使用。
      */
     private String deadLetterTopic = "shiyu.domain-events.v1.dlq";
     /**
-     * relayIntervalMs 属性，保存当前对象中的业务数据或协作依赖。
+     * outbox relay 轮询间隔（毫秒），作为定时任务的 fixedDelay。
      */
     private long relayIntervalMs = 5000L;
     /**
-     * relayBatchSize 属性，保存当前对象中的业务数据或协作依赖。
+     * 每轮 relay 最多取出的待投递行数。
      */
     private int relayBatchSize = 100;
     /**
-     * maxAttempts 属性，保存当前对象中的业务数据或协作依赖。
+     * 主投递的最大尝试次数；超过后 Kafka 路改投死信主题，postgres-outbox 路直接进死信终态。
      */
     private int maxAttempts = 5;
     /**
@@ -64,9 +65,10 @@ public class EventInfrastructureProperties {
     private int deadLetterMaxAttempts = 3;
 
     /**
-     * 执行 事件 Infrastructure 相关业务数据，并返回处理结果。
+     * 归一 provider 取值：null 或空白回退 in-process，其余去首尾空白并转小写；
+     * 是否为受支持的取值不在此判断，由 {@link #validate()} 负责。
      *
-     * @return 返回 事件 Infrastructure 相关操作生成的结果数据。
+     * @return 规范化后的 provider 名
      */
     public String normalizedProvider() {
         return provider == null || provider.isBlank()
@@ -75,7 +77,9 @@ public class EventInfrastructureProperties {
     }
 
     /**
-     * {@code validate} 校验当前操作的输入或状态是否满足约束。
+     * 校验配置合法性：provider 须在 in-process/postgres-outbox/kafka 内，relay 间隔、
+     * 批量、租约、退避与死信参数须为正数，provider=kafka 时主题、broker、死信主题
+     * 须非空；任一不满足抛 {@link IllegalArgumentException} 阻止启动。
      */
     public void validate() {
         Set<String> supported = Set.of("in-process", "postgres-outbox", "kafka");

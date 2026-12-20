@@ -23,29 +23,29 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * 处理 租户 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 租户管理端点，前缀 {@code /api/iam/tenants}：租户全量、分页与详情查询，以及租户新增、修改与删除；新建成功后按租户编码定位新租户并初始化其知识库默认空间。
  */
 @RestController
 @RequestMapping("/api/iam/tenants")
 @RequiredArgsConstructor
 public class TenantController {
     /**
-     * 租户服务，表示当前对象中的对应属性。
+     * 租户服务，租户 CRUD 与开通初始化。
      */
     private final TenantService tenantService;
     /**
-     * authService 属性，保存当前对象中的业务数据或协作依赖。
+     * 认证服务门面，委托各认证/身份/会话用例。
      */
     private final AuthService authService;
     /**
-     * knowledgeSpaceService 属性，保存当前对象中的业务数据或协作依赖。
+     * 知识库租户开通端口，新租户创建时初始化默认知识空间。
      */
     private final KnowledgeTenantProvisioning knowledgeSpaceService;
 
     /**
-     * 执行 租户 相关业务操作，并维护必要的状态和协作关系。
+     * GET {@code /tree}：列出全部租户（需 {@code system:tenant:list} 权限）。
      *
-     * @param list 用于完成本次业务处理的 list 参数。
+     * @return 租户列表
      */
     @SaCheckPermission("system:tenant:list")
     @GetMapping("/tree")
@@ -54,9 +54,10 @@ public class TenantController {
     }
 
     /**
-     * 执行 租户 相关业务操作，并维护必要的状态和协作关系。
+     * GET {@code /api/iam/tenants}：分页查询租户（需 {@code system:tenant:list} 权限）。
      *
-     * @param list 用于完成本次业务处理的 list 参数。
+     * @param r 分页参数及名称、编码、状态过滤条件
+     * @return 租户分页数据
      */
     @SaCheckPermission("system:tenant:list")
     @GetMapping
@@ -72,9 +73,10 @@ public class TenantController {
     }
 
     /**
-     * 执行 租户 相关业务操作，并维护必要的状态和协作关系。
+     * GET {@code /{id}}：查询单个租户详情（需 {@code system:tenant:list} 权限）。
      *
-     * @param list 用于完成本次业务处理的 list 参数。
+     * @param id 租户 id
+     * @return 租户详情；租户不存在时返回失败
      */
     @SaCheckPermission("system:tenant:list")
     @GetMapping("/{id}")
@@ -84,9 +86,10 @@ public class TenantController {
     }
 
     /**
-     * 执行 租户 相关业务操作，并维护必要的状态和协作关系。
+     * POST {@code /api/iam/tenants}：新建租户，成功后在新租户作用域内初始化知识库默认空间（需 {@code system:tenant:create} 权限）。
      *
-     * @param create 用于完成本次业务处理的 create 参数。
+     * @param r 租户内容，含父租户、编码、名称、联系人、域名、状态、授权菜单/权限码及初始管理员信息
+     * @return 成功返回空数据；新增未生效时返回失败
      */
     @SaCheckPermission("system:tenant:create")
     @PostMapping
@@ -109,9 +112,11 @@ public class TenantController {
     }
 
     /**
-     * 执行 租户 相关业务操作，并维护必要的状态和协作关系。
+     * PUT {@code /{id}}：修改已有租户（需 {@code system:tenant:update} 权限）。
      *
-     * @param update 用于完成本次业务处理的 update 参数。
+     * @param id 待修改的租户 id
+     * @param r 修改内容，含父租户、编码、名称、联系人、域名、状态与授权信息
+     * @return 成功返回空数据；修改未生效时返回失败
      */
     @SaCheckPermission("system:tenant:update")
     @PutMapping("/{id}")
@@ -122,9 +127,10 @@ public class TenantController {
     }
 
     /**
-     * 执行 租户 相关业务操作，并维护必要的状态和协作关系。
+     * DELETE {@code /{id}}：删除指定租户（需 {@code system:tenant:delete} 权限）。
      *
-     * @param delete 用于完成本次业务处理的 delete 参数。
+     * @param id 待删除的租户 id
+     * @return 成功返回空数据；删除未生效时返回失败
      */
     @SaCheckPermission("system:tenant:delete")
     @DeleteMapping("/{id}")

@@ -4,7 +4,8 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 
 /**
- * 定义 Difficulty Level 可用的枚举值及其业务语义。
+ * 题目难度档位：1 基础、2 中等、3 困难、4 竞赛，与 QuestionBO.difficulty 的落库值一致。
+ * 练习出题按学生掌握度选档，掌握度越高档位越难。
  */
 @Getter
 @AllArgsConstructor
@@ -14,24 +15,18 @@ public enum DifficultyLevel {
     HARD(3, "困难", 0.15),
     COMPETITION(4, "竞赛", 0.05);
 
-    /**
-     * 级别，表示当前对象中的对应属性。
-     */
+    /** 难度编码，落库值 1-4，数值越大越难。 */
     private final int level;
-    /**
-     * 名称，表示当前对象中的对应属性。
-     */
+    /** 中文名称，展示用。 */
     private final String name;
-    /**
-     * 比例，表示当前对象中的对应属性。
-     */
+    /** 该档位在题量中的预设占比，四档合计为 1.0。 */
     private final double ratio;
 
     /**
-     * 执行 Difficulty Level 相关业务数据，并返回处理结果。
+     * 按难度编码反查档位。编码不在 1-4 内时抛 IllegalArgumentException。
      *
-     * @param level 用于完成本次业务处理的 level 参数。
-     * @return 返回 Difficulty Level 相关操作生成的结果数据。
+     * @param level 难度编码，取值 1-4。
+     * @return 编码对应的难度档位。
      */
     public static DifficultyLevel fromLevel(int level) {
         for (DifficultyLevel d : values()) {

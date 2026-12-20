@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * 处理 认证 Code 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 权限码管理与角色授权端点，前缀 {@code /api/iam/auth-codes}：维护权限码，并按租户作用域为角色授予、整体替换或撤销权限码。
  */
 @Tag(name = "Auth Code", description = "Auth Code")
 @RestController
@@ -36,9 +36,11 @@ public class AuthCodeController {
     private final AuthCodeService service;
 
     /**
-     * 执行 认证 Code 相关业务操作，并维护必要的状态和协作关系。
+     * GET {@code /roles/list}：列出某角色在指定租户下已授予的权限码字符串（需 {@code system:role:list} 权限）。
      *
-     * @param codes 用于完成本次业务处理的 codes 参数。
+     * @param roleId 角色 id
+     * @param tenantId 租户 id，限定角色所属作用域
+     * @return 权限码字符串列表
      */
     @Operation(summary = "List role auth codes")
     @SaCheckPermission("system:role:list")
@@ -51,9 +53,9 @@ public class AuthCodeController {
     }
 
     /**
-     * 执行 认证 Code 相关业务操作，并维护必要的状态和协作关系。
+     * GET {@code /options}：列出全部可选权限码，供授权界面勾选（需 {@code system:auth-code:list} 权限）。
      *
-     * @param options 用于完成本次业务处理的 options 参数。
+     * @return 权限码选项列表，含 id、名称、编码、模块、资源、动作与状态
      */
     @Operation(summary = "Auth code options")
     @SaCheckPermission("system:auth-code:list")
@@ -63,9 +65,10 @@ public class AuthCodeController {
     }
 
     /**
-     * 执行 认证 Code 相关业务操作，并维护必要的状态和协作关系。
+     * POST {@code /api/iam/auth-codes}：新建权限码（需 {@code system:auth-code:create} 权限）。
      *
-     * @param Code 用于定位或筛选目标业务对象的业务值。
+     * @param authCode 新建内容，含权限码编码 {@code code} 与名称 {@code name}
+     * @return 新建后的权限码，含 id、编码、名称与状态
      */
     @Operation(summary = "Create Auth Code")
     @SaCheckPermission("system:auth-code:create")
@@ -75,9 +78,11 @@ public class AuthCodeController {
     }
 
     /**
-     * 执行 认证 Code 相关业务操作，并维护必要的状态和协作关系。
+     * PUT {@code /{id}}：修改已有权限码的编码与名称（需 {@code system:auth-code:update} 权限）。
      *
-     * @param Code 用于定位或筛选目标业务对象的业务值。
+     * @param id 待修改的权限码 id
+     * @param authCode 修改内容，含编码 {@code code} 与名称 {@code name}
+     * @return 成功返回空数据；权限码不存在时返回失败
      */
     @Operation(summary = "Update Auth Code")
     @SaCheckPermission("system:auth-code:update")
@@ -89,9 +94,10 @@ public class AuthCodeController {
     }
 
     /**
-     * 执行 认证 Code 相关业务操作，并维护必要的状态和协作关系。
+     * DELETE {@code /{id}}：删除指定权限码（需 {@code system:auth-code:delete} 权限）。
      *
-     * @param Code 用于定位或筛选目标业务对象的业务值。
+     * @param id 待删除的权限码 id
+     * @return 成功返回空数据；权限码不存在时返回失败
      */
     @Operation(summary = "Delete Auth Code")
     @SaCheckPermission("system:auth-code:delete")
@@ -103,9 +109,12 @@ public class AuthCodeController {
     }
 
     /**
-     * 执行 认证 Code 相关业务操作，并维护必要的状态和协作关系。
+     * POST {@code /roles/grant}：按权限码 id 批量为角色授予权限码（需 {@code system:role:assign} 权限）。
      *
-     * @param codes 用于完成本次业务处理的 codes 参数。
+     * @param roleId 被授权的角色 id
+     * @param tenantId 租户 id，限定角色所属作用域
+     * @param authCodeIds 待授予的权限码 id 列表
+     * @return 成功返回空数据；角色、作用域或权限码参数无效时返回失败
      */
     @Operation(summary = "Grant role auth codes")
     @SaCheckPermission("system:role:assign")
@@ -124,9 +133,12 @@ public class AuthCodeController {
     }
 
     /**
-     * 执行 认证 Code 相关业务操作，并维护必要的状态和协作关系。
+     * POST {@code /roles/replace}：按权限码字符串整体替换角色在指定租户下的权限码集合（需 {@code system:role:assign} 权限）。
      *
-     * @param codes 用于完成本次业务处理的 codes 参数。
+     * @param roleId 被授权的角色 id
+     * @param tenantId 租户 id，限定角色所属作用域
+     * @param authCodes 替换后的完整权限码字符串列表
+     * @return 成功返回空数据；角色不属于该租户作用域时返回失败
      */
     @Operation(summary = "Replace role auth codes")
     @SaCheckPermission("system:role:assign")
@@ -145,9 +157,12 @@ public class AuthCodeController {
     }
 
     /**
-     * 执行 认证 Code 相关业务操作，并维护必要的状态和协作关系。
+     * POST {@code /roles/revoke}：撤销角色在指定租户下的单个权限码（需 {@code system:role:assign} 权限）。
      *
-     * @param code 用于定位或筛选目标业务对象的业务值。
+     * @param roleId 角色 id
+     * @param tenantId 租户 id，限定角色所属作用域
+     * @param authCodeId 待撤销的权限码 id
+     * @return 成功返回空数据；角色不属于该租户作用域时返回失败
      */
     @Operation(summary = "Revoke role auth code")
     @SaCheckPermission("system:role:assign")
@@ -164,9 +179,10 @@ public class AuthCodeController {
     }
 
     /**
-     * 执行 认证 Code 相关业务操作，并维护必要的状态和协作关系。
+     * GET {@code /api/iam/auth-codes}：分页查询权限码（需 {@code system:auth-code:list} 权限）。
      *
-     * @param Codes 用于完成本次业务处理的 Codes 参数。
+     * @param request 分页参数及编码 {@code code}、名称 {@code name} 过滤条件
+     * @return 权限码分页数据
      */
     @Operation(summary = "Page Auth Codes")
     @SaCheckPermission("system:auth-code:list")

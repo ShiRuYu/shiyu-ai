@@ -9,50 +9,52 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.util.List;
 
 /**
- * 负责 用户 的持久化查询、保存和删除，并维护数据访问边界。
+ * 用户账号仓储：分页仅列出在当前租户下有有效角色分配的用户；
+ * 按用户名、邮箱或主键的单条查询不带租户条件，供登录与账号校验定位用户。
  */
 public interface UserRepository {
     /**
-     * 查询 用户 相关业务数据，并返回处理结果。
+     * 分页查询在指定租户下有启用且未删除角色分配的用户；以用户主键子查询限定范围，
+     * 避免同一用户多角色时列表重复、总数虚高。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param pageNo 分页页码，从 1 开始。
-     * @param pageSize 每页返回的数据数量。
-     * @param username 用于完成本次业务处理的 username 参数。
-     * @return 返回总数及当前页数据，左值为总数，右值为数据列表。
+     * @param tenantId 当前租户，决定可见用户范围
+     * @param pageNo 页码，从 1 开始；与 pageSize 任一为 null 时不分页
+     * @param pageSize 每页条数；与 pageNo 任一为 null 时不分页
+     * @param username 用户名模糊匹配条件，非空时才生效
+     * @return 左值为符合条件的总数，右值为当前页（未分页时为全部）用户列表
      */
     Pair<Long, List<UserBO>> selectPage(
             TenantId tenantId, Number pageNo, Number pageSize, String username);
 
     /**
-     * 查询 用户 相关业务数据，并返回处理结果。
+     * 按用户名精确查询用户，不校验账号状态与删除标记，也不带租户条件。
      *
-     * @param username 用于完成本次业务处理的 username 参数。
-     * @return 返回 用户 相关操作生成的结果数据。
+     * @param username 登录用户名
+     * @return 用户信息；不存在时返回 null
      */
     UserBO selectByUsername(String username);
 
     /**
-     * 查询 用户 相关业务数据，并返回处理结果。
+     * 按主键查询用户，不带租户与账号状态条件。
      *
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 用户 相关操作生成的结果数据。
+     * @param id 用户主键
+     * @return 用户信息；不存在时返回 null
      */
     UserBO selectById(Long id);
 
     /**
-     * 创建或保存 用户 相关业务数据，并返回处理结果。
+     * 新增用户记录；null 字段不写入，以便数据库默认值生效。
      *
-     * @param userBO 用于完成本次业务处理的 userBO 参数。
-     * @return 返回 用户 相关操作生成的结果数据。
+     * @param userBO 待新增的用户信息
+     * @return 回填生成主键后的同一对象
      */
     UserBO insert(UserBO userBO);
 
     /**
-     * 更新或设置 用户 相关业务数据，并返回处理结果。
+     * 按主键更新用户记录，并刷新更新时间。
      *
-     * @param userBO 用于完成本次业务处理的 userBO 参数。
-     * @return 返回本次条件判断是否成立。
+     * @param userBO 待更新的用户信息，其 id 定位目标记录
+     * @return 更新行数大于 0 时为 true
      */
     boolean update(UserBO userBO);
 
@@ -75,27 +77,29 @@ public interface UserRepository {
     List<RoleBO> selectRolesByUserId(Long userId);
 
     /**
-     * 查询 用户 相关业务数据，并返回处理结果。
+     * 按邮箱精确查询用户，不校验账号状态与删除标记，也不带租户条件。
      *
-     * @param email 用于完成本次业务处理的 email 参数。
-     * @return 返回 用户 相关操作生成的结果数据。
+     * @param email 用户邮箱
+     * @return 用户信息；不存在时返回 null
      */
     UserBO selectByEmail(String email);
 
     /**
-     * 查询 用户 相关业务数据，并返回处理结果。
+     * 按用户名查询启用（status=1）且未删除的用户，供登录校验；不含角色信息，
+     * 角色需另行查询。
      *
-     * @param username 用于完成本次业务处理的 username 参数。
-     * @return 返回 用户 相关操作生成的结果数据。
+     * @param username 登录用户名
+     * @return 活跃用户信息；不存在或已停用、已删除时返回 null
      */
     UserBO selectActiveUserByUsername(String username);
 
     /**
-     * 校验或判断 用户 相关业务数据，并返回处理结果。
+     * 判断用户是否属于当前租户作用域：用户本身启用且未删除，
+     * 且在该租户下有启用且未删除的角色分配。
      *
-     * @param userId 当前操作涉及的用户标识。
-     * @param currentTenantId 当前操作涉及的租户标识。
-     * @return 返回本次条件判断是否成立。
+     * @param userId 待校验的用户主键
+     * @param currentTenantId 当前租户
+     * @return 两项条件同时满足时为 true；参数无效时为 false
      */
     boolean isUserInScope(Long userId, TenantId currentTenantId);
 }

@@ -30,33 +30,34 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 提供 知识 Evaluation 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 检索评测实现：维护空间评测用例，运行时逐条对问题做混合检索，按期望文档集计算 Recall@K、MRR 与引用
+ * 准确率并取均值。
  */
 @Service
 @RequiredArgsConstructor
 public class KnowledgeEvaluationServiceImpl implements KnowledgeEvaluationService {
 
     /**
-     * 仓储，表示当前对象中的对应属性。
+     * 评测用例仓储，分页、插入、查找与删除。
      */
     private final KnowledgeRecordRepository repository;
     /**
-     * spaceService 属性，保存当前对象中的业务数据或协作依赖。
+     * 空间服务，做 VIEWER/EDITOR 权限校验。
      */
     private final KnowledgeSpaceService spaceService;
     /**
-     * 索引服务，表示当前对象中的对应属性。
+     * 索引服务，运行时对问题做混合检索。
      */
     private final KnowledgeIndexService indexService;
 
     /**
-     * 查询 知识 Evaluation 相关业务数据，并返回处理结果。
+     * 校验 spaceId 非空与空间 VIEWER 权限后分页查用例，每页上限钳制为 100。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param pageNum 用于完成本次业务处理的 pageNum 参数。
-     * @param pageSize 每页返回的数据数量。
-     * @param spaceId 用于定位space的标识。
-     * @return 返回 知识 Evaluation 相关操作生成的结果数据。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param pageNum 页码，从 1 开始
+     * @param pageSize 每页条数，超过 100 按 100 取
+     * @param spaceId 知识空间标识，必填
+     * @return 当前页评测用例与总条数
      */
     @Override
     public PageData<CaseView> page(ActorContext actor, int pageNum, int pageSize, Long spaceId) {
@@ -70,9 +71,11 @@ public class KnowledgeEvaluationServiceImpl implements KnowledgeEvaluationServic
     }
 
     /**
-     * 执行 知识 Evaluation 相关业务操作，并维护必要的状态和协作关系。
+     * 事务内新建用例：校验空间 EDITOR 权限，问题去首尾空白后与期望文档串、期望答案一并落库。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param request 用例内容：空间标识、问题、期望命中的文档标识串与期望答案
+     * @return 新建用例的视图（含生成的标识）
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -94,9 +97,10 @@ public class KnowledgeEvaluationServiceImpl implements KnowledgeEvaluationServic
     }
 
     /**
-     * 执行 知识 Evaluation 相关业务操作，并维护必要的状态和协作关系。
+     * 事务内删除用例：先按租户定位用例，再校验其所属空间 EDITOR 权限后删除；用例不存在时抛业务异常。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param id 评测用例标识
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -110,11 +114,12 @@ public class KnowledgeEvaluationServiceImpl implements KnowledgeEvaluationServic
     }
 
     /**
-     * 执行 知识 Evaluation 相关业务数据，并返回处理结果。
+     * 校验空间 VIEWER 权限后取最多 1000 条用例逐条评测：混合检索返回文档去重后与期望集比对，算
+     * Recall@K、倒数排名与引用准确率，汇总为均值；结果不落库。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @return 返回 知识 Evaluation 相关操作生成的结果数据。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param request 运行参数：空间标识与 topK（为空取 5，钳制在 1~100）
+     * @return 空间标识、用例数、实际 topK、三项均值指标与逐条结果
      */
     @Override
     public RunResult run(ActorContext actor, RunRequest request) {

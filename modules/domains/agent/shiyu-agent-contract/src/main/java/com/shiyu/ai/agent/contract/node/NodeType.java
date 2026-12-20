@@ -5,7 +5,10 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * 定义 Node Type 所属领域对外协作所需的稳定契约。
+ * 节点类型标识：内置 13 种类型（默认、意图、RAG、记忆、LLM、工具、条件、
+ * 转换、输出格式化、Agent 调用等）以静态常量给出，未知编码可建为扩展类型。
+ * 相等性只看 {@code code}，因此同编码的内置与扩展实例视为同一类型，
+ * 节点工厂据此按类型分发创建器。
  */
 public final class NodeType {
 
@@ -41,29 +44,19 @@ public final class NodeType {
 
     private static final Map<String, NodeType> BUILT_INS_BY_CODE = indexBuiltIns();
 
-    /**
-     * 编码，表示当前对象中的对应属性。
-     */
+    /** 类型编码，相等的唯一依据。 */
     private final String code;
-    /**
-     * 名称，表示当前对象中的对应属性。
-     */
+    /** 展示名称。 */
     private final String name;
-    /**
-     * 描述，表示当前对象中的对应属性。
-     */
+    /** 类型用途说明。 */
     private final String description;
-    /**
-     * builtIn 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 是否为平台内置类型。 */
     private final boolean builtIn;
 
     /**
-     * 处理节点类型。
+     * 以编码创建扩展节点类型：名称取编码本身，描述固定为「扩展节点类型」。
      *
-     * @param code code 参数。
-     *
-     * @return 处理结果。
+     * @param code 类型编码，不能为空白，否则抛 {@link IllegalArgumentException}
      */
     public NodeType(String code) {
         this(code, code, "扩展节点类型", false);
@@ -81,78 +74,72 @@ public final class NodeType {
     }
 
     /**
-     * 创建自定义节点类型。
+     * 创建扩展（非内置）节点类型。
      *
-     * @param code code 参数。
-     * @param name 名称。
-     * @param description description 参数。
-     *
-     * @return 处理结果。
+     * @param code 类型编码，不能为空白
+     * @param name 展示名称，不能为空白
+     * @param description 类型说明，为 null 时按空串保存
+     * @return builtIn 为 false 的新类型实例
      */
     public static NodeType custom(String code, String name, String description) {
         return new NodeType(code, name, description, false);
     }
 
-    /**
-     * 查询 Node Type 相关业务数据，并返回处理结果。
+    /** 返回类型编码。
      *
-     * @return 返回 Node Type 相关操作生成的结果数据。
+     * @return 编码，图配置与持久化中以此标识节点类型
      */
     public String getCode() {
         return code;
     }
 
-    /**
-     * 查询 Node Type 相关业务数据，并返回处理结果。
+    /** 返回展示名称。
      *
-     * @return 返回 Node Type 相关操作生成的结果数据。
+     * @return 名称，如「LLM 调用节点」；扩展类型默认与编码相同
      */
     public String getName() {
         return name;
     }
 
-    /**
-     * 查询 Node Type 相关业务数据，并返回处理结果。
+    /** 返回类型用途说明。
      *
-     * @return 返回 Node Type 相关操作生成的结果数据。
+     * @return 说明文字，未提供时为空串
      */
     public String getDescription() {
         return description;
     }
 
-    /**
-     * 校验或判断 Node Type 相关业务数据，并返回处理结果。
+    /** 判断是否为平台内置类型。
      *
-     * @return 返回本次条件判断是否成立。
+     * @return 内置类型为 true；经 {@link #custom} 或构造器创建的扩展类型为 false
      */
     public boolean isBuiltIn() {
         return builtIn;
     }
 
     /**
-     * 返回节点类型编码名称。
+     * 兼容枚举式调用的编码访问器。
      *
-     * @return 处理结果。
+     * @return 类型编码（同 {@link #getCode()}，不是展示名称）
      */
     public String name() {
         return code;
     }
 
     /**
-     * 返回全部内置节点类型。
+     * 返回全部内置节点类型（不含扩展类型）。
      *
-     * @return 处理结果。
+     * @return 内置类型数组的副本，修改不影响内部登记表
      */
     public static NodeType[] values() {
         return BUILT_INS.clone();
     }
 
     /**
-     * 根据编码解析节点类型；未知编码将创建自定义节点类型。
+     * 按编码解析节点类型：命中内置编码返回对应常量，未知编码建为扩展类型。
      *
-     * @param code code 参数。
-     *
-     * @return 处理结果。
+     * @param code 类型编码，为 null 或空白时返回 {@link #DEFAULT}
+     * @return 内置常量或新建的扩展类型
      */
     public static NodeType fromCode(String code) {
         if (code == null || code.isBlank()) return DEFAULT;
@@ -161,12 +148,11 @@ public final class NodeType {
     }
 
     /**
-     * 根据编码解析节点类型；未知编码将创建自定义节点类型。
+     * 按编码解析内置节点类型，不创建扩展类型。
      *
-     * @param code code 参数。
-     * @param defaultType defaultType 参数。
-     *
-     * @return 处理结果。
+     * @param code 类型编码，为 null、空白或非内置编码时返回 {@code defaultType}
+     * @param defaultType 未命中时的回退类型，可为 null
+     * @return 命中的内置常量，或 {@code defaultType}
      */
     public static NodeType fromCode(String code, NodeType defaultType) {
         if (code == null || code.isBlank()) return defaultType;
@@ -190,30 +176,28 @@ public final class NodeType {
     }
 
     /**
-     * 执行 Node Type 相关业务数据，并返回处理结果。
+     * 仅按编码判等，名称、描述与是否内置不参与比较。
      *
-     * @param other 用于完成本次业务处理的 other 参数。
-     * @return 返回本次条件判断是否成立。
+     * @param other 待比较对象
+     * @return 对方为 NodeType 且编码相同时为 true
      */
     @Override
     public boolean equals(Object other) {
         return this == other || other instanceof NodeType that && code.equals(that.code);
     }
 
-    /**
-     * 校验或判断 Node Type 相关业务数据，并返回处理结果。
+    /** 计算哈希码，仅由编码决定。
      *
-     * @return 返回 Node Type 相关操作生成的结果数据。
+     * @return 与 {@link #equals(Object)} 判等口径一致的哈希值
      */
     @Override
     public int hashCode() {
         return Objects.hash(code);
     }
 
-    /**
-     * 构建或转换 Node Type 相关业务数据，并返回处理结果。
+    /** 返回类型编码作为字符串表示。
      *
-     * @return 返回 Node Type 相关操作生成的结果数据。
+     * @return 类型编码
      */
     @Override
     public String toString() {

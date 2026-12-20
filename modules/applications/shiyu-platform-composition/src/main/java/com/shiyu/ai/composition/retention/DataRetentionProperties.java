@@ -6,7 +6,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
 /**
- * 定义 Data Retention 基础设施或应用能力的配置项及装配规则。
+ * 数据保留配置（shiyu.retention.data）：定时清理开关与四类数据的保留天数——执行记录 30 天、
+ * 审计 180 天、用量 365 天、已终结任务 30 天，均为默认值。
  */
 @Data
 @Component
@@ -14,23 +15,23 @@ import org.springframework.stereotype.Component;
 public class DataRetentionProperties {
 
     /**
-     * 启用开关，表示当前对象中的对应属性。
+     * 是否启用定时数据清理；关闭后 DataRetentionService 直接跳过。
      */
     private boolean enabled = true;
     /**
-     * 执行天数，表示当前对象中的对应属性。
+     * 执行类记录（节点执行、检查点、时间线、执行）保留天数。
      */
     private int executionDays = 30;
     /**
-     * 审计天数，表示当前对象中的对应属性。
+     * 审计日志（观测与知识库）保留天数。
      */
     private int auditDays = 180;
     /**
-     * 用量天数，表示当前对象中的对应属性。
+     * 治理用量记录保留天数。
      */
     private int usageDays = 365;
     /**
-     * 任务天数，表示当前对象中的对应属性。
+     * 已终结知识摄取任务保留天数；未终结任务不删。
      */
     private int taskDays = 30;
 }

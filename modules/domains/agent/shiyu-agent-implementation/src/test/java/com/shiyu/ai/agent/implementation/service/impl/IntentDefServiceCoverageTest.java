@@ -26,7 +26,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.util.List;
 
 /**
- * 验证 Intent Def Service Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 验证 IntentDefService CRUD 视图映射、变更后刷新意图工厂，且每个公开操作都要求 actor。
  */
 @SuppressWarnings({"rawtypes", "unchecked"})
 class IntentDefServiceCoverageTest {

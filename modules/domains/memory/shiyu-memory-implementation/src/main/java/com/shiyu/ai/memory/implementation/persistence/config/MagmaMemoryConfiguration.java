@@ -14,7 +14,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
- * 定义 Magma 记忆 基础设施或应用能力的配置项及装配规则。
+ * MAGMA 记忆的装配：注册默认访问策略与 MagmaMemoryService，并开启定时任务
+ * （整理 worker 的调度依赖）。仓储与语义索引由组件扫描提供。
  */
 @Configuration
 @EnableScheduling
@@ -30,12 +31,14 @@ public class MagmaMemoryConfiguration {
     }
 
     /**
-     * 执行 Magma 记忆 相关业务数据，并返回处理结果。
+     * 组装记忆服务：访问策略取容器中排序最靠前的 MemoryAccessPolicy Bean，
+     * 自定义策略优先于默认策略；一个都没有时传 null，服务内部 fail-closed
+     * 拒绝一切读取。
      *
-     * @param repository 用于完成本次业务处理的 repository 参数。
-     * @param index 用于完成本次业务处理的 index 参数。
-     * @param accessPolicies 用于完成本次业务处理的 accessPolicies 参数。
-     * @return 返回 Magma 记忆 相关操作生成的结果数据。
+     * @param repository JDBC 仓储，事件、关系边与追踪落库
+     * @param index JVector 语义索引
+     * @param accessPolicies 容器内全部访问策略候选
+     * @return 记忆服务 Bean
      */
     @Bean
     public MagmaMemoryService magmaMemoryService(

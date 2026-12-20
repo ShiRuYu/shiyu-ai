@@ -7,25 +7,25 @@ import com.shiyu.ai.kernel.context.TenantId;
 import java.util.List;
 
 /**
- * 负责 课程 的持久化查询、保存和删除，并维护数据访问边界。
+ * 课程的存取端口：管理端分页与筛选、学生目录分页（仅已发布且未删除）分开提供，另含增删改。
  */
 public interface CourseRepository {
     /**
-     * 查询 课程 相关业务数据，并返回处理结果。
+     * 按主键取未删除的课程；已删除的课程查不到。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 课程 相关操作生成的结果数据。
+     * @param tenantId 课程所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param id 课程主键。
+     * @return 命中的课程；该租户下不存在时返回 null。
      */
     CourseBO selectById(TenantId tenantId, Long id);
 
     /**
-     * 查询 课程 相关业务数据，并返回处理结果。
+     * 管理端分页列出课程，按主键倒序，不按 status 过滤，草稿与下线课程也在内。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param pageNum 用于完成本次业务处理的 pageNum 参数。
-     * @param pageSize 每页返回的数据数量。
-     * @return 返回 课程 相关操作生成的结果数据。
+     * @param tenantId 课程所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param pageNum 页码，从 1 开始。
+     * @param pageSize 每页条数。
+     * @return 当页课程列表与符合条件的总条数。
      */
     PageData<CourseBO> selectPage(TenantId tenantId, int pageNum, int pageSize);
 
@@ -34,57 +34,56 @@ public interface CourseRepository {
             Integer grade, int pageNum, int pageSize);
 
     /**
-     * 查询 课程 相关业务数据，并返回处理结果。
+     * 按学科编码列出课程，不限年级与 status。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param subjectCode 用于完成本次业务处理的 subjectCode 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 课程所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param subjectCode 学科编码。
+     * @return 课程列表；无匹配时返回空列表。
      */
     List<CourseBO> selectBySubjectCode(TenantId tenantId, String subjectCode);
 
     /**
-     * 查询 课程 相关业务数据，并返回处理结果。
+     * 按适用年级列出课程，不限学科与 status。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param grade 用于完成本次业务处理的 grade 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 课程所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param grade 年级。
+     * @return 课程列表；无匹配时返回空列表。
      */
     List<CourseBO> selectByGrade(TenantId tenantId, Integer grade);
 
     /**
-     * 根据条件查询并返回所需数据。
+     * 列出该租户的全部课程，无排序约定。
      *
-     * @param tenantId 租户标识。
-     *
-     * @return 符合条件的结果集合。
+     * @param tenantId 课程所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @return 课程列表；无课程时返回空列表。
      */
     List<CourseBO> selectAll(TenantId tenantId);
 
     /**
-     * 创建或保存 课程 相关业务数据，并返回处理结果。
+     * 新增一条课程记录，租户以 tenantId 为准写入。
+     * 新增时删除标志置为未删除。成功后把数据库生成的主键回填到 entity.id；影响 0 行时抛 IllegalStateException。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param entity 用于完成本次业务处理的 entity 参数。
-     * @return 返回 课程 相关操作生成的结果数据。
+     * @param tenantId 课程所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param entity 待新增的课程，主键无需预填。
+     * @return 影响行数，正常为 1。
      */
     int insert(TenantId tenantId, CourseBO entity);
 
     /**
-     * 更新或设置 课程 相关业务数据，并返回处理结果。
+     * 按租户与 entity.id 定位并更新课程字段。记录不存在或不属于该租户时影响 0 行并抛 IllegalStateException。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param entity 用于完成本次业务处理的 entity 参数。
-     * @return 返回 课程 相关操作生成的结果数据。
+     * @param tenantId 课程所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param entity 待更新的课程，id 必须指向已有记录。
+     * @return 影响行数，正常为 1。
      */
     int update(TenantId tenantId, CourseBO entity);
 
     /**
-     * 删除指定业务对象或关联数据。
+     * 删除该租户下 id 对应的课程。记录不存在或不属于该租户时影响 0 行并抛 IllegalStateException。
      *
-     * @param tenantId 租户标识。
-     * @param id 目标对象标识。
-     *
-     * @return 操作影响的记录数或状态码。
+     * @param tenantId 课程所属租户，读写均限定在此租户内，跨租户记录视为不存在。
+     * @param id 待删除的课程主键。
+     * @return 影响行数，正常为 1。
      */
     int deleteById(TenantId tenantId, Long id);
 }

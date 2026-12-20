@@ -21,25 +21,25 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 处理 用户 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 用户管理端点，前缀 {@code /api/iam/users}：当前登录用户信息、用户分页查询、新增、修改与删除，用户租户-角色分配的查询与整体替换，以及管理员重置密码与修改密码；管理类端点需对应的 {@code system:user:*} 权限码。
  */
 @RestController
 @RequestMapping("/api/iam/users")
 @RequiredArgsConstructor
 public class UserController {
     /**
-     * 用户服务，表示当前对象中的对应属性。
+     * 用户服务，用户 CRUD、密码与角色绑定。
      */
     private final UserService userService;
     /**
-     * authService 属性，保存当前对象中的业务数据或协作依赖。
+     * 认证服务门面，委托各认证/身份/会话用例。
      */
     private final AuthService authService;
 
     /**
-     * 查询 用户 相关业务操作，并维护必要的状态和协作关系。
+     * GET {@code /detail}：返回当前登录用户的详情，并附其可访问租户、当前租户、主租户与切换模式；未标注权限码，以当前登录上下文识别用户。
      *
-     * @param detail 用于完成本次业务处理的 detail 参数。
+     * @return 当前用户详情；用户不存在时返回失败
      */
     @GetMapping("/detail")
     public Result<UserVO> getUserInfo() {
@@ -57,9 +57,10 @@ public class UserController {
     }
 
     /**
-     * 执行 用户 相关业务操作，并维护必要的状态和协作关系。
+     * GET {@code /api/iam/users}：分页查询用户（需 {@code system:user:list} 权限）。
      *
-     * @param list 用于完成本次业务处理的 list 参数。
+     * @param r 分页参数及用户名 {@code username} 过滤条件
+     * @return 用户分页数据
      */
     @SaCheckPermission("system:user:list")
     @GetMapping
@@ -73,9 +74,10 @@ public class UserController {
     }
 
     /**
-     * 执行 用户 相关业务操作，并维护必要的状态和协作关系。
+     * POST {@code /api/iam/users}：新建用户并绑定其角色与租户（需 {@code system:user:create} 权限）。
      *
-     * @param create 用于完成本次业务处理的 create 参数。
+     * @param r 用户内容，含用户名、初始密码、昵称、邮箱、手机号、状态、角色 id 数组与租户 id
+     * @return 创建结果；密码强度等校验不通过时返回具体失败原因
      */
     @SaCheckPermission("system:user:create")
     @PostMapping
@@ -94,9 +96,11 @@ public class UserController {
     }
 
     /**
-     * 执行 用户 相关业务操作，并维护必要的状态和协作关系。
+     * PUT {@code /{id}}：修改已有用户及其角色、租户绑定（需 {@code system:user:update} 权限）。
      *
-     * @param update 用于完成本次业务处理的 update 参数。
+     * @param userId 待修改的用户 id（路径参数 {@code id}）
+     * @param r 修改内容，含昵称、邮箱、手机号、状态、角色 id 数组与租户 id
+     * @return 成功返回空数据；用户不存在或密码强度等校验不通过时返回失败
      */
     @SaCheckPermission("system:user:update")
     @PutMapping("/{id}")
@@ -118,9 +122,10 @@ public class UserController {
     }
 
     /**
-     * 执行 用户 相关业务操作，并维护必要的状态和协作关系。
+     * GET {@code /tenant-assignments}：列出某用户在各租户下的角色分配（需 {@code system:user:list} 权限）。
      *
-     * @param list 用于完成本次业务处理的 list 参数。
+     * @param userId 被查询的用户 id
+     * @return 租户-角色分配列表，含租户与角色的名称、编码
      */
     @SaCheckPermission("system:user:list")
     @GetMapping("/tenant-assignments")
@@ -130,9 +135,11 @@ public class UserController {
     }
 
     /**
-     * 执行 用户 相关业务操作，并维护必要的状态和协作关系。
+     * POST {@code /tenant-assignments/replace}：整体替换某用户的租户-角色分配（需 {@code system:user:update} 权限）。
      *
-     * @param update 用于完成本次业务处理的 update 参数。
+     * @param userId 被调整的用户 id
+     * @param a 替换后的完整分配列表，每项含租户 id 与角色 id
+     * @return 成功返回空数据；分配未生效时返回失败
      */
     @SaCheckPermission("system:user:update")
     @PostMapping("/tenant-assignments/replace")
@@ -145,9 +152,10 @@ public class UserController {
     }
 
     /**
-     * 执行 用户 相关业务操作，并维护必要的状态和协作关系。
+     * DELETE {@code /{id}}：删除指定用户（需 {@code system:user:delete} 权限）。
      *
-     * @param delete 用于完成本次业务处理的 delete 参数。
+     * @param userId 待删除的用户 id（路径参数 {@code id}）
+     * @return 成功返回空数据；用户不存在时返回失败
      */
     @SaCheckPermission("system:user:delete")
     @DeleteMapping("/{id}")
@@ -188,9 +196,11 @@ public class UserController {
     }
 
     /**
-     * 执行 用户 相关业务操作，并维护必要的状态和协作关系。
+     * POST {@code /password/change}：凭旧密码修改登录密码，新密码须通过强度校验；未标注权限码。
      *
-     * @param change 用于完成本次业务处理的 change 参数。
+     * @param userId 被修改密码的用户 id
+     * @param r 含旧密码 {@code oldPassword} 与新密码 {@code newPassword}
+     * @return 成功返回空数据；旧密码不符等情形返回失败，强度不足时返回具体校验原因
      */
     @PostMapping("/password/change")
     public Result<Void> changePassword(

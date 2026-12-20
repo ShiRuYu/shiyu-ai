@@ -3,14 +3,15 @@ package com.shiyu.ai.iam.implementation.port.repository;
 import com.shiyu.ai.iam.implementation.domain.model.UserBO;
 
 /**
- * 负责 Sa Token 用户 的持久化查询、保存和删除，并维护数据访问边界。
+ * Sa-Token 会话持久化仓储：令牌与会话数据存放在用户记录的 extInfo 中，
+ * 本接口按用户主键或令牌值定位记录，不做租户过滤。
  */
 public interface SaTokenUserRepository {
     /**
-     * 查询 Sa Token 用户 相关业务数据，并返回处理结果。
+     * 按主键读取用户记录，供 Sa-Token 恢复会话时取 extInfo；不校验租户与账号状态。
      *
-     * @param userId 当前操作涉及的用户标识。
-     * @return 返回 Sa Token 用户 相关操作生成的结果数据。
+     * @param userId 用户主键
+     * @return 用户信息；不存在时返回 null
      */
     UserBO selectById(Long userId);
 

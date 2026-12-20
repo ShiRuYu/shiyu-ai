@@ -11,19 +11,22 @@ import java.io.IOException;
 import java.io.InputStream;
 
 /**
- * 负责 Object 相关数据的存储或后台处理。
+ * 对象存储契约（面向调用方的简化面）：写入对象返回 objectKey，之后凭 objectKey 打开或删除；底层可适配本地/S3 文件存储。
  */
 public interface ObjectStorage {
 
     /**
-     * 执行 Object 相关业务数据，并返回处理结果。
+     * 把输入流写入 namespace 下的新对象键。
      *
-     * @param namespace 用于完成本次业务处理的 namespace 参数。
-     * @param originalName 用于完成本次业务处理的 originalName 参数。
-     * @param contentType 用于完成本次业务处理的 contentType 参数。
-     * @param size 每页返回的数据数量。
-     * @param inputStream 用于完成本次业务处理的 inputStream 参数。
-     * @return 返回 Object 相关操作生成的结果数据。
+     * @param namespace 命名空间，决定对象键前缀
+     *
+     * @param originalName 原始文件名
+     * @param contentType MIME 类型
+     *
+     * @param size 内容字节数
+     * @param inputStream 内容流，由调用方负责关闭
+     *
+     * @return 已存对象信息，含 objectKey 与 provider
      */
     StoredObject put(
             String namespace,
@@ -34,22 +37,23 @@ public interface ObjectStorage {
             throws IOException;
 
     /**
-     * 创建或保存 Object 相关业务数据，并返回处理结果。
+     * 按 objectKey 打开对象内容流，调用方须关闭返回对象。
      *
-     * @param objectKey 用于完成本次业务处理的 objectKey 参数。
-     * @return 返回 Object 相关操作生成的结果数据。
+     * @param objectKey 写入时返回的对象键
+     *
+     * @return 可读对象（含内容流与元数据）
      */
     ReadableObject open(String objectKey) throws IOException;
 
     /**
-     * 删除或移除 Object 相关业务操作，并维护必要的状态和协作关系。
+     * 按 objectKey 删除对象。
      *
-     * @param objectKey 用于完成本次业务处理的 objectKey 参数。
+     * @param objectKey 对象键
      */
     void delete(String objectKey) throws IOException;
 
     /**
-     * 封装 Stored Object 相关的不可变数据及其字段约束。
+     * 写入结果：objectKey 为后续打开/删除的凭据，provider 标识实际后端（如 local/s3）。
      */
     record StoredObject(
             String objectKey,
@@ -59,13 +63,13 @@ public interface ObjectStorage {
             String provider) {}
 
     /**
-     * 封装 Readable Object 相关的不可变数据及其字段约束。
+     * 可读对象：inputStream 须由调用方关闭（本记录 close 即关流），其余为原始名、类型与字节数。
      */
     record ReadableObject(
             InputStream inputStream, String originalName, String contentType, long size)
             implements AutoCloseable {
         /**
-         * {@code close} 释放或移除当前操作涉及的资源。
+         * 关闭底层内容流。
          */
         @Override
         public void close() throws IOException {

@@ -12,7 +12,8 @@ import java.util.Date;
 import java.util.List;
 
 /**
- * 封装 用户 操作向调用方返回的传输数据。
+ * 当前用户详情视图：账号资料、角色与当前角色、可用/子租户列表及当前与归属租户，
+ * 供前端初始化用户中心与租户切换。
  */
 @Data
 @AutoMapper(target = UserBO.class)
@@ -20,7 +21,7 @@ import java.util.List;
 public class UserVO implements Serializable {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号。
      */
     @Serial private static final long serialVersionUID = 1L;
 
@@ -88,12 +89,12 @@ public class UserVO implements Serializable {
     private Long currentTenantId;
 
     /**
-     * homeTenantId 属性，保存当前对象中的业务数据或协作依赖。
+     * 归属（主）租户 ID，与当前租户不同表示正以切换身份进入其他租户。
      */
     private Long homeTenantId;
 
     /**
-     * switchMode 属性，保存当前对象中的业务数据或协作依赖。
+     * 租户切换模式：NORMAL 普通进入，PARENT_SUPER_ADMIN 父级超管委派进入子租户。
      */
     private String switchMode;
 }

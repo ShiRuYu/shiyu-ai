@@ -11,7 +11,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * 定义 Node Output 所属领域对外协作所需的稳定契约。
+ * 节点执行结果：{@code success} 为 false 时 {@code BaseNode} 按执行失败处理
+ * （重试或按 errorStrategy 兜底），成功时 {@code data} 写回图共享状态供下游节点读取。
  */
 @Data
 @Builder
@@ -19,14 +20,10 @@ import java.util.Map;
 @AllArgsConstructor
 public class NodeOutput {
 
-    /**
-     * success 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 节点是否执行成功，false 时按失败重试或兜底。 */
     private boolean success;
 
-    /**
-     * msg 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 面向调用方的结果说明，如成功提示或失败原因。 */
     private String msg;
 
     /** 输出结果 Map */

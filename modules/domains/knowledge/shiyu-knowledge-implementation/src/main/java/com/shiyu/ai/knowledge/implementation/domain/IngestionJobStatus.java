@@ -16,7 +16,7 @@ public enum IngestionJobStatus {
     CANCELLED("已取消");
 
     /**
-     * label 属性，保存当前对象中的业务数据或协作依赖。
+     * 任务状态的中文展示名。
      */
     private final String label;
 

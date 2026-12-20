@@ -7,56 +7,38 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 表示 课程 Section 领域对象的业务状态和属性。
+ * 课程章节下的小节，承载具体学习内容（图文或视频），按 orderNo 在章内升序排列。
  */
 @Data
 public class CourseSectionBO implements Serializable {
 
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本标识。 */
     @Serial private static final long serialVersionUID = 1L;
 
-    /**
-     * 标识，表示当前对象中的对应属性。
-     */
+    /** 主键。 */
     private Long id;
 
-    /**
-     * 章节标识，表示当前对象中的对应属性。
-     */
+    /** 所属课程章节（CourseChapterBO 的主键）。 */
     private Long chapterId;
 
-    /**
-     * 名称，表示当前对象中的对应属性。
-     */
+    /** 小节名称。 */
     private String name;
 
-    /**
-     * 序号，表示当前对象中的对应属性。
-     */
+    /** 在章节内的顺序，升序排列。 */
     private Integer orderNo;
 
-    /**
-     * 内容地址，表示当前对象中的对应属性。
-     */
+    /** 图文内容地址。 */
     private String contentUrl;
 
-    /**
-     * videoUrl 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 视频地址。 */
     private String videoUrl;
 
-    /**
-     * durationMin 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 预计学习时长，单位分钟。 */
     private Integer durationMin;
 
-    /**
-     * 创建时间，表示当前对象中的对应属性。
-     */
+    /** 创建时间。 */
     private LocalDateTime createdAt;
 
-    /** 状态（依据业务灵活定义） */
+    /** 状态：1 正常，0 停用。 */
     private Integer status;
 }

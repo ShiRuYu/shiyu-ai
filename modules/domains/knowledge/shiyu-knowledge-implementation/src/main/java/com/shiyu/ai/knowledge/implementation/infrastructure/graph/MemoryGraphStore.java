@@ -20,17 +20,21 @@ import java.time.Duration;
 import java.util.*;
 
 /**
- * 管理 记忆 Graph 相关的运行时状态、注册信息或临时数据。
+ * 内存知识图存储：按（租户，知识空间）用 Caffeine 缓存整空间的图（上限 100 个空间、
+ * 访问后 15 分钟过期），首次读取时从知识点与关系仓储全量加载并按边类型分类：
+ * {@code PRE} 使目标成为源的父节点（前置）并反向登记子节点，{@code INCLUDE} 只登记父节点，
+ * {@code NEXT} 登记子节点，{@code RELATED/SIMILAR/BELONG} 登记关联节点；类型为空的边只保留在
+ * 边列表中、不参与分类。写操作不直接改图，只失效对应空间的缓存，下次读取时重新加载。
  */
 @Slf4j
 @Component
 public class MemoryGraphStore implements GraphStore {
     /**
-     * knowledgeRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 知识点仓储：按节点定位所属空间，并全量加载空间内节点。
      */
     private final KnowledgeRepository knowledgeRepository;
     /**
-     * relationRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 关系仓储：全量加载空间内关系边并分类到各节点。
      */
     private final KnowledgeRelationRepository relationRepository;
     private final Cache<GraphKey, Map<Long, GraphNode>> cache =
@@ -40,10 +44,10 @@ public class MemoryGraphStore implements GraphStore {
                     .build();
 
     /**
-     * 执行 记忆 Graph 相关业务操作，并维护必要的状态和协作关系。
+     * 注入图加载所需的两个仓储；缓存为空，图在首次读取时才加载。
      *
-     * @param knowledgeRepository 用于完成本次业务处理的 knowledgeRepository 参数。
-     * @param relationRepository 用于完成本次业务处理的 relationRepository 参数。
+     * @param knowledgeRepository 知识点仓储
+     * @param relationRepository 知识点关系仓储
      */
     public MemoryGraphStore(
             KnowledgeRepository knowledgeRepository,
@@ -53,11 +57,11 @@ public class MemoryGraphStore implements GraphStore {
     }
 
     /**
-     * 查询 记忆 Graph 相关业务数据，并返回处理结果。
+     * 取节点：先按知识点记录定位其空间，再从该空间的缓存图（未加载则全量加载）中按标识取节点。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 记忆 Graph 相关操作生成的结果数据。
+     * @param tenantId 节点所属租户标识
+     * @param id 知识点标识
+     * @return 图节点；知识点不存在、无所属空间或不在图中时为 {@code null}
      */
     @Override
     public GraphNode getNode(TenantId tenantId, Long id) {
@@ -65,11 +69,11 @@ public class MemoryGraphStore implements GraphStore {
     }
 
     /**
-     * 执行 记忆 Graph 相关业务数据，并返回处理结果。
+     * 取父节点标识：{@code PRE} 与 {@code INCLUDE} 边的目标，即该节点的前置/包含方。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 节点所属租户标识
+     * @param id 知识点标识
+     * @return 父节点标识的副本；节点不存在时为空列表
      */
     @Override
     public List<Long> parents(TenantId tenantId, Long id) {
@@ -77,11 +81,11 @@ public class MemoryGraphStore implements GraphStore {
     }
 
     /**
-     * 执行 记忆 Graph 相关业务数据，并返回处理结果。
+     * 取子节点标识：{@code NEXT} 边的目标，加上以该节点为 {@code PRE} 目标的源节点。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 节点所属租户标识
+     * @param id 知识点标识
+     * @return 子节点标识的副本；节点不存在时为空列表
      */
     @Override
     public List<Long> children(TenantId tenantId, Long id) {
@@ -89,11 +93,11 @@ public class MemoryGraphStore implements GraphStore {
     }
 
     /**
-     * 执行 记忆 Graph 相关业务数据，并返回处理结果。
+     * 取关联节点标识：{@code RELATED}、{@code SIMILAR}、{@code BELONG} 边的目标（单向登记，不做反向补全）。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 节点所属租户标识
+     * @param id 知识点标识
+     * @return 关联节点标识的副本；节点不存在时为空列表
      */
     @Override
     public List<Long> related(TenantId tenantId, Long id) {
@@ -101,11 +105,11 @@ public class MemoryGraphStore implements GraphStore {
     }
 
     /**
-     * 执行 记忆 Graph 相关业务数据，并返回处理结果。
+     * 取节点的全部出边（含类型为空、未参与父子/关联分类的边）。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 节点所属租户标识
+     * @param id 知识点标识
+     * @return 出边列表的副本；节点不存在时为空列表
      */
     @Override
     public List<GraphEdge> edges(TenantId tenantId, Long id) {
@@ -114,10 +118,11 @@ public class MemoryGraphStore implements GraphStore {
     }
 
     /**
-     * 创建或保存 记忆 Graph 相关业务操作，并维护必要的状态和协作关系。
+     * 节点新增后使该节点所属空间的缓存图失效，下次读取时从仓储重新加载；本方法不直接写入节点，
+     * 节点本身须已由调用方持久化。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param node 用于完成本次业务处理的 node 参数。
+     * @param tenantId 节点所属租户标识
+     * @param node 新增节点，仅取其标识定位所属空间
      */
     @Override
     public void addNode(TenantId tenantId, GraphNode node) {
@@ -153,10 +158,10 @@ public class MemoryGraphStore implements GraphStore {
     }
 
     /**
-     * 删除或移除 记忆 Graph 相关业务操作，并维护必要的状态和协作关系。
+     * 节点移除后使该节点所属空间的缓存图失效，下次读取时从仓储重新加载；本方法不直接删图内节点。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
+     * @param tenantId 节点所属租户标识
+     * @param id 被移除的知识点标识，据此找到所属空间
      */
     @Override
     public void removeNode(TenantId tenantId, Long id) {
@@ -164,11 +169,11 @@ public class MemoryGraphStore implements GraphStore {
     }
 
     /**
-     * 查询 记忆 Graph 相关业务数据，并返回处理结果。
+     * 取父节点对象：先取父节点标识再逐个解析为节点，指向已不存在节点的悬空标识被过滤掉。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 节点所属租户标识
+     * @param id 知识点标识
+     * @return 父节点列表；无父节点或节点不存在时为空列表
      */
     @Override
     public List<GraphNode> getParentNodes(TenantId tenantId, Long id) {
@@ -176,11 +181,11 @@ public class MemoryGraphStore implements GraphStore {
     }
 
     /**
-     * 查询 记忆 Graph 相关业务数据，并返回处理结果。
+     * 取子节点对象：先取子节点标识再逐个解析为节点，指向已不存在节点的悬空标识被过滤掉。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 节点所属租户标识
+     * @param id 知识点标识
+     * @return 子节点列表；无子节点或节点不存在时为空列表
      */
     @Override
     public List<GraphNode> getChildNodes(TenantId tenantId, Long id) {
@@ -188,11 +193,11 @@ public class MemoryGraphStore implements GraphStore {
     }
 
     /**
-     * 查询 记忆 Graph 相关业务数据，并返回处理结果。
+     * 取关联节点对象：先取关联节点标识再逐个解析为节点，指向已不存在节点的悬空标识被过滤掉。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 节点所属租户标识
+     * @param id 知识点标识
+     * @return 关联节点列表；无关联节点或节点不存在时为空列表
      */
     @Override
     public List<GraphNode> getRelatedNodes(TenantId tenantId, Long id) {
@@ -200,26 +205,28 @@ public class MemoryGraphStore implements GraphStore {
     }
 
     /**
-     * 构建或转换 记忆 Graph 相关业务数据，并返回处理结果。
+     * 沿父边深度优先收集根节点及其全部前置节点（访问集去重，环不会死循环）：后序登记使
+     * 前置节点排在依赖它的节点之前、根节点在最后，即先学前置后学本点的学习顺序，与
+     * {@link #dfs} 同序。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param rootId 用于定位root的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 节点所属租户标识
+     * @param rootId 根知识点标识；为 {@code null} 时返回空列表
+     * @return 学习顺序的拓扑序列，含根节点本身（排在最后）
      */
     @Override
     public List<Long> topologicalSort(TenantId tenantId, Long rootId) {
         List<Long> result = new ArrayList<>();
         visit(tenantId, rootId, new HashSet<>(), result);
-        Collections.reverse(result);
         return result;
     }
 
     /**
-     * 执行 记忆 Graph 相关业务数据，并返回处理结果。
+     * 沿父边（前置方向）深度优先遍历：先递归全部父节点再登记当前节点，故前置节点排在
+     * 依赖它的节点之前，起始节点在最后；访问集去重，环不会死循环。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param startId 用于定位start的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 节点所属租户标识
+     * @param startId 起始知识点标识；为 {@code null} 时返回空列表
+     * @return 深度优先访问序列，含起始节点本身
      */
     @Override
     public List<Long> dfs(TenantId tenantId, Long startId) {
@@ -229,11 +236,12 @@ public class MemoryGraphStore implements GraphStore {
     }
 
     /**
-     * 执行 记忆 Graph 相关业务数据，并返回处理结果。
+     * 沿父边（前置方向）广度优先遍历：起始节点先行，其后按层展开各层父节点；
+     * 访问集去重，同一节点只出现一次。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param startId 用于定位start的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 节点所属租户标识
+     * @param startId 起始知识点标识
+     * @return 广度优先访问序列，含起始节点本身
      */
     @Override
     public List<Long> bfs(TenantId tenantId, Long startId) {
@@ -252,12 +260,13 @@ public class MemoryGraphStore implements GraphStore {
     }
 
     /**
-     * 查询 记忆 Graph 相关业务数据，并返回处理结果。
+     * 沿子边广度优先查找从起点到终点的最短路径（边数最少），用前驱表回溯还原；
+     * 起点与终点相同时返回只含该节点的列表。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param from 用于完成本次业务处理的 from 参数。
-     * @param to 用于完成本次业务处理的 to 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 节点所属租户标识
+     * @param from 起点知识点标识
+     * @param to 终点知识点标识
+     * @return 从起点到终点的节点标识序列；不可达时为空列表
      */
     @Override
     public List<Long> findPath(TenantId tenantId, Long from, Long to) {
@@ -285,12 +294,13 @@ public class MemoryGraphStore implements GraphStore {
     }
 
     /**
-     * 查询 记忆 Graph 相关业务数据，并返回处理结果。
+     * 求尚未掌握的前置节点：取根节点的拓扑序列，去掉根节点本身与已掌握集合中的节点，
+     * 其余即还需补学的前置知识点（顺序同 {@link #topologicalSort} 的学习顺序，前置在前）。
      *
-     * @param tenantId 当前操作涉及的租户标识。
-     * @param targetId 用于定位target的标识。
-     * @param masteredIds 待处理的业务对象标识集合。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param tenantId 节点所属租户标识
+     * @param targetId 目标知识点标识
+     * @param masteredIds 已掌握的知识点标识集合，须非 {@code null}
+     * @return 未掌握的前置节点标识列表
      */
     @Override
     public List<Long> findMissingPrerequisites(
@@ -302,7 +312,7 @@ public class MemoryGraphStore implements GraphStore {
     }
 
     /**
-     * {@code loadAll} 查询并返回当前操作所需的数据。
+     * 失效全部空间的缓存图，下次读取各空间时从仓储重新加载；本方法不预先加载任何图。
      */
     @Override
     public void loadAll() {
@@ -390,7 +400,7 @@ public class MemoryGraphStore implements GraphStore {
     }
 
     /**
-     * 定义 Node List 可用的枚举值及其业务语义。
+     * 邻接标识列表的类别选择：父节点、子节点或关联节点。
      */
     private enum NodeList {
         PARENTS,
@@ -399,7 +409,7 @@ public class MemoryGraphStore implements GraphStore {
     }
 
     /**
-     * 封装 Graph Key 相关的不可变数据及其字段约束。
+     * 缓存键：租户标识与知识空间标识的组合，一空间一份缓存图。
      */
     private record GraphKey(Long tenantId, Long spaceId) {}
 }

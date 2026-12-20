@@ -14,7 +14,7 @@ import com.shiyu.ai.kernel.context.UserId;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 Timezone Service Impl Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖时区配置值与回退值的读取，以及校验后持久化时保留用户扩展字段。
  */
 class TimezoneServiceImplCoverageTest {
     private final UserRepository repository = mock(UserRepository.class);

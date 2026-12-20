@@ -15,7 +15,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
- * 表示 Study Plan Item 对应的持久化数据对象及其数据库字段。
+ * {@code edu_study_plan_item} 行：学习计划中的一条日程明细。
+ * planId 指向所属计划，knowledgeId 为当日要学的知识点，
+ * planDate 为计划日期、orderNo 为当日排序，completedAt 非空表示已完成。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -25,33 +27,33 @@ import java.time.LocalDateTime;
 public class StudyPlanItemDO extends TenantEntity {
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 主键（自增），计划明细标识。
      */
     @Id(keyType = KeyType.Auto)
     private Long id;
 
     /**
-     * planId 属性，保存当前对象中的业务数据或协作依赖。
+     * 所属学习计划标识，关联 edu_study_plan。
      */
     private Long planId;
 
     /**
-     * knowledgeId 属性，保存当前对象中的业务数据或协作依赖。
+     * 当日要学的知识点标识。
      */
     private Long knowledgeId;
 
     /**
-     * planDate 属性，保存当前对象中的业务数据或协作依赖。
+     * 计划学习日期。
      */
     private LocalDate planDate;
 
     /**
-     * 序号，表示当前对象中的对应属性。
+     * 本条明细在计划日期当天的排序号，升序排列。
      */
     private Integer orderNo;
 
     /**
-     * completedAt 属性，保存当前对象中的业务数据或协作依赖。
+     * 明细完成时间，非空表示已完成。
      */
     private LocalDateTime completedAt;
 }

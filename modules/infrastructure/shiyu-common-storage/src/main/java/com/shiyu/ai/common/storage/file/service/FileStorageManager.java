@@ -25,7 +25,7 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * 管理 文件 Storage 相关的运行时状态、注册信息或临时数据。
+ * 文件存储门面：按配置 type 选唯一后端（local 或 providers 中同名 S3 兼容后端），统一 namespace/key 合法性校验；元数据落库时上传同步写对象记录（SHA-256 校验和、状态 AVAILABLE），列举/打开以元数据为准。namespace 中第一个数字段为 tenantId、第二个为 spaceId。
  */
 public class FileStorageManager implements AutoCloseable {
 
@@ -33,32 +33,32 @@ public class FileStorageManager implements AutoCloseable {
             Set.of("local", "s3", "minio", "aliyun-oss", "tencent-cos");
 
     /**
-     * 类型，表示当前对象中的对应属性。
+     * 生效后端类型（归一化小写，空配置为 local）。
      */
     private final String type;
     /**
-     * storage 属性，保存当前对象中的业务数据或协作依赖。
+     * 实际文件后端实例。
      */
     private final FileStorage storage;
     /**
-     * 元数据存储，表示当前对象中的对应属性。
+     * 对象元数据仓储；Noop 时不落库、纯走后端。
      */
     private final StorageMetadataStore metadataStore;
 
     /**
-     * 执行 文件 Storage 相关业务操作，并维护必要的状态和协作关系。
+     * 以 Noop 元数据仓储构造（不落库）。
      *
-     * @param properties 用于完成本次业务处理的 properties 参数。
+     * @param properties 存储配置
      */
     public FileStorageManager(StorageProperties properties) throws IOException {
         this(properties, NoopStorageMetadataStore.INSTANCE);
     }
 
     /**
-     * 执行 文件 Storage 相关业务操作，并维护必要的状态和协作关系。
+     * 按 type 建后端：local 需本地路径非空，其余 type 须在 providers 中有同名配置；type 不在支持名单抛 IllegalStateException。
      *
-     * @param properties 用于完成本次业务处理的 properties 参数。
-     * @param metadataStore 用于完成本次业务处理的 metadataStore 参数。
+     * @param properties 存储配置
+     * @param metadataStore 元数据仓储，null 时用 Noop
      */
     public FileStorageManager(StorageProperties properties, StorageMetadataStore metadataStore)
             throws IOException {
@@ -84,23 +84,25 @@ public class FileStorageManager implements AutoCloseable {
     }
 
     /**
-     * 执行 文件 Storage 相关业务数据，并返回处理结果。
+     * 生效后端类型。
      *
-     * @return 返回 文件 Storage 相关操作生成的结果数据。
+     * @return local/s3/minio/aliyun-oss/tencent-cos 之一
      */
     public String type() {
         return type;
     }
 
     /**
-     * 执行 文件 Storage 相关业务数据，并返回处理结果。
+     * 校验并归一化 namespace（拒 .. 与前导斜杠、补尾 /）后流式上传并同步算 SHA-256；落库时写 AVAILABLE 对象记录，记录写入失败（id≤0）则回删已传文件并抛 IOException。
      *
-     * @param namespace 用于完成本次业务处理的 namespace 参数。
-     * @param originalName 用于完成本次业务处理的 originalName 参数。
-     * @param contentType 用于完成本次业务处理的 contentType 参数。
-     * @param size 每页返回的数据数量。
-     * @param inputStream 用于完成本次业务处理的 inputStream 参数。
-     * @return 返回 文件 Storage 相关操作生成的结果数据。
+     * @param namespace 命名空间，含租户数字段
+     * @param originalName 原始文件名
+     *
+     * @param contentType MIME 类型
+     * @param size 内容字节数
+     *
+     * @param inputStream 内容流
+     * @return 已存文件信息
      */
     public StoredFile upload(
             String namespace,
@@ -149,15 +151,16 @@ public class FileStorageManager implements AutoCloseable {
     }
 
     /**
-     * 按存储键上传文件。
+     * 按指定 key 上传（迁移保留原 key 用）：先校验 key 合法（非空、无前导斜杠/.. /反斜杠），后端不支持 KeyedFileStorage 时抛 IOException；不写元数据。
      *
-     * @param key key 参数。
-     * @param originalName originalName 参数。
-     * @param contentType contentType 参数。
-     * @param size size 参数。
-     * @param inputStream inputStream 参数。
+     * @param key 目标存储键
+     * @param originalName 原始文件名
      *
-     * @return 处理结果。
+     * @param contentType MIME 类型
+     * @param size 内容字节数
+     *
+     * @param inputStream 内容流
+     * @return 已存文件信息
      */
     public StoredFile uploadAtKey(
             String key, String originalName, String contentType, long size, InputStream inputStream)
@@ -170,10 +173,10 @@ public class FileStorageManager implements AutoCloseable {
     }
 
     /**
-     * 查询 文件 Storage 相关业务数据，并返回处理结果。
+     * 列举 namespace 下文件：落库时查元数据（最多 1000 条，url 为 null、修改时间取 updateTime），否则直接列后端。
      *
-     * @param namespace 用于完成本次业务处理的 namespace 参数。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param namespace 命名空间
+     * @return 文件列表
      */
     public List<StoredFile> list(String namespace) throws IOException {
         String normalizedNamespace = normalizeNamespace(namespace);
@@ -194,10 +197,10 @@ public class FileStorageManager implements AutoCloseable {
     }
 
     /**
-     * 创建或保存 文件 Storage 相关业务数据，并返回处理结果。
+     * 打开文件：落库时先按 key 中租户段查记录，不存在抛 FileNotFoundException、状态非 AVAILABLE 抛 IOException，再打开后端内容。
      *
-     * @param key 用于定位或筛选目标业务对象的业务值。
-     * @return 返回 文件 Storage 相关操作生成的结果数据。
+     * @param key 存储键
+     * @return 可读文件对象，调用方须关闭流
      */
     public StorageObject open(String key) throws IOException {
         if (metadataStore.persistent()) {
@@ -214,9 +217,9 @@ public class FileStorageManager implements AutoCloseable {
     }
 
     /**
-     * 删除或移除 文件 Storage 相关业务操作，并维护必要的状态和协作关系。
+     * 先删后端内容，成功后落库时把元数据标记已删除；后端删除失败则不标记。
      *
-     * @param key 用于定位或筛选目标业务对象的业务值。
+     * @param key 存储键
      */
     public void delete(String key) throws IOException {
         storage.delete(key);
@@ -226,7 +229,7 @@ public class FileStorageManager implements AutoCloseable {
     }
 
     /**
-     * {@code close} 释放或移除当前操作涉及的资源。
+     * 关闭后端（若可关闭，如 S3 客户端）；关闭异常静默忽略。
      */
     @Override
     public void close() {

@@ -32,38 +32,44 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 提供 Embedded 知识 Retrieval 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 嵌入式知识检索服务：在操作者可访问的空间内按来源类型召回——文档走索引混合检索
+ * （全文+向量 RRF 融合、可重排）后回表补版本、页码与章节，知识点走名称/描述关键词
+ * 匹配并按查询词覆盖度打分（名称权重 0.7、描述 0.3）；两路结果按空间与块/知识点标识
+ * 去重，以重排分、RRF 分、向量/BM25 分的优先序排序截断，并生成带 {@code [cN]} 编号的
+ * 引用清单与拼接上下文。
  */
 @Service
 @RequiredArgsConstructor
 public class EmbeddedKnowledgeRetrievalService implements KnowledgeRetrievalService {
 
     /**
-     * spaceService 属性，保存当前对象中的业务数据或协作依赖。
+     * 空间服务：解析操作者可访问空间并校验指定空间的查看权限。
      */
     private final KnowledgeSpaceService spaceService;
     /**
-     * 索引服务，表示当前对象中的对应属性。
+     * 索引服务：文档来源的混合检索召回。
      */
     private final KnowledgeIndexService indexService;
     /**
-     * knowledgeRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 知识点仓储：知识点来源的关键词匹配召回。
      */
     private final KnowledgeRepository knowledgeRepository;
     /**
-     * chunkRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 知识块仓储：为文档命中回表补版本、页码、章节与所属知识点。
      */
     private final KnowledgeChunkRepository chunkRepository;
     /**
-     * documentRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 文档仓储：为文档命中补标题，缺失时以 {@code 文档 <标识>} 兜底。
      */
     private final KnowledgeDocumentRepository documentRepository;
 
     /**
-     * 执行 Embedded 知识 Retrieval 相关业务数据，并返回处理结果。
+     * 执行一次跨空间检索：缺安全上下文或查询为空时返回失败结果；未指定空间时检索全部
+     * 可访问空间，指定空间逐个校验查看权限（无权抛业务异常）；按来源类型分别召回文档与
+     * 知识点，去重排序后截断到 topK（钳制在 1–100），并生成引用与拼接上下文。
      *
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @return 返回 Embedded 知识 Retrieval 相关操作生成的结果数据。
+     * @param request 检索请求：安全上下文、空间范围、来源类型、查询文本、候选数、topK、阈值与重排开关
+     * @return 成功标志、命中列表、引用清单与拼接上下文；无可访问空间时成功但结果为空
      */
     @Override
     public KnowledgeRetrievalResult retrieve(KnowledgeRetrievalRequest request) {

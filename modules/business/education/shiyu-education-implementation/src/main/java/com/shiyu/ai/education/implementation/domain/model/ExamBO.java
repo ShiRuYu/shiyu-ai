@@ -7,71 +7,48 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 表示 考试 领域对象的业务状态和属性。
+ * 一场考试的定义：学科、年级、时长、总分与开放时间窗。
+ * 学生端只看到已发布（status=1）且当前时间在 startTime 与 endTime 之间的考试。
  */
 @Data
 public class ExamBO implements Serializable {
 
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本标识。 */
     @Serial private static final long serialVersionUID = 1L;
 
-    /**
-     * 标识，表示当前对象中的对应属性。
-     */
+    /** 主键。 */
     private Long id;
 
-    /**
-     * 名称，表示当前对象中的对应属性。
-     */
+    /** 考试名称。 */
     private String name;
 
-    /**
-     * 类型，表示当前对象中的对应属性。
-     */
+    /** 考试类型编码：DAILY_QUIZ/UNIT_TEST/MIDTERM/FINAL/MOCK/AI_GENERATED。 */
     private String type;
 
-    /**
-     * 学科编码，表示当前对象中的对应属性。
-     */
+    /** 学科编码，对应 SubjectBO.code。 */
     private String subjectCode;
 
-    /**
-     * grade 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 参考年级。 */
     private Integer grade;
 
-    /**
-     * durationMin 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 答题时长，单位分钟。 */
     private Integer durationMin;
 
-    /**
-     * totalScore 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 试卷总分，应等于各题分值之和。 */
     private Integer totalScore;
 
-    /**
-     * 教师标识，表示当前对象中的对应属性。
-     */
+    /** 出卷或负责教师，可为空。 */
     private Long teacherId;
 
-    /**
-     * startTime 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 开考时间。 */
     private LocalDateTime startTime;
 
-    /**
-     * endTime 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 截止时间，学生须在此之前交卷。 */
     private LocalDateTime endTime;
 
-    /**
-     * 创建时间，表示当前对象中的对应属性。
-     */
+    /** 创建时间。 */
     private LocalDateTime createdAt;
 
-    /** 状态（依据业务灵活定义） */
+    /** 状态：0 草稿，1 已发布，2 已结束。 */
     private Integer status;
 }

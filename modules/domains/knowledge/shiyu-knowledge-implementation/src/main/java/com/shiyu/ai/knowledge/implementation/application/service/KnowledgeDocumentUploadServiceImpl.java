@@ -38,31 +38,33 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Flow;
 
 /**
- * 提供 知识 文档 Upload 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 上传摄取实现：校验空间 EDITOR 权限与文件安全性，内容写入对象存储（命名空间 knowledge/租户/空间）后
+ * 登记文档与摄取任务；重复内容删除新写对象，失败时清理已写对象。URL 导入限 http/https、拒绝内网地址
+ * 且不跟随重定向。
  */
 @Service
 @RequiredArgsConstructor
 public class KnowledgeDocumentUploadServiceImpl implements KnowledgeDocumentUploadService {
 
     /**
-     * MAX_IMPORT_BYTES 属性，保存当前对象中的业务数据或协作依赖。
+     * URL 导入的下载上限：200 MB，超限在接收过程中取消下载。
      */
     private static final long MAX_IMPORT_BYTES = 200L * 1024 * 1024;
 
     /**
-     * objectStorage 属性，保存当前对象中的业务数据或协作依赖。
+     * 对象存储，写入上传文件并在重复/失败时清理。
      */
     private final ObjectStorage objectStorage;
     /**
-     * securityScanner 属性，保存当前对象中的业务数据或协作依赖。
+     * 内容安全扫描，校验文件名、类型与内容。
      */
     private final ContentSecurityScanner securityScanner;
     /**
-     * documentService 属性，保存当前对象中的业务数据或协作依赖。
+     * 摄取登记服务，登记已存储文件的文档、版本与任务。
      */
     private final EnterpriseDocumentIngestionService documentIngestionService;
     /**
-     * spaceService 属性，保存当前对象中的业务数据或协作依赖。
+     * 空间服务，校验目标空间 EDITOR 权限。
      */
     private final KnowledgeSpaceService spaceService;
 

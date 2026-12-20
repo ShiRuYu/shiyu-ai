@@ -16,7 +16,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 处理 用量 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 当前租户的用量统计接口（{@code /api/governance/usage}）：概览及按日/周/月、
+ * 按模型、LLM、Embedding 聚合。各端点有独立的 {@code usage:*} 权限；查询异常
+ * 统一记日志并返回失败结果，不抛给前端。
  */
 @Slf4j
 @Tag(name = "Usage", description = "Usage Stats")
@@ -24,24 +26,23 @@ import java.util.Map;
 @RequestMapping("/api/governance/usage")
 public class UsageController {
 
-    /**
-     * 用量服务，表示当前对象中的对应属性。
-     */
+    /** 当前租户用量统计查询服务。 */
     private final UsageService usageService;
 
     /**
-     * 执行 用量 相关业务操作，并维护必要的状态和协作关系。
+     * 创建用量统计控制器。
      *
-     * @param usageService 用于完成本次业务处理的 usageService 参数。
+     * @param usageService 当前租户用量统计查询服务。
      */
     public UsageController(UsageService usageService) {
         this.usageService = usageService;
     }
 
     /**
-     * 执行 用量 相关业务操作，并维护必要的状态和协作关系。
+     * 查询当前租户最近 {@code days} 天的用量概览（所有类型合计）。
      *
-     * @param summary 用于完成本次业务处理的 summary 参数。
+     * @param days 向前统计的天数，默认 30。
+     * @return 概览数据；查询异常时为失败结果。
      */
     @Operation(summary = "用量概览（所有类型）")
     @SaCheckPermission("usage:overview")
@@ -57,11 +58,10 @@ public class UsageController {
     }
 
     /**
-     * {@code aggregateByDay} 执行当前类型定义的业务操作。
+     * 按日聚合当前租户最近 {@code days} 天用量，按 usage_type 分组。
      *
-     * @param days 参数值，用于执行当前操作。
-     *
-     * @return 返回当前操作产生的结果。
+     * @param days 向前统计的天数，默认 7。
+     * @return 每日聚合列表；查询异常时为失败结果。
      */
     @Operation(summary = "按日聚合（所有类型，按 usage_type 分组）")
     @SaCheckPermission("usage:daily")
@@ -77,11 +77,10 @@ public class UsageController {
     }
 
     /**
-     * {@code aggregateByWeek} 执行当前类型定义的业务操作。
+     * 按周聚合当前租户最近 {@code weeks} 周用量，按 usage_type 分组。
      *
-     * @param weeks 参数值，用于执行当前操作。
-     *
-     * @return 返回当前操作产生的结果。
+     * @param weeks 向前统计的周数，默认 4。
+     * @return 每周聚合列表；查询异常时为失败结果。
      */
     @Operation(summary = "按周聚合（所有类型，按 usage_type 分组）")
     @SaCheckPermission("usage:weekly")
@@ -97,11 +96,10 @@ public class UsageController {
     }
 
     /**
-     * {@code aggregateByMonth} 执行当前类型定义的业务操作。
+     * 按月聚合当前租户最近 {@code months} 个月用量，按 usage_type 分组。
      *
-     * @param months 参数值，用于执行当前操作。
-     *
-     * @return 返回当前操作产生的结果。
+     * @param months 向前统计的月数，默认 6。
+     * @return 每月聚合列表；查询异常时为失败结果。
      */
     @Operation(summary = "按月聚合（所有类型，按 usage_type 分组）")
     @SaCheckPermission("usage:monthly")
@@ -117,9 +115,10 @@ public class UsageController {
     }
 
     /**
-     * 执行 用量 相关业务操作，并维护必要的状态和协作关系。
+     * 按模型聚合当前租户最近 {@code days} 天的 LLM 用量。
      *
-     * @param LLM 用于完成本次业务处理的 LLM 参数。
+     * @param days 向前统计的天数，默认 30。
+     * @return 各模型的聚合列表；查询异常时为失败结果。
      */
     @Operation(summary = "LLM 按模型聚合")
     @SaCheckPermission("usage:model")
@@ -135,11 +134,10 @@ public class UsageController {
     }
 
     /**
-     * {@code aggregateLlmByDay} 执行当前类型定义的业务操作。
+     * 按日聚合当前租户最近 {@code days} 天的 LLM 用量（含 Token 与费用）。
      *
-     * @param days 参数值，用于执行当前操作。
-     *
-     * @return 返回当前操作产生的结果。
+     * @param days 向前统计的天数，默认 7。
+     * @return 每日 LLM 聚合列表；查询异常时为失败结果。
      */
     @Operation(summary = "LLM 按日聚合（含 token/cost）")
     @SaCheckPermission("usage:llm")
@@ -155,11 +153,10 @@ public class UsageController {
     }
 
     /**
-     * {@code aggregateLlmByWeek} 执行当前类型定义的业务操作。
+     * 按周聚合当前租户最近 {@code weeks} 周的 LLM 用量（含 Token 与费用）。
      *
-     * @param weeks 参数值，用于执行当前操作。
-     *
-     * @return 返回当前操作产生的结果。
+     * @param weeks 向前统计的周数，默认 4。
+     * @return 每周 LLM 聚合列表；查询异常时为失败结果。
      */
     @Operation(summary = "LLM 按周聚合（含 token/cost）")
     @SaCheckPermission("usage:llm")
@@ -175,11 +172,10 @@ public class UsageController {
     }
 
     /**
-     * {@code aggregateLlmByMonth} 执行当前类型定义的业务操作。
+     * 按月聚合当前租户最近 {@code months} 个月的 LLM 用量（含 Token 与费用）。
      *
-     * @param months 参数值，用于执行当前操作。
-     *
-     * @return 返回当前操作产生的结果。
+     * @param months 向前统计的月数，默认 6。
+     * @return 每月 LLM 聚合列表；查询异常时为失败结果。
      */
     @Operation(summary = "LLM 按月聚合（含 token/cost）")
     @SaCheckPermission("usage:llm")
@@ -195,9 +191,10 @@ public class UsageController {
     }
 
     /**
-     * 执行 用量 相关业务操作，并维护必要的状态和协作关系。
+     * 查询当前租户最近 {@code days} 天的 Embedding 用量概览。
      *
-     * @param Embedding 用于完成本次业务处理的 Embedding 参数。
+     * @param days 向前统计的天数，默认 30。
+     * @return Embedding 概览数据；查询异常时为失败结果。
      */
     @Operation(summary = "Embedding 用量概览")
     @SaCheckPermission("usage:embedding")

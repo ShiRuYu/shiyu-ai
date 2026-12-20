@@ -12,28 +12,27 @@ import com.shiyu.ai.agent.implementation.runtime.model.AgentExecutionContext;
 import org.springframework.stereotype.Component;
 
 /**
- * 根据输入配置创建 Short Term 记忆 Node 相关的流程节点或业务组件。
+ * 短期记忆节点（{@link NodeType#MEMORY_SHORT_TERM}）的工厂：把图配置与注入的
+ * Agent 执行上下文组装成 {@link ShortTermMemoryNode}，供节点注册表按类型创建实例。
  */
 @Component
 public class ShortTermMemoryNodeCreator implements NodeCreator {
-    /**
-     * memoryService 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** Agent 执行上下文，创建节点时透传给 ShortTermMemoryNode 读写会话内短期记忆。 */
     private final AgentExecutionContext memoryService;
 
     /**
-     * 执行 Short Term 记忆 Node 相关业务操作，并维护必要的状态和协作关系。
+     * 注入 Agent 执行上下文。
      *
-     * @param memoryService 用于完成本次业务处理的 memoryService 参数。
+     * @param memoryService 执行上下文，节点执行时用它存取当前会话的短期记忆
      */
     public ShortTermMemoryNodeCreator(AgentExecutionContext memoryService) {
         this.memoryService = memoryService;
     }
 
     /**
-     * 查询 Short Term 记忆 Node 相关业务数据，并返回处理结果。
+     * 返回本工厂负责的节点类型。
      *
-     * @return 返回 Short Term 记忆 Node 相关操作生成的结果数据。
+     * @return 恒为 {@link NodeType#MEMORY_SHORT_TERM}
      */
     @Override
     public NodeType getType() {
@@ -41,10 +40,11 @@ public class ShortTermMemoryNodeCreator implements NodeCreator {
     }
 
     /**
-     * 创建或保存 Short Term 记忆 Node 相关业务数据，并返回处理结果。
+     * 将通用配置强转为 {@link ShortTermMemoryConfig}，连同执行上下文构建节点；
+     * 配置类型不符时抛 {@link ClassCastException}。
      *
-     * @param config 用于完成本次业务处理的 config 参数。
-     * @return 返回 Short Term 记忆 Node 相关操作生成的结果数据。
+     * @param config 图中该节点的配置，须为 ShortTermMemoryConfig
+     * @return 新建的 ShortTermMemoryNode
      */
     @Override
     public BaseNode create(NodeConfig config) {

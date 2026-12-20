@@ -19,22 +19,27 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * 处理 Intent Def 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 意图定义管理接口（/api/agent/intents）：意图的分页、详情、增删改与下拉选项。各端点以 Sa-Token 权限码鉴权（选项接口除外），数据范围由当前登录主体的租户限定。
  */
 @RestController
 @RequestMapping("/api/agent/intents")
 @RequiredArgsConstructor
 public class IntentDefController {
     /**
-     * 服务，表示当前对象中的对应属性。
+     * 意图定义服务。
      */
     private final IntentDefService service;
 
     /**
-     * 查询 Intent Def 相关业务数据，并返回处理结果。
+     * 分页查询当前租户的意图定义。需 agent:intent:list 权限。
      *
-     * @param list 用于完成本次业务处理的 list 参数。
-     * @return 返回 Intent Def 相关操作生成的结果数据。
+     * @param agentId 所属 Agent 筛选，为空不过滤。
+     * @param name 名称筛选，为空不过滤。
+     * @param code 编码筛选，为空不过滤。
+     * @param category 分类筛选，为空不过滤。
+     * @param pageNo 页码，从 1 开始，默认 1。
+     * @param pageSize 每页条数，默认 10。
+     * @return 当前页意图定义与总条数。
      */
     @SaCheckPermission("agent:intent:list")
     @GetMapping
@@ -58,9 +63,10 @@ public class IntentDefController {
     }
 
     /**
-     * 执行 Intent Def 相关业务操作，并维护必要的状态和协作关系。
+     * 按主键查询意图定义详情。需 agent:intent:list 权限。
      *
-     * @param list 用于完成本次业务处理的 list 参数。
+     * @param id 意图定义主键 ID。
+     * @return 意图定义；不存在或不属于当前租户时返回失败。
      */
     @SaCheckPermission("agent:intent:list")
     @GetMapping("/{id}")
@@ -70,9 +76,10 @@ public class IntentDefController {
     }
 
     /**
-     * 执行 Intent Def 相关业务操作，并维护必要的状态和协作关系。
+     * 新增意图定义。需 agent:intent:create 权限。
      *
-     * @param create 用于完成本次业务处理的 create 参数。
+     * @param r 新增内容，agentId、code、name 必填。
+     * @return 新增后的意图定义。
      */
     @SaCheckPermission("agent:intent:create")
     @PostMapping
@@ -81,9 +88,11 @@ public class IntentDefController {
     }
 
     /**
-     * 执行 Intent Def 相关业务操作，并维护必要的状态和协作关系。
+     * 修改意图定义。需 agent:intent:edit 权限。
      *
-     * @param create 用于完成本次业务处理的 create 参数。
+     * @param id 意图定义主键 ID。
+     * @param r 修改内容。
+     * @return 修改后的意图定义。
      */
     @SaCheckPermission("agent:intent:edit")
     @PutMapping("/{id}")
@@ -93,9 +102,10 @@ public class IntentDefController {
     }
 
     /**
-     * 执行 Intent Def 相关业务操作，并维护必要的状态和协作关系。
+     * 删除单个意图定义。需 agent:intent:delete 权限。
      *
-     * @param delete 用于完成本次业务处理的 delete 参数。
+     * @param id 意图定义主键 ID。
+     * @return 删除结果。
      */
     @SaCheckPermission("agent:intent:delete")
     @DeleteMapping("/{id}")
@@ -105,9 +115,10 @@ public class IntentDefController {
     }
 
     /**
-     * 执行 Intent Def 相关业务操作，并维护必要的状态和协作关系。
+     * 批量删除意图定义。需 agent:intent:delete 权限。
      *
-     * @param delete 用于完成本次业务处理的 delete 参数。
+     * @param ids 待删除的主键 ID 列表。
+     * @return 删除结果。
      */
     @SaCheckPermission("agent:intent:delete")
     @DeleteMapping
@@ -117,9 +128,9 @@ public class IntentDefController {
     }
 
     /**
-     * 查询 Intent Def 相关业务操作，并维护必要的状态和协作关系。
+     * 列出当前租户意图定义的下拉选项（不校验权限码，仅按租户隔离）。
      *
-     * @param options 用于完成本次业务处理的 options 参数。
+     * @return 选项列表，含主键、名称与编码。
      */
     @GetMapping("/options")
     public Result<List<IdNameOptionVO>> options() {

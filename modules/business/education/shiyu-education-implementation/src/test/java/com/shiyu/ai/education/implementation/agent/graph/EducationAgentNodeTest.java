@@ -8,13 +8,14 @@ import static org.mockito.Mockito.*;
 import com.shiyu.ai.agent.contract.node.NodeInput;
 import com.shiyu.ai.agent.contract.node.NodeOutput;
 import com.shiyu.ai.education.implementation.application.AbilityService;
-import com.shiyu.ai.education.implementation.application.ReviewService;
 import com.shiyu.ai.education.implementation.application.TrustedScoreAnalysisService;
 import com.shiyu.ai.education.implementation.domain.AbilityValue;
 import com.shiyu.ai.education.implementation.domain.ReviewScheduler;
 import com.shiyu.ai.education.implementation.domain.QuestionPurpose;
 import com.shiyu.ai.education.implementation.domain.QuestionType;
+import com.shiyu.ai.education.implementation.domain.model.AbilityBO;
 import com.shiyu.ai.education.implementation.domain.model.QuestionBO;
+import com.shiyu.ai.education.implementation.domain.port.repository.AbilityRepository;
 import com.shiyu.ai.education.implementation.domain.port.repository.QuestionRepository;
 import com.shiyu.ai.education.implementation.domain.port.repository.ReviewTaskRepository;
 import com.shiyu.ai.kernel.context.ActorContext;
@@ -34,7 +35,7 @@ import java.util.Map;
 import com.shiyu.ai.education.contract.agent.EduFieldKey;
 
 /**
- * 验证 教育 智能体 Node 相关功能、边界条件、异常路径和协作行为。
+ * 验证教育图节点：练习出题校验与 JSON 解析、讲解缺失/失败、前置检查降级、成绩分析不信任客户端结果、复习排程与能力查询。
  */
 @SuppressWarnings("cast")
 class EducationAgentNodeTest {
@@ -340,10 +341,23 @@ class EducationAgentNodeTest {
     void prereqNodeReturnsResultsAndDegradesOptionalLookups() throws Exception {
         KnowledgeRelationPort relation = mock(KnowledgeRelationPort.class);
         KnowledgePathPort path = mock(KnowledgePathPort.class);
-        TestPrereqCheckNode node = new TestPrereqCheckNode(relation, path);
+        AbilityRepository abilities = mock(AbilityRepository.class);
+        TestPrereqCheckNode node = new TestPrereqCheckNode(relation, path, abilities);
         ActorContext actor = new ActorContext(new TenantId(1L), new UserId(2L), false);
         when(relation.getPrerequisites(actor, 10L)).thenReturn(List.of(KNOWLEDGE));
-        when(path.findMissingPrerequisites(actor, 10L, java.util.Set.of())).thenReturn(List.of(9L));
+        // 已掌握集合来自能力画像：9 号掌握度 80 已掌握，8 号 30 未掌握，7 号无掌握度不算。
+        AbilityBO mastered = new AbilityBO();
+        mastered.setKnowledgeId(9L);
+        mastered.setOverallMastery(80.0);
+        AbilityBO weak = new AbilityBO();
+        weak.setKnowledgeId(8L);
+        weak.setOverallMastery(30.0);
+        AbilityBO unscored = new AbilityBO();
+        unscored.setKnowledgeId(7L);
+        when(abilities.selectByStudent(new TenantId(1L), 2L))
+                .thenReturn(List.of(mastered, weak, unscored));
+        when(path.findMissingPrerequisites(actor, 10L, java.util.Set.of(9L)))
+                .thenReturn(List.of(8L));
 
         NodeOutput result =
                 node.execute(
@@ -357,7 +371,9 @@ class EducationAgentNodeTest {
                                         actor)));
         assertTrue(result.isSuccess());
         assertTrue(result.getData(EduFieldKey.HAS_MISSING_PREREQS.key(), false));
-        assertEquals(List.of(9L), result.getData(EduFieldKey.MISSING_PREREQUISITE_IDS.key(), List.of()));
+        assertEquals(
+                List.of(8L), result.getData(EduFieldKey.MISSING_PREREQUISITE_IDS.key(), List.of()));
+        verify(path).findMissingPrerequisites(actor, 10L, java.util.Set.of(9L));
 
         when(relation.getPrerequisites(any(), eq(10L))).thenThrow(new RuntimeException("relation"));
         when(path.findMissingPrerequisites(any(), eq(10L), any()))
@@ -368,6 +384,25 @@ class EducationAgentNodeTest {
                                 Map.of(EduFieldKey.KNOWLEDGE_ID.key(), 10L, "__knowledgeAccessContext", actor)));
         assertTrue(degraded.isSuccess());
         assertFalse(degraded.getData(EduFieldKey.HAS_MISSING_PREREQS.key(), true));
+        // 能力画像查询抛错时已掌握集合降级为空，前置全按缺失计，节点仍成功。
+        doReturn(List.of(KNOWLEDGE)).when(relation).getPrerequisites(actor, 10L);
+        when(abilities.selectByStudent(new TenantId(1L), 2L))
+                .thenThrow(new RuntimeException("ability"));
+        doReturn(List.of(9L)).when(path).findMissingPrerequisites(actor, 10L, java.util.Set.of());
+        NodeOutput abilityDegraded =
+                node.execute(
+                        NodeInput.fromMap(
+                                Map.of(
+                                        EduFieldKey.KNOWLEDGE_ID.key(),
+                                        10L,
+                                        EduFieldKey.STUDENT_ID.key(),
+                                        2L,
+                                        "__knowledgeAccessContext",
+                                        actor)));
+        assertTrue(abilityDegraded.isSuccess());
+        assertEquals(
+                List.of(9L),
+                abilityDegraded.getData(EduFieldKey.MISSING_PREREQUISITE_IDS.key(), List.of()));
         assertFalse(node.execute(NodeInput.fromMap(Map.of())).isSuccess());
         assertThrows(
                 IllegalStateException.class,
@@ -420,7 +455,7 @@ class EducationAgentNodeTest {
         ReviewTaskRepository repository = mock(ReviewTaskRepository.class);
         TestReviewScheduleNode node =
                 new TestReviewScheduleNode(
-                        new ReviewScheduler(), mock(ReviewService.class), repository);
+                        new ReviewScheduler(), repository);
         ActorContext actor = new ActorContext(new TenantId(1L), new UserId(2L), false);
         NodeOutput missing =
                 node.execute(NodeInput.fromMap(Map.of("__knowledgeAccessContext", actor)));
@@ -498,7 +533,7 @@ class EducationAgentNodeTest {
     }
 
     /**
-     * 验证 Test Practice 相关功能、边界条件、异常路径和协作行为。
+     * 暴露 doExecute 的练习节点测试子类。
      */
     private static final class TestPracticeNode extends PracticeNode {
         private TestPracticeNode(ChatEngine engine, int count) {
@@ -515,7 +550,7 @@ class EducationAgentNodeTest {
     }
 
     /**
-     * 验证 Test Teach 相关功能、边界条件、异常路径和协作行为。
+     * 暴露 doExecute 的讲解节点测试子类。
      */
     private static final class TestTeachNode extends TeachNode {
         private TestTeachNode(ChatEngine engine) {
@@ -528,11 +563,14 @@ class EducationAgentNodeTest {
     }
 
     /**
-     * 验证 Test Prereq Check 相关功能、边界条件、异常路径和协作行为。
+     * 暴露 doExecute 的前置检查节点测试子类。
      */
     private static final class TestPrereqCheckNode extends PrereqCheckNode {
-        private TestPrereqCheckNode(KnowledgeRelationPort relation, KnowledgePathPort path) {
-            super(relation, path);
+        private TestPrereqCheckNode(
+                KnowledgeRelationPort relation,
+                KnowledgePathPort path,
+                AbilityRepository abilities) {
+            super(relation, path, abilities);
         }
 
         private NodeOutput execute(NodeInput input) throws Exception {
@@ -541,7 +579,7 @@ class EducationAgentNodeTest {
     }
 
     /**
-     * 验证 Test Score Analysis 相关功能、边界条件、异常路径和协作行为。
+     * 暴露 doExecute 的成绩分析节点测试子类。
      */
     private static final class TestScoreAnalysisNode extends ScoreAnalysisNode {
         private TestScoreAnalysisNode(TrustedScoreAnalysisService service) {
@@ -554,12 +592,12 @@ class EducationAgentNodeTest {
     }
 
     /**
-     * 验证 Test 复习 Schedule 相关功能、边界条件、异常路径和协作行为。
+     * 暴露 doExecute 的复习排程节点测试子类。
      */
     private static final class TestReviewScheduleNode extends ReviewScheduleNode {
         private TestReviewScheduleNode(
-                ReviewScheduler scheduler, ReviewService service, ReviewTaskRepository repository) {
-            super(scheduler, service, repository);
+                ReviewScheduler scheduler, ReviewTaskRepository repository) {
+            super(scheduler, repository);
         }
 
         private NodeOutput execute(NodeInput input) throws Exception {
@@ -568,7 +606,7 @@ class EducationAgentNodeTest {
     }
 
     /**
-     * 验证 Test Ability Query 相关功能、边界条件、异常路径和协作行为。
+     * 暴露 doExecute 的能力查询节点测试子类。
      */
     private static final class TestAbilityQueryNode extends AbilityQueryNode {
         private TestAbilityQueryNode(

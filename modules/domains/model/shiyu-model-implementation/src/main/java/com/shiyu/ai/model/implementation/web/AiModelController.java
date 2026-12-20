@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * 处理 AI 模型 相关的 Web 请求，并将请求转换为应用服务调用。
+ * AI 模型配置接口（/api/model/model-configurations）：按 agent:model:* 权限管控，租户取自当前登录主体；增删改与设默认成功后调用 modelManager.markDirty() 使运行时模型配置失效重载，异常统一返回失败结果。
  */
 @Slf4j
 @Tag(name = "Ai Model", description = "Ai Model")
@@ -33,19 +33,19 @@ import java.util.List;
 public class AiModelController {
 
     /**
-     * aiModelService 属性，保存当前对象中的业务数据或协作依赖。
+     * 模型配置应用服务。
      */
     private final AiModelService aiModelService;
     /**
-     * modelManager 属性，保存当前对象中的业务数据或协作依赖。
+     * 运行时模型管理器，配置变更后标记失效。
      */
     private final ModelManager modelManager;
 
     /**
-     * 执行 AI 模型 相关业务操作，并维护必要的状态和协作关系。
+     * 注入模型服务与运行时模型管理器。
      *
-     * @param aiModelService 用于完成本次业务处理的 aiModelService 参数。
-     * @param modelManager 用于完成本次业务处理的 modelManager 参数。
+     * @param aiModelService 模型配置应用服务
+     * @param modelManager 运行时模型管理器
      */
     public AiModelController(AiModelService aiModelService, ModelManager modelManager) {
         this.aiModelService = aiModelService;
@@ -53,13 +53,12 @@ public class AiModelController {
     }
 
     /**
-     * {@code getPage} 查询并返回当前操作所需的数据。
+     * 分页查询模型，可按平台过滤。
      *
-     * @param platformId 参数值，用于执行当前操作。
-     * @param pageNo 参数值，用于执行当前操作。
-     * @param pageSize 参数值，用于执行当前操作。
-     *
-     * @return 返回当前操作产生的结果。
+     * @param platformId 平台 ID，可空表示不限平台
+     * @param pageNo 页码，默认 1
+     * @param pageSize 每页条数，默认 10
+     * @return 总数与当前页模型 VO
      */
     @Operation(summary = "Get Page")
     @SaCheckPermission("agent:model:list")
@@ -78,9 +77,10 @@ public class AiModelController {
     }
 
     /**
-     * 执行 AI 模型 相关业务操作，并维护必要的状态和协作关系。
+     * 查询某平台下启用的全部模型。
      *
-     * @param Id 用于定位目标业务对象的标识。
+     * @param platformId 平台 ID
+     * @return 模型 VO 列表
      */
     @Operation(summary = "Get by Platform Id")
     @SaCheckPermission("agent:model:list")
@@ -94,9 +94,10 @@ public class AiModelController {
     }
 
     /**
-     * 执行 AI 模型 相关业务操作，并维护必要的状态和协作关系。
+     * 按平台编码查询该平台启用的全部模型，平台不存在时为空列表。
      *
-     * @param Code 用于定位或筛选目标业务对象的业务值。
+     * @param platformCode 平台编码
+     * @return 模型响应列表
      */
     @Operation(summary = "Get by Platform Code")
     @SaCheckPermission("agent:model:list")
@@ -109,11 +110,10 @@ public class AiModelController {
     }
 
     /**
-     * {@code getOptions} 查询并返回当前操作所需的数据。
+     * 查询模型下拉选项，可按平台过滤。
      *
-     * @param platformId 参数值，用于执行当前操作。
-     *
-     * @return 返回当前操作产生的结果。
+     * @param platformId 平台 ID，可空表示不限平台
+     * @return 模型 ID/名称选项列表
      */
     @Operation(summary = "Get Options")
     @SaCheckPermission("agent:model:list")
@@ -126,9 +126,10 @@ public class AiModelController {
     }
 
     /**
-     * 执行 AI 模型 相关业务操作，并维护必要的状态和协作关系。
+     * 按 ID 查询模型详情。
      *
-     * @param Id 用于定位目标业务对象的标识。
+     * @param id 模型 ID
+     * @return 模型 VO，不存在时返回失败（模型不存在）
      */
     @Operation(summary = "Get by Id")
     @SaCheckPermission("agent:model:list")
@@ -145,9 +146,10 @@ public class AiModelController {
     }
 
     /**
-     * 执行 AI 模型 相关业务操作，并维护必要的状态和协作关系。
+     * 查询某平台的默认模型。
      *
-     * @param Id 用于定位目标业务对象的标识。
+     * @param platformId 平台 ID
+     * @return 默认模型 VO，未配置时返回失败（未配置默认模型）
      */
     @Operation(summary = "Get Default By Platform Id")
     @SaCheckPermission("agent:model:list")
@@ -164,9 +166,10 @@ public class AiModelController {
     }
 
     /**
-     * 执行 AI 模型 相关业务操作，并维护必要的状态和协作关系。
+     * 新增模型，成功后标记运行时配置失效。
      *
-     * @param Create 用于完成本次业务处理的 Create 参数。
+     * @param request 模型参数，modelName 必填
+     * @return 创建后的模型 VO，异常时返回失败（新增失败）
      */
     @Operation(summary = "Create")
     @SaCheckPermission("agent:model:create")
@@ -186,9 +189,11 @@ public class AiModelController {
     }
 
     /**
-     * 执行 AI 模型 相关业务操作，并维护必要的状态和协作关系。
+     * 更新指定模型，成功后标记运行时配置失效。
      *
-     * @param Update 用于完成本次业务处理的 Update 参数。
+     * @param id 模型 ID
+     * @param request 模型新参数
+     * @return 更新后的模型 VO，异常时返回失败（修改失败）
      */
     @Operation(summary = "Update")
     @SaCheckPermission("agent:model:edit")
@@ -210,9 +215,10 @@ public class AiModelController {
     }
 
     /**
-     * 执行 AI 模型 相关业务操作，并维护必要的状态和协作关系。
+     * 删除指定模型，成功后标记运行时配置失效。
      *
-     * @param Delete 用于完成本次业务处理的 Delete 参数。
+     * @param id 模型 ID
+     * @return 成功或失败（删除失败）
      */
     @Operation(summary = "Delete")
     @SaCheckPermission("agent:model:delete")
@@ -229,9 +235,10 @@ public class AiModelController {
     }
 
     /**
-     * 执行 AI 模型 相关业务操作，并维护必要的状态和协作关系。
+     * 批量删除模型，成功后标记运行时配置失效。
      *
-     * @param Batch 用于完成本次业务处理的 Batch 参数。
+     * @param ids 模型 ID 列表
+     * @return 成功或失败（批量删除失败）
      */
     @Operation(summary = "Delete Batch")
     @SaCheckPermission("agent:model:delete")
@@ -248,9 +255,10 @@ public class AiModelController {
     }
 
     /**
-     * 执行 AI 模型 相关业务操作，并维护必要的状态和协作关系。
+     * 把指定模型设为所属平台的默认模型，成功后标记运行时配置失效。
      *
-     * @param Default 用于完成本次业务处理的 Default 参数。
+     * @param id 模型 ID
+     * @return 设为默认后的模型 VO，异常时返回失败（设置失败）
      */
     @Operation(summary = "Set Default")
     @SaCheckPermission("agent:model:set-default")

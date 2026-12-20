@@ -26,7 +26,7 @@ import java.util.Map;
 import javax.sql.DataSource;
 
 /**
- * 验证 向量 Store Factory 相关功能、边界条件、异常路径和协作行为。
+ * 验证向量存储工厂：pgvector 需要 JDBC 基础设施、无租户范围时失败而非回退全局命名空间、按当前租户隔离且跨租户命名空间不同。
  */
 class VectorStoreFactoryTest {
 

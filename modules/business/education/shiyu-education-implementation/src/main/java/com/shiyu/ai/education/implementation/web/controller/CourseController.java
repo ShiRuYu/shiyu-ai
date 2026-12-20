@@ -6,6 +6,7 @@ import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.api.Result;
 import com.shiyu.ai.common.web.auth.ActorContextHttpAdapter;
 import com.shiyu.ai.education.implementation.application.CourseService;
+import com.shiyu.ai.education.implementation.application.StudentAccessGuard;
 import com.shiyu.ai.education.implementation.web.dto.CourseResponse;
 import com.shiyu.ai.education.implementation.web.request.CourseRequest;
 
@@ -19,7 +20,9 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * 处理 课程 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 课程接口（{@code /api/education/course}）：课程增删改查与按学科/年级筛选。
+ * 读操作要求 {@code edu:course:list}，写操作分别要求 {@code create/edit/delete} 权限；
+ * 数据限于登录租户。
  */
 @Slf4j
 @RestController
@@ -27,15 +30,17 @@ import java.util.List;
 @RequiredArgsConstructor
 public class CourseController {
 
-    /**
-     * 课程服务，表示当前对象中的对应属性。
-     */
+    /** 课程服务。 */
     private final CourseService courseService;
 
+    /** 学生数据访问守卫：校验 studentId 与登录用户的绑定关系。 */
+    private final StudentAccessGuard studentAccessGuard;
+
     /**
-     * 查询 课程 相关业务操作，并维护必要的状态和协作关系。
+     * 按 ID 取课程详情，限当前租户。
      *
-     * @param detail 用于完成本次业务处理的 detail 参数。
+     * @param id 课程 ID
+     * @return 课程信息；不存在时服务层返回空数据
      */
     @SaCheckPermission("edu:course:list")
     @GetMapping("/{id}")
@@ -44,10 +49,11 @@ public class CourseController {
     }
 
     /**
-     * 查询 课程 相关业务数据，并返回处理结果。
+     * 分页列出当前租户的课程。
      *
-     * @param list 用于完成本次业务处理的 list 参数。
-     * @return 返回 课程 相关操作生成的结果数据。
+     * @param pageNum 页码，从 1 开始，默认 1
+     * @param pageSize 每页条数，默认 10
+     * @return 课程分页数据（含总数）
      */
     @SaCheckPermission("edu:course:list")
     @GetMapping
@@ -59,9 +65,10 @@ public class CourseController {
     }
 
     /**
-     * 查询 课程 相关业务操作，并维护必要的状态和协作关系。
+     * 按学科编码列出课程，不分页。
      *
-     * @param subject 用于完成本次业务处理的 subject 参数。
+     * @param subjectCode 学科编码，如 {@code MATH}
+     * @return 该学科下的课程列表
      */
     @SaCheckPermission("edu:course:list")
     @GetMapping("/subject")
@@ -72,9 +79,10 @@ public class CourseController {
     }
 
     /**
-     * 查询 课程 相关业务操作，并维护必要的状态和协作关系。
+     * 按年级列出课程，不分页。
      *
-     * @param grade 用于完成本次业务处理的 grade 参数。
+     * @param grade 年级数值
+     * @return 该年级的课程列表
      */
     @SaCheckPermission("edu:course:list")
     @GetMapping("/grade")
@@ -84,9 +92,10 @@ public class CourseController {
     }
 
     /**
-     * 执行 课程 相关业务操作，并维护必要的状态和协作关系。
+     * 新建课程，课程名称必填，状态为空时默认 1。
      *
-     * @param create 用于完成本次业务处理的 create 参数。
+     * @param request 名称、学科、年级、教材、教师、课时等课程字段
+     * @return 新建的课程（含生成的 ID）
      */
     @PostMapping
     @SaCheckPermission("edu:course:create")
@@ -96,9 +105,11 @@ public class CourseController {
     }
 
     /**
-     * 执行 课程 相关业务操作，并维护必要的状态和协作关系。
+     * 修改课程字段；路径 ID 覆盖请求体 id 后定位课程，不存在时静默无操作。
      *
-     * @param update 用于完成本次业务处理的 update 参数。
+     * @param id 课程 ID
+     * @param request 修改后的课程字段，名称必填
+     * @return 无业务数据，成功时仅返回成功状态
      */
     @PutMapping("/{id}")
     @SaCheckPermission("edu:course:edit")
@@ -109,23 +120,30 @@ public class CourseController {
     }
 
     /**
-     * 执行 课程 相关业务操作，并维护必要的状态和协作关系。
+     * 开始学习入口：为该学生落一条开课学习记录（同一学生同一课程重复调用幂等、
+     * 不重复建）并返回课程详情；课程不存在、学生不存在或不可用时返回业务错误。
+     * {@code studentId} 经 {@code StudentAccessGuard} 校验绑定：平台管理员与
+     * {@code super}/{@code admin} 角色可代查，其余登录用户仅可为本人或其子女开课。
      *
-     * @param learn 用于完成本次业务处理的 learn 参数。
+     * @param courseId 课程 ID
+     * @param studentId 学生 ID
+     * @return 课程详情
      */
     @SaCheckPermission("edu:course:list")
     @PostMapping("/learn")
     public Result<CourseResponse> startLearning(
             @RequestParam Long courseId, @RequestParam Long studentId) {
-        CourseResponse course =
-                courseService.getById(ActorContextHttpAdapter.currentActor(), courseId);
+        var actor = ActorContextHttpAdapter.currentActor();
+        studentAccessGuard.requireAccess(actor, studentId);
+        CourseResponse course = courseService.startLearning(actor, courseId, studentId);
         return Result.success(course);
     }
 
     /**
-     * 执行 课程 相关业务操作，并维护必要的状态和协作关系。
+     * 删除课程，限当前租户。
      *
-     * @param delete 用于完成本次业务处理的 delete 参数。
+     * @param id 课程 ID
+     * @return 无业务数据，成功时仅返回成功状态
      */
     @DeleteMapping("/{id}")
     @SaCheckPermission("edu:course:delete")

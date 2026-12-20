@@ -7,25 +7,25 @@ import io.github.linpeilie.annotations.AutoMapper;
 import lombok.Data;
 
 /**
- * 封装 认证 租户 操作向调用方返回的传输数据。
+ * 认证上下文中租户的精简返回视图，只含名称、状态与删除标志，用于判断租户是否可用。
  */
 @Data
 @AutoMapper(target = TenantBO.class)
 public class AuthTenantResponse {
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 租户 ID。
      */
     private Long id;
     /**
-     * 名称，表示当前对象中的对应属性。
+     * 租户名称。
      */
     private String name;
     /**
-     * 状态，表示当前对象中的对应属性。
+     * 启用状态：1 启用，0 停用。
      */
     private Integer status;
     /**
-     * delFlag 属性，保存当前对象中的业务数据或协作依赖。
+     * 逻辑删除标志：0 未删除，1 已删除。
      */
     private Integer delFlag;
 }

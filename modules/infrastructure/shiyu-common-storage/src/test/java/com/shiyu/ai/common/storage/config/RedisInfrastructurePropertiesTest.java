@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 Redis Infrastructure Properties 相关功能、边界条件、异常路径和协作行为。
+ * 验证 Redis 配置：禁用时不要求连接信息、启用时用配置前缀并归一化键、未知 provider 与缺失 URL 校验失败。
  */
 class RedisInfrastructurePropertiesTest {
 

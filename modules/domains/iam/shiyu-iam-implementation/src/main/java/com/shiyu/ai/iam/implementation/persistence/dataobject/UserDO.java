@@ -14,7 +14,10 @@ import lombok.EqualsAndHashCode;
 import java.io.Serial;
 
 /**
- * 表示 用户 对应的持久化数据对象及其数据库字段。
+ * 用户表 {@code auth_user} 的持久化对象，与 {@link UserBO} 双向映射：{@code username} 为登录名、
+ * {@code password} 存 BCrypt 散列，昵称/性别/头像/地址/邮箱（{@code emailVerified} 标记是否已验证）/手机为账号档案；
+ * 本表无租户列，用户在各租户下的角色落在用户-角色关系表；{@code extInfo} 为 JSON 扩展字段，
+ * SaToken 的 token 与 session 数据持久化于此。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -23,7 +26,7 @@ import java.io.Serial;
 public class UserDO extends BaseEntity {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号，固定为 1L。
      */
     @Serial private static final long serialVersionUID = 1L;
 

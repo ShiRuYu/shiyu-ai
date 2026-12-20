@@ -18,23 +18,21 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 
 /**
- * 实现 工具 Execution Pipeline 相关的业务处理、协作逻辑或基础设施能力。
+ * 工具执行管线：先写 TOOL_REQUESTED 审计事件（脱敏摘要与参数 SHA-256），
+ * 高风险工具须先审批或认领已批准记录，执行后写 TOOL_COMPLETED；
+ * 执行抛错时外部副作用视为不确定，禁止自动重放。
  */
 public final class ToolExecutionPipeline {
-    /**
-     * runtime 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** AI 运行服务，追加 Run 事件并按标识查 Run。 */
     private final AiRuntimeService runtime;
-    /**
-     * approvals 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 高风险工具审批的申请与认领服务。 */
     private final ToolApprovalService approvals;
 
     /**
-     * 构建或转换 工具 Execution Pipeline 相关业务操作，并维护必要的状态和协作关系。
+     * 注入运行事件服务与审批服务。
      *
-     * @param runtime 用于完成本次业务处理的 runtime 参数。
-     * @param approvals 用于完成本次业务处理的 approvals 参数。
+     * @param runtime AI 运行服务，不可为空
+     * @param approvals 工具审批服务，不可为空
      */
     public ToolExecutionPipeline(AiRuntimeService runtime, ToolApprovalService approvals) {
         this.runtime = Objects.requireNonNull(runtime, "runtime");
@@ -42,12 +40,13 @@ public final class ToolExecutionPipeline {
     }
 
     /**
-     * 调用 工具 Execution Pipeline 相关业务数据，并返回处理结果。
+     * 执行工具（不向执行器传执行上下文的便捷重载）；
+     * 高风险且未带 approvalId 时只创建审批并返回待审批，不真正执行。
      *
-     * @param run 用于完成本次业务处理的 run 参数。
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @param executor 用于完成本次业务处理的 executor 参数。
-     * @return 返回 工具 Execution Pipeline 相关操作生成的结果数据。
+     * @param run 当前 AI Run
+     * @param request 工具名、参数、脱敏摘要、高风险标记与审批标识
+     * @param executor 接收参数 Map 的实际工具执行函数
+     * @return 完成结果或待审批状态
      */
     public Result execute(
             AiRun run, Request request, Function<Map<String, Object>, Object> executor) {
@@ -130,15 +129,15 @@ public final class ToolExecutionPipeline {
     }
 
     /**
-     * 执行按标识。
+     * 按 runId 查 Run 后执行工具（不向执行器传执行上下文的便捷重载）；
+     * Run 不存在或租户/所有者不匹配时抛错。
      *
-     * @param runId 运行记录标识。
-     * @param tenantId 租户标识。
-     * @param ownerUserId 所有者用户标识。
-     * @param request 请求对象。
-     * @param executor 线程池执行器。
-     *
-     * @return 处理结果。
+     * @param runId AI Run 标识
+     * @param tenantId 租户校验条件
+     * @param ownerUserId 所有者校验条件
+     * @param request 工具名、参数、脱敏摘要、高风险标记与审批标识
+     * @param executor 接收参数 Map 的实际工具执行函数
+     * @return 完成结果或待审批状态
      */
     public Result executeById(
             String runId,
@@ -228,7 +227,13 @@ public final class ToolExecutionPipeline {
     }
 
     /**
-     * 封装 Request 相关的不可变数据及其字段约束。
+     * 工具调用请求：工具名不可空白，arguments 为空时按空 Map 处理且防御性拷贝。
+     *
+     * @param toolName 工具名
+     * @param arguments 工具参数
+     * @param argumentsRedacted 参数脱敏摘要，写入审批与审计事件
+     * @param highRisk 是否高风险（决定是否走审批）
+     * @param approvalId 已批准审批记录标识，未审批时为空
      */
     public record Request(
             String toolName,
@@ -244,7 +249,11 @@ public final class ToolExecutionPipeline {
     }
 
     /**
-     * 封装 Result 相关的不可变数据及其字段约束。
+     * 工具执行结果。
+     *
+     * @param status 待审批或已完成
+     * @param value 工具返回值，待审批时为空
+     * @param approval 关联审批记录，非高风险工具为空
      */
     public record Result(Status status, Object value, ToolApproval approval) {
         static Result approvalRequired(ToolApproval approval) {
@@ -255,9 +264,7 @@ public final class ToolExecutionPipeline {
             return new Result(Status.COMPLETED, value, approval);
         }
 
-        /**
-         * 定义 Status 可用的枚举值及其业务语义。
-         */
+        /** APPROVAL_REQUIRED：已创建审批、尚未执行；COMPLETED：已执行完成。 */
         public enum Status {
             APPROVAL_REQUIRED,
             COMPLETED

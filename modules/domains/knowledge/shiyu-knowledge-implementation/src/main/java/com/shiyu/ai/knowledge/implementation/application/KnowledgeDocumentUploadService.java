@@ -3,7 +3,8 @@ package com.shiyu.ai.knowledge.implementation.application;
 import com.shiyu.ai.kernel.context.ActorContext;
 
 /**
- * 提供 知识 文档 Upload 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 文档摄取登记入口：接收文件字节或外部 URL，校验空间 EDITOR 权限与内容安全性后写入对象存储，再登记文
+ * 档、版本与摄取任务；内容校验和与空间内已有文档重复时不新建文档。
  */
 public interface KnowledgeDocumentUploadService {
 

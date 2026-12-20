@@ -38,17 +38,21 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
- * 提供 用户 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 用户管理服务实现：维护用户账号及其在各租户下的角色分配（user_scope_role）。
+ *
+ * <p>管理操作限定在当前租户作用域内（父租户超级管理员切换到子租户的委托场景除外），分配的角色必须属于目标租户；
+ * 密码一律编码后入库，重置/修改密码后踢出全部会话，角色变更后失效路由菜单缓存。
  */
 @Slf4j
 @Service
 public class UserServiceImpl implements UserService {
     /**
-     * 查询 用户 相关业务数据，并返回处理结果。
+     * 查询用户详情，并组装其在当前租户下的有效角色与当前角色：当前角色以现行授权关系为准，不信任 extInfo 中的历史值；
+     * 父租户超管委托切换到子租户且无普通角色时，回退为该子租户的 tenant_super/super 角色。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param userId 当前操作涉及的用户标识。
-     * @return 返回 用户 相关操作生成的结果数据。
+     * @param actor 当前操作者上下文；为空时抛 {@link NullPointerException}
+     * @param userId 目标用户 ID
+     * @return 用户视图（含角色列表、角色 ID 与当前角色）；用户不在当前租户范围且非本人、或委托判定不成立时返回 {@code null}
      */
     @Override
     public UserVO detailView(ActorContext actor, Long userId) {
@@ -56,13 +60,14 @@ public class UserServiceImpl implements UserService {
     }
 
     /**
-     * 创建或保存 用户 相关业务数据，并返回处理结果。
+     * 在目标租户下创建用户并同步其角色（事务内）。目标租户必填且须为当前租户，角色必须属于该租户；
+     * 密码为空时生成默认密码，非空时先做强度校验再编码入库；{@code roleIds} 非空时才写入角色分配。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @param roleIds 待处理的业务对象标识集合。
-     * @param targetTenantId 当前操作涉及的租户标识。
-     * @return 返回 用户 相关操作生成的结果数据。
+     * @param actor 当前操作者上下文；为空时抛 {@link NullPointerException}
+     * @param request 用户字段（用户名、密码、联系方式、邮箱验证标记等）
+     * @param roleIds 要分配的角色 ID 数组，可为空
+     * @param targetTenantId 目标租户 ID，须与当前租户一致
+     * @return 含 {@code id}（新用户 ID）与 {@code plainPassword}（仅自动生成密码时为明文，否则为 {@code null}）的映射
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -75,14 +80,16 @@ public class UserServiceImpl implements UserService {
     }
 
     /**
-     * 更新或设置 用户 相关业务数据，并返回处理结果。
+     * 更新当前租户范围内的用户（事务内）：请求中为 {@code null} 的字段保留原值，密码为空保留原密码、非空按明文
+     * 做强度校验后重新编码；{@code roleIds} 非 {@code null} 时全量替换其在目标租户下的角色分配。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param userId 当前操作涉及的用户标识。
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @param roleIds 待处理的业务对象标识集合。
-     * @param targetTenantId 当前操作涉及的租户标识。
-     * @return 返回本次条件判断是否成立。
+     * @param actor 当前操作者上下文；为空时抛 {@link NullPointerException}
+     * @param userId 目标用户 ID
+     * @param request 待更新的用户字段
+     * @param roleIds 要分配的角色 ID 数组；为 {@code null} 时不动现有角色
+     * @param targetTenantId 目标租户 ID，须与当前租户一致
+     * @return 更新成功返回 {@code true}；用户不在当前租户范围或不存在返回 {@code false}；目标租户或角色越界时抛
+     *     {@link IllegalArgumentException}
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -104,24 +111,24 @@ public class UserServiceImpl implements UserService {
 
     private final UserRepository userRepository;
     /**
-     * 角色仓储，表示当前对象中的对应属性。
+     * 角色仓储，维护角色及其菜单/权限码授权。
      */
     private final RoleRepository roleRepository;
     /**
-     * userScopeRoleRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 用户-角色范围关系仓储，查用户在各租户/范围下的角色绑定。
      */
     private final UserScopeRoleRepository userScopeRoleRepository;
     /**
-     * 租户仓储，表示当前对象中的对应属性。
+     * 租户仓储，查租户及其菜单/权限码授权。
      */
     private final com.shiyu.ai.iam.implementation.port.repository.TenantRepository tenantRepository;
     /**
-     * 租户角色仓储，表示当前对象中的对应属性。
+     * 租户-角色关系仓储，查租户内可用角色。
      */
     private final com.shiyu.ai.iam.implementation.port.repository.TenantRoleRepository
             tenantRoleRepository;
     /**
-     * menuService 属性，保存当前对象中的业务数据或协作依赖。
+     * 菜单服务，构建用户可见菜单树。
      */
     private final MenuService menuService;
     /** 重置 / 修改密码后踢出全部会话的会话入口。 */
@@ -276,13 +283,13 @@ public class UserServiceImpl implements UserService {
     }
 
     /**
-     * 查询 用户 相关业务数据，并返回处理结果。
+     * 分页查询当前租户下的用户，并批量回填每人在当前租户的有效角色 ID（停用或已删除的分配不计）。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param username 用于完成本次业务处理的 username 参数。
-     * @param pageNum 用于完成本次业务处理的 pageNum 参数。
-     * @param pageSize 每页返回的数据数量。
-     * @return 返回 用户 相关操作生成的结果数据。
+     * @param actor 当前操作者上下文，其租户作为查询作用域；为空时抛 {@link NullPointerException}
+     * @param username 用户名筛选条件，可为空
+     * @param pageNum 页码
+     * @param pageSize 每页条数
+     * @return 当前页用户视图（含 roleIds）与总条数
      */
     @Override
     public PageData<UserVO> getUserList(
@@ -330,9 +337,11 @@ public class UserServiceImpl implements UserService {
     }
 
     /**
-     * 执行 用户 相关业务操作，并维护必要的状态和协作关系。
+     * 删除当前租户范围内的用户（事务内），实际删除方式由用户仓储决定。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 当前操作者上下文；为空时抛 {@link NullPointerException}
+     * @param userId 目标用户 ID
+     * @return 删除成功返回 {@code true}；用户不在当前租户范围内返回 {@code false}
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -396,9 +405,13 @@ public class UserServiceImpl implements UserService {
     }
 
     /**
-     * 执行 用户 相关业务操作，并维护必要的状态和协作关系。
+     * 管理员重置用户密码（事务内）：目标须可管理（在当前租户范围内，或父租户超管切换场景下的本人）。
+     * 密码为空时生成随机强密码，非空时做强度校验；编码入库且不改动邮箱验证标记，成功后踢出该用户全部会话。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 当前操作者上下文；为空时抛 {@link NullPointerException}
+     * @param userId 目标用户 ID
+     * @param password 指定新密码明文；为空表示自动生成
+     * @return 新密码明文（供交付用户）；越权、用户不存在或更新失败时返回 {@code null}
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -470,11 +483,11 @@ public class UserServiceImpl implements UserService {
     }
 
     /**
-     * 查询 用户 相关业务数据，并返回处理结果。
+     * 列出用户在当前租户及其后代租户中的有效角色分配，过滤停用/已删除的分配、租户与角色，以及角色与租户不一致的记录。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param userId 当前操作涉及的用户标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 当前操作者上下文；为空时抛 {@link NullPointerException}
+     * @param userId 目标用户 ID
+     * @return 分配列表（租户、角色名称与编码）；目标不可管理时返回空列表
      */
     @Override
     public List<UserTenantAssignmentVO> getTenantAssignments(ActorContext actor, Long userId) {
@@ -515,9 +528,14 @@ public class UserServiceImpl implements UserService {
     }
 
     /**
-     * 执行 用户 相关业务操作，并维护必要的状态和协作关系。
+     * 按租户全量替换用户的角色分配（事务内）：先去重并逐项校验——目标租户须可管理（当前租户本身，或平台管理员的后代租户）、
+     * 租户须启用、角色须属于该租户；校验通过后仅删除列表中出现的租户的既有分配再逐条插入，不动其他租户的分配
+     * （空列表因此不清除任何分配），最后失效该用户的路由菜单缓存。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 当前操作者上下文；为空时抛 {@link NullPointerException}
+     * @param userId 目标用户 ID
+     * @param assignments 目标分配列表（租户 ID + 角色 ID），为 {@code null} 时按空列表处理
+     * @return 替换成功返回 {@code true}；目标不可管理或任一项校验不通过返回 {@code false}（不做任何变更）
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -692,9 +710,14 @@ public class UserServiceImpl implements UserService {
     }
 
     /**
-     * 执行 用户 相关业务操作，并维护必要的状态和协作关系。
+     * 本人修改密码（事务内）：目标必须是当前登录用户本人，校验旧密码正确且新密码通过强度校验后编码入库，
+     * 成功后踢出全部会话强制重新登录。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 当前操作者上下文；为空时抛 {@link NullPointerException}
+     * @param userId 目标用户 ID，须与当前用户一致
+     * @param oldPassword 旧密码明文
+     * @param newPassword 新密码明文
+     * @return 修改成功返回 {@code true}；为他人改密、用户不存在或旧密码错误返回 {@code false}
      */
     @Override
     @Transactional(rollbackFor = Exception.class)

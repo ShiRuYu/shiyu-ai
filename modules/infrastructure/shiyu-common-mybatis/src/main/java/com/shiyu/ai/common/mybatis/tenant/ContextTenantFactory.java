@@ -6,16 +6,17 @@ import com.shiyu.ai.kernel.context.TenantScope;
 import org.springframework.stereotype.Component;
 
 /**
- * 创建或提供 Context 租户 相关的业务组件和运行时能力。
+ * MyBatis-Flex 租户工厂：从当前线程的 TenantScope 取租户，供 Flex 拼租户条件；
+ * 无作用域直接抛错，绝不返回 null 放行全表。确需跨租户时显式走 TenantQueryExecutor。
  */
 @Component
 @SuppressWarnings("deprecation")
 public class ContextTenantFactory implements TenantFactory {
 
     /**
-     * 查询 Context 租户 相关业务数据，并返回处理结果。
+     * 返回当前作用域租户，供 Flex 拼租户过滤条件。
      *
-     * @return 返回 Context 租户 相关操作生成的结果数据。
+     * @return 只含当前 tenantId 的单元素数组；未绑定作用域抛 IllegalStateException
      */
     @Override
     public Object[] getTenantIds() {
@@ -23,10 +24,10 @@ public class ContextTenantFactory implements TenantFactory {
     }
 
     /**
-     * 查询 Context 租户 相关业务数据，并返回处理结果。
+     * 与无参版相同，不按表区分：所有租户表共用当前作用域租户。
      *
-     * @param tableName 用于完成本次业务处理的 tableName 参数。
-     * @return 返回 Context 租户 相关操作生成的结果数据。
+     * @param tableName Flex 传入的表名，本实现忽略
+     * @return 只含当前 tenantId 的单元素数组；未绑定作用域抛 IllegalStateException
      */
     @Override
     public Object[] getTenantIds(String tableName) {

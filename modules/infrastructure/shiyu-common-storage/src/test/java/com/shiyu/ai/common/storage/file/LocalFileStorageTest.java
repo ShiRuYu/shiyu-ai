@@ -24,7 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 
 /**
- * 验证 Local 文件 Storage 相关功能、边界条件、异常路径和协作行为。
+ * 验证本地文件存储：租户命名空间内上传/列表/下载/删除、路径穿越被拒、缺失对象抛 FileNotFound。
  */
 @Tag("dev")
 @Tag("prod")

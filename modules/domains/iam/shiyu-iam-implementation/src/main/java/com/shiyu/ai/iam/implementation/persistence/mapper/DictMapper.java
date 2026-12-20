@@ -8,7 +8,8 @@ import com.shiyu.ai.iam.implementation.persistence.dataobject.DictDO;
 import org.apache.ibatis.annotations.Mapper;
 
 /**
- * 负责 Dict 的持久化查询、保存和删除，并维护数据访问边界。
+ * 字典表 {@code common_dict} 的 MyBatis-Flex Mapper（AGENT 数据源），
+ * 仅继承 BaseMapperFlex 的通用增删改查；按租户与 dictType 分页/过滤由仓储层拼 QueryWrapper 完成。
  */
 @Mapper
 @UseDataSource(DataSourceConfig.AGENT)

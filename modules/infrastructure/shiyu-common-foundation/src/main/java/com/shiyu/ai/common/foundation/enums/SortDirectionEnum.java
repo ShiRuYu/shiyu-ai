@@ -6,7 +6,7 @@ import lombok.Getter;
 import java.util.Arrays;
 
 /**
- * 定义 Sort Direction Enum 可用的枚举值及其业务语义。
+ * 排序方向：code 为前端传入编码，sqlKeyword 为 SQL 排序关键字。
  */
 @Getter
 @AllArgsConstructor
@@ -14,20 +14,16 @@ public enum SortDirectionEnum {
     ASC("asc", "ASC"), // 升序
     DESC("desc", "DESC"); // 降序
 
-    /**
-     * 编码，表示当前对象中的对应属性。
-     */
+    /** 方向编码 asc/desc。 */
     private final String code;
-    /**
-     * sqlKeyword 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** SQL 排序关键字 ASC/DESC。 */
     private final String sqlKeyword;
 
     /**
-     * 执行 Sort Direction Enum 相关业务数据，并返回处理结果。
+     * 按编码解析排序方向（不区分大小写）；未知或空编码回退为降序 DESC。
      *
-     * @param code 用于定位或筛选目标业务对象的业务值。
-     * @return 返回 Sort Direction Enum 相关操作生成的结果数据。
+     * @param code 方向编码 asc/desc
+     * @return 对应方向，未知时为 DESC
      */
     public static SortDirectionEnum fromCode(String code) {
         return Arrays.stream(values())

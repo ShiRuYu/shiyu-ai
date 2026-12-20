@@ -14,7 +14,7 @@ import java.util.Date;
 import java.util.List;
 
 /**
- * 封装 Menu 操作向调用方返回的传输数据。
+ * 菜单返回视图：含路由路径、组件、布局、可见与缓存等前端渲染字段，{@code children} 构成菜单树。
  */
 @Data
 @AutoMapper(target = MenuBO.class)
@@ -23,7 +23,7 @@ import java.util.List;
 public class MenuVO implements Serializable {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号。
      */
     @Serial private static final long serialVersionUID = 1L;
 
@@ -36,7 +36,7 @@ public class MenuVO implements Serializable {
     /** 菜单编码 */
     private String code;
 
-    /** 菜单类型（CATALOG/MENU） */
+    /** 菜单类型（CATALOG/MENU/LINK/EMBEDDED） */
     private String type;
 
     /** 父菜单 ID */

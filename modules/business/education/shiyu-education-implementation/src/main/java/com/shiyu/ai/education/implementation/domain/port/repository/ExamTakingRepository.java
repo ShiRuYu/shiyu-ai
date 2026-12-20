@@ -21,6 +21,9 @@ public interface ExamTakingRepository {
     /** 清除未发布考试的现有试卷组成，以便重新编排。 */
     void deleteComposition(TenantId tenantId, Long examId);
 
+    /** 判断指定租户的考试是否已有学生作答记录，供删除考试前校验。 */
+    boolean existsAttemptByExamId(TenantId tenantId, Long examId);
+
     /** 插入按顺序排列的分区并返回其标识。 */
     Long insertSection(TenantId tenantId, Long examId, String name, int orderNo,
             BigDecimal scorePerQuestion);

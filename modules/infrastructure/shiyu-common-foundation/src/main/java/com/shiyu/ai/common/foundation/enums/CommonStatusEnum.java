@@ -4,7 +4,7 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 
 /**
- * 定义 Common Status Enum 可用的枚举值及其业务语义。
+ * 通用启停/删除状态：1 正常、0 停用、2 删除，code 为落库值。
  */
 @Getter
 @AllArgsConstructor
@@ -16,12 +16,8 @@ public enum CommonStatusEnum {
     /** 删除 */
     DELETED("2", "删除");
 
-    /**
-     * 编码，表示当前对象中的对应属性。
-     */
+    /** 状态编码（落库值）。 */
     private final String code;
-    /**
-     * info 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 状态说明。 */
     private final String info;
 }

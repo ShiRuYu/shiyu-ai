@@ -13,7 +13,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * 验证 租户 Module Access Service 相关功能、边界条件、异常路径和协作行为。
+ * 验证租户模块访问状态按租户委托仓储查询、缺租户或模块标识时拒绝，且初始化只开通组合层发布的模块。
  */
 class TenantModuleAccessServiceTest {
 

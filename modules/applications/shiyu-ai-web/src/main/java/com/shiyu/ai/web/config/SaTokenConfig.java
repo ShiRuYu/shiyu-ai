@@ -20,20 +20,21 @@ import org.springframework.context.annotation.Configuration;
 import java.util.List;
 
 /**
- * 定义 Sa Token 基础设施或应用能力的配置项及装配规则。
+ * Sa-Token Web 配置：把 token 生成策略改为 64 位随机不透明字符串，并装配全局登录过滤器——
+ * 除公开路径外所有请求须已登录，未登录返回 401 统一结果体、其他鉴权异常返回 400。
  */
 @Configuration
 public class SaTokenConfig {
 
     /**
-     * publicPathContributors 属性，保存当前对象中的业务数据或协作依赖。
+     * 各模块贡献的免登录公开路径，汇总后作为过滤器排除路径。
      */
     private final List<WebPublicPathContributor> publicPathContributors;
 
     /**
-     * 执行 Sa Token 相关业务操作，并维护必要的状态和协作关系。
+     * 注入各模块的公开路径贡献者，装配过滤器时汇总为排除清单。
      *
-     * @param publicPathContributors 用于完成本次业务处理的 publicPathContributors 参数。
+     * @param publicPathContributors 各模块声明的免登录路径贡献者。
      */
     public SaTokenConfig(List<WebPublicPathContributor> publicPathContributors) {
         this.publicPathContributors = publicPathContributors;

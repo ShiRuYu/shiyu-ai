@@ -18,7 +18,7 @@ import java.util.Map;
 import java.util.HashMap;
 
 /**
- * 验证 State Graph Builder Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 验证 StateGraphBuilder 构建线性与条件边图，并拒绝空路由、图外目标、缺失起止节点等非法结构。
  */
 class StateGraphBuilderCoverageTest {
     @Test

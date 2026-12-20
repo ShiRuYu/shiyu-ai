@@ -9,34 +9,35 @@ import lombok.EqualsAndHashCode;
 import java.io.Serial;
 
 /**
- * 表示 知识 文档 关系 领域对象的业务状态和属性。
+ * 文档与文档之间的有向关系：源文档以引用、取代、衍生、翻译、重复或相关
+ * 等方式指向目标文档；与文档—知识点关联 KnowledgeDocRelationBO 区分。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class KnowledgeDocumentRelationBO extends TenantModel {
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本标识。
      */
     @Serial private static final long serialVersionUID = 1L;
 
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 关系主键。
      */
     private Long id;
     /**
-     * spaceId 属性，保存当前对象中的业务数据或协作依赖。
+     * 所属知识空间标识。
      */
     private Long spaceId;
     /**
-     * sourceDocumentId 属性，保存当前对象中的业务数据或协作依赖。
+     * 源文档标识，关系的发出端。
      */
     private Long sourceDocumentId;
     /**
-     * targetDocumentId 属性，保存当前对象中的业务数据或协作依赖。
+     * 目标文档标识，关系的指向端。
      */
     private Long targetDocumentId;
     /**
-     * relationType 属性，保存当前对象中的业务数据或协作依赖。
+     * 关系类型：REFERENCES、SUPERSEDES、DERIVED_FROM、TRANSLATION_OF、DUPLICATE_OF 或 RELATED_TO。
      */
     private DocumentRelationType relationType;
 }

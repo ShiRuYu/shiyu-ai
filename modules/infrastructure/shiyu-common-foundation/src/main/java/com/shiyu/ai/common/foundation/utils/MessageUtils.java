@@ -4,13 +4,12 @@ import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 
 /**
- * 提供 消息 相关的通用辅助操作，供业务和基础设施复用。
+ * 国际化消息解析工具：按当前 Locale 从 Spring MessageSource 取文案，
+ * MessageSource 首次使用时从容器懒加载并缓存。
  */
 public class MessageUtils {
 
-    /**
-     * 来源，表示当前对象中的对应属性。
-     */
+    /** 懒加载并缓存的国际化消息源。 */
     private static volatile MessageSource MESSAGE_SOURCE;
 
     private static MessageSource getMessageSource() {
@@ -25,11 +24,11 @@ public class MessageUtils {
     }
 
     /**
-     * 执行 消息 相关业务数据，并返回处理结果。
+     * 按消息码解析当前语言环境下的文案。
      *
-     * @param code 用于定位或筛选目标业务对象的业务值。
-     * @param args 用于完成本次业务处理的 args 参数。
-     * @return 返回 消息 相关操作生成的结果数据。
+     * @param code 国际化消息码
+     * @param args 文案占位符参数
+     * @return 解析后的文案
      */
     public static String message(String code, Object... args) {
         return getMessageSource().getMessage(code, args, LocaleContextHolder.getLocale());

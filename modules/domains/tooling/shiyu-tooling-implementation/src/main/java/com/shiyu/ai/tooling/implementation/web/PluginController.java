@@ -19,7 +19,9 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 /**
- * 处理 插件 相关的 Web 请求，并将请求转换为应用服务调用。
+ * 插件管理与市场 HTTP 接口（/api/tooling/plugins）：生命周期操作转交
+ * PluginRegistry，市场操作转交 PluginMarketService；各端点以 plugin:* 权限守卫，
+ * 生命周期失败统一返回脱敏的「操作失败，请稍后重试」，不外泄异常细节。
  */
 @Slf4j
 @Tag(name = "插件系统", description = "Plugin System")
@@ -28,19 +30,19 @@ import java.util.stream.Collectors;
 public class PluginController {
 
     /**
-     * registry 属性，保存当前对象中的业务数据或协作依赖。
+     * 插件注册表门面，安装/启停/卸载与状态查询入口。
      */
     private final PluginRegistry registry;
     /**
-     * market 属性，保存当前对象中的业务数据或协作依赖。
+     * 插件市场服务，查市场条目与安装来源。
      */
     private final PluginMarketService market;
 
     /**
-     * 执行 插件 相关业务操作，并维护必要的状态和协作关系。
+     * 注入插件注册表与市场服务。
      *
-     * @param pluginRegistry 用于完成本次业务处理的 pluginRegistry 参数。
-     * @param market 用于完成本次业务处理的 market 参数。
+     * @param pluginRegistry 插件生命周期与目录扫描的入口
+     * @param market 插件市场条目的发布、查询与禁用服务
      */
     public PluginController(PluginRegistry pluginRegistry, PluginMarketService market) {
         this.registry = pluginRegistry;
@@ -48,9 +50,9 @@ public class PluginController {
     }
 
     /**
-     * 执行 插件 相关业务操作，并维护必要的状态和协作关系。
+     * 列出全部已安装插件（id、名称、版本、描述、状态与加载时刻）。
      *
-     * @param summary 用于完成本次业务处理的 summary 参数。
+     * @return 插件信息列表，无插件时为空列表
      */
     @Operation(summary = "列出所有插件")
     @SaCheckPermission("plugin:list")
@@ -74,9 +76,10 @@ public class PluginController {
     }
 
     /**
-     * 执行 插件 相关业务操作，并维护必要的状态和协作关系。
+     * 启动指定插件；in-process 未启用、插件不存在或启动失败时返回脱敏失败结果。
      *
-     * @param summary 用于完成本次业务处理的 summary 参数。
+     * @param pluginId 要启动的插件 id
+     * @return 成功或脱敏的失败结果
      */
     @Operation(summary = "启动插件")
     @SaCheckPermission("plugin:start")
@@ -91,9 +94,10 @@ public class PluginController {
     }
 
     /**
-     * 执行 插件 相关业务操作，并维护必要的状态和协作关系。
+     * 停止指定插件；未安装时静默成功，in-process 未启用时返回脱敏失败结果。
      *
-     * @param summary 用于完成本次业务处理的 summary 参数。
+     * @param pluginId 要停止的插件 id
+     * @return 成功或脱敏的失败结果
      */
     @Operation(summary = "停止插件")
     @SaCheckPermission("plugin:stop")
@@ -108,9 +112,11 @@ public class PluginController {
     }
 
     /**
-     * 执行 插件 相关业务操作，并维护必要的状态和协作关系。
+     * 卸载指定插件（停止、销毁并关闭其 ClassLoader）；未安装时静默成功，
+     * in-process 未启用时返回脱敏失败结果。
      *
-     * @param summary 用于完成本次业务处理的 summary 参数。
+     * @param pluginId 要卸载的插件 id
+     * @return 成功或脱敏的失败结果
      */
     @Operation(summary = "卸载插件")
     @SaCheckPermission("plugin:uninstall")
@@ -125,9 +131,10 @@ public class PluginController {
     }
 
     /**
-     * 执行 插件 相关业务操作，并维护必要的状态和协作关系。
+     * 重新扫描插件目录，加载并自动启动新发现的插件；in-process 未启用时
+     * 扫描跳过，仍返回成功。
      *
-     * @param summary 用于完成本次业务处理的 summary 参数。
+     * @return 成功或脱敏的失败结果
      */
     @Operation(summary = "重新扫描插件目录")
     @SaCheckPermission("plugin:scan")
@@ -156,9 +163,9 @@ public class PluginController {
     }
 
     /**
-     * 执行 插件 相关业务操作，并维护必要的状态和协作关系。
+     * 列出插件市场全部条目。
      *
-     * @param market 用于完成本次业务处理的 market 参数。
+     * @return 市场条目列表
      */
     @SaCheckPermission("plugin:market")
     @GetMapping("/market")
@@ -167,10 +174,13 @@ public class PluginController {
     }
 
     /**
-     * 发布或发送 插件 相关业务数据，并返回处理结果。
+     * 向市场发布插件条目：服务端校验清单签名、可信发布者与 checksum，
+     * 未签名条目仅在服务端与请求 developmentMode 同为 true 时放行，校验失败抛
+     * SecurityException。
      *
-     * @param market 用于完成本次业务处理的 market 参数。
-     * @return 返回 插件 相关操作生成的结果数据。
+     * @param entry 待发布的市场条目（含清单、签名与发布者公钥）
+     * @param developmentMode 是否以开发模式发布（默认 false）
+     * @return 落库后的条目，含服务端计算的 checksum 与发布时间
      */
     @SaCheckPermission("plugin:market")
     @PostMapping("/market/publish")
@@ -181,9 +191,10 @@ public class PluginController {
     }
 
     /**
-     * 执行 插件 相关业务操作，并维护必要的状态和协作关系。
+     * 禁用市场条目（置为不可用，不卸载已安装的插件实例）。
      *
-     * @param market 用于完成本次业务处理的 market 参数。
+     * @param pluginId 要禁用的市场条目 id
+     * @return 成功结果
      */
     @SaCheckPermission("plugin:market")
     @PostMapping("/market/{pluginId}/disable")

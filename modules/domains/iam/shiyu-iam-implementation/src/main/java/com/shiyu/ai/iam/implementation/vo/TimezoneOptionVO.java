@@ -6,7 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * 封装 Timezone Option 操作向调用方返回的传输数据。
+ * 时区下拉选项：{@code label} 为带 UTC 偏移的展示文本，{@code value} 为 IANA 时区标识。
  */
 @Data
 @Builder

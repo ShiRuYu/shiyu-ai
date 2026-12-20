@@ -7,63 +7,39 @@ import lombok.Data;
 import java.io.Serial;
 import java.io.Serializable;
 
-/**
- * 封装 资源 操作所需的请求条件和输入数据。
- */
+/** 新建/修改学习资源条目的请求体：名称、类型、学科年级、难度、封面与资源链接。 */
 @Data
 public class ResourceRequest implements Serializable {
 
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本号。 */
     @Serial private static final long serialVersionUID = 1L;
 
-    /**
-     * 标识，表示当前对象中的对应属性。
-     */
+    /** 资源 ID；新建时不传，修改时以路径 ID 为准。 */
     private Long id;
 
-    /**
-     * 名称，表示当前对象中的对应属性。
-     */
+    /** 资源名称，必填。 */
     @NotBlank(message = "资源名称不能为空")
     private String name;
 
-    /**
-     * 类型，表示当前对象中的对应属性。
-     */
+    /** 资源类型编码，必填，与按类型筛选的口径一致。 */
     @NotBlank(message = "资源类型不能为空")
     private String type;
 
-    /**
-     * 学科编码，表示当前对象中的对应属性。
-     */
+    /** 学科编码，如 {@code MATH}，可空。 */
     private String subjectCode;
-    /**
-     * grade 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 适用年级数值，可空。 */
     private Integer grade;
-    /**
-     * difficulty 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 难度数值，可空。 */
     private Integer difficulty;
-    /**
-     * coverUrl 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 封面图地址，可空。 */
     private String coverUrl;
 
-    /**
-     * 地址，表示当前对象中的对应属性。
-     */
+    /** 资源链接（文件或外链地址），必填。 */
     @NotBlank(message = "资源链接不能为空")
     private String url;
 
-    /**
-     * 描述，表示当前对象中的对应属性。
-     */
+    /** 资源简介，可空。 */
     private String description;
-    /**
-     * 状态，表示当前对象中的对应属性。
-     */
+    /** 状态编码；新建为空默认 1，修改为空保持原值。 */
     private Integer status;
 }

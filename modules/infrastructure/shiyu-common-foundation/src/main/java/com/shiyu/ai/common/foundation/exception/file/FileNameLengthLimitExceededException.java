@@ -3,13 +3,12 @@ package com.shiyu.ai.common.foundation.exception.file;
 import java.io.Serial;
 
 /**
- * 表示 文件 Name Length Limit Exceeded 相关的领域事件或异常信息。
+ * 上传文件名超过长度上限时抛出，消息码 {@code upload.filename.exceed.length}，
+ * 参数为允许的最大文件名长度。
  */
 public class FileNameLengthLimitExceededException extends FileException {
 
-    /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 序列化版本号。 */
     @Serial private static final long serialVersionUID = 1L;
 
     public FileNameLengthLimitExceededException(int defaultFileNameLength) {

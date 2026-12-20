@@ -16,7 +16,7 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * 验证 插件 Controller 相关功能、边界条件、异常路径和协作行为。
+ * 验证插件控制器：列表与生命周期操作委托、生命周期失败返回稳定失败结果、市场操作委托。
  */
 class PluginControllerTest {
     private final PluginRegistry registry = mock(PluginRegistry.class);

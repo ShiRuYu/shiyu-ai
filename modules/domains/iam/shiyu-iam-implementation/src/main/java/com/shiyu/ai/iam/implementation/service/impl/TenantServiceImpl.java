@@ -24,16 +24,19 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 提供 租户 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 租户管理服务实现：维护租户层级树并按可见范围隔离访问。
+ *
+ * <p>无归属租户的平台管理员可见全部租户；其余操作者只能访问当前租户及其后代。创建租户后在新租户作用域内
+ * 初始化安全数据与模块默认状态，删除则级联清理该租户数据。
  */
 @Slf4j
 @Service
 public class TenantServiceImpl implements TenantService {
     /**
-     * 执行 租户 相关业务数据，并返回处理结果。
+     * 列出当前操作者可见的全部租户：无归属租户的平台管理员返回所有租户，其余仅返回当前租户及其后代。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 当前操作者上下文，决定可见租户范围；为空时抛 {@link IllegalArgumentException}
+     * @return 可见租户视图列表
      */
     @Override
     public List<TenantVO> allTenantsView(ActorContext actor) {
@@ -41,11 +44,11 @@ public class TenantServiceImpl implements TenantService {
     }
 
     /**
-     * 查询 租户 相关业务数据，并返回处理结果。
+     * 查询单个租户详情，目标必须在操作者可见范围内（当前租户及其后代，平台管理员不限）。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 租户 相关操作生成的结果数据。
+     * @param actor 当前操作者上下文；为空时抛 {@link IllegalArgumentException}
+     * @param id 目标租户 ID
+     * @return 租户视图；ID 无效、目标不可见或不存在时返回 {@code null}
      */
     @Override
     public TenantVO detailView(ActorContext actor, Long id) {
@@ -57,9 +60,13 @@ public class TenantServiceImpl implements TenantService {
     }
 
     /**
-     * 执行 租户 相关业务操作，并维护必要的状态和协作关系。
+     * 创建租户（事务内）：编码须全局唯一，父租户缺省为当前租户、显式指定时必须在可见范围内，状态缺省为启用（1）。
+     * 落库后切换到新租户作用域，初始化其安全数据与模块默认状态。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 当前操作者上下文；为空时抛 {@link IllegalArgumentException}
+     * @param request 租户字段（编码、名称、父租户、状态等）
+     * @return 创建成功返回 {@code true}；编码已被占用或父租户越界返回 {@code false}；落库未返回 ID 时抛
+     *     {@link IllegalStateException}
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -68,12 +75,13 @@ public class TenantServiceImpl implements TenantService {
     }
 
     /**
-     * 更新或设置 租户 相关业务数据，并返回处理结果。
+     * 更新租户：目标须在可见范围内；改父租户时新父级须可见且不能是目标自身或其后代（防层级成环）；
+     * 改编码时新编码不能被其他租户占用。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
-     * @param request 封装本次操作所需业务字段的请求对象。
-     * @return 返回本次条件判断是否成立。
+     * @param actor 当前操作者上下文；为空时抛 {@link IllegalArgumentException}
+     * @param id 目标租户 ID
+     * @param request 待更新的租户字段
+     * @return 更新成功返回 {@code true}；ID 无效、目标不存在或不可见、父级不合法、编码冲突时返回 {@code false}
      */
     @Override
     public boolean updateTenant(ActorContext actor, Long id, TenantRequest request) {
@@ -93,9 +101,9 @@ public class TenantServiceImpl implements TenantService {
     private final TenantModuleAccessProvisioning tenantModuleAccessProvisioning;
 
     /**
-     * 执行 租户 相关业务操作，并维护必要的状态和协作关系。
+     * 仅注入租户仓储的构造器，模块默认状态初始化为空操作（供测试或无模块装配场景使用）。
      *
-     * @param tenantRepository 用于完成本次业务处理的 tenantRepository 参数。
+     * @param tenantRepository 租户数据仓储
      */
     public TenantServiceImpl(TenantRepository tenantRepository) {
         this(tenantRepository, tenantId -> {});
@@ -116,15 +124,15 @@ public class TenantServiceImpl implements TenantService {
     }
 
     /**
-     * 查询 租户 相关业务数据，并返回处理结果。
+     * 分页查询当前租户作用域内的租户，可按名称、编码、状态筛选（匹配方式由仓储实现）。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param pageNo 分页页码，从 1 开始。
-     * @param pageSize 每页返回的数据数量。
-     * @param name 用于定位或筛选目标业务对象的业务值。
-     * @param code 用于定位或筛选目标业务对象的业务值。
-     * @param status 用于完成本次业务处理的 status 参数。
-     * @return 返回 租户 相关操作生成的结果数据。
+     * @param actor 当前操作者上下文，其租户作为查询作用域；为空时抛 {@link IllegalArgumentException}
+     * @param pageNo 页码，从 1 开始
+     * @param pageSize 每页条数
+     * @param name 名称筛选条件，可为空
+     * @param code 编码筛选条件，可为空
+     * @param status 状态筛选条件，可为空
+     * @return 当前页租户视图与总条数
      */
     @Override
     public PageData<TenantVO> getTenantPage(
@@ -223,11 +231,11 @@ public class TenantServiceImpl implements TenantService {
     }
 
     /**
-     * 删除或移除 租户 相关业务数据，并返回处理结果。
+     * 级联删除租户及其关联数据。禁止删除默认租户（ID 为 1）与操作者当前所在租户，目标还须在可见范围内。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回本次条件判断是否成立。
+     * @param actor 当前操作者上下文；为空时抛 {@link IllegalArgumentException}
+     * @param id 目标租户 ID
+     * @return 已级联删除返回 {@code true}；ID 无效、为默认/当前租户或不可见时返回 {@code false}
      */
     @Override
     public boolean deleteTenant(ActorContext actor, Long id) {

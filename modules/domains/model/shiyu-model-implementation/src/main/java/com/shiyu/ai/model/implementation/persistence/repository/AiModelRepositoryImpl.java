@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 /**
- * 负责 AI 模型 的持久化查询、保存和删除，并维护数据访问边界。
+ * AI 模型仓储实现：以 QueryWrapper 拼租户与删除/状态条件查 model_ai_model，DO 与 BO 同名映射；分页先查总数再按偏移取页，清除默认标记逐条更新。
  */
 @SuppressWarnings("unchecked")
 @Component
@@ -25,7 +25,7 @@ public class AiModelRepositoryImpl
         implements com.shiyu.ai.model.implementation.domain.port.repository.AiModelRepository {
 
     /**
-     * aiModelMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * 模型表 Mapper（agent 数据源）。
      */
     @Resource private AiModelMapper aiModelMapper;
 

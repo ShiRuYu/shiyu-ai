@@ -15,7 +15,10 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * 负责 Study Plan Item 的持久化查询、保存和删除，并维护数据访问边界。
+ * 学习计划明细的仓储实现，读写 edu_study_plan_item 并在 StudyPlanItemBO/StudyPlanItemDO 间转换。
+ * 按计划取明细、或按多个计划取今日明细（plan_date=当天），均限定 tenant_id 并按 order_no 升序；
+ * insertBatch 逐条插入并累计影响行数；deleteByPlanId 供删除计划时级联清理明细。
+ * 写入统一经 EducationWriteGuard 校验影响行数，零行即抛 IllegalStateException。
  */
 @Component
 public class StudyPlanItemRepositoryImpl
@@ -23,7 +26,7 @@ public class StudyPlanItemRepositoryImpl
                 .StudyPlanItemRepository {
 
     /**
-     * studyPlanItemMapper 属性，保存当前对象中的业务数据或协作依赖。
+     * edu_study_plan_item 表的数据访问 Mapper。
      */
     @Resource private StudyPlanItemMapper studyPlanItemMapper;
 
@@ -58,5 +61,12 @@ public class StudyPlanItemRepositoryImpl
                             studyPlanItemMapper.insert(dataObj), "insert study plan item");
         }
         return count;
+    }
+
+    public void deleteByPlanId(TenantId tenantId, Long planId) {
+        studyPlanItemMapper.deleteByQuery(
+                QueryWrapper.create()
+                        .eq("tenant_id", tenantId.value())
+                        .eq("plan_id", planId));
     }
 }

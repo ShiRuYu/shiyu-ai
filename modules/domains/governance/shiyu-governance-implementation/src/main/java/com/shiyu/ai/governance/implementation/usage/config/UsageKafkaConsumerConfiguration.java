@@ -26,7 +26,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * 定义 用量 Kafka 消费端 基础设施或应用能力的配置项及装配规则。
+ * 用量事件的 Kafka 消费装配：消费工厂、死信生产者与监听容器工厂。
  *
  * <p>只在事件 provider 为 kafka 时生效：消费 {@code shiyu.domain-events.v1}
  * 主题的用量事件。确认模式为逐记录确认；落库或解析失败时固定退避重试 3 次，仍
@@ -41,7 +41,8 @@ import java.util.Map;
 public class UsageKafkaConsumerConfiguration {
 
     /**
-     * 执行 用量 Kafka 消费端 相关业务操作，并维护必要的状态和协作关系。
+     * 创建用量事件的 Kafka 消费工厂：字符串反序列化、关闭自动提交（由容器逐
+     * 记录确认），无已提交位点时从最早消息开始消费。
      *
      * @param properties 事件基础设施配置，提供 Kafka 地址与主题。
      * @param consumerGroup 消费组 id。
@@ -63,7 +64,8 @@ public class UsageKafkaConsumerConfiguration {
     }
 
     /**
-     * 执行 用量 Kafka 消费端 相关业务操作，并维护必要的状态和协作关系。
+     * 创建死信投递的生产工厂：字符串序列化、{@code acks=all} 且开启幂等，
+     * 避免重试耗尽的用量事件在投递死信时丢失或重复。
      *
      * @param properties 事件基础设施配置，提供 Kafka 地址。
      * @return 死信投递用的 Kafka 生产工厂。
@@ -81,7 +83,8 @@ public class UsageKafkaConsumerConfiguration {
     }
 
     /**
-     * 执行 用量 Kafka 消费端 相关业务操作，并维护必要的状态和协作关系。
+     * 以死信生产工厂创建 {@code KafkaTemplate}，供监听容器的死信恢复器投递
+     * 重试耗尽的失败消息。
      *
      * @param factory 死信投递用的 Kafka 生产工厂。
      * @return 死信投递用的 Kafka 模板。
@@ -93,7 +96,8 @@ public class UsageKafkaConsumerConfiguration {
     }
 
     /**
-     * 执行 用量 Kafka 消费端 相关业务操作，并维护必要的状态和协作关系。
+     * 创建用量监听容器工厂：逐记录确认；消费失败按 1 秒固定间隔重试 3 次，
+     * 仍失败则把原消息投递到死信主题的同分区。
      *
      * @param consumerFactory 用量事件的 Kafka 消费工厂。
      * @param deadLetterTemplate 死信投递用的 Kafka 模板。

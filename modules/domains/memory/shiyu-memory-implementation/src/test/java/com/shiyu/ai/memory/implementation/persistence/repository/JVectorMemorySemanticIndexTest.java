@@ -21,7 +21,7 @@ import java.util.Set;
 import java.util.HashMap;
 
 /**
- * 验证 J 向量 记忆 Semantic 索引 相关功能、边界条件、异常路径和协作行为。
+ * 验证记忆语义索引：增删查与命名空间重建带租户过滤、候选事件按当前 profile 重嵌、旧 profile 向量被拒、非活跃事件过滤、缺失或不兼容 embedding 不能写索引、陈旧元数据不暴露他人事件。
  */
 class JVectorMemorySemanticIndexTest {
     private static final TenantId TENANT = new TenantId(7L);

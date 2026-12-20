@@ -9,17 +9,16 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.transaction.PlatformTransactionManager;
 
 /**
- * 定义 Shi Yu 基础设施或应用能力的配置项及装配规则。
+ * 基础自动配置：绑定 {@link ShiYuProperties}，并按开关装配编程式事务执行器。
  */
 @AutoConfiguration
 @EnableConfigurationProperties(ShiYuProperties.class)
 public class ShiYuConfig {
     /**
-     * 执行 Shi Yu 相关业务操作，并维护必要的状态和协作关系。
+     * 注册编程式事务执行器；仅当 {@code shiyu.tx.enabled=true} 时装配。
      *
-     * @param tx 用于完成本次业务处理的 tx 参数。
-     * @param enabled 用于完成本次业务处理的 enabled 参数。
-     * @param true 用于完成本次业务处理的 true 参数。
+     * @param transactionManager 底层事务管理器
+     * @return 基于该管理器的事务执行器
      */
     @Bean
     @ConditionalOnBooleanProperty(prefix = "shiyu.tx", name = "enabled", havingValue = true)

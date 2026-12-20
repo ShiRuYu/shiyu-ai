@@ -28,7 +28,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * 验证 认证 Service Default 角色 相关功能、边界条件、异常路径和协作行为。
+ * 验证新用户开通时显式赋予普通 user 角色而非复制引导管理员角色，并覆盖用户上下文更新被拒时开通失败。
  */
 class AuthServiceDefaultRoleTest {
 

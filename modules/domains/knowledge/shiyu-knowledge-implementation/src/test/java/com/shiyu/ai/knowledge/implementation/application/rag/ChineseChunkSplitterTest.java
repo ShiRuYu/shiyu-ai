@@ -12,7 +12,7 @@ import java.lang.reflect.Method;
 import java.util.List;
 
 /**
- * 验证 Chinese Chunk Splitter 相关功能、边界条件、异常路径和协作行为。
+ * 覆盖中文分块的标题分段、段落回退、超长段落有界切分、重叠与 token 估算边界。
  */
 class ChineseChunkSplitterTest {
     private final ChineseChunkSplitter splitter = new ChineseChunkSplitter();

@@ -24,7 +24,7 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * 验证 教育 资源 Content Controller 相关功能、边界条件、异常路径和协作行为。
+ * 验证资源内容控制器拒绝不安全路径并使用安全媒体类型回退。
  */
 class EducationResourceContentControllerTest {
     @Test

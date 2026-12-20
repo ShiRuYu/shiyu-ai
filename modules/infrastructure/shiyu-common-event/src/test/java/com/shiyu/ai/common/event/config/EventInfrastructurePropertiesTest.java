@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 事件 Infrastructure Properties 相关功能、边界条件、异常路径和协作行为。
+ * 验证事件基础设施配置：默认 in-process 且 provider 归一化、relay 抢占/退避/死信默认值合法、非正参数被拒。
  */
 class EventInfrastructurePropertiesTest {
 

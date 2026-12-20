@@ -6,30 +6,31 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * 表示 知识 空间 Member 领域对象的业务状态和属性。
+ * 知识空间成员授权：把某个主体（用户或角色）以指定空间角色加入空间，
+ * 空间内的读写权限按此判定。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
 @SuppressWarnings("serial")
 public class KnowledgeSpaceMemberBO extends TenantModel {
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 成员授权主键。
      */
     private Long id;
     /**
-     * spaceId 属性，保存当前对象中的业务数据或协作依赖。
+     * 所属知识空间标识。
      */
     private Long spaceId;
     /**
-     * principalType 属性，保存当前对象中的业务数据或协作依赖。
+     * 主体类型：USER 表示用户，ROLE 表示角色。
      */
     private String principalType;
     /**
-     * principalId 属性，保存当前对象中的业务数据或协作依赖。
+     * 主体标识，与 principalType 配合定位用户或角色。
      */
     private Long principalId;
     /**
-     * spaceRole 属性，保存当前对象中的业务数据或协作依赖。
+     * 空间角色编码，如 ADMIN 为空间管理员。
      */
     private String spaceRole;
 }

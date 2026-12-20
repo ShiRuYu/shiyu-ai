@@ -8,14 +8,17 @@ import java.util.Date;
 import java.util.List;
 
 /**
- * 表示 Menu 领域对象的业务状态和属性。
+ * 菜单/路由节点领域对象：{@code tenantId} 为归属租户，{@code parentId} 构成菜单树
+ * （{@code children} 为组装后的子节点），{@code type} 区分 CATALOG/MENU/LINK/EMBEDDED/BUTTON 等节点类型，
+ * {@code path}/{@code redirect}/{@code component}/{@code layout}/{@code keepAlive}/{@code show} 描述前端路由与呈现，
+ * {@code order} 排序、{@code status} 启停。租户可见范围与角色可见范围分别由租户-菜单、角色-菜单关系限定。
  */
 @Data
 @SuppressWarnings("serial")
 public class MenuBO implements Serializable {
 
     /**
-     * serialVersionUID 属性，保存当前对象中的业务数据或协作依赖。
+     * 序列化版本号，固定为 1L。
      */
     @Serial private static final long serialVersionUID = 1L;
 

@@ -26,7 +26,8 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 /**
- * 构建 State Graph 相关的对象、流程或运行时配置。
+ * 把 Graph 定义翻译为 LangGraph4j StateGraph 并编译：节点包装层在入口
+ * 检查暂停门、记录节点开始与审批等待检查点，并接入普通边、条件边与起止边。
  */
 @Slf4j
 @Builder

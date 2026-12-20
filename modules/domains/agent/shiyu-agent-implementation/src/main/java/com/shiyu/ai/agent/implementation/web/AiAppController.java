@@ -180,9 +180,7 @@ public class AiAppController {
     @Data
     public static class AppRequest {
         private String name;
-        /**
-         * 描述，表示当前对象中的对应属性。
-         */
+        /** 应用说明，可选。 */
         private String description;
     }
 
@@ -193,9 +191,7 @@ public class AiAppController {
     @Data
     public static class VersionRequest {
         private String version;
-        /**
-         * configJson 属性，保存当前对象中的业务数据或协作依赖。
-         */
+        /** 版本配置 JSON，含 agentId、agentVersion 等执行绑定，缺省为空对象。 */
         private String configJson = "{}";
     }
 
@@ -205,9 +201,7 @@ public class AiAppController {
     @Data
     public static class PreviewRequest {
         private String appVersionId;
-        /**
-         * 提示词，表示当前对象中的对应属性。
-         */
+        /** 预览用的示例提示词。 */
         private String prompt;
     }
 
@@ -218,13 +212,9 @@ public class AiAppController {
     @Data
     public static class AppExecutionRequest {
         private String prompt;
-        /**
-         * appVersionId 属性，保存当前对象中的业务数据或协作依赖。
-         */
+        /** 指定版本，可选；填写时必须与当前已发布版本一致，否则返回冲突。 */
         private String appVersionId;
-        /**
-         * 输入，表示当前对象中的对应属性。
-         */
+        /** 附加执行输入，与 prompt 一并传入 Agent。 */
         private Map<String, Object> input;
     }
 }

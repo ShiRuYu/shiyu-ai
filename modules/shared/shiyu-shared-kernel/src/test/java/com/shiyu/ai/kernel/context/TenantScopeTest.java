@@ -8,7 +8,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 租户 Scope 相关功能、边界条件、异常路径和协作行为。
+ * 验证 TenantScope：显式正租户要求、命令后恢复先前范围（含异常）、匿名请求清范围、与当前范围不同的命令租户被拒。
  */
 class TenantScopeTest {
 

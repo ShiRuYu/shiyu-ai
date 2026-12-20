@@ -8,7 +8,9 @@ import org.springframework.context.annotation.ConditionContext;
 import org.springframework.core.type.AnnotatedTypeMetadata;
 
 /**
- * 实现 Business Module Condition 相关的业务处理、协作逻辑或基础设施能力。
+ * {@link ConditionalOnBusinessModule} 的判定逻辑：读 {@code shiyu.modules.<id>.enabled}
+ * （缺失时读环境变量 {@code SHIYU_MODULE_<ID>_ENABLED}），未配置时按 matchIfMissing
+ * 决定；配置值不是 true/false 时启动直接失败。
  */
 public final class BusinessModuleCondition extends SpringBootCondition {
 

@@ -6,34 +6,35 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * 表示 知识 Audit Log 领域对象的业务状态和属性。
+ * 知识审计日志记录：某次操作作用于哪个空间的哪类资源、执行了什么动作，
+ * 操作明细以 JSON 文本保存在 detailJson；租户标识继承自 TenantModel。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
 @SuppressWarnings("serial")
 public class KnowledgeAuditLogBO extends TenantModel {
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 审计日志主键。
      */
     private Long id;
     /**
-     * spaceId 属性，保存当前对象中的业务数据或协作依赖。
+     * 操作发生的知识空间标识。
      */
     private Long spaceId;
     /**
-     * 资源类型，表示当前对象中的对应属性。
+     * 被操作资源的类型编码，如文档、知识点、知识空间。
      */
     private String resourceType;
     /**
-     * 资源标识，表示当前对象中的对应属性。
+     * 被操作资源的标识。
      */
     private Long resourceId;
     /**
-     * action 属性，保存当前对象中的业务数据或协作依赖。
+     * 操作动作编码，如创建、更新、删除、发布。
      */
     private String action;
     /**
-     * detailJson 属性，保存当前对象中的业务数据或协作依赖。
+     * 操作明细的 JSON 文本，如变更前后的关键字段。
      */
     private String detailJson;
 }

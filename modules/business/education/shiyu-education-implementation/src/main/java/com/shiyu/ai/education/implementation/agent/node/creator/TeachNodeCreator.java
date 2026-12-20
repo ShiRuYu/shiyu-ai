@@ -11,29 +11,27 @@ import com.shiyu.ai.model.contract.api.ChatEngine;
 import org.springframework.stereotype.Component;
 
 /**
- * 根据输入配置创建 Teach Node 相关的流程节点或业务组件。
+ * 教学讲解节点的创建器：图配置引用 EducationNodeTypes.EDUCATION_TEACH 类型时，由它用注入的依赖新建节点实例。
  */
 @Component
 public class TeachNodeCreator implements NodeCreator {
 
-    /**
-     * chatEngine 属性，保存当前对象中的业务数据或协作依赖。
-     */
+    /** 对话引擎，透传给新建的教学讲解节点。 */
     private final ChatEngine chatEngine;
 
     /**
-     * 执行 Teach Node 相关业务操作，并维护必要的状态和协作关系。
+     * 注入教学讲解节点所需的对话引擎，每次创建节点时透传。
      *
-     * @param chatEngine 用于完成本次业务处理的 chatEngine 参数。
+     * @param chatEngine 生成讲解用的对话引擎
      */
     public TeachNodeCreator(ChatEngine chatEngine) {
         this.chatEngine = chatEngine;
     }
 
     /**
-     * 查询 Teach Node 相关业务数据，并返回处理结果。
+     * 声明本创建器负责的节点类型。
      *
-     * @return 返回 Teach Node 相关操作生成的结果数据。
+     * @return EducationNodeTypes.EDUCATION_TEACH 类型常量
      */
     @Override
     public NodeType getType() {
@@ -41,10 +39,10 @@ public class TeachNodeCreator implements NodeCreator {
     }
 
     /**
-     * 创建或保存 Teach Node 相关业务数据，并返回处理结果。
+     * 新建 TeachNode 并套用图配置，覆盖构造时写入的默认节点名与类型。
      *
-     * @param config 用于完成本次业务处理的 config 参数。
-     * @return 返回 Teach Node 相关操作生成的结果数据。
+     * @param config 图配置中该节点的配置
+     * @return 已套用图配置的新节点实例
      */
     @Override
     public BaseNode create(NodeConfig config) {

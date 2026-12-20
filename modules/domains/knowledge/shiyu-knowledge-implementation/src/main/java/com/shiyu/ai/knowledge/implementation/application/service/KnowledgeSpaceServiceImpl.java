@@ -37,7 +37,8 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * 提供 知识 空间 的查询、创建、更新及调用服务，协调业务变更和领域协作。
+ * 知识空间实现：空间 CRUD、成员授权与访问校验的落点；编码租户内唯一，创建者自动为 ADMIN，默认空间不
+ * 可删、非空空间不可删，成员替换后至少保留一名 ADMIN，变更均写审计。
  */
 @Service
 @RequiredArgsConstructor
@@ -48,45 +49,45 @@ public class KnowledgeSpaceServiceImpl implements KnowledgeSpaceService {
     private static final Set<String> BINDING_MODES = Set.of("OPTIONAL", "REQUIRED");
     private static final Set<String> PRINCIPAL_TYPES = Set.of("USER", "ROLE");
     /**
-     * GENERAL_DOMAIN 属性，保存当前对象中的业务数据或协作依赖。
+     * 默认领域编码，空间未指定领域时使用。
      */
     private static final String GENERAL_DOMAIN = "GENERAL";
 
     /**
-     * 仓储，表示当前对象中的对应属性。
+     * 空间与成员仓储。
      */
     private final KnowledgeSpaceRepository repository;
     /**
-     * knowledgeRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 知识点仓储，删除前查空间是否为空、默认空间归集存量数据。
      */
     private final KnowledgeRepository knowledgeRepository;
     /**
-     * relationRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 知识点关系仓储，默认空间归集存量关系。
      */
     private final KnowledgeRelationRepository relationRepository;
     /**
-     * documentRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 文档仓储，删除前查空间是否为空、默认空间归集存量文档。
      */
     private final KnowledgeDocumentRepository documentRepository;
     /**
-     * difficultyScaleRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 难度量表仓储，读取量表与等级定义。
      */
     private final KnowledgeDifficultyScaleRepository difficultyScaleRepository;
     /**
-     * docRelationRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 文档绑定仓储，默认空间归集存量绑定。
      */
     private final KnowledgeDocRelationRepository docRelationRepository;
     /**
-     * chunkRepository 属性，保存当前对象中的业务数据或协作依赖。
+     * 切片仓储，默认空间归集存量切片。
      */
     private final KnowledgeChunkRepository chunkRepository;
     /**
-     * 审计服务，表示当前对象中的对应属性。
+     * 审计服务，记录空间创建/更新/删除/成员替换。
      */
     private final KnowledgeAuditService auditService;
 
     /**
-     * defaultSpaceCode 属性，保存当前对象中的业务数据或协作依赖。
+     * 默认空间编码，配置 shiyu.knowledge.default-space-code，缺省 default。
      */
     @Value("${shiyu.knowledge.default-space-code:default}")
     private String defaultSpaceCode = "default";
@@ -124,9 +125,10 @@ public class KnowledgeSpaceServiceImpl implements KnowledgeSpaceService {
     }
 
     /**
-     * 执行 知识 空间 相关业务操作，并维护必要的状态和协作关系。
+     * 事务内为新租户初始化默认空间：已存在同编码空间时直接返回；否则建 TENANT 访问、DIRECT 审核的通
+     * 用空间并套用分块等默认值。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param tenantId 待初始化的租户标识，为空时抛业务异常
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -150,11 +152,11 @@ public class KnowledgeSpaceServiceImpl implements KnowledgeSpaceService {
     }
 
     /**
-     * 查询 知识 空间 相关业务数据，并返回处理结果。
+     * 先校验 VIEWER 权限再按租户取空间并转视图；空间不存在时抛业务异常。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param id 用于定位目标业务对象的标识。
-     * @return 返回 知识 空间 相关操作生成的结果数据。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param id 空间标识
+     * @return 空间视图
      */
     @Override
     public SpaceView get(ActorContext actor, Long id) {
@@ -164,11 +166,11 @@ public class KnowledgeSpaceServiceImpl implements KnowledgeSpaceService {
     }
 
     /**
-     * 执行 知识 空间 相关业务数据，并返回处理结果。
+     * 校验 VIEWER 权限后取空间绑定的难度量表及其等级列表；量表未配置或失效时抛业务异常。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param spaceId 用于定位space的标识。
-     * @return 返回 知识 空间 相关操作生成的结果数据。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param spaceId 知识空间标识
+     * @return 难度量表视图，含等级数与各等级标签/说明
      */
     @Override
     public DifficultyScaleView difficultyScale(ActorContext actor, Long spaceId) {
@@ -198,13 +200,13 @@ public class KnowledgeSpaceServiceImpl implements KnowledgeSpaceService {
     }
 
     /**
-     * 查询 知识 空间 相关业务数据，并返回处理结果。
+     * 不带领域过滤的分页查询，转交五参重载（domainCode 传空）。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param pageNum 用于完成本次业务处理的 pageNum 参数。
-     * @param pageSize 每页返回的数据数量。
-     * @param keyword 用于完成本次业务处理的 keyword 参数。
-     * @return 返回 知识 空间 相关操作生成的结果数据。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param pageNum 页码，从 1 开始
+     * @param pageSize 每页条数
+     * @param keyword 空间名称或编码关键字，为空时不过滤
+     * @return 当前页可见空间视图与总条数（总条数为权限过滤后计数）
      */
     @Override
     public PageData<SpaceView> page(ActorContext actor, int pageNum, int pageSize, String keyword) {
@@ -212,14 +214,15 @@ public class KnowledgeSpaceServiceImpl implements KnowledgeSpaceService {
     }
 
     /**
-     * 查询 知识 空间 相关业务数据，并返回处理结果。
+     * 按关键字与领域编码分页查操作者可见空间：先求可见空间标识集合（平台管理员不限定），
+     * 再在数据库层按集合过滤分页，总条数为过滤后计数；领域编码规范化大写并校验格式。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param pageNum 用于完成本次业务处理的 pageNum 参数。
-     * @param pageSize 每页返回的数据数量。
-     * @param keyword 用于完成本次业务处理的 keyword 参数。
-     * @param domainCode 用于完成本次业务处理的 domainCode 参数。
-     * @return 返回 知识 空间 相关操作生成的结果数据。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param pageNum 页码，从 1 开始
+     * @param pageSize 每页条数
+     * @param keyword 空间名称或编码关键字，为空时不过滤
+     * @param domainCode 领域编码过滤，为空时不过滤
+     * @return 当前页可见空间视图与总条数（总条数为权限过滤后计数）
      */
     @Override
     public PageData<SpaceView> page(
@@ -228,19 +231,46 @@ public class KnowledgeSpaceServiceImpl implements KnowledgeSpaceService {
         String normalizedDomain = normalizeDomainCode(domainCode, null);
         PageData<KnowledgeSpaceBO> page =
                 repository.pageSpacesByTenant(
-                        actor.tenantId(), pageNum, pageSize, keyword, normalizedDomain);
-        List<SpaceView> visible =
-                page.getItems().stream()
-                        .filter(space -> canView(actor, space))
-                        .map(this::toView)
-                        .toList();
-        return new PageData<>(visible, page.getTotal());
+                        actor.tenantId(),
+                        pageNum,
+                        pageSize,
+                        keyword,
+                        normalizedDomain,
+                        visibleSpaceIds(actor));
+        return new PageData<>(
+                page.getItems().stream().map(this::toView).toList(), page.getTotal());
     }
 
     /**
-     * 执行 知识 空间 相关业务操作，并维护必要的状态和协作关系。
+     * 求操作者可查看的空间标识集合：平台管理员返回 null 表示不限定；其余经仓储在数据库层
+     * 求 TENANT 模式空间与用户/当前角色成员授权（VIEWER 及以上）空间的并集。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param context 操作者上下文，含租户、用户、当前角色与平台管理员标记
+     * @return 可见空间标识列表；平台管理员为 null，无可见空间时为空列表
+     */
+    @Override
+    public List<Long> visibleSpaceIds(ActorContext context) {
+        requireActor(context);
+        if (context.platformAdmin()) {
+            return null;
+        }
+        List<String> acceptedRoles =
+                java.util.Arrays.stream(SpaceRole.values())
+                        .filter(role -> role.includes(SpaceRole.VIEWER))
+                        .map(Enum::name)
+                        .toList();
+        Long roleId = context.activeRoleId() == null ? null : context.activeRoleId().value();
+        return repository.findVisibleSpaceIds(
+                context.tenantId(), context.userId().value(), roleId, acceptedRoles);
+    }
+
+    /**
+     * 事务内创建空间：编码规范化后校验租户内唯一，未填模式与分块参数取默认（
+     * PRIVATE/OPTIONAL/HEADING/800/100 等），插入后把创建者设为唯一初始 ADMIN 成员并写 CREATE 审计。
+     *
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param request 空间定义：编码、名称、领域、访问/审核/绑定模式、量表与嵌入/重排/分块配置
+     * @return 新建空间的视图
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -287,9 +317,13 @@ public class KnowledgeSpaceServiceImpl implements KnowledgeSpaceService {
     }
 
     /**
-     * 执行 知识 空间 相关业务操作，并维护必要的状态和协作关系。
+     * 事务内更新空间：校验 ADMIN 权限后仅覆盖请求中非空字段，枚举字段校验取值并大写规范化，落库后写
+     * UPDATE 审计。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param id 空间标识
+     * @param request 待更新字段，为空的字段保持原值
+     * @return 更新后的空间视图
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -342,9 +376,11 @@ public class KnowledgeSpaceServiceImpl implements KnowledgeSpaceService {
     }
 
     /**
-     * 执行 知识 空间 相关业务操作，并维护必要的状态和协作关系。
+     * 事务内删除空间：校验 ADMIN 权限；默认空间拒绝删除，仍含知识点或文档的空间拒绝删除；删除后写
+     * DELETE 审计。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param id 空间标识
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -364,11 +400,11 @@ public class KnowledgeSpaceServiceImpl implements KnowledgeSpaceService {
     }
 
     /**
-     * 执行 知识 空间 相关业务数据，并返回处理结果。
+     * 校验 ADMIN 权限后列出空间成员授权并转视图。
      *
-     * @param actor 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @param spaceId 用于定位space的标识。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param spaceId 知识空间标识
+     * @return 成员列表，含主体类型、主体标识与空间角色
      */
     @Override
     public List<MemberView> members(ActorContext actor, Long spaceId) {
@@ -386,9 +422,12 @@ public class KnowledgeSpaceServiceImpl implements KnowledgeSpaceService {
     }
 
     /**
-     * 执行 知识 空间 相关业务操作，并维护必要的状态和协作关系。
+     * 事务内全量替换成员：校验 ADMIN 权限，逐条校验主体类型（USER/ROLE）与角色合法性，替换结果无
+     * ADMIN 时拒绝；落库后写 REPLACE_MEMBERS 审计。
      *
-     * @param class 用于完成本次业务处理的 class 参数。
+     * @param actor 操作者上下文，含租户与用户身份，用于空间权限校验
+     * @param spaceId 知识空间标识
+     * @param requests 替换后的成员列表，为空时因无管理员被拒绝
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -424,11 +463,12 @@ public class KnowledgeSpaceServiceImpl implements KnowledgeSpaceService {
     }
 
     /**
-     * 获取并校验 知识 空间 相关业务操作，并维护必要的状态和协作关系。
+     * 访问校验：空间须属于操作者租户；平台管理员放行，TENANT 模式空间对租户成员开放 VIEWER，其余按用
+     * 户或当前角色的成员授权判断等级是否达到 minimumRole，不满足抛业务异常。
      *
-     * @param spaceId 用于定位space的标识。
-     * @param minimumRole 用于完成本次业务处理的 minimumRole 参数。
-     * @param context 当前操作主体上下文，用于确定租户、用户和访问权限。
+     * @param spaceId 知识空间标识
+     * @param minimumRole 要求的最低空间角色
+     * @param context 操作者上下文，含租户、用户、当前角色与平台管理员标记
      */
     @Override
     public void requireAccess(Long spaceId, SpaceRole minimumRole, ActorContext context) {
@@ -460,10 +500,10 @@ public class KnowledgeSpaceServiceImpl implements KnowledgeSpaceService {
     }
 
     /**
-     * 执行 知识 空间 相关业务数据，并返回处理结果。
+     * 取租户内全部启用空间，逐个试 VIEWER 校验，过滤无权空间后转视图。
      *
-     * @param context 当前操作主体上下文，用于确定租户、用户和访问权限。
-     * @return 返回符合条件的数据集合；没有匹配项时返回空集合。
+     * @param context 操作者上下文，含租户与用户身份
+     * @return 可访问空间的视图列表
      */
     @Override
     public List<SpaceView> accessibleSpaces(ActorContext context) {
@@ -480,15 +520,6 @@ public class KnowledgeSpaceServiceImpl implements KnowledgeSpaceService {
                         })
                 .map(this::toView)
                 .toList();
-    }
-
-    private boolean canView(ActorContext actor, KnowledgeSpaceBO space) {
-        try {
-            requireAccess(space.getId(), SpaceRole.VIEWER, actor);
-            return true;
-        } catch (ServiceException ignored) {
-            return false;
-        }
     }
 
     private KnowledgeSpaceBO requireSpace(ActorContext actor, Long id) {

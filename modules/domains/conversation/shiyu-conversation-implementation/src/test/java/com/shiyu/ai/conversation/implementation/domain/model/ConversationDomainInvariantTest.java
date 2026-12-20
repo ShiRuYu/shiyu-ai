@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 验证 会话 Domain Invariant 相关功能、边界条件、异常路径和协作行为。
+ * 验证会话领域不变量：生成运行与状态转换、事件与提示词修订的合法性校验。
  */
 class ConversationDomainInvariantTest {
     @Test

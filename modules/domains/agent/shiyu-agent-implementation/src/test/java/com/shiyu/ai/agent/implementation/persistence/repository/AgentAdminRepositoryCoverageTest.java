@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 /**
- * 验证 智能体 Admin Repository Coverage 相关功能、边界条件、异常路径和协作行为。
+ * 验证 AgentAdminRepository 按租户过滤查询/增删改智能体与版本，跨租户行被拒、缺失行映射为空。
  */
 class AgentAdminRepositoryCoverageTest {
     private static final TenantId TENANT = new TenantId(11);
@@ -93,6 +93,9 @@ class AgentAdminRepositoryCoverageTest {
                 .insertSelective(any(AgentVersionDO.class));
         when(defs.update(any(AgentDefDO.class))).thenReturn(1);
         when(versions.update(any(AgentVersionDO.class))).thenReturn(1);
+        when(defs.updateByQuery(any(AgentDefDO.class), any(QueryWrapper.class))).thenReturn(1);
+        when(versions.updateByQuery(any(AgentVersionDO.class), any(QueryWrapper.class)))
+                .thenReturn(1);
         AgentDefBO def = new AgentDefBO();
         def.setAgentId("agent");
         def.setName("Demo");
@@ -128,6 +131,17 @@ class AgentAdminRepositoryCoverageTest {
             assertThrows(IllegalStateException.class, () -> repository.update(TENANT, created));
             when(versions.selectOneByQuery(any(QueryWrapper.class))).thenReturn(null);
             assertThrows(IllegalStateException.class, () -> repository.updateVersion(TENANT, vb));
+            // update/updateVersion 只改未删除行：条件带 del_flag 且不写入 delFlag，不复活已删记录。
+            org.mockito.ArgumentCaptor<QueryWrapper> defQuery =
+                    org.mockito.ArgumentCaptor.forClass(QueryWrapper.class);
+            verify(defs).updateByQuery(any(AgentDefDO.class), defQuery.capture());
+            assertTrue(defQuery.getValue().toSQL().toLowerCase().contains("del_flag"));
+            org.mockito.ArgumentCaptor<QueryWrapper> versionQuery =
+                    org.mockito.ArgumentCaptor.forClass(QueryWrapper.class);
+            verify(versions).updateByQuery(any(AgentVersionDO.class), versionQuery.capture());
+            assertTrue(versionQuery.getValue().toSQL().toLowerCase().contains("del_flag"));
+            assertNull(mappedDef.getDelFlag());
+            assertNull(mappedVersion.getDelFlag());
         }
     }
 
@@ -156,7 +170,7 @@ class AgentAdminRepositoryCoverageTest {
         value.setId(10L);
         value.setTenantId(11L);
         when(defs.selectOneByQuery(any(QueryWrapper.class))).thenReturn(def(10L));
-        when(defs.update(any(AgentDefDO.class))).thenReturn(0);
+        when(defs.updateByQuery(any(AgentDefDO.class), any(QueryWrapper.class))).thenReturn(0);
         try (var conversion = mockStatic(MapstructUtils.class)) {
             conversion
                     .when(() -> MapstructUtils.convert(any(AgentDefBO.class), eq(AgentDefDO.class)))

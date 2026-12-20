@@ -7,37 +7,37 @@ import io.github.linpeilie.annotations.AutoMapper;
 import lombok.Data;
 
 /**
- * 封装 认证 用户 操作向调用方返回的传输数据。
+ * 认证上下文中用户的精简返回视图：账号、昵称、头像、扩展信息与账号状态，不含密码等敏感字段。
  */
 @Data
 @AutoMapper(target = UserBO.class)
 public class AuthUserResponse {
     /**
-     * 标识，表示当前对象中的对应属性。
+     * 用户 ID。
      */
     private Long id;
     /**
-     * username 属性，保存当前对象中的业务数据或协作依赖。
+     * 登录用户名。
      */
     private String username;
     /**
-     * nickName 属性，保存当前对象中的业务数据或协作依赖。
+     * 昵称。
      */
     private String nickName;
     /**
-     * avatar 属性，保存当前对象中的业务数据或协作依赖。
+     * 头像地址。
      */
     private String avatar;
     /**
-     * extInfo 属性，保存当前对象中的业务数据或协作依赖。
+     * 扩展信息 JSON，含登录上下文（归属/当前租户、切换模式、当前角色）等。
      */
     private String extInfo;
     /**
-     * 状态，表示当前对象中的对应属性。
+     * 账号状态：1 正常，0 停用。
      */
     private Integer status;
     /**
-     * delFlag 属性，保存当前对象中的业务数据或协作依赖。
+     * 逻辑删除标志：0 未删除，1 已删除。
      */
     private Integer delFlag;
 }
