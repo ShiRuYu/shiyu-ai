@@ -1,7 +1,10 @@
 package com.shiyu.ai.governance.contract;
 
 /**
- * 封装 Quota 用量 相关的不可变数据及其字段约束。
+ * 配额结算用量：生成结束时上报的实际 token 消耗，两项均非负。
+ *
+ * @param inputTokens 实际输入 token 数；为 0 时结算侧以预留时的估算值兜底
+ * @param outputTokens 实际输出 token 数
  */
 public record QuotaUsage(int inputTokens, int outputTokens) {
     public QuotaUsage {

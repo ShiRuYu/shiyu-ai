@@ -9,7 +9,19 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * 封装 记忆 Retrieval Trace 相关的不可变数据及其字段约束。
+ * 记忆检索追踪记录：保存一次检索的锚点、图权重、扩展路径与过滤结果，
+ * 供调试召回质量。集合字段构造时归一化为非空不可变拷贝。
+ *
+ * @param id 追踪标识
+ * @param tenantId 所属租户，必填
+ * @param namespace 检索的命名空间
+ * @param queryText 原始查询文本
+ * @param anchorEventIds 查询锚定的起始事件标识列表
+ * @param graphWeights 各子图在融合打分中的权重
+ * @param relationPaths 实际扩展走过的关系路径（每条为关系名序列）
+ * @param filteredEventIds 被过滤掉的候选事件标识列表
+ * @param resultEventIds 最终返回的事件标识列表，为空时默认等于锚点列表
+ * @param createdAt 记录创建时间，为空时取当前时间
  */
 public record MemoryRetrievalTrace(
         String id,

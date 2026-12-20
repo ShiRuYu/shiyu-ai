@@ -307,9 +307,9 @@ public class AiAppService {
     }
 
     /**
-     * 校验executablebindings。
+     * 校验配置中的可执行绑定（模型/工具等引用）是否齐全有效。
      *
-     * @param config config 参数。
+     * @param config 已解析的应用版本配置（图绑定与预算等），校验其可执行绑定是否齐全
      */
     private void validateExecutableBindings(Map<?, ?> config) {
         Object executionType = config.get("executionType");
@@ -369,8 +369,8 @@ public class AiAppService {
      * 校验发布检查：客户端传来的 validation 字段只能否决（显式非 PASS 即拒发），永远不能作为
      * 通过依据；图是否通过改由服务端实际校验绑定的 Agent 图。
      *
-     * @param config config 参数。
-     * @param tenantId tenantId 参数。
+     * @param config 已解析的应用版本配置，含客户端 validation 声明与 Agent 图绑定
+     * @param tenantId 应用所属租户，图与 Agent 查询限定在此租户内
      */
     private void validatePublishChecks(Map<?, ?> config, TenantId tenantId) {
         Object raw = config.get("validation");
@@ -392,8 +392,8 @@ public class AiAppService {
      * 跑 AgentGraphConfigValidator（与 AgentVersionServiceImpl.validateGraphConfig 同一套逻辑），
      * 而不是信任客户端传来的 validation.graph。
      *
-     * @param config config 参数。
-     * @param tenantId tenantId 参数。
+     * @param config 已解析的应用版本配置，从中取绑定的 Agent 与版本标识
+     * @param tenantId 应用所属租户，图与 Agent 查询限定在此租户内
      */
     private void validateBoundAgentGraph(Map<?, ?> config, TenantId tenantId) {
         Object boundId = config.get("agentId");

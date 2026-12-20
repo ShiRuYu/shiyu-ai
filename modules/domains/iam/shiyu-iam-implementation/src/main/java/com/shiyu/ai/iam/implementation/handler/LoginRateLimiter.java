@@ -54,11 +54,9 @@ public class LoginRateLimiter {
     private final ClientIpResolver clientIpResolver;
 
     /**
-     * 处理登录ratelimiter。
+     * 构造登录限流器，客户端 IP 由注入的解析器从请求中提取（处理代理转发头）。
      *
-     * @param clientIpResolver clientIpResolver 参数。
-     *
-     * @return 处理结果。
+     * @param clientIpResolver 客户端 IP 解析器，必填
      */
     @Autowired
     public LoginRateLimiter(ClientIpResolver clientIpResolver) {
@@ -67,9 +65,7 @@ public class LoginRateLimiter {
     }
 
     /**
-     * 处理登录ratelimiter。
-     *
-     * @return 处理结果。
+     * 无参构造：IP 解析恒返回 "unknown"，限流退化为按账号维度，供测试与无 Web 环境使用。
      */
     public LoginRateLimiter() {
         this(() -> "unknown");

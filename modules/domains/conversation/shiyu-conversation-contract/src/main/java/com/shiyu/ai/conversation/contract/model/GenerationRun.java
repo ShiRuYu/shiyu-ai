@@ -3,7 +3,28 @@ package com.shiyu.ai.conversation.contract.model;
 import java.time.Instant;
 
 /**
- * 封装 生成 运行 相关的不可变数据及其字段约束。
+ * 一次会话生成的持久化记录：从输入消息到助手回复的完整生成过程，
+ * 状态经 {@link #transition} 受控流转（CREATED→RUNNING→终态），
+ * version 每次流转递增作乐观锁，事件序号供流式回放对齐。
+ *
+ * @param id 生成标识，非空
+ * @param conversationId 所属会话标识，非空
+ * @param inputMessageId 触发生成的输入消息标识，可为 null
+ * @param assistantMessageId 生成产出的助手消息标识，未产出为 null
+ * @param speakerId 群聊发言者标识，单聊为 null
+ * @param platform 模型平台代码，可为 null
+ * @param model 实际使用的模型名，可为 null
+ * @param status 生成状态，非空
+ * @param promptTokens 输入 token 数
+ * @param completionTokens 输出 token 数
+ * @param latencyMs 生成耗时毫秒
+ * @param errorCode 失败错误码，成功或未结束为 null
+ * @param lastEventSequence 已写入的最后一个事件序号，-1 表示尚无事件
+ * @param cancelRequested 是否已请求取消（协作式取消标记）
+ * @param version 乐观锁版本，每次状态流转递增
+ * @param createdAt 创建时间
+ * @param updatedAt 最后更新时间
+ * @param runtimeRunId 关联的 AI 运行标识（AiRun），未关联为 null
  */
 public record GenerationRun(
         String id,
@@ -25,27 +46,25 @@ public record GenerationRun(
         Instant updatedAt,
         String runtimeRunId) {
     /**
-     * 处理生成运行。
+     * 兼容构造：不带 runtimeRunId（关联 AI 运行标识置 null）。
      *
-     * @param id 目标对象标识。
-     * @param conversationId conversationId 参数。
-     * @param inputMessageId inputMessageId 参数。
-     * @param assistantMessageId assistantMessageId 参数。
-     * @param speakerId speakerId 参数。
-     * @param platform platform 参数。
-     * @param model model 参数。
-     * @param status 状态。
-     * @param promptTokens promptTokens 参数。
-     * @param completionTokens completionTokens 参数。
-     * @param latencyMs latencyMs 参数。
-     * @param errorCode errorCode 参数。
-     * @param lastEventSequence lastEventSequence 参数。
-     * @param cancelRequested cancelRequested 参数。
-     * @param version version 参数。
-     * @param createdAt createdAt 参数。
-     * @param updatedAt updatedAt 参数。
-     *
-     * @return 处理结果。
+     * @param id 生成标识，非空
+     * @param conversationId 所属会话标识，非空
+     * @param inputMessageId 触发生成的输入消息标识，可为 null
+     * @param assistantMessageId 生成产出的助手消息标识，未产出为 null
+     * @param speakerId 群聊发言者标识，单聊为 null
+     * @param platform 模型平台代码，可为 null
+     * @param model 实际使用的模型名，可为 null
+     * @param status 生成状态，非空
+     * @param promptTokens 输入 token 数
+     * @param completionTokens 输出 token 数
+     * @param latencyMs 生成耗时毫秒
+     * @param errorCode 失败错误码，成功或未结束为 null
+     * @param lastEventSequence 已写入的最后一个事件序号，-1 表示尚无事件
+     * @param cancelRequested 是否已请求取消（协作式取消标记）
+     * @param version 乐观锁版本
+     * @param createdAt 创建时间
+     * @param updatedAt 最后更新时间
      */
     public GenerationRun(
             String id,
@@ -87,26 +106,24 @@ public record GenerationRun(
     }
 
     /**
-     * 处理生成运行。
+     * 兼容构造：单聊场景，speakerId 与 runtimeRunId 均置 null。
      *
-     * @param id 目标对象标识。
-     * @param conversationId conversationId 参数。
-     * @param inputMessageId inputMessageId 参数。
-     * @param assistantMessageId assistantMessageId 参数。
-     * @param platform platform 参数。
-     * @param model model 参数。
-     * @param status 状态。
-     * @param promptTokens promptTokens 参数。
-     * @param completionTokens completionTokens 参数。
-     * @param latencyMs latencyMs 参数。
-     * @param errorCode errorCode 参数。
-     * @param lastEventSequence lastEventSequence 参数。
-     * @param cancelRequested cancelRequested 参数。
-     * @param version version 参数。
-     * @param createdAt createdAt 参数。
-     * @param updatedAt updatedAt 参数。
-     *
-     * @return 处理结果。
+     * @param id 生成标识，非空
+     * @param conversationId 所属会话标识，非空
+     * @param inputMessageId 触发生成的输入消息标识，可为 null
+     * @param assistantMessageId 生成产出的助手消息标识，未产出为 null
+     * @param platform 模型平台代码，可为 null
+     * @param model 实际使用的模型名，可为 null
+     * @param status 生成状态，非空
+     * @param promptTokens 输入 token 数
+     * @param completionTokens 输出 token 数
+     * @param latencyMs 生成耗时毫秒
+     * @param errorCode 失败错误码，成功或未结束为 null
+     * @param lastEventSequence 已写入的最后一个事件序号，-1 表示尚无事件
+     * @param cancelRequested 是否已请求取消（协作式取消标记）
+     * @param version 乐观锁版本
+     * @param createdAt 创建时间
+     * @param updatedAt 最后更新时间
      */
     public GenerationRun(
             String id,

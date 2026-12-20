@@ -6,7 +6,22 @@ import java.time.Instant;
 import java.util.Map;
 
 /**
- * 封装 Ingest 记忆 相关的不可变数据及其字段约束。
+ * 记忆摄入命令：把一条事件写入 MAGMA 记忆图。必填字段构造时校验，
+ * 缺失直接抛 IllegalArgumentException；occurredAt 与 confirmationPolicy 有默认值。
+ *
+ * @param tenantId 所属租户，必填
+ * @param namespace 命名空间，隔离不同记忆域，必填非空
+ * @param subjectType 主体类型，如 user、student，必填非空
+ * @param subjectId 主体标识，必填非空
+ * @param eventType 事件类型，必填非空
+ * @param content 事件内容文本，必填非空
+ * @param occurredAt 事件发生时间，为空时取当前时间
+ * @param sourceType 来源类型，如 conversation、manual，可空
+ * @param sourceId 来源记录标识，可空
+ * @param attributes 扩展属性，为空时归一化为空 Map；因果指向等约定键放这里
+ * @param confidence 置信度，AUTO 确认策略下决定直接生效还是待确认
+ * @param importance 重要度，影响检索排序权重
+ * @param confirmationPolicy 确认策略，为空时默认 REQUIRED（先待确认）
  */
 public record IngestMemoryCommand(
         TenantId tenantId,

@@ -30,7 +30,11 @@ public interface ModelRoutingPort {
     String defaultPlatform();
 
     /**
-     * 封装 模型 Descriptor 相关的不可变数据及其字段约束。
+     * 可用模型描述：模型标识与其所属平台编码的配对，
+     * 调用方据此选模型并知道请求会落到哪个平台。
+     *
+     * @param id 模型标识，如 gpt-4o
+     * @param platform 所属平台编码，如 OPENAI、DEEPSEEK
      */
     record ModelDescriptor(String id, String platform) {}
 }

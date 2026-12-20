@@ -38,14 +38,13 @@ public interface AuthService {
     LoginResponseVO login(String username, String password, Long roleId);
 
     /**
-     * 处理登录。
+     * 账号密码登录并记录来源 IP，其余校验与副作用同无 loginIp 的登录。
      *
-     * @param username username 参数。
-     * @param password password 参数。
-     * @param roleId roleId 参数。
-     * @param loginIp loginIp 参数。
-     *
-     * @return 处理结果。
+     * @param username 登录用户名
+     * @param password 明文密码，仅用于校验匹配
+     * @param roleId 期望设为当前角色的角色 id，可为 null 表示自动选择
+     * @param loginIp 登录来源 IP，记入登录审计，可空
+     * @return 登录响应，失败返回 null
      */
     LoginResponseVO login(String username, String password, Long roleId, String loginIp);
 

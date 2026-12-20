@@ -480,7 +480,12 @@ public class EmbeddedIndexRegistry implements KnowledgeIndexService {
     }
 
     /**
-     * 封装 索引 Key 相关的不可变数据及其字段约束。
+     * 嵌入式索引句柄的定位键：租户 + 空间 + 索引版本三元组，
+     * 同一空间的新旧版本索引靠 version 区分，重建切换时原子换键。
+     *
+     * @param tenantId 索引所属租户标识
+     * @param spaceId 知识空间标识
+     * @param version 索引版本号
      */
     record IndexKey(Long tenantId, Long spaceId, Long version) {}
     /** 以租户和知识空间标识同一索引的重建互斥范围。 */

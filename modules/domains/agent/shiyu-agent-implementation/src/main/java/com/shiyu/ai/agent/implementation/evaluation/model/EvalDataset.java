@@ -3,7 +3,14 @@ package com.shiyu.ai.agent.implementation.evaluation.model;
 import java.time.Instant;
 
 /**
- * 封装 Eval Dataset 相关的不可变数据及其字段约束。
+ * 评估数据集：一组评估用例的容器，按租户与属主隔离。
+ *
+ * @param id 数据集标识，非空
+ * @param tenantId 所属租户，必须为正
+ * @param ownerUserId 创建用户，必须为正
+ * @param name 数据集名称，非空
+ * @param description 数据集说明，可为 null
+ * @param createdAt 创建时间，为 null 时取当前时刻
  */
 public record EvalDataset(
         String id,

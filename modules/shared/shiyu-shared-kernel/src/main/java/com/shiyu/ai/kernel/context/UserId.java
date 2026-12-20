@@ -3,7 +3,9 @@ package com.shiyu.ai.kernel.context;
 import java.io.Serializable;
 
 /**
- * 封装 用户 Id 相关的不可变数据及其字段约束。
+ * 用户标识的强类型包装，避免与租户/角色标识混传；值必须为正。
+ *
+ * @param value 用户主键
  */
 public record UserId(long value) implements Serializable {
 

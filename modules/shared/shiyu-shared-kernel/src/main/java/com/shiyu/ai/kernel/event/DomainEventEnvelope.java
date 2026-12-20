@@ -9,11 +9,16 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * 封装 Domain 事件 Envelope 相关的不可变数据及其字段约束。
+ * 领域事件信封：事件本体加端到端追踪元信息，发布、落 outbox、消费都以它为单位。
+ * tenantId、userId、correlationId、occurredAt、event 必填。
  *
- * <p>{@code eventId} 是事件在端到端的唯一标识：outbox 行的主键、Kafka 消息键都用它，
- * 不再由投递侧现造 UUID。构造时不传或传空时自动生成一个随机 UUID，旧的五参数构造
- * 保持可用，行为不变。
+ * @param eventId 事件唯一标识，outbox 主键与 Kafka 消息键都用它；
+ *     不传或传空时自动生成随机 UUID
+ * @param tenantId 事件所属租户
+ * @param userId 触发事件的用户
+ * @param correlationId 关联标识，串联同一次业务操作的多个事件
+ * @param occurredAt 事件发生时间
+ * @param event 事件本体
  */
 public record DomainEventEnvelope<E extends DomainEvent>(
         String eventId,

@@ -3,7 +3,9 @@ package com.shiyu.ai.kernel.context;
 import java.io.Serializable;
 
 /**
- * 封装 角色 Id 相关的不可变数据及其字段约束。
+ * 角色标识的强类型包装，避免与用户/租户标识混传；值必须为正。
+ *
+ * @param value 角色主键
  */
 public record RoleId(long value) implements Serializable {
 

@@ -4,7 +4,19 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * 封装 Context Item 相关的不可变数据及其字段约束。
+ * 一条召回的上下文片段：知识检索/记忆检索的统一结果单元，注入模型上下文前
+ * 经访问策略校验（accessScope 与租户/命名空间匹配才放行）。
+ *
+ * @param sourceType 来源类型（如 knowledge、memory），非空
+ * @param sourceId 来源记录标识，非空
+ * @param version 来源版本，可为 null
+ * @param content 片段正文，为 null 时归一为空串
+ * @param score 相关性分数，越大越相关
+ * @param citation 引用出处，可为 null
+ * @param relationPath 关系路径（图扩展召回时经过的关系链），为 null 时归一为空列表
+ * @param accessScope 访问范围标签，为 null 时归一为 "subject"
+ * @param tokenCount 片段 token 数，非正时按正文长度估算（约 4 字符 1 token）
+ * @param createdAt 来源创建时间，为 null 时取当前时刻
  */
 public record ContextItem(
         String sourceType,

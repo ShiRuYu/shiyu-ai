@@ -139,13 +139,13 @@ public final class AuthAuthenticationUseCase {
     }
 
     /**
-     * 处理completelogin。
+     * 登录收尾：邮箱验证门禁、组装当前租户/角色上下文、签发 token。
+     * 密码登录与验证码登录共用此入口。
      *
-     * @param user user 参数。
-     * @param roleId roleId 参数。
-     * @param loginIp loginIp 参数。
-     *
-     * @return 登录响应，含 token 与当前租户/角色上下文
+     * @param user 已通过凭证校验的用户，为空或无 id 时返回 null
+     * @param roleId 期望设为当前角色的角色 id，可为 null 表示自动选择
+     * @param loginIp 登录来源 IP，记入登录审计，可空
+     * @return 登录响应，含 token 与当前租户/角色上下文；用户无效时为 null
      */
     public LoginResponseVO completeLogin(UserBO user, Long roleId, String loginIp) {
         try {

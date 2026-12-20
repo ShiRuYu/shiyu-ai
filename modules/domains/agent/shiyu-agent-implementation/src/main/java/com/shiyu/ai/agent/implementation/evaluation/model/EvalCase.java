@@ -4,7 +4,15 @@ import java.time.Instant;
 import java.util.Map;
 
 /**
- * 封装 Eval Case 相关的不可变数据及其字段约束。
+ * 评估数据集中的一条用例：给定输入，期望输出（或判定依据）供指标打分比对。
+ *
+ * @param id 用例标识，非空
+ * @param datasetId 所属数据集标识，非空
+ * @param tenantId 所属租户，必须为正
+ * @param input 用例输入（发给被评应用的提示），非空
+ * @param expected 期望输出，为 null 时归一为空串（无期望的指标可不填）
+ * @param metadata 附加元数据（如期望引用、预算），为 null 时归一为空 Map
+ * @param createdAt 创建时间，为 null 时取当前时刻
  */
 public record EvalCase(
         String id,

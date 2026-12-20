@@ -3,7 +3,17 @@ package com.shiyu.ai.model.implementation.infrastructure.gateway.model;
 import java.util.List;
 
 /**
- * 封装 模型 Route 相关的不可变数据及其字段约束。
+ * 租户级模型路由策略：按顺序尝试候选模型，失败按策略切换。
+ * 构造时归一化：候选去空去空白且至少一个、timeoutMs 钳制到 [默认 30s, 300s]、
+ * maxTokens 钳制到 [默认 16000, 128000]。
+ *
+ * @param id 策略标识，必填非空
+ * @param tenantId 所属租户，必须为正
+ * @param name 策略名称，必填非空
+ * @param orderedModels 候选模型有序列表，排前优先
+ * @param timeoutMs 单次尝试超时毫秒数
+ * @param fallbackOnError 出错时是否切换到下一个候选模型
+ * @param maxTokens 单次调用 token 上限
  */
 public record ModelRoutePolicy(
         String id,

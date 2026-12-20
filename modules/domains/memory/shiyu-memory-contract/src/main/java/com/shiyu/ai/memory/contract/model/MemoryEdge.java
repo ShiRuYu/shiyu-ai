@@ -6,7 +6,22 @@ import java.time.Instant;
 import java.util.Objects;
 
 /**
- * 封装 记忆 相关的不可变数据及其字段约束。
+ * 记忆图边：连接两个节点（事件或实体）的带权关系。weight 与 confidence
+ * 构造时钳制到 [0,1]；标识、节点、图类型、关系类型、来源必填。
+ *
+ * @param id 边标识，必填非空
+ * @param tenantId 所属租户，必填
+ * @param sourceNodeId 起点节点标识，必填
+ * @param targetNodeId 终点节点标识，必填
+ * @param graphType 所属子图类型（时序/因果/语义等），必填
+ * @param relationType 关系类型，必填
+ * @param directed 是否有向；无向边检索时双向可达
+ * @param weight 边权重，钳制到 [0,1]，影响路径扩展优先级
+ * @param confidence 关系置信度，钳制到 [0,1]
+ * @param origin 边来源（摄入推导/人工标注等），必填
+ * @param evidenceSource 证据来源说明，可空
+ * @param active 是否生效；失效边保留记录但不参与检索
+ * @param createdAt 创建时间
  */
 public record MemoryEdge(
         String id,

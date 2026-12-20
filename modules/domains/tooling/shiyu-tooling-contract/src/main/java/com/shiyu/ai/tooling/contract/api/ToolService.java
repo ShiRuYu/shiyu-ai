@@ -39,7 +39,11 @@ public interface ToolService {
     record ToolExecutionContext(String operationId) {}
 
     /**
-     * 封装 工具 Execution 相关的不可变数据及其字段约束。
+     * 工具执行结果：失败不抛异常，统一以 success=false 加 errorMessage 返回。
+     *
+     * @param success 是否执行成功
+     * @param result 工具返回值，失败时为 null；类型由具体工具决定
+     * @param errorMessage 失败原因，成功时为 null
      */
     record ToolExecutionResult(boolean success, Object result, String errorMessage) {}
 }
