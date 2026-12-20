@@ -19,11 +19,11 @@ import java.util.List;
 public interface UserScopeRoleMapper extends BaseMapperFlex<UserScopeRoleDO> {
 
     /**
-     * 根据条件查询并返回所需数据。
+     * 按 user_id 查询该用户的全部角色归属行，不限租户作用域
+     * （是否绕过租户过滤由调用方决定），未过滤状态与删除标记，也无显式排序。
      *
-     * @param userId 用户标识。
-     *
-     * @return 符合条件的结果集合。
+     * @param userId 用户 ID。
+     * @return 匹配的用户-角色归属行，含其在各租户下的归属；无匹配时为空列表。
      */
     default List<UserScopeRoleDO> selectByUserId(Long userId) {
         QueryWrapper qw = QueryWrapper.create().eq(UserScopeRoleDO::getUserId, userId);

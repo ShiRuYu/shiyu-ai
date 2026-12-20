@@ -13,7 +13,7 @@ public interface KnowledgeRelationPort {
     /**
      * 查询指定知识点的前置知识。
      *
-     * @param actor 当前操作主体上下文
+     * @param actor 提供租户隔离，并校验该知识点所在空间的查看权限
      * @param knowledgeId 知识点 ID
      * @return 前置知识响应列表
      */

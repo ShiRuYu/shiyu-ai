@@ -12,7 +12,7 @@ public interface KnowledgePointPort {
     /**
      * 查询指定知识点的知识响应。
      *
-     * @param actor 当前操作主体上下文
+     * @param actor 提供租户隔离与知识点所在空间的可见性校验
      * @param pointId 知识点 ID
      * @return 知识点响应
      */

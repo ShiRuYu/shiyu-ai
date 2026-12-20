@@ -32,9 +32,10 @@ public interface TenantRepository {
             Integer status);
 
     /**
-     * 根据条件查询并返回所需数据。
+     * 跨租户查询全部租户（绕过当前租户过滤），
+     * 未过滤状态与删除标记，也无显式排序。
      *
-     * @return 符合条件的结果集合。
+     * @return 全部租户列表；无数据时返回空列表
      */
     List<TenantBO> selectAll();
 
@@ -47,11 +48,11 @@ public interface TenantRepository {
     TenantBO selectById(Long id);
 
     /**
-     * 根据条件查询并返回所需数据。
+     * 全量加载租户后沿 parent_id 向上遍历，查询指定租户所在租户树的根租户
+     * （parent_id 为 null 的租户）；遍历不做状态与删除标记过滤。
      *
-     * @param tenantId 租户标识。
-     *
-     * @return 操作影响的记录数或状态码。
+     * @param tenantId 起始租户标识，必填且须为正数
+     * @return 根租户主键；起始租户不存在、父链断裂或成环时返回 null
      */
     Long selectRootTenantId(TenantId tenantId);
 
@@ -83,11 +84,11 @@ public interface TenantRepository {
     boolean update(TenantBO tenantBO);
 
     /**
-     * 删除指定业务对象或关联数据。
+     * 按主键逻辑删除租户记录本身（delFlag 置 1），不级联清理其角色、菜单与关联数据
+     * （级联删除见 cascadeDelete），也不校验是否存在子租户。
      *
-     * @param id 目标对象标识。
-     *
-     * @return 条件是否满足。
+     * @param id 租户主键
+     * @return 删除到一行时返回 true，租户不存在或已删除时返回 false
      */
     boolean deleteById(Long id);
 

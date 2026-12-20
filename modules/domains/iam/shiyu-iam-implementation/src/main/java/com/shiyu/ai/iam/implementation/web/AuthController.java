@@ -119,9 +119,9 @@ public class AuthController {
     }
 
     /**
-     * 初始化租户defaultswithaudit上下文。
+     * 登录成功后以登录用户身份初始化当前租户的默认知识空间。
      *
-     * @param response 响应对象。
+     * @param response 登录响应，提供用户标识、用户名及主租户/当前租户/切换模式以拼装审计上下文。
      */
     private void initializeTenantDefaultsWithAuditContext(LoginResponseVO response) {
         UserContext loginContext = new UserContext();

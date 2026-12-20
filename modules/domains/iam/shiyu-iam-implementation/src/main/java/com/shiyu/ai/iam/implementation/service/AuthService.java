@@ -59,12 +59,15 @@ public interface AuthService {
     List<String> getAuthCodes(ActorContext actor, String username);
 
     /**
-     * 根据条件查询并返回所需数据。
+     * 按用户 id 查询其在 actor 当前租户、当前角色下的权限码字符串；无当前角色码时
+     * 取该用户在当前租户的全部权限码。非平台管理员、非父租户超级管理员委派切换时
+     * 只能查自己，查他人返回空列表；委派切换时按当前角色码在目标租户取码。
+     * 查询异常同样返回空列表，不抛错。
      *
-     * @param actor 当前操作主体上下文。
-     * @param userId 用户标识。
+     * @param actor 操作者上下文，提供当前租户、当前角色码与管理员/委派标记
+     * @param userId 目标用户 id
      *
-     * @return 符合条件的结果集合。
+     * @return 权限码字符串列表，越权、无权限或异常时为空列表
      */
     List<String> getAuthCodesByUserId(ActorContext actor, UserId userId);
 
@@ -109,12 +112,14 @@ public interface AuthService {
     boolean switchCurrentTenant(ActorContext actor, TenantId tenantId);
 
     /**
-     * 根据条件查询并返回所需数据。
+     * 查询用户可切换到的租户列表。只能查自己，actor 与 userId 不一致时返回空列表。
+     * 普通用户返回其有效角色分配所在的启用租户；主租户超级管理员返回主租户子树内
+     * 的启用租户，已委派切换到子租户时返回当前租户子树并附带返回主租户的入口。
      *
-     * @param actor 当前操作主体上下文。
-     * @param userId 用户标识。
+     * @param actor 操作者上下文，须与 userId 为同一用户
+     * @param userId 目标用户 id
      *
-     * @return 符合条件的结果集合。
+     * @return 可切换租户列表，越权查询时为空列表
      */
     List<TenantInfoVO> getUserTenants(ActorContext actor, Long userId);
 

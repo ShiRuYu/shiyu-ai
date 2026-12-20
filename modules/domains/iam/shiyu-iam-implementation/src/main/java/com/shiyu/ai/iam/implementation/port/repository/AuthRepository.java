@@ -12,12 +12,12 @@ import java.util.List;
  */
 public interface AuthRepository {
     /**
-     * 根据条件查询并返回所需数据。
+     * 查询用户在该租户下持有的角色编码：只计启用（status=1）且未删除（delFlag=0）
+     * 的角色分配与角色，去重后按角色 id 升序返回。
      *
-     * @param userId 用户标识。
-     * @param tenantId 租户标识。
-     *
-     * @return 符合条件的结果集合。
+     * @param userId 用户标识，必填
+     * @param tenantId 租户标识，必填
+     * @return 角色编码列表；用户在该租户无有效角色时返回空列表
      */
     List<String> selectRoleCodesByUserId(UserId userId, TenantId tenantId);
 

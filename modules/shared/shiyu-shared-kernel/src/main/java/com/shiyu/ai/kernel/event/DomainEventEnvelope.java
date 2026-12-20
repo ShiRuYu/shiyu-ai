@@ -43,11 +43,11 @@ public record DomainEventEnvelope<E extends DomainEvent>(
     /**
      * 沿用旧的五参数构造，{@code eventId} 自动生成。
      *
-     * @param tenantId 租户标识。
-     * @param userId 用户标识。
-     * @param correlationId 关联标识。
-     * @param occurredAt 发生时间。
-     * @param event 事件本身。
+     * @param tenantId 事件所属租户，消费与 outbox 落库按此隔离。
+     * @param userId 触发事件的用户。
+     * @param correlationId 关联标识，串联同一次业务操作的多个事件。
+     * @param occurredAt 事件发生时间。
+     * @param event 事件本体。
      */
     public DomainEventEnvelope(
             TenantId tenantId,

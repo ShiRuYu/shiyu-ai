@@ -13,11 +13,11 @@ import java.util.List;
  */
 public interface AuthCodeRepository {
     /**
-     * 根据条件查询并返回所需数据。
+     * 查询对该租户可用的权限码：先取 status=1 的租户-权限码关联，
+     * 再取其中启用（status=1）且未删除（delFlag=0）的权限码；无显式排序。
      *
-     * @param tenantId 租户标识。
-     *
-     * @return 符合条件的结果集合。
+     * @param tenantId 租户标识，必填
+     * @return 权限码列表；该租户无启用关联时返回空列表
      */
     List<AuthCodeBO> selectByTenantId(TenantId tenantId);
 
@@ -74,12 +74,12 @@ public interface AuthCodeRepository {
     boolean isAvailable(Long authCodeId, TenantId tenantId);
 
     /**
-     * 根据条件查询并返回所需数据。
+     * 在给定权限码中筛选对该租户可用的：须存在 status=1 的租户-权限码关联，
+     * 且权限码本身启用（status=1）且未删除（delFlag=0）；无显式排序。
      *
-     * @param ids 目标对象标识集合。
-     * @param tenantId 租户标识。
-     *
-     * @return 符合条件的结果集合。
+     * @param ids 待筛选的权限码标识集合；为 null 或空时返回空列表
+     * @param tenantId 租户标识，必填
+     * @return 可用的权限码列表；无一可用时返回空列表
      */
     List<AuthCodeBO> selectAvailableByIds(List<Long> ids, TenantId tenantId);
 

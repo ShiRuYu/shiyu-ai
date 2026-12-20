@@ -28,23 +28,24 @@ public interface TenantService {
     TenantVO detailView(ActorContext actor, Long id);
 
     /**
-     * 创建并保存业务对象。
+     * 创建租户（事务内完成）：编码须全局唯一，父租户为空时缺省为 actor 当前租户，
+     * 显式指定时须在 actor 可见范围内，状态为空时缺省为启用。落库后切换到新租户作用域，
+     * 初始化其安全配置与模块默认配置。
      *
-     * @param actor 当前操作主体上下文。
-     * @param request 请求参数。
-     *
-     * @return 条件是否满足。
+     * @param actor 操作者上下文，决定可见的租户范围与缺省父租户
+     * @param request 租户编码、名称、父租户、状态等建租户字段
+     * @return 是否创建成功；编码已被占用或父租户不在可见范围内时返回 false
      */
     boolean createTenant(ActorContext actor, TenantRequest request);
 
     /**
-     * 更新业务对象及其关联数据。
+     * 更新租户：目标须存在且在 actor 可见范围内；改父租户时新父级须可见，
+     * 且不能是目标自身或其后代（防层级成环）；改编码时新编码不能被其他租户占用。
      *
-     * @param actor 当前操作主体上下文。
-     * @param id 目标对象标识。
-     * @param request 请求参数。
-     *
-     * @return 条件是否满足。
+     * @param actor 操作者上下文，决定可见的租户范围
+     * @param id 目标租户 id
+     * @param request 待更新的租户字段，含父租户与编码
+     * @return 是否更新成功；id 不合法、目标不存在或不可见、父级不合法、或编码冲突时返回 false
      */
     boolean updateTenant(ActorContext actor, Long id, TenantRequest request);
 
@@ -68,12 +69,12 @@ public interface TenantService {
             Integer status);
 
     /**
-     * 删除指定业务对象或关联数据。
+     * 级联删除租户及其关联数据。禁止删除默认租户（id 为 1）与 actor 当前所在租户，
+     * 目标还须在 actor 可见范围内。
      *
-     * @param actor 当前操作主体上下文。
-     * @param id 目标对象标识。
-     *
-     * @return 条件是否满足。
+     * @param actor 操作者上下文，决定可见的租户范围
+     * @param id 目标租户 id
+     * @return 是否删除成功；id 不合法、为默认/当前租户或不可见时返回 false
      */
     boolean deleteTenant(ActorContext actor, Long id);
 }

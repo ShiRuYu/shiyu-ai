@@ -53,18 +53,20 @@ public interface DictService {
     DictVO update(ActorContext actor, Long id, DictRequest request);
 
     /**
-     * 删除指定业务对象或关联数据。
+     * 删除 actor 当前租户内的单个字典项，删除后失效该字典类型的按类型查询缓存；
+     * 字典项不存在或不属于当前租户时静默无操作，不抛错。
      *
-     * @param actor 当前操作主体上下文。
-     * @param id 目标对象标识。
+     * @param actor 操作者上下文，限定可删除的租户范围
+     * @param id 待删除字典项 id
      */
     void deleteById(ActorContext actor, Long id);
 
     /**
-     * 删除指定业务对象或关联数据。
+     * 逐个删除 actor 当前租户内的字典项（非批量 SQL），每删一个失效其字典类型的
+     * 查询缓存；不存在或不属于当前租户的 id 跳过，其余照常删除。
      *
-     * @param actor 当前操作主体上下文。
-     * @param ids 目标对象标识集合。
+     * @param actor 操作者上下文，限定可删除的租户范围
+     * @param ids 待删除字典项 id 列表，不可为 null
      */
     void deleteByIds(ActorContext actor, List<Long> ids);
 }

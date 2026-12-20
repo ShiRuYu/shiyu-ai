@@ -219,7 +219,7 @@ public final class InMemoryQuotaGovernance implements QuotaGovernance {
      * 未配置的租户或未配置的单项回落到全局默认值。回落的只是限额数值，
      * 用量池始终按租户独立计量，不存在租户之间共享额度池。
      *
-     * @param tenantId 租户标识。
+     * @param tenantId 要解析配额限额的租户，决定查哪份租户级覆盖配置。
      * @return 该租户实际生效的限额。
      */
     public TenantQuotaLimits limitsForTenant(long tenantId) {

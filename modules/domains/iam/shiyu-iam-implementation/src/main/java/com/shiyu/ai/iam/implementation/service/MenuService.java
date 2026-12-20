@@ -66,23 +66,28 @@ public interface MenuService {
     List<RouteMenuVO> treeView(ActorContext actor);
 
     /**
-     * 创建并保存业务对象。
+     * 在 actor 当前租户下新建菜单，归属租户以 actor 当前租户为准，落库后清空全部
+     * 用户的路由菜单缓存。类型须为 CATALOG / MENU / LINK / EMBEDDED（不区分
+     * 大小写，落库规范为大写），父菜单链须全部属于当前租户且无环；类型不支持或
+     * 父级链无效时返回 false 且不落库。
      *
-     * @param actor 当前操作主体上下文。
-     * @param request 请求参数。
+     * @param actor 操作者上下文，新菜单归属其当前租户
+     * @param request 菜单名称、编码、类型、父菜单、路径、组件、图标、排序等字段
      *
-     * @return 条件是否满足。
+     * @return 是否创建成功
      */
     boolean createMenu(ActorContext actor, MenuRequest request);
 
     /**
-     * 更新业务对象及其关联数据。
+     * 更新 actor 当前租户内的菜单，归属租户强制为当前租户，更新成功后清空全部
+     * 用户的路由菜单缓存。类型与父级链校验同新建，且父级链不得包含菜单自身；
+     * 菜单不存在、类型不支持或父级链无效时返回 false。
      *
-     * @param actor 当前操作主体上下文。
-     * @param id 目标对象标识。
-     * @param request 请求参数。
+     * @param actor 操作者上下文，限定可更新的租户范围
+     * @param id 待更新菜单 id
+     * @param request 更新后的菜单名称、编码、类型、父菜单、路径、组件、图标、排序等字段
      *
-     * @return 条件是否满足。
+     * @return 是否更新成功
      */
     boolean updateMenu(ActorContext actor, Long id, MenuRequest request);
 
@@ -108,23 +113,24 @@ public interface MenuService {
             Integer status);
 
     /**
-     * 删除指定业务对象或关联数据。
+     * 删除 actor 当前租户内的菜单，删除成功后清空全部用户的路由菜单缓存；
+     * 本方法不校验子菜单与角色授权关联。菜单不存在或不属于当前租户时返回 false。
      *
-     * @param actor 当前操作主体上下文。
-     * @param id 目标对象标识。
+     * @param actor 操作者上下文，限定可删除的租户范围
+     * @param id 待删除菜单 id
      *
-     * @return 条件是否满足。
+     * @return 是否删除成功
      */
     boolean deleteMenu(ActorContext actor, Long id);
 
     /**
-     * 判断当前条件是否满足。
+     * 判断菜单名称在 actor 当前租户内是否已被占用，供新建/编辑时查重。
      *
-     * @param actor 当前操作主体上下文。
-     * @param name 对象名称。
-     * @param id 目标对象标识。
+     * @param actor 操作者上下文，取其当前租户
+     * @param name 待检查的菜单名称
+     * @param id 编辑时排除的菜单自身 id，新建时传 null
      *
-     * @return 条件是否满足。
+     * @return 名称已被其他菜单占用时为 true
      */
     boolean isMenuNameExists(ActorContext actor, String name, Long id);
 

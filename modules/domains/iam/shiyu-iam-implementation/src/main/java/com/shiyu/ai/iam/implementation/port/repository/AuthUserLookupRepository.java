@@ -32,11 +32,11 @@ public interface AuthUserLookupRepository {
     boolean updateUserExtInfo(Long userId, String extInfo);
 
     /**
-     * 根据条件查询并返回所需数据。
+     * 跨租户查询用户的全部角色分配（绕过当前租户过滤），供校验父租户超管身份等场景使用；
+     * 未过滤分配的状态与删除标记，也无显式排序。
      *
-     * @param userId 用户标识。
-     *
-     * @return 符合条件的结果集合。
+     * @param userId 用户标识
+     * @return 角色分配列表，含其在各租户下的分配；无分配时返回空列表
      */
     List<UserScopeRoleBO> selectUserScopeRoles(Long userId);
 

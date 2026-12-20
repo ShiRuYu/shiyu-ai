@@ -13,31 +13,31 @@ import java.util.List;
  */
 public interface MenuRepository {
     /**
-     * 根据条件查询并返回所需数据。
+     * 查询该租户全部菜单（以 menu.tenantId 等值过滤），
+     * 未过滤状态与删除标记，也无显式排序。
      *
-     * @param tenantId 租户标识。
-     *
-     * @return 符合条件的结果集合。
+     * @param tenantId 租户标识，必填
+     * @return 菜单列表；无数据时返回空列表
      */
     List<MenuBO> selectAll(TenantId tenantId);
 
     /**
-     * 根据条件查询并返回所需数据。
+     * 查询该租户下指定类型的全部菜单，type 精确匹配；
+     * 未过滤状态与删除标记，也无显式排序。
      *
-     * @param tenantId 租户标识。
-     * @param type 对象类型。
-     *
-     * @return 符合条件的结果集合。
+     * @param tenantId 租户标识，必填
+     * @param type 菜单类型（如 CATALOG、MENU、BUTTON），精确匹配
+     * @return 菜单列表；无匹配时返回空列表
      */
     List<MenuBO> selectAllByType(TenantId tenantId, String type);
 
     /**
-     * 根据条件查询并返回所需数据。
+     * 查询该租户下排除指定类型后的全部菜单；
+     * 未过滤状态与删除标记，也无显式排序。
      *
-     * @param tenantId 租户标识。
-     * @param type 对象类型。
-     *
-     * @return 符合条件的结果集合。
+     * @param tenantId 租户标识，必填
+     * @param type 要排除的菜单类型（如 BUTTON），按不等于过滤
+     * @return 菜单列表；无匹配时返回空列表
      */
     List<MenuBO> selectAllExcludingType(TenantId tenantId, String type);
 
@@ -67,12 +67,13 @@ public interface MenuRepository {
     boolean update(MenuBO menuBO);
 
     /**
-     * 删除指定业务对象或关联数据。
+     * 删除该租户下指定菜单及其全部后代子菜单（仅未删除 delFlag=0 的节点参与子树收集）：
+     * 先删除这些菜单的角色-菜单关联（逻辑删除）与租户-菜单关联（物理删除），
+     * 再逻辑删除菜单行（delFlag 置 1）。
      *
-     * @param tenantId 租户标识。
-     * @param id 目标对象标识。
-     *
-     * @return 条件是否满足。
+     * @param tenantId 租户标识，必填
+     * @param id 菜单标识
+     * @return 找到该菜单并执行删除时返回 true；菜单不存在、不属于该租户或已删除时返回 false
      */
     boolean deleteById(TenantId tenantId, Long id);
 

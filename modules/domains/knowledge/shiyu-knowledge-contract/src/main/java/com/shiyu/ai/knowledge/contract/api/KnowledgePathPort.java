@@ -13,7 +13,7 @@ public interface KnowledgePathPort {
     /**
      * 根据目标知识点生成学习路径。
      *
-     * @param actor 当前操作主体上下文
+     * @param actor 提供租户隔离与目标知识点所在空间的可见性校验
      * @param targetKnowledgeId 目标知识点 ID
      * @return 从起点到目标知识点的知识点 ID 列表
      */
@@ -22,7 +22,7 @@ public interface KnowledgePathPort {
     /**
      * 查询目标知识点尚未掌握的前置知识。
      *
-     * @param actor 当前操作主体上下文
+     * @param actor 限定前置查询的租户范围并校验空间可见性
      * @param targetKnowledgeId 目标知识点 ID
      * @param masteredIds 已掌握的知识点 ID 集合
      * @return 尚未掌握的前置知识点 ID 列表

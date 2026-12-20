@@ -37,23 +37,26 @@ public interface RoleService {
     RoleVO detailView(ActorContext actor, Long id, TenantId tenantId);
 
     /**
-     * 创建并保存业务对象。
+     * 在 request 指定且 actor 可管理的租户内新建角色（事务内完成），并写入其菜单授权，
+     * 成功后清全部路由菜单缓存。归属租户必填，须为本租户，或平台管理员/父租户超级管理员
+     * 可见的后代启用租户；菜单 id 非空时须全部在 actor 当前租户可见范围内，否则抛错。
      *
-     * @param actor 当前操作主体上下文。
-     * @param request 请求参数。
-     *
-     * @return 条件是否满足。
+     * @param actor 操作者上下文，决定可管理的租户与菜单范围
+     * @param request 角色编码、名称、归属租户、状态与菜单 id 列表（permissions）
+     * @return 是否创建成功；缺归属租户或目标租户不在可管理范围时返回 false
      */
     boolean createRole(ActorContext actor, RoleRequest request);
 
     /**
-     * 更新业务对象及其关联数据。
+     * 更新角色基本信息（事务内完成）：角色须在 actor 当前租户内，request 的归属租户须可管理
+     * 且与原归属一致，不允许迁移租户。菜单 id 为 null 时不动授权，非 null 时全量替换
+     * （先删后插，空列表表示清空），且须全部在 actor 当前租户可见范围内，否则抛错；
+     * 成功后清全部路由菜单缓存。
      *
-     * @param actor 当前操作主体上下文。
-     * @param id 目标对象标识。
-     * @param request 请求参数。
-     *
-     * @return 条件是否满足。
+     * @param actor 操作者上下文，决定可管理的租户与菜单范围
+     * @param id 目标角色 id
+     * @param request 更新后的角色编码、名称、归属租户、状态与菜单 id 列表（permissions）
+     * @return 是否更新成功；缺归属租户、角色不在当前租户内、或租户不一致/不可管理时返回 false
      */
     boolean updateRole(ActorContext actor, Long id, RoleRequest request);
 
@@ -83,12 +86,11 @@ public interface RoleService {
     boolean replaceRoleMenus(ActorContext actor, Long id, TenantId tenantId, List<Long> menuIds);
 
     /**
-     * 删除指定业务对象或关联数据。
+     * 删除 actor 当前租户作用域内的角色及其关联关系（事务内完成），成功后清全部路由菜单缓存。
      *
-     * @param actor 当前操作主体上下文。
-     * @param id 目标对象标识。
-     *
-     * @return 条件是否满足。
+     * @param actor 操作者上下文，取其当前租户作为删除范围
+     * @param id 目标角色 id
+     * @return 是否删除成功；角色不在当前租户作用域内时返回 false
      */
     boolean deleteRole(ActorContext actor, Long id);
 

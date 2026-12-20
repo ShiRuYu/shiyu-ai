@@ -12,9 +12,9 @@ import java.util.List;
  */
 public interface TimezoneService {
     /**
-     * 根据条件查询并返回所需数据。
+     * 列出全部可选时区（来自时区枚举，无筛选条件），供设置时区偏好时选择。
      *
-     * @return 符合条件的结果集合。
+     * @return 时区选项列表，每项含展示标签（label）与时区标识（value，如 Asia/Shanghai）
      */
     List<TimezoneOptionVO> getTimezoneOptions();
 

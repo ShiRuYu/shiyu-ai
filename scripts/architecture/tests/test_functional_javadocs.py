@@ -127,6 +127,37 @@ public interface AiModelService {
                 {issue.category for issue in issues},
             )
 
+    def test_templates_emitted_by_interface_javadoc_generator_are_reported(self):
+        with tempfile.TemporaryDirectory() as raw_root:
+            root = Path(raw_root)
+            self.add_source(
+                root,
+                """public interface MenuService {
+    /** 创建并保存业务对象。
+     * @param actor 当前操作主体上下文。
+     * @param request 请求参数。
+     * @return 条件是否满足。
+     */
+    boolean create(Object actor, Object request);
+
+    /** 根据条件查询并返回所需数据。
+     * @param tenantId 租户标识。
+     * @param id 目标对象标识。
+     * @return 符合条件的结果集合。
+     */
+    java.util.List<String> list(Long tenantId, Long id);
+}
+""",
+            )
+
+            issues = MODULE.scan_paths([root])
+
+            self.assertEqual(
+                {"template-method+template-param+template-return"},
+                {issue.category for issue in issues},
+            )
+            self.assertEqual(2, len(issues))
+
     def test_remaining_role_templates_and_ambiguous_parameter_templates_are_reported(self):
         with tempfile.TemporaryDirectory() as raw_root:
             root = Path(raw_root)

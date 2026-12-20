@@ -11,11 +11,11 @@ import java.util.List;
  */
 public interface UserScopeRoleRepository {
     /**
-     * 根据条件查询并返回所需数据。
+     * 跨租户查询用户的全部角色分配（绕过当前租户过滤），
+     * 未过滤分配的状态与删除标记，也无显式排序。
      *
-     * @param userId 用户标识。
-     *
-     * @return 符合条件的结果集合。
+     * @param userId 用户主键，必填且须为正数
+     * @return 角色分配列表，含其在各租户下的分配；无分配时返回空列表
      */
     List<UserScopeRoleBO> selectByUserId(Long userId);
 
@@ -39,10 +39,11 @@ public interface UserScopeRoleRepository {
     void insert(UserScopeRoleBO userScopeRole);
 
     /**
-     * 删除指定业务对象或关联数据。
+     * 逻辑删除指定用户在指定租户下的全部角色分配（delFlag 置 1），
+     * 仅影响 userId 与 tenantId 同时匹配的记录，其他租户下的分配不受影响。
      *
-     * @param userId 用户标识。
-     * @param tenantId 租户标识。
+     * @param userId 被收回全部角色的用户主键
+     * @param tenantId 分配所属租户，必填且须为正数、与已绑定的当前租户作用域一致
      */
     void deleteByUserIdAndTenantId(Long userId, TenantId tenantId);
 

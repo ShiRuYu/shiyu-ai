@@ -73,12 +73,11 @@ public interface UserService {
             ActorContext actor, String username, Number pageNum, Number pageSize);
 
     /**
-     * 删除指定业务对象或关联数据。
+     * 删除 actor 当前租户作用域内的用户（事务内完成，实际删除方式由用户仓储决定）。
      *
-     * @param actor 当前操作主体上下文。
-     * @param userId 用户标识。
-     *
-     * @return 条件是否满足。
+     * @param actor 操作者上下文，取其当前租户作为删除范围
+     * @param userId 目标用户 id
+     * @return 是否删除成功；用户不在当前租户作用域内时返回 false
      */
     boolean deleteUser(ActorContext actor, Long userId);
 
@@ -96,12 +95,13 @@ public interface UserService {
     String resetUserPassword(ActorContext actor, Long userId, String password);
 
     /**
-     * 根据条件查询并返回所需数据。
+     * 列出用户在 actor 当前租户及其后代租户下的有效角色分配，每项含租户 id/名称与角色 id/名称/编码；
+     * 只保留启用且未删除的分配、租户与角色，并剔除角色不归属分配所在租户的记录。
+     * 目标须可被 actor 管理（在当前租户作用域内，或父租户超级管理员切换时的本人），否则返回空列表。
      *
-     * @param actor 当前操作主体上下文。
-     * @param userId 用户标识。
-     *
-     * @return 符合条件的结果集合。
+     * @param actor 操作者上下文，决定可管理的用户与租户范围
+     * @param userId 目标用户 id
+     * @return 有效的租户-角色分配列表，目标不可管理时为空列表
      */
     List<UserTenantAssignmentVO> getTenantAssignments(ActorContext actor, Long userId);
 

@@ -23,11 +23,11 @@ public interface DictRepository {
     Pair<Long, List<DictBO>> selectPage(TenantId tenantId, Number pageNo, Number pageSize);
 
     /**
-     * 根据条件查询并返回所需数据。
+     * 查询该租户全部未删除（delFlag=0）的字典项，按 dictType、dictSort 升序；
+     * 不分页、不过滤状态。
      *
-     * @param tenantId 租户标识。
-     *
-     * @return 符合条件的结果集合。
+     * @param tenantId 租户标识，必填且须为正数
+     * @return 字典项列表；无数据时返回空列表
      */
     List<DictBO> selectAll(TenantId tenantId);
 
@@ -67,18 +67,19 @@ public interface DictRepository {
     DictBO update(DictBO dictBO);
 
     /**
-     * 删除指定业务对象或关联数据。
+     * 逻辑删除该租户下指定字典项（delFlag 置 1），以 id 与 tenantId 共同定位，
+     * 不属于该租户的行不受影响。
      *
-     * @param tenantId 租户标识。
-     * @param id 目标对象标识。
+     * @param tenantId 租户标识，必填且须为正数
+     * @param id 字典项标识
      */
     void deleteById(TenantId tenantId, Long id);
 
     /**
-     * 删除指定业务对象或关联数据。
+     * 逐条逻辑删除该租户下指定字典项（delFlag 置 1），每条均以 id 与 tenantId 共同定位。
      *
-     * @param tenantId 租户标识。
-     * @param ids 目标对象标识集合。
+     * @param tenantId 租户标识，必填且须为正数
+     * @param ids 待删除的字典项标识集合；为 null 时抛 NullPointerException
      */
     void deleteByIds(TenantId tenantId, List<Long> ids);
 }

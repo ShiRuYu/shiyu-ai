@@ -27,22 +27,21 @@ public interface RoleRepository {
             TenantId tenantId, Number pageNo, Number pageSize, String name);
 
     /**
-     * 根据条件查询并返回所需数据。
+     * 查询该租户全部未删除（delFlag=0）的角色，无显式排序。
      *
-     * @param tenantId 租户标识。
-     * @param status 对象状态。
-     *
-     * @return 符合条件的结果集合。
+     * @param tenantId 租户标识，必填且须为正数
+     * @param status 角色状态（字符串形式，如 "1" 表示启用）；为 null 或空时不过滤状态
+     * @return 角色列表；无匹配时返回空列表
      */
     List<RoleBO> selectAll(TenantId tenantId, String status);
 
     /**
-     * 根据条件查询并返回所需数据。
+     * 跨租户查询指定租户的全部角色（绕过当前租户过滤，但仍以 tenantId 等值限定），
+     * 未过滤删除标记，也无显式排序。调用方须先校验目标租户在当前操作租户的可见范围内。
      *
-     * @param status 对象状态。
-     * @param tenantId 租户标识。
-     *
-     * @return 符合条件的结果集合。
+     * @param status 角色状态（字符串形式，如 "1" 表示启用）；为 null 或空时不过滤状态
+     * @param tenantId 目标租户标识，必填且须为正数
+     * @return 角色列表；无匹配时返回空列表
      */
     List<RoleBO> selectAllByTenant(String status, TenantId tenantId);
 

@@ -59,20 +59,21 @@ public interface UserRepository {
     boolean update(UserBO userBO);
 
     /**
-     * 删除指定业务对象或关联数据。
+     * 删除用户：先逻辑删除其在全部租户下的用户-角色分配，
+     * 再逻辑删除用户记录本身（delFlag 置 1）；不带租户条件。
      *
-     * @param id 目标对象标识。
-     *
-     * @return 条件是否满足。
+     * @param id 用户主键
+     * @return 用户记录被删除时返回 true；用户不存在或已删除时返回 false（角色分配可能已被删除）
      */
     boolean deleteById(Long id);
 
     /**
-     * 根据条件查询并返回所需数据。
+     * 跨租户查询用户持有的角色（绕过当前租户过滤）：只计启用（status=1）且未删除
+     * （delFlag=0）的角色，未过滤角色分配的状态、删除标记与所属租户，
+     * 按角色 id 升序返回，不去重。
      *
-     * @param userId 用户标识。
-     *
-     * @return 符合条件的结果集合。
+     * @param userId 用户主键，必填且须为正数
+     * @return 角色列表，含其在各租户下持有的角色；无有效角色时返回空列表
      */
     List<RoleBO> selectRolesByUserId(Long userId);
 

@@ -17,11 +17,12 @@ import java.util.List;
  */
 public interface AuthCodeService {
     /**
-     * 根据条件查询并返回所需数据。
+     * 列出 actor 当前租户可用的全部权限码（与 {@link #options(ActorContext)} 同一目录口径），
+     * 编码按冒号拆出 module / resource / action 三段。
      *
-     * @param actor 当前操作主体上下文。
+     * @param actor 操作者上下文，取其当前租户
      *
-     * @return 符合条件的结果集合。
+     * @return 当前租户权限码选项列表，无可用权限码时为空列表
      */
     List<AuthCodeOptionVO> list(ActorContext actor);
 
@@ -57,23 +58,27 @@ public interface AuthCodeService {
     AuthCodeResponse create(ActorContext actor, AuthCodeRequest request);
 
     /**
-     * 更新业务对象及其关联数据。
+     * 更新 actor 当前租户可用权限码的编码与名称，保留原状态、删除标记与创建时间，
+     * 只刷新更新时间。编码必填、长度不超过 64 且全局唯一（排除自身），不合法或
+     * 与他人重复抛 IllegalArgumentException；权限码不存在或当前租户不可用时返回 false。
      *
-     * @param actor 当前操作主体上下文。
-     * @param id 目标对象标识。
-     * @param request 请求参数。
+     * @param actor 操作者上下文，限定可更新的租户范围
+     * @param id 待更新权限码 id
+     * @param request 更新后的权限码编码（code）与名称（name）
      *
-     * @return 条件是否满足。
+     * @return 是否更新成功
      */
     boolean update(ActorContext actor, Long id, AuthCodeRequest request);
 
     /**
-     * 删除指定业务对象或关联数据。
+     * 解除权限码与 actor 当前租户的可用绑定（事务内完成）；解除后已无任何租户
+     * 有效绑定时，再逻辑删除权限码本体。仍分配给角色时抛 IllegalStateException，
+     * 须先取消授权；权限码不存在或当前租户不可用时返回 false。
      *
-     * @param actor 当前操作主体上下文。
-     * @param id 目标对象标识。
+     * @param actor 操作者上下文，决定解除绑定的租户
+     * @param id 待删除权限码 id
      *
-     * @return 条件是否满足。
+     * @return 是否删除成功
      */
     boolean delete(ActorContext actor, Long id);
 

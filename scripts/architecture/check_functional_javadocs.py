@@ -106,6 +106,19 @@ TEMPLATE_PATTERNS = {
             r"发布或发送|调用|构建或转换|处理|解析或路由|执行).+相关业务"
             r"(?:数据，并返回处理结果|操作，并维护必要的状态和协作关系)。?$"
         ),
+        # 识别 check_interface_javadocs.py 接口注释生成模板。
+        re.compile(r"^根据条件查询并返回所需数据。?$"),
+        re.compile(r"^根据标识查询对应的数据。?$"),
+        re.compile(r"^统计符合条件的数据。?$"),
+        re.compile(r"^创建并保存业务对象。?$"),
+        re.compile(r"^保存或更新业务对象。?$"),
+        re.compile(r"^更新业务对象及其关联数据。?$"),
+        re.compile(r"^删除指定业务对象或关联数据。?$"),
+        re.compile(r"^校验输入参数或当前业务状态。?$"),
+        re.compile(r"^判断当前条件是否满足。?$"),
+        re.compile(r"^发布或发送业务事件。?$"),
+        re.compile(r"^执行当前接口定义的业务流程。?$"),
+        re.compile(r"^变更当前业务对象的处理状态。?$"),
     ),
     "template-param": (
         re.compile(r"^参数值，用于执行当前操作。?$"),
@@ -119,6 +132,11 @@ TEMPLATE_PATTERNS = {
         re.compile(r"^用于定位[a-z]+的标识。?$"),
         re.compile(r"^封装本次操作所需业务字段的请求对象。?$"),
         re.compile(r"^本次流程携带的事件或业务数据。?$"),
+        # 识别 check_interface_javadocs.py 按参数名生成的裸标签；仅拦无业务
+        # 信息的三种，「学生标识」一类简洁但准确的标签不在此列。
+        re.compile(r"^当前操作主体上下文。?$"),
+        re.compile(r"^目标对象标识(?:集合)?。?$"),
+        re.compile(r"^请求参数。?$"),
     ),
     "template-return": (
         re.compile(r"^返回当前操作产生的结果。?$"),
@@ -129,6 +147,11 @@ TEMPLATE_PATTERNS = {
         re.compile(r"^返回符合条件的数据集合；没有匹配项时返回空集合。?$"),
         re.compile(r"^返回可能存在的业务对象；不存在时返回空值容器。?$"),
         re.compile(r"^返回本次条件判断是否成立。?$"),
+        # 识别 check_interface_javadocs.py 接口注释生成模板。
+        re.compile(r"^条件是否满足。?$"),
+        re.compile(r"^操作影响的记录数或状态码。?$"),
+        re.compile(r"^符合条件的结果集合。?$"),
+        re.compile(r"^查询到的结果；未找到时为空。?$"),
     ),
 }
 TEST_GENERIC = re.compile(

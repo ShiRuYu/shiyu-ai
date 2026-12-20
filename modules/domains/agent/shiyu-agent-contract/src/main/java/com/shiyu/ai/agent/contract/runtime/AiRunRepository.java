@@ -23,7 +23,7 @@ public interface AiRunRepository {
      * 根据运行标识、租户和所有者查询 AI 运行记录。
      *
      * @param id 运行记录标识
-     * @param tenantId 租户标识。
+     * @param tenantId 记录所属租户，与 ownerUserId 一起限定可见范围，跨租户视为不存在。
      * @param ownerUserId 所有者用户标识。
      *
      * @return 匹配结果；不存在时返回空。
@@ -33,7 +33,7 @@ public interface AiRunRepository {
     /**
      * 列出该用户最近的运行记录，按创建时间倒序。
      *
-     * @param tenantId 租户标识
+     * @param tenantId 只列该租户下的运行记录
      * @param ownerUserId 所有者用户标识
      * @param limit 最多返回条数，实现内收敛到 1..500
      * @return 运行记录列表，无记录时为空列表
@@ -44,7 +44,7 @@ public interface AiRunRepository {
      * 根据生成记录标识查询关联的 AI 运行记录。
      *
      * @param generationId 生成记录标识。
-     * @param tenantId 租户标识。
+     * @param tenantId 生成记录所属租户，跨租户不返回关联运行。
      * @param ownerUserId 所有者用户标识。
      *
      * @return 匹配结果；不存在时返回空。
@@ -55,7 +55,7 @@ public interface AiRunRepository {
      * 将 AI 运行记录与生成记录关联。
      *
      * @param runId 运行记录标识。
-     * @param tenantId 租户标识。
+     * @param tenantId 运行记录所属租户，不匹配时不更新。
      * @param ownerUserId 所有者用户标识。
      * @param generationId 生成记录标识。
      *
@@ -67,7 +67,7 @@ public interface AiRunRepository {
      * 根据执行记录标识查询关联的 AI 运行记录。
      *
      * @param executionId 执行记录标识。
-     * @param tenantId 租户标识。
+     * @param tenantId 执行记录所属租户，跨租户不返回关联运行。
      * @param ownerUserId 所有者用户标识。
      *
      * @return 匹配结果；不存在时返回空。
@@ -117,7 +117,7 @@ public interface AiRunRepository {
      * 按生成终态完成关联运行记录，并追加对应的终态事件。
      *
      * @param id 运行记录标识。
-     * @param tenantId 租户标识。
+     * @param tenantId 运行记录所属租户，跨租户视为不存在。
      * @param ownerUserId 所有者用户标识。
      * @param terminal 目标终态（COMPLETED/FAILED/CANCELLED）
      * @param errorCode 失败或取消原因码，写入记录与终态事件载荷，可为空
@@ -223,7 +223,7 @@ public interface AiRunRepository {
      * 为运行记录追加下一个事件并分配序号。
      *
      * @param runId 运行记录标识
-     * @param tenantId 租户标识
+     * @param tenantId 运行记录所属租户，事件只追加到该租户的运行
      * @param ownerUserId 所有者用户标识
      * @param type 事件类型
      * @param payload 事件载荷 JSON，为 null 时按空对象写入
@@ -250,7 +250,7 @@ public interface AiRunRepository {
      * 默认实现转调七参版本并丢弃三个关联标识，持久化实现应覆写以落库。
      *
      * @param runId 运行记录标识，不存在或不属于该租户/用户时抛 {@link IllegalArgumentException}
-     * @param tenantId 租户标识
+     * @param tenantId 运行记录所属租户，与 ownerUserId 一起校验归属
      * @param ownerUserId 所有者用户标识
      * @param type 事件类型
      * @param payload 事件载荷 JSON，为 null 时按空对象写入
@@ -288,7 +288,7 @@ public interface AiRunRepository {
      * 增量拉取运行事件，供断点续读或流式回放。
      *
      * @param runId 运行记录标识，不存在或不属于该租户/用户时抛 {@link IllegalArgumentException}
-     * @param tenantId 租户标识
+     * @param tenantId 运行记录所属租户，跨租户拒绝拉取
      * @param ownerUserId 所有者用户标识
      * @param afterSeq 只返回序号严格大于此值的事件，首次拉取传 0
      * @param limit 最多返回条数
