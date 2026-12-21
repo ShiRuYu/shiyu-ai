@@ -154,7 +154,9 @@ public class MenuServiceImpl implements MenuService {
             meta.setIcon(menu.getIcon());
             meta.setOrder(menu.getOrder());
             meta.setKeepAlive(menu.getKeepAlive());
-            if (Boolean.FALSE.equals(menu.getShow())) meta.setHideInMenu(true);
+            // 显式下发 false：前端 mixed 模式合并静态 workflow 路由时，
+            // 后端 meta 缺该键会保留静态路由的 hideInMenu=true（如教育中心目录被隐藏）。
+            meta.setHideInMenu(Boolean.FALSE.equals(menu.getShow()));
             if ("none".equalsIgnoreCase(menu.getLayout())) meta.setNoBasicLayout(true);
             vo.setMeta(meta);
             vo.setChildren(toRouteMenus(menu.getChildren()));

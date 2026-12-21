@@ -104,6 +104,11 @@
     <profiles>
         <profile>
             <id>offline-models</id>
+            <!-- 默认启用：无云端 EmbeddingModel 时知识库摄入靠本地 BGE 向量化，
+                 仅 -Pprod 构建若不带此 profile，文档解析后向量化必失败。 -->
+            <activation>
+                <activeByDefault>true</activeByDefault>
+            </activation>
             <dependencies>
                 <dependency>
                     <groupId>dev.langchain4j</groupId>

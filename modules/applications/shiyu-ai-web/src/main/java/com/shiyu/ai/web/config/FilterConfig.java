@@ -30,4 +30,20 @@ public class FilterConfig {
         registration.setOrder(FilterRegistrationBean.LOWEST_PRECEDENCE);
         return registration;
     }
+
+    /**
+     * 注册方法覆盖过滤器并置于过滤器链最前：网关拦截 DELETE 时前端以
+     * POST + X-HTTP-Method-Override 发送，须在鉴权与控制器映射前还原方法。
+     *
+     * @return 方法覆盖过滤器的注册 Bean。
+     */
+    @Bean
+    public FilterRegistrationBean<MethodOverrideFilter> methodOverrideFilterRegistration() {
+        FilterRegistrationBean<MethodOverrideFilter> registration = new FilterRegistrationBean<>();
+        registration.setFilter(new MethodOverrideFilter());
+        registration.addUrlPatterns("/*");
+        registration.setName("methodOverrideFilter");
+        registration.setOrder(FilterRegistrationBean.HIGHEST_PRECEDENCE);
+        return registration;
+    }
 }
