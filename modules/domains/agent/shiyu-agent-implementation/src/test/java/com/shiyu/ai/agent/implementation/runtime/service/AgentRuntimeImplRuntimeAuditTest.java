@@ -67,7 +67,7 @@ class AgentRuntimeImplRuntimeAuditTest {
         when(runtime.requireRun("run-1", ACTOR.tenantId(), ACTOR.userId().value()))
                 .thenReturn(run);
         when(runtime.finish("run-1", ACTOR.tenantId(), ACTOR.userId().value(),
-                AiRunStatus.COMPLETED, null)).thenReturn(run.transition(AiRunStatus.COMPLETED));
+                AiRunStatus.COMPLETED, null, null)).thenReturn(run.transition(AiRunStatus.COMPLETED));
         AgentRuntimeImpl service = newRuntime(executions, runtime);
 
         assertEquals(
@@ -78,9 +78,9 @@ class AgentRuntimeImplRuntimeAuditTest {
                 .append(
                         run,
                         com.shiyu.ai.agent.contract.runtime.AiRunEventType.MODEL_STARTED,
-                        "{}",
+                        "{\"platform\":\"default\"}",
                         true);
-        verify(runtime).finish("run-1", new TenantId(9L), 7L, AiRunStatus.COMPLETED, null);
+        verify(runtime).finish("run-1", new TenantId(9L), 7L, AiRunStatus.COMPLETED, null, null);
     }
 
     @Test

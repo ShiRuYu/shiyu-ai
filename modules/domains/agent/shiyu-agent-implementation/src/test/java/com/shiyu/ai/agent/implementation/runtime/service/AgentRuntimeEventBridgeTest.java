@@ -62,7 +62,7 @@ class AgentRuntimeEventBridgeTest {
         when(runtime.startRun(any(AiRunContext.class), eq(AiRunSource.AGENT),
                 eq("agent-1"), isNull(), anyString())).thenReturn(admitted);
         doThrow(new IllegalStateException("event store down")).when(runtime)
-                .append(admitted, AiRunEventType.MODEL_STARTED, "{}", true);
+                .append(admitted, AiRunEventType.MODEL_STARTED, "{\"platform\":\"default\"}", true);
         doThrow(new IllegalStateException("runtime store down")).when(runtime)
                 .finish("run-5", new TenantId(9), 7L, AiRunStatus.FAILED,
                         "RUN_EVENT_WRITE_FAILED");
@@ -86,7 +86,7 @@ class AgentRuntimeEventBridgeTest {
         AiRun completed = admitted.transition(AiRunStatus.COMPLETED);
         when(runtime.requireRun("run-2", admitted.tenantId(), 7L)).thenReturn(admitted);
         when(runtime.finish("run-2", admitted.tenantId(), 7L,
-                AiRunStatus.COMPLETED, null)).thenReturn(completed);
+                AiRunStatus.COMPLETED, null, null)).thenReturn(completed);
         AgentRuntimeEventBridge bridge = new AgentRuntimeEventBridge(runtime);
         Execution execution = new Execution("agent-1", "v1", Map.of());
         execution.setUserId(7L);
@@ -104,13 +104,13 @@ class AgentRuntimeEventBridgeTest {
         assertEquals("version-1", captured.getValue().appVersionId());
         assertEquals("conversation-1", captured.getValue().conversationId());
         assertEquals(execution.getExecutionId(), captured.getValue().executionId());
-        verify(runtime).append(admitted, AiRunEventType.MODEL_STARTED, "{}", true);
+        verify(runtime).append(admitted, AiRunEventType.MODEL_STARTED, "{\"platform\":\"default\"}", true);
 
         execution.start();
         execution.complete(Map.of("answer", "OK"));
         bridge.finish(admitted, execution);
         verify(runtime).finish("run-2", new TenantId(9), 7L,
-                AiRunStatus.COMPLETED, null);
+                AiRunStatus.COMPLETED, null, null);
     }
 
     @Test
@@ -136,13 +136,15 @@ class AgentRuntimeEventBridgeTest {
         AiRun failedRun = admitted.transition(AiRunStatus.FAILED);
         AiRun cancelledRun = admitted.transition(AiRunStatus.CANCELLED);
         when(runtime.finish("run-3", new TenantId(9), 7L,
-                AiRunStatus.FAILED, "AGENT_EXECUTION_FAILED")).thenReturn(failedRun);
+                AiRunStatus.FAILED, "AGENT_EXECUTION_FAILED", "node failed")).thenReturn(failedRun);
         when(runtime.finish("run-3", new TenantId(9), 7L,
-                AiRunStatus.CANCELLED, "CLIENT_CANCELLED")).thenReturn(cancelledRun);
+                AiRunStatus.CANCELLED, "CLIENT_CANCELLED", null)).thenReturn(cancelledRun);
         bridge.finish(admitted, failed);
+        verify(runtime).finish("run-3", new TenantId(9), 7L,
+                AiRunStatus.FAILED, "AGENT_EXECUTION_FAILED", "node failed");
         bridge.finish(admitted, cancelled);
         verify(runtime).finish("run-3", new TenantId(9), 7L,
-                AiRunStatus.CANCELLED, "CLIENT_CANCELLED");
+                AiRunStatus.CANCELLED, "CLIENT_CANCELLED", null);
     }
 
     @Test
@@ -161,14 +163,14 @@ class AgentRuntimeEventBridgeTest {
         execution.start();
         execution.complete(Map.of());
         when(runtime.finish("run-race", running.tenantId(), 7L,
-                AiRunStatus.COMPLETED, null))
+                AiRunStatus.COMPLETED, null, null))
                 .thenThrow(new IllegalStateException("run was modified"))
                 .thenReturn(completed);
         when(runtime.requireRun("run-race", running.tenantId(), 7L)).thenReturn(completed);
 
         assertSame(completed, bridge.finish(running, execution));
         verify(runtime, org.mockito.Mockito.times(2)).finish(
-                "run-race", running.tenantId(), 7L, AiRunStatus.COMPLETED, null);
+                "run-race", running.tenantId(), 7L, AiRunStatus.COMPLETED, null, null);
     }
 
     @Test
@@ -187,14 +189,14 @@ class AgentRuntimeEventBridgeTest {
         execution.start();
         execution.complete(Map.of());
         when(runtime.finish("run-retry", running.tenantId(), 7L,
-                AiRunStatus.COMPLETED, null))
+                AiRunStatus.COMPLETED, null, null))
                 .thenThrow(new RuntimeException("temporary repository failure"))
                 .thenReturn(completed);
         when(runtime.requireRun("run-retry", running.tenantId(), 7L)).thenReturn(running);
 
         assertSame(completed, bridge.finish(running, execution));
         verify(runtime, org.mockito.Mockito.times(2)).finish(
-                "run-retry", running.tenantId(), 7L, AiRunStatus.COMPLETED, null);
+                "run-retry", running.tenantId(), 7L, AiRunStatus.COMPLETED, null, null);
     }
 
     @Test
@@ -213,10 +215,10 @@ class AgentRuntimeEventBridgeTest {
         execution.start();
         execution.complete(Map.of());
         when(runtime.finish("run-race", running.tenantId(), 7L,
-                AiRunStatus.COMPLETED, null)).thenThrow(new IllegalStateException("run was modified"));
+                AiRunStatus.COMPLETED, null, null)).thenThrow(new IllegalStateException("run was modified"));
         when(runtime.requireRun("run-race", running.tenantId(), 7L)).thenReturn(cancelled);
         when(runtime.finish("run-race", running.tenantId(), 7L,
-                AiRunStatus.CANCELLED, "CLIENT_CANCELLED"))
+                AiRunStatus.CANCELLED, "CLIENT_CANCELLED", null))
                 .thenThrow(new IllegalStateException("run already has a different terminal event"));
 
         IllegalStateException failure = assertThrows(
@@ -224,7 +226,7 @@ class AgentRuntimeEventBridgeTest {
 
         assertEquals("run already has a different terminal event", failure.getMessage());
         verify(runtime).finish("run-race", running.tenantId(), 7L,
-                AiRunStatus.CANCELLED, "CLIENT_CANCELLED");
+                AiRunStatus.CANCELLED, "CLIENT_CANCELLED", null);
     }
 
     @Test
@@ -245,7 +247,7 @@ class AgentRuntimeEventBridgeTest {
                 () -> bridge.start(execution, Map.of("tenantId", 9L, "userId", 7L)));
 
         assertEquals("runtime run could not be loaded after admission", failure.getMessage());
-        verify(runtime).append(admitted, AiRunEventType.MODEL_STARTED, "{}", true);
+        verify(runtime).append(admitted, AiRunEventType.MODEL_STARTED, "{\"platform\":\"default\"}", true);
     }
 
     @Test
@@ -258,7 +260,7 @@ class AgentRuntimeEventBridgeTest {
         when(runtime.startRun(any(AiRunContext.class), eq(AiRunSource.AGENT),
                 eq("agent-1"), isNull(), anyString())).thenReturn(admitted);
         doThrow(new IllegalStateException("event store down")).when(runtime)
-                .append(admitted, AiRunEventType.MODEL_STARTED, "{}", true);
+                .append(admitted, AiRunEventType.MODEL_STARTED, "{\"platform\":\"default\"}", true);
         AgentRuntimeEventBridge bridge = new AgentRuntimeEventBridge(runtime);
         Execution execution = new Execution("agent-1", "v1", Map.of());
         Map<String, Object> input = Map.of("tenantId", 9L, "userId", 7L);

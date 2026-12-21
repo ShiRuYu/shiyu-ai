@@ -140,8 +140,11 @@ public class IntentNode extends BaseNode {
             String agentId = input.getParameter(FieldKey.AGENT_ID, "default");
             String platform = config.getPlatform();
             String modelName = config.getModelName();
+            var actor = com.shiyu.ai.agent.contract.node.NodeActorContext.require(input.toMap());
             IntentService.IntentRecognitionResult result =
-                    intentService.recognize(agentId, category, query, platform, modelName);
+                    intentService.recognize(
+                            agentId, category, query, platform, modelName,
+                            actor.tenantId().value(), actor.userId().value());
 
             // 3. 构建输出结果
             NodeOutput output = new NodeOutput();

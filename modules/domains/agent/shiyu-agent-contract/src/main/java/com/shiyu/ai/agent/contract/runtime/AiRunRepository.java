@@ -136,6 +136,28 @@ public interface AiRunRepository {
             List<AiRunEventType> precedingEvents,
             String turnId,
             String stepId) {
+        return finishGenerationRun(
+                id, tenantId, ownerUserId, terminal, errorCode, precedingEvents, turnId, stepId,
+                null);
+    }
+
+    /**
+     * 同八参终态完成，另把可公开的错误文案写入终态事件载荷（errorMessage），
+     * 使 Trace 能直接看到失败原因，而不只有错误码。
+     *
+     * @param errorDetail 可公开错误文案，可为空；调用方须先脱敏
+     * @return 已置终态的运行记录
+     */
+    default AiRun finishGenerationRun(
+            String id,
+            TenantId tenantId,
+            long ownerUserId,
+            AiRunStatus terminal,
+            String errorCode,
+            List<AiRunEventType> precedingEvents,
+            String turnId,
+            String stepId,
+            String errorDetail) {
         AiRun current =
                 find(id, tenantId, ownerUserId)
                         .orElseThrow(() -> new IllegalArgumentException("run not found"));
@@ -145,7 +167,7 @@ public interface AiRunRepository {
                         : terminal == AiRunStatus.CANCELLED
                                 ? AiRunEventType.RUN_CANCELLED
                                 : AiRunEventType.RUN_FAILED;
-        String payload = terminalPayload(errorCode);
+        String payload = terminalPayload(errorCode, errorDetail);
         if (current.status() == terminal) {
             long seq = current.lastEventSeq();
             if (seq > 0) {
@@ -194,12 +216,29 @@ public interface AiRunRepository {
      *
      * @return 包含错误码的 JSON 对象；无错误码时返回空对象
      */
-    private static String terminalPayload(String errorCode) {
-        if (errorCode == null) return "{}";
-        StringBuilder payload = new StringBuilder("{\"errorCode\":\"");
-        for (int i = 0; i < errorCode.length(); i++) {
-            char value = errorCode.charAt(i);
-            switch (value) {
+    private static String terminalPayload(String errorCode, String errorDetail) {
+        if (errorCode == null && (errorDetail == null || errorDetail.isBlank())) return "{}";
+        StringBuilder payload = new StringBuilder("{");
+        boolean first = true;
+        if (errorCode != null) {
+            payload.append("\"errorCode\":\"");
+            appendEscaped(payload, errorCode);
+            payload.append("\"");
+            first = false;
+        }
+        if (errorDetail != null && !errorDetail.isBlank()) {
+            if (!first) payload.append(",");
+            payload.append("\"errorMessage\":\"");
+            appendEscaped(payload, errorDetail);
+            payload.append("\"");
+        }
+        return payload.append("}").toString();
+    }
+
+    private static void appendEscaped(StringBuilder payload, String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            switch (ch) {
                 case '\\' -> payload.append("\\\\");
                 case '"' -> payload.append("\\\"");
                 case '\b' -> payload.append("\\b");
@@ -208,15 +247,14 @@ public interface AiRunRepository {
                 case '\r' -> payload.append("\\r");
                 case '\t' -> payload.append("\\t");
                 default -> {
-                    if (value < 0x20) {
-                        payload.append(String.format("\\u%04x", (int) value));
+                    if (ch < 0x20) {
+                        payload.append(String.format("\\u%04x", (int) ch));
                     } else {
-                        payload.append(value);
+                        payload.append(ch);
                     }
                 }
             }
         }
-        return payload.append("\"}").toString();
     }
 
     /**

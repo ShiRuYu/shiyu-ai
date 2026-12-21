@@ -63,9 +63,9 @@ final class AgentRuntimeEventBridge {
                                     Map.of("agentId", execution.getAgentId())),
                             AiRunSource.AGENT,
                             execution.getAgentId(),
-                            null,
+                            modelOf(input),
                             JSONUtils.toJsonString(input));
-            runtime.append(run, AiRunEventType.MODEL_STARTED, "{}", true);
+            runtime.append(run, AiRunEventType.MODEL_STARTED, modelStartedPayload(input), true);
             startedEventAppended = true;
             return runtime.requireRun(run.id(), run.tenantId(), run.ownerUserId().value());
         } catch (RuntimeException failure) {
@@ -113,8 +113,8 @@ final class AgentRuntimeEventBridge {
                 ? "AGENT_EXECUTION_FAILED"
                 : status == AiRunStatus.CANCELLED ? "CLIENT_CANCELLED" : null;
         if (status == AiRunStatus.FAILED) {
-            // AiRun 只存公开错误码，根因摘要落 execution 表（error_message）；
-            // 这里打关联键，凭 executionId 即可回查，不再给 AiRun 加 errorDetail 列。
+            // 错误码存 AiRun，根因摘要随终态事件载荷一并落库，Trace 可直接展示；
+            // execution 表仍保留同一文案供执行详情回查。
             log.error(
                     "Agent 执行失败收尾运行记录: runId={}, executionId={}, agentId={},"
                             + " errorMessage={}",
@@ -123,9 +123,12 @@ final class AgentRuntimeEventBridge {
                     execution.getAgentId(),
                     execution.getErrorMessage());
         }
+        String errorDetail =
+                status == AiRunStatus.FAILED ? execution.getErrorMessage() : null;
         try {
             return runtime.finish(
-                    run.id(), run.tenantId(), run.ownerUserId().value(), status, errorCode);
+                    run.id(), run.tenantId(), run.ownerUserId().value(), status, errorCode,
+                    errorDetail);
         } catch (RuntimeException finishFailure) {
             AiRun current =
                     runtime.requireRun(run.id(), run.tenantId(), run.ownerUserId().value());
@@ -135,15 +138,34 @@ final class AgentRuntimeEventBridge {
                     && current.status() != AiRunStatus.CANCELLED
                     && current.status() != AiRunStatus.FAILED) {
                 return runtime.finish(
-                        run.id(), run.tenantId(), run.ownerUserId().value(), status, errorCode);
+                        run.id(), run.tenantId(), run.ownerUserId().value(), status, errorCode,
+                        errorDetail);
             }
             return runtime.finish(
                     run.id(),
                     run.tenantId(),
                     run.ownerUserId().value(),
                     current.status(),
-                    current.errorCode());
+                    current.errorCode(),
+                    current.status() == status ? errorDetail : null);
         }
+    }
+
+    /** 输入显式指定的模型（model/modelName）；未指定时为空，实际模型由默认平台解析。 */
+    private static String modelOf(Map<String, Object> input) {
+        if (input == null) return null;
+        String model = string(input.get(FieldKey.MODEL.key()));
+        if (model == null || model.isBlank()) model = string(input.get("modelName"));
+        return model == null || model.isBlank() ? null : model;
+    }
+
+    private static String modelStartedPayload(Map<String, Object> input) {
+        java.util.Map<String, Object> payload = new java.util.LinkedHashMap<>();
+        String platform = input == null ? null : string(input.get(FieldKey.PLATFORM.key()));
+        payload.put("platform", platform == null || platform.isBlank() ? "default" : platform);
+        String model = modelOf(input);
+        if (model != null) payload.put("model", model);
+        return JSONUtils.toJsonString(payload);
     }
 
     static long number(Object value) {

@@ -246,6 +246,23 @@ public class JdbcAiRuntimeRepository implements AiRunRepository {
                 id, tenantId, ownerUserId, terminal, errorCode, precedingEvents, turnId, stepId);
     }
 
+    @Override
+    @Transactional
+    public AiRun finishGenerationRun(
+            String id,
+            TenantId tenantId,
+            long ownerUserId,
+            AiRunStatus terminal,
+            String errorCode,
+            List<AiRunEventType> precedingEvents,
+            String turnId,
+            String stepId,
+            String errorDetail) {
+        return AiRunRepository.super.finishGenerationRun(
+                id, tenantId, ownerUserId, terminal, errorCode, precedingEvents, turnId, stepId,
+                errorDetail);
+    }
+
     /**
      * 不带轮次、步骤与供应商请求关联地追加下一事件，委托十参重载完成序号分配与终态校验。
      *

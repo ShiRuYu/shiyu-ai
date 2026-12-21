@@ -16,20 +16,14 @@ public interface IntentService {
      * @param query 用户输入文本
      * @param platform 平台名称（null 则使用默认平台）
      * @param modelName 模型名称（null 则使用默认模型）
+     * @param tenantId 租户标识，模型调用必填（引擎按租户解析默认平台与凭据）
+     * @param userId 用户标识，用于用量归属
      * @return 意图识别结果
      */
     IntentRecognitionResult recognize(
-            String row, String column, String query, String platform, String modelName);
+            String row, String column, String query, String platform, String modelName,
+            long tenantId, long userId);
 
-    /**
-     * 识别用户意图（使用默认平台）
-     *
-     * @param row row key（agentId，null 则使用 "default"）
-     * @param column column key（意图分类）
-     * @param query 用户输入文本
-     * @return 意图识别结果
-     */
-    IntentRecognitionResult recognize(String row, String column, String query);
 
     /**
      * 识别结果：success 为真时 intentCode、intentName、confidence 与 slots 有效；

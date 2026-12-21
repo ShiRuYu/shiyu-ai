@@ -1983,7 +1983,7 @@ class AgentRuntimeImplControlTest {
         Execution execution = new Execution("agent-1", "v1", Map.of());
         Map<String, Object> input = new java.util.HashMap<>(Map.of("tenantId", 9L, "userId", 7L));
         assertSame(runtimeRun, start.invoke(runtime, execution, input));
-        verify(aiRuntime).append(runtimeRun, AiRunEventType.MODEL_STARTED, "{}", true);
+        verify(aiRuntime).append(runtimeRun, AiRunEventType.MODEL_STARTED, "{\"platform\":\"default\"}", true);
 
         assertNull(start.invoke(runtime, execution, Map.of("tenantId", 0L, "userId", 7L)));
         when(aiRuntime.startRun(

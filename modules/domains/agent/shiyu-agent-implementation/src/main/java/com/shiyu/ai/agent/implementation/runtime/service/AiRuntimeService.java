@@ -163,6 +163,29 @@ public class AiRuntimeService implements AiRuntimePort {
     }
 
     /**
+     * 同五参终态推进，另把可公开错误文案写入终态事件载荷，供 Trace 直接展示失败原因。
+     *
+     * @param errorDetail 可公开错误文案，可为空
+     * @return 终态 Run
+     */
+    public AiRun finish(
+            String id,
+            TenantId tenantId,
+            long ownerUserId,
+            AiRunStatus terminal,
+            String errorCode,
+            String errorDetail) {
+        if (terminal != AiRunStatus.COMPLETED
+                && terminal != AiRunStatus.FAILED
+                && terminal != AiRunStatus.CANCELLED) {
+            throw new IllegalArgumentException("run finish status must be terminal");
+        }
+        return runs.finishGenerationRun(
+                id, tenant(tenantId), ownerUserId, terminal, errorCode, List.of(), null, null,
+                errorDetail);
+    }
+
+    /**
      * 按事件序号增量拉取 Run 事件，供断线续读。
      *
      * @param id Run 标识

@@ -60,6 +60,18 @@ INSERT INTO "auth_tenant_menu" ("tenant_id","menu_id","status","create_time","up
 SELECT 1, M."id", 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
 FROM "auth_menu" M WHERE M."id" BETWEEN 2050 AND 2054;
 
+-- 考试菜单单独一条 INSERT：已有库中 2050-2054 多行 INSERT 会整体跳过，
+-- 并入其中新行永远补不进去；单独语句才能在存量库幂等补齐。
+INSERT INTO "auth_menu" ("id","name","code","type","parent_id","tenant_id","path","redirect","icon","component","description","show","status","order","del_flag","create_by","create_time","update_by","update_time") VALUES
+(2055,'考试','EducationExams','MENU',2050,1,'/education-center/exams',NULL,'lucide:file-check','feature:education.exams','考试列表、参加考试与成绩',TRUE,1,5,0,'system',CURRENT_TIMESTAMP,'system',CURRENT_TIMESTAMP);
+
+INSERT INTO "auth_role_scope_menu" ("role_id","menu_id","tenant_id","status","del_flag","create_by","create_time","update_by","update_time")
+SELECT R."id", 2055, 1, 1, 0, 'system', CURRENT_TIMESTAMP, 'system', CURRENT_TIMESTAMP
+FROM "auth_role" R WHERE R."id" IN (1,2,3);
+
+INSERT INTO "auth_tenant_menu" ("tenant_id","menu_id","status","create_time","update_time")
+VALUES (1, 2055, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+
 INSERT INTO "auth_role_scope_auth_code" ("role_id","auth_code_id","tenant_id","status","del_flag","create_by","create_time","update_by","update_time")
 SELECT R."id", C."id", 1, 1, 0, 'system', CURRENT_TIMESTAMP, 'system', CURRENT_TIMESTAMP
 FROM "auth_role" R CROSS JOIN "auth_auth_code" C

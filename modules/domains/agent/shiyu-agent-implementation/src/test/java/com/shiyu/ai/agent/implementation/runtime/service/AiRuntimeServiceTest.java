@@ -571,11 +571,16 @@ class AiRuntimeServiceTest {
                         "model",
                         "prompt");
         AiRun failedResult =
-                service.finish(failed.id(), new TenantId(1), 2, AiRunStatus.FAILED, "MODEL_FAILED");
+                service.finish(
+                        failed.id(), new TenantId(1), 2, AiRunStatus.FAILED, "MODEL_FAILED",
+                        "平台 \"DEEPSEEK\" 未配置凭据");
         assertEquals(AiRunStatus.FAILED, failedResult.status());
+        var terminalEvent = service.events(failed.id(), new TenantId(1), 2, 0, 10).getLast();
+        assertEquals(AiRunEventType.RUN_FAILED, terminalEvent.type());
+        // Trace 终态事件须带可读错误文案，而不只有错误码。
         assertEquals(
-                AiRunEventType.RUN_FAILED,
-                service.events(failed.id(), new TenantId(1), 2, 0, 10).getLast().type());
+                "{\"errorCode\":\"MODEL_FAILED\",\"errorMessage\":\"平台 \\\"DEEPSEEK\\\" 未配置凭据\"}",
+                terminalEvent.payload());
 
         AiRun cancelled =
                 service.startRun(

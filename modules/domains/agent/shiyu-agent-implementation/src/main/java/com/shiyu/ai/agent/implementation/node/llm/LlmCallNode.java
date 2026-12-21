@@ -13,7 +13,6 @@ import com.shiyu.ai.model.contract.model.ChatResponse;
 import com.shiyu.ai.model.contract.model.ChatType;
 import com.shiyu.ai.kernel.context.ActorContext;
 
-import com.shiyu.ai.model.contract.model.PlatformCode;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
@@ -29,8 +28,8 @@ import java.util.concurrent.atomic.AtomicReference;
  * LLM 调用节点：按输入与配置组装提示词和消息列表，经 {@link ChatEngine} 同步或
  * 流式调用模型，把完整回复写入输出的 CONTENT 字段。流式调用会等整条流结束才
  * 返回，输出中只放已组装的文本，不放活的生成器对象。平台、模型、调用类型均
- * 以节点输入优先、配置次之；平台两者皆缺时默认硅基流动，模型两者皆缺时传 null
- * 由引擎决定。执行异常收敛为失败输出，不向上抛。
+ * 以节点输入优先、配置次之；平台两者皆缺时传 default 由引擎解析租户默认平台，
+ * 模型两者皆缺时传 null 由平台选默认模型。执行异常收敛为失败输出，不向上抛。
  */
 @Setter
 @Getter
@@ -348,7 +347,9 @@ public class LlmCallNode extends BaseNode {
             return config.getPlatform();
         }
 
-        return PlatformCode.SILICON_FLOW.code();
+        // 未指定平台时走租户默认平台，而不是写死某个供应商：部署环境只配置了
+        // 默认平台凭据时，写死平台会让种子/未配置节点的 Agent 必然执行失败。
+        return "default";
     }
 
     private String getModelName(NodeInput input, String platform) {

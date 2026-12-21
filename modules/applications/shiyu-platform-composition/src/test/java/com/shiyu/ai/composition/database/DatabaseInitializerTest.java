@@ -30,37 +30,33 @@ import javax.sql.DataSource;
 class DatabaseInitializerTest {
 
     @Test
-    void upgradesLegacyModelRouteWhilePreservingOtherGraphCustomization() throws Exception {
+    void seedAgentsUseDefaultPlatformAndLegacyDeepSeekGraphsAreRewritten() throws Exception {
         DataSource dataSource = newDataSource();
         DatabaseInitializer initializer = newInitializer(dataSource);
         initializer.initialize();
         String deepSeek = "\"platform\":\"DEEPSEEK\",\"modelName\":\"deepseek-flash\"";
-        String silicon = "\"platform\":\"SILICON_FLOW\",\"modelName\":\"Qwen/Qwen3-8B\"";
-        assertEquals(9, scalar(dataSource,
-                "SELECT COUNT(*) FROM AGENT_VERSION WHERE ID BETWEEN 3 AND 11 "
-                        + "AND GRAPH_CONFIG LIKE '%" + deepSeek + "%'"));
+        String defaultPlatform = "\"platform\":\"default\"";
+        // 种子 Agent 不写死平台/模型，走租户默认平台与平台默认模型。
+        assertEquals(0, scalar(dataSource,
+                "SELECT COUNT(*) FROM AGENT_VERSION WHERE GRAPH_CONFIG LIKE '%" + deepSeek + "%'"));
         assertEquals(11, scalar(dataSource,
                 "SELECT COUNT(*) FROM AGENT_DEF WHERE ID BETWEEN 1 AND 11 "
-                        + "AND DESCRIPTION LIKE '%DeepSeek deepseek-flash%'"));
+                        + "AND DESCRIPTION LIKE '%使用默认平台模型%'"));
+        // 模拟存量库：系统种子图仍写死 DeepSeek，用户改过创建者的图不应被改写。
         execute(dataSource, "UPDATE AGENT_VERSION SET GRAPH_CONFIG=REPLACE(GRAPH_CONFIG, '"
-                + deepSeek + "', '" + silicon + "') WHERE ID IN (3, 4)");
-        execute(dataSource, "UPDATE AGENT_VERSION SET GRAPH_CONFIG=GRAPH_CONFIG || ' ' WHERE ID=4");
-        execute(dataSource, "UPDATE AGENT_VERSION SET GRAPH_CONFIG=REPLACE(GRAPH_CONFIG, '"
-                + deepSeek + "', '" + silicon + "'), CREATE_BY='team' WHERE ID=5");
+                + defaultPlatform + "', '" + deepSeek + "') WHERE ID IN (3, 4, 5)");
+        execute(dataSource, "UPDATE AGENT_VERSION SET CREATE_BY='team' WHERE ID=5");
 
         initializer.initialize();
         initializer.initialize();
 
+        assertEquals(2, scalar(dataSource,
+                "SELECT COUNT(*) FROM AGENT_VERSION WHERE ID IN (3, 4) "
+                        + "AND GRAPH_CONFIG LIKE '%" + defaultPlatform + "%' "
+                        + "AND GRAPH_CONFIG NOT LIKE '%deepseek-flash%'"));
         assertEquals(1, scalar(dataSource,
-                "SELECT COUNT(*) FROM AGENT_VERSION WHERE ID=3 "
+                "SELECT COUNT(*) FROM AGENT_VERSION WHERE ID=5 AND CREATE_BY='team' "
                         + "AND GRAPH_CONFIG LIKE '%" + deepSeek + "%'"));
-        assertEquals(1, scalar(dataSource,
-                "SELECT COUNT(*) FROM AGENT_VERSION WHERE ID=4 "
-                        + "AND GRAPH_CONFIG LIKE '%" + deepSeek + "%' "
-                        + "AND RIGHT(GRAPH_CONFIG, 1)=' '"));
-        assertEquals(1, scalar(dataSource,
-                "SELECT COUNT(*) FROM AGENT_VERSION WHERE ID=5 "
-                        + "AND CREATE_BY='team' AND GRAPH_CONFIG LIKE '%" + silicon + "%'"));
     }
 
     @Test
@@ -87,7 +83,8 @@ class DatabaseInitializerTest {
                         + "AND PUBLISHED_VERSION_ID='knowledge-qa-v1' AND OWNER_USER_ID=2"));
         assertEquals(1, scalar(dataSource,
                 "SELECT COUNT(*) FROM AI_APP_VERSION WHERE ID='edu-tutor-v1' "
-                        + "AND CONFIG_JSON LIKE '%deepseek-flash%'"));
+                        + "AND CONFIG_JSON LIKE '%\"platform\":\"default\"%'" 
+                        + " AND CONFIG_JSON NOT LIKE '%deepseek-flash%'"));
         assertEquals(1, scalar(dataSource,
                 "SELECT COUNT(*) FROM AI_APP_VERSION WHERE ID='knowledge-qa-v1' "
                         + "AND CONFIG_JSON='{\"agentId\":\"custom-agent\"}'"));
@@ -386,10 +383,10 @@ class DatabaseInitializerTest {
         assertEquals(
                 1, scalar(dataSource, "SELECT COUNT(*) FROM AUTH_USER WHERE USERNAME='admin'"));
         assertEquals(3, scalar(dataSource, "SELECT COUNT(*) FROM AUTH_ROLE"));
-        assertEquals(38, scalar(dataSource, "SELECT COUNT(*) FROM AUTH_MENU"));
+        assertEquals(39, scalar(dataSource, "SELECT COUNT(*) FROM AUTH_MENU")); // 39 = 38 + 教育考试菜单 2055
         // 117 = 116 个原有权限码 + P0-6 新增的 file:download（ID 123）；角色授权 234 = 232 + 该码的 2 条授权。
         assertEquals(117, scalar(dataSource, "SELECT COUNT(*) FROM AUTH_AUTH_CODE"));
-        assertEquals(38, scalar(dataSource, "SELECT COUNT(*) FROM AUTH_TENANT_MENU"));
+        assertEquals(39, scalar(dataSource, "SELECT COUNT(*) FROM AUTH_TENANT_MENU"));
         assertEquals(117, scalar(dataSource, "SELECT COUNT(*) FROM AUTH_TENANT_AUTH_CODE"));
         assertTrue(scalar(dataSource, "SELECT COUNT(*) FROM AUTH_ROLE_SCOPE_MENU") >= 99);
         assertEquals(234, scalar(dataSource, "SELECT COUNT(*) FROM AUTH_ROLE_SCOPE_AUTH_CODE"));
@@ -537,7 +534,8 @@ class DatabaseInitializerTest {
                         dataSource,
                         "SELECT COUNT(*) FROM AI_APP_VERSION WHERE ID='edu-tutor-v1' AND"
                                 + " APP_ID='edu-tutor-app' AND CONFIG_JSON LIKE"
-                                + " '%deepseek-flash%'"));
+                                + " '%\"platform\":\"default\"%'" 
+                                + " AND CONFIG_JSON NOT LIKE '%deepseek-flash%'"));
         assertEquals(2, scalar(dataSource, "SELECT COUNT(*) FROM AI_APP WHERE STATUS='PUBLISHED'"));
         assertEquals(
                 1,
@@ -552,7 +550,7 @@ class DatabaseInitializerTest {
                         dataSource,
                         "SELECT COUNT(*) FROM AI_APP_VERSION WHERE STATUS='PUBLISHED' AND"
                             + " CONFIG_JSON LIKE '%module%' AND CONFIG_JSON LIKE '%platform%' AND"
-                            + " CONFIG_JSON LIKE '%model%' AND CONFIG_JSON LIKE '%agentId%'"));
+                            + " CONFIG_JSON LIKE '%agentId%'"));
         assertEquals(
                 1,
                 scalar(

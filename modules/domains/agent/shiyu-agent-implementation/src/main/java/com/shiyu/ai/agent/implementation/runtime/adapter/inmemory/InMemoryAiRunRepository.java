@@ -191,6 +191,22 @@ public class InMemoryAiRunRepository implements AiRunRepository {
             List<AiRunEventType> precedingEvents,
             String turnId,
             String stepId) {
+        return finishGenerationRun(
+                id, tenantId, ownerUserId, terminal, errorCode, precedingEvents, turnId, stepId,
+                null);
+    }
+
+    @Override
+    public AiRun finishGenerationRun(
+            String id,
+            TenantId tenantId,
+            long ownerUserId,
+            AiRunStatus terminal,
+            String errorCode,
+            List<AiRunEventType> precedingEvents,
+            String turnId,
+            String stepId,
+            String errorDetail) {
         List<AiRunEvent> stream = events.computeIfAbsent(id, ignored -> new ArrayList<>());
         synchronized (stream) {
             AiRun previous = find(id, tenantId, ownerUserId)
@@ -199,7 +215,7 @@ public class InMemoryAiRunRepository implements AiRunRepository {
             try {
                 return AiRunRepository.super.finishGenerationRun(
                         id, tenantId, ownerUserId, terminal, errorCode,
-                        precedingEvents, turnId, stepId);
+                        precedingEvents, turnId, stepId, errorDetail);
             } catch (RuntimeException failure) {
                 runs.put(id, previous);
                 stream.clear();

@@ -9,7 +9,6 @@ import com.shiyu.ai.model.contract.model.ChatMessage;
 import com.shiyu.ai.model.contract.model.ChatRequest;
 import com.shiyu.ai.model.contract.model.ChatResponse;
 
-import com.shiyu.ai.model.contract.model.PlatformCode;
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.stereotype.Service;
@@ -42,7 +41,7 @@ public class IntentServiceImpl implements IntentService {
     }
 
     /**
-     * 识别用户意图：row 为空时按 default Agent 取候选意图，platform 为空时用 SiliconFlow；
+     * 识别用户意图：row 为空时按 default Agent 取候选意图，platform 为空时用租户默认平台；
      * 候选含需槽位填充的意图时，提示词要求一并抽取槽位。回复编码不在候选内、置信度低于 0.5、
      * 模型失败或解析异常时返回 success 为假并带原因。
      *
@@ -51,11 +50,14 @@ public class IntentServiceImpl implements IntentService {
      * @param query 用户输入文本
      * @param platform 模型平台编码，为空白时使用默认平台
      * @param modelName 模型名称，为空时由平台选默认模型
+     * @param tenantId 租户标识，透传引擎（必填，缺失时引擎校验拒绝）
+     * @param userId 用户标识，透传引擎作用量归属
      * @return 意图编码、名称、置信度与抽取的槽位，或失败原因
      */
     @Override
     public IntentRecognitionResult recognize(
-            String row, String column, String query, String platform, String modelName) {
+            String row, String column, String query, String platform, String modelName,
+            long tenantId, long userId) {
         String effectiveRow = row != null ? row : "default";
         String effectiveColumn = column;
 
@@ -71,12 +73,14 @@ public class IntentServiceImpl implements IntentService {
             String prompt = buildIntentPrompt(query, supportedIntents);
 
             String actualPlatform =
-                    platform != null && !platform.isBlank() ? platform : PlatformCode.SILICON_FLOW.code();
+                    platform != null && !platform.isBlank() ? platform : "default";
             ChatResponse response =
                     chatEngine.chat(
                             ChatRequest.builder()
                                     .platform(actualPlatform)
                                     .model(modelName)
+                                    .tenantId(tenantId)
+                                    .userId(userId)
                                     .messages(List.of(ChatMessage.text("user", prompt)))
                                     .build());
             if (response == null || !response.isSuccess()) {
@@ -102,19 +106,6 @@ public class IntentServiceImpl implements IntentService {
                     Map.of(),
                     "Intent recognition error: " + e.getMessage());
         }
-    }
-
-    /**
-     * 以默认平台与默认模型识别意图，委托五参 recognize。
-     *
-     * @param row Agent 标识，为空时使用 default
-     * @param column 意图分类，决定候选意图范围
-     * @param query 用户输入文本
-     * @return 意图编码、名称、置信度与抽取的槽位，或失败原因
-     */
-    @Override
-    public IntentRecognitionResult recognize(String row, String column, String query) {
-        return recognize(row, column, query, null, null);
     }
 
     private String buildIntentPrompt(String query, List<IntentDefinition> supportedIntents) {

@@ -47,7 +47,7 @@ class IntentServiceImplTest {
 
         IntentRecognitionResult result =
                 service.recognize(
-                        "agent-1", "conversation", "weather in Beijing", "CUSTOM", "model-1");
+                        "agent-1", "conversation", "weather in Beijing", "CUSTOM", "model-1", 7L, 8L);
 
         assertTrue(result.success());
         assertEquals("WEATHER", result.intentCode());
@@ -58,6 +58,8 @@ class IntentServiceImplTest {
         ChatRequest request = requestCaptor.getValue();
         assertEquals("CUSTOM", request.getPlatform());
         assertEquals("model-1", request.getModel());
+        assertEquals(7L, request.getTenantId());
+        assertEquals(8L, request.getUserId());
         String prompt = request.getMessages().getFirst().content().getFirst().text();
         assertTrue(prompt.contains("WEATHER"));
         assertTrue(prompt.contains("slots"));
@@ -73,7 +75,7 @@ class IntentServiceImplTest {
                                 .content(
                                         "{\"intentCode\":\"UNKNOWN\",\"intentName\":\"x\",\"confidence\":0.9}")
                                 .build());
-        IntentRecognitionResult unsupported = service.recognize(null, "conversation", "hello");
+        IntentRecognitionResult unsupported = service.recognize(null, "conversation", "hello", null, null, 7L, 8L);
         assertFalse(unsupported.success());
         assertTrue(unsupported.errorMessage().contains("Unsupported"));
 
@@ -84,16 +86,16 @@ class IntentServiceImplTest {
                                 .content(
                                         "{\"intentCode\":\"KNOWN\",\"intentName\":\"x\",\"confidence\":0.2}")
                                 .build());
-        IntentRecognitionResult low = service.recognize("other-agent", "conversation", "hello");
+        IntentRecognitionResult low = service.recognize("other-agent", "conversation", "hello", null, null, 7L, 8L);
         assertFalse(low.success());
         assertTrue(low.errorMessage().contains("Low confidence"));
 
         when(chat.chat(any(ChatRequest.class)))
                 .thenReturn(ChatResponse.builder().success(true).content("not json").build());
-        assertFalse(service.recognize("agent-1", "missing", "hello").success());
+        assertFalse(service.recognize("agent-1", "missing", "hello", null, null, 7L, 8L).success());
         when(chat.chat(any(ChatRequest.class))).thenThrow(new IllegalStateException("model down"));
         assertTrue(
-                service.recognize("agent-1", "missing", "hello")
+                service.recognize("agent-1", "missing", "hello", null, null, 7L, 8L)
                         .errorMessage()
                         .contains("model down"));
     }
@@ -104,7 +106,7 @@ class IntentServiceImplTest {
         when(chat.chat(any(ChatRequest.class))).thenReturn(null);
         assertEquals(
                 "Unable to obtain model response",
-                service.recognize("agent-1", "conversation", "hello").errorMessage());
+                service.recognize("agent-1", "conversation", "hello", null, null, 7L, 8L).errorMessage());
 
         when(chat.chat(any(ChatRequest.class)))
                 .thenReturn(
@@ -114,7 +116,7 @@ class IntentServiceImplTest {
                                 .build());
         assertEquals(
                 "quota exceeded",
-                service.recognize("agent-1", "conversation", "hello").errorMessage());
+                service.recognize("agent-1", "conversation", "hello", null, null, 7L, 8L).errorMessage());
 
         when(chat.chat(any(ChatRequest.class)))
                 .thenReturn(
@@ -124,7 +126,7 @@ class IntentServiceImplTest {
                                         "{\"intentCode\":\"KNOWN\",\"intentName\":\"x\",\"confidence\":\"bad\",\"slots\":[]}")
                                 .build());
         IntentRecognitionResult badConfidence =
-                service.recognize("agent-1", "conversation", "hello");
+                service.recognize("agent-1", "conversation", "hello", null, null, 7L, 8L);
         assertFalse(badConfidence.success());
         assertEquals(0.0, badConfidence.confidence());
 
@@ -135,8 +137,8 @@ class IntentServiceImplTest {
                                 .content(
                                         "{\"intentCode\":\"KNOWN\",\"intentName\":\"x\",\"confidence\":1}")
                                 .build());
-        assertTrue(service.recognize("agent-1", "conversation", "hello").success());
-        assertTrue(service.recognize("agent-1", "conversation", "hello").slots().isEmpty());
+        assertTrue(service.recognize("agent-1", "conversation", "hello", null, null, 7L, 8L).success());
+        assertTrue(service.recognize("agent-1", "conversation", "hello", null, null, 7L, 8L).slots().isEmpty());
     }
 
     @Test
@@ -152,9 +154,12 @@ class IntentServiceImplTest {
                                 .content(
                                         "{\"intentCode\":\"SPARSE\",\"intentName\":\"Sparse\",\"confidence\":0.8}")
                                 .build());
-        assertTrue(service.recognize("agent-1", "conversation", "hello", null, null).success());
+        assertTrue(service.recognize("agent-1", "conversation", "hello", null, null, 7L, 8L).success());
         ArgumentCaptor<ChatRequest> captor = ArgumentCaptor.forClass(ChatRequest.class);
         verify(chat).chat(captor.capture());
+        assertEquals("default", captor.getValue().getPlatform());
+        assertEquals(7L, captor.getValue().getTenantId());
+        assertEquals(8L, captor.getValue().getUserId());
         String prompt = captor.getValue().getMessages().getFirst().content().getFirst().text();
         assertTrue(prompt.contains("Some intents require slot extraction"));
         assertTrue(prompt.contains("Examples:"));

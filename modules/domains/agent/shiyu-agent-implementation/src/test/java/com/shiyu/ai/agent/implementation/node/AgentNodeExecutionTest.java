@@ -3,6 +3,7 @@ import com.shiyu.ai.agent.implementation.runtime.model.ToolApproval;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.*;
 
 import com.shiyu.ai.agent.contract.node.*;
@@ -130,8 +131,11 @@ class AgentNodeExecutionTest {
 
         assertTrue(invoke(node, NodeInput.fromMap(forged)).isSuccess());
 
+        // 未配置平台/模型时走租户默认平台与平台默认模型，不写死供应商。
         verify(engine).chat(argThat(request -> request.getTenantId() == 1L
-                && request.getUserId() == 2L));
+                && request.getUserId() == 2L
+                && "default".equals(request.getPlatform())
+                && request.getModel() == null));
     }
 
     @Test
@@ -1165,7 +1169,7 @@ class AgentNodeExecutionTest {
                         .build();
         assertDoesNotThrow(() -> IntentDefinitionFactory.getAll("missing-agent"));
         assertFalse(invoke(intent, NodeInput.fromMap(Map.of())).isSuccess());
-        when(intents.recognize(eq("default"), eq("support"), eq("help"), any(), any()))
+        when(intents.recognize(eq("default"), eq("support"), eq("help"), any(), any(), eq(1L), eq(2L)))
                 .thenReturn(
                         new IntentService.IntentRecognitionResult(
                                 true, "HELP", "Help", 0.95, Map.of("topic", "login"), null));
@@ -1179,23 +1183,23 @@ class AgentNodeExecutionTest {
         helpDefinition.setSlots(Map.of("topic", "topic text"));
         helpDefinition.setEnabled(true);
         IntentDefinitionFactory.reloadFromDb(List.of(helpDefinition));
-        NodeOutput recognized = invoke(intent, NodeInput.fromMap(Map.of("query", "help")));
+        NodeOutput recognized = invoke(intent, NodeInput.fromMap(Map.of("query", "help", NodeActorContext.KEY, TRUSTED_ACTOR)));
         assertTrue(recognized.isSuccess());
         assertEquals("HELP", recognized.getData(FieldKey.INTENT_CODE.key(), null));
         assertEquals(Map.of("topic", "query"), recognized.getData(FieldKey.PARAMETER_MAPPING.key(), Map.of()));
         assertEquals(Map.of("language", "zh"), recognized.getData(FieldKey.SLOT_DEFAULTS.key(), Map.of()));
         assertEquals(
                 Map.of("topic", "topic text"), recognized.getData(FieldKey.SLOT_DEFINITIONS.key(), Map.of()));
-        when(intents.recognize(any(), any(), any(), any(), any()))
+        when(intents.recognize(any(), any(), any(), any(), any(), anyLong(), anyLong()))
                 .thenReturn(
                         new IntentService.IntentRecognitionResult(
                                 false, "UNKNOWN", null, 0.1, Map.of(), "no match"));
-        NodeOutput noMatch = invoke(intent, NodeInput.fromMap(Map.of("query", "???")));
+        NodeOutput noMatch = invoke(intent, NodeInput.fromMap(Map.of("query", "???", NodeActorContext.KEY, TRUSTED_ACTOR)));
         assertFalse(noMatch.isSuccess());
         assertEquals("意图识别失败，请稍后重试（原因：no match）", noMatch.getMsg());
-        when(intents.recognize(any(), any(), any(), any(), any()))
+        when(intents.recognize(any(), any(), any(), any(), any(), anyLong(), anyLong()))
                 .thenThrow(new IllegalStateException("recognizer down"));
-        NodeOutput recognitionError = invoke(intent, NodeInput.fromMap(Map.of("query", "error")));
+        NodeOutput recognitionError = invoke(intent, NodeInput.fromMap(Map.of("query", "error", NodeActorContext.KEY, TRUSTED_ACTOR)));
         assertFalse(recognitionError.isSuccess());
         assertEquals("ERROR", recognitionError.getData(FieldKey.INTENT_CODE.key(), null));
         assertEquals("意图识别失败，请稍后重试", recognitionError.getMsg());
@@ -1203,12 +1207,12 @@ class AgentNodeExecutionTest {
 
         IntentService noCodeService = mock(IntentService.class);
         IntentNode defaultConfigIntent = IntentNode.builder().intentService(noCodeService).build();
-        when(noCodeService.recognize(any(), any(), any(), any(), any()))
+        when(noCodeService.recognize(any(), any(), any(), any(), any(), anyLong(), anyLong()))
                 .thenReturn(
                         new IntentService.IntentRecognitionResult(
                                 true, null, null, null, null, null));
         NodeOutput noCode =
-                invoke(defaultConfigIntent, NodeInput.fromMap(Map.of("query", "hello")));
+                invoke(defaultConfigIntent, NodeInput.fromMap(Map.of("query", "hello", NodeActorContext.KEY, TRUSTED_ACTOR)));
         assertTrue(noCode.isSuccess());
         assertNull(noCode.getData(FieldKey.INTENT_CODE.key(), null));
 
@@ -1218,14 +1222,14 @@ class AgentNodeExecutionTest {
         emptyDefinition.setName("");
         emptyDefinition.setEnabled(true);
         IntentDefinitionFactory.reloadFromDb(List.of(emptyDefinition));
-        when(noCodeService.recognize(any(), any(), any(), any(), any()))
+        when(noCodeService.recognize(any(), any(), any(), any(), any(), anyLong(), anyLong()))
                 .thenReturn(
                         new IntentService.IntentRecognitionResult(
                                 true, "EMPTY", "", 0.5, Map.of(), null));
         NodeOutput emptyDefinitionOutput =
                 invoke(
                         defaultConfigIntent,
-                        NodeInput.fromMap(Map.of("query", "empty", "agentId", "default")));
+                        NodeInput.fromMap(Map.of("query", "empty", "agentId", "default", NodeActorContext.KEY, TRUSTED_ACTOR)));
         assertTrue(emptyDefinitionOutput.isSuccess());
         assertEquals("EMPTY", emptyDefinitionOutput.getData(FieldKey.INTENT_CODE.key(), null));
         IntentDefinitionFactory.reloadFromDb(List.of());

@@ -96,6 +96,10 @@ final class BaselineUpdateRegistry {
                     new BaselineUpdate(
                             "classpath:db/updates/iam/20261221_orphan_user_default_role.sql",
                             "classpath:db/updates/postgresql/iam/20261221_orphan_user_default_role.sql",
+                            false),
+                    new BaselineUpdate(
+                            "classpath:db/updates/agent/20261222_seed_agent_default_model.sql",
+                            "classpath:db/updates/postgresql/agent/20261222_seed_agent_default_model.sql",
                             false));
 
     private BaselineUpdateRegistry() {}

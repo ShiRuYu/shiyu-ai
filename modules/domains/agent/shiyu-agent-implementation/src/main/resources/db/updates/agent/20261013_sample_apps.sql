@@ -10,7 +10,7 @@ INSERT INTO "PUBLIC"."AI_APP_VERSION"
     ("ID", "APP_ID", "TENANT_ID", "VERSION", "CONFIG_JSON", "STATUS",
      "CREATED_AT", "PUBLISHED_AT")
 SELECT 'edu-tutor-v1', 'edu-tutor-app', 1, '1.0.0',
-       '{"module":"education","platform":"DEEPSEEK","model":"deepseek-flash","agentId":"tutor-bot","agentVersion":"v1.0.0","knowledgeSpaceIds":[1],"resourceTypes":["VIDEO","PDF"],"executionType":"AGENT"}',
+       '{"module":"education","platform":"default","agentId":"tutor-bot","agentVersion":"v1.0.0","knowledgeSpaceIds":[1],"resourceTypes":["VIDEO","PDF"],"executionType":"AGENT"}',
        'PUBLISHED', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
 FROM "PUBLIC"."AI_APP" app
 WHERE app."ID" = 'edu-tutor-app' AND app."TENANT_ID" = 1
@@ -30,7 +30,7 @@ INSERT INTO "PUBLIC"."AI_APP_VERSION"
     ("ID", "APP_ID", "TENANT_ID", "VERSION", "CONFIG_JSON", "STATUS",
      "CREATED_AT", "PUBLISHED_AT")
 SELECT 'knowledge-qa-v1', 'knowledge-qa-app', 1, '1.0.0',
-       '{"module":"knowledge","platform":"DEEPSEEK","model":"deepseek-flash","agentId":"rag-knowledge-agent","agentVersion":"v1.0.0","knowledgeSpaceIds":[1],"retrievalMode":"HYBRID","topK":5,"executionType":"AGENT"}',
+       '{"module":"knowledge","platform":"default","agentId":"rag-knowledge-agent","agentVersion":"v1.0.0","knowledgeSpaceIds":[1],"retrievalMode":"HYBRID","topK":5,"executionType":"AGENT"}',
        'PUBLISHED', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
 FROM "PUBLIC"."AI_APP" app
 WHERE app."ID" = 'knowledge-qa-app' AND app."TENANT_ID" = 1
