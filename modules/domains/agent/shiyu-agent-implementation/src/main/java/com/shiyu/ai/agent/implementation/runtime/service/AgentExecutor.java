@@ -176,10 +176,13 @@ public class AgentExecutor {
                     // langgraph4j 1.9 默认把节点派发到公共池，会丢租户上下文且取消打不断；直跑保持原线程语义。
                     .emitterExecutor(Runnable::run).build();
             saver.markInitial(config, graph.getStartNode(), input);
+            // invoke() 经检查点 tag 末条还原最终状态，tag 顺序/初始检查点会让同步结果
+            // 只剩输入回显；invokeFinal 直接取最后一个节点输出状态，与流式路径一致。
             Map<String, Object> result = invokeWithGlobalTimeout(
                     () -> NodeActorContext.publicData(compiled
-                            .invoke(GraphInput.args(input), config).orElseThrow(() ->
-                                    new IllegalStateException("Graph执行返回空结果")).data()));
+                            .invokeFinal(GraphInput.args(input), config).orElseThrow(() ->
+                                    new IllegalStateException("Graph执行返回空结果"))
+                            .state().data()));
 
             if (execution.getStatus()
                             == com.shiyu.ai.agent.implementation.execution.ExecutionStatus.CANCELLED
@@ -313,13 +316,13 @@ public class AgentExecutor {
                         .emitterExecutor(Runnable::run)
                         .checkPointId(checkpoint.getCheckpointId()).build();
                 result = invokeWithGlobalTimeout(
-                        () -> NodeActorContext.publicData(compiled.invoke(
+                        () -> NodeActorContext.publicData(compiled.invokeFinal(
                                 GraphInput.resume(NodeActorContext.bind(actor,
                                         AgentExecutionLifecycle.withRuntime(
                                                 AgentExecutionLifecycle.withExecution(Map.of(), execution),
                                                 runtimeRun))), config)
                                 .orElseThrow(() -> new IllegalStateException("图续跑返回空结果"))
-                                .data()));
+                                .state().data()));
             }
 
             if (execution.isSuperseded()) return execution;

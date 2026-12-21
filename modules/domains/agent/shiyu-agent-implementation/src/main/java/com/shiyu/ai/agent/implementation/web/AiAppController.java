@@ -151,7 +151,18 @@ public class AiAppController {
                     "published app does not declare agentId");
         Map<String, Object> input = new java.util.LinkedHashMap<>();
         if (request.input != null) input.putAll(request.input);
-        input.put("prompt", request.prompt == null ? "" : request.prompt);
+        String prompt = request.prompt == null ? "" : request.prompt;
+        input.put("prompt", prompt);
+        // 节点读 FieldKey.QUERY 而非 prompt：只传 prompt 时意图/RAG 节点因 query 为空
+        // 直接失败（与 AgentConversationService 的流式入参保持一致）。
+        input.put(FieldKey.QUERY.key(), prompt);
+        if (config.get("platform") instanceof String platform && !platform.isBlank()) {
+            input.put(FieldKey.PLATFORM.key(), platform);
+        }
+        if (config.get("model") instanceof String model && !model.isBlank()) {
+            input.put(FieldKey.MODEL.key(), model);
+        }
+        input.put(FieldKey.SESSION_ID.key(), java.util.UUID.randomUUID().toString());
         input.put(FieldKey.APP_ID.key(), id);
         input.put(FieldKey.APP_VERSION_ID.key(), version.id());
         Execution execution =
@@ -166,10 +177,22 @@ public class AiAppController {
         result.put("executionId", execution.getExecutionId());
         result.put("status", execution.getStatus().name());
         result.put("output", execution.getOutput());
+        result.put("content", outputContent(execution.getOutput()));
         result.put(
                 "runtimeRunId",
                 runtime.requireExecutionRun(execution.getExecutionId(), tenant(), user()).id());
         return Result.success(result);
+    }
+
+    /** 从最终图状态提取可读回复：content 优先，其次 formattedContent/messages。 */
+    static String outputContent(Map<String, Object> output) {
+        if (output == null) return null;
+        for (String key : java.util.List.of(
+                FieldKey.CONTENT.key(), FieldKey.FORMATTED_CONTENT.key(),
+                FieldKey.MESSAGES.key())) {
+            if (output.get(key) instanceof String text && !text.isBlank()) return text;
+        }
+        return null;
     }
 
     private TenantId tenant() {

@@ -77,6 +77,7 @@ public class ExecutionController {
             result.put("executionId", execution.getExecutionId());
             result.put("status", execution.getStatus().name());
             result.put("output", execution.getOutput());
+            result.put("content", AiAppController.outputContent(execution.getOutput()));
             result.put("durationMs", execution.getDurationMs());
 
             return Result.success(result);
@@ -155,6 +156,7 @@ public class ExecutionController {
             result.put("executionId", execution.getExecutionId());
             result.put("status", execution.getStatus().name());
             result.put("output", execution.getOutput());
+            result.put("content", AiAppController.outputContent(execution.getOutput()));
             result.put("durationMs", execution.getDurationMs());
             return Result.success(result);
         } catch (Exception e) {
