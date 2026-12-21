@@ -24,8 +24,10 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.io.*;
 import java.math.BigDecimal;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -384,21 +386,16 @@ public class JVectorStore implements VectorStore {
                     null);
         }
 
-        // 保存向量 + ordinal 映射
-        try (var dos =
-                new DataOutputStream(
-                        new BufferedOutputStream(new FileOutputStream(indexPath.toFile())))) {
-            List<Map.Entry<String, Integer>> entries = new ArrayList<>(ordinalMap.entrySet());
-            dos.writeInt(dimension);
-            dos.writeInt(entries.size());
-            for (var entry : entries) {
-                dos.writeUTF(entry.getKey());
-                dos.writeInt(entry.getValue());
-            }
-            for (VectorFloat<?> v : vectors) {
-                if (v == null) continue;
-                for (int i = 0; i < dimension; i++) dos.writeFloat(v.get(i));
-            }
+        // 原子落盘：先写同目录临时文件并 fsync，再原子替换。进程被杀（容器超时/重部署）
+        // 只会留下临时文件，不会截断已提交的索引；两个临时文件都写完才开始替换，
+        // metadata 先换、hnsw.index 后换（index 为提交点，加载时元数据按 index 取交集）。
+        Path indexTmp = indexPath.resolveSibling(indexPath.getFileName() + ".tmp");
+        Path metadataTmp = metadataPath.resolveSibling(metadataPath.getFileName() + ".tmp");
+        try {
+            writeIndexFile(indexTmp);
+            writeMetadataFile(metadataTmp);
+            moveAtomically(metadataTmp, metadataPath);
+            moveAtomically(indexTmp, indexPath);
             log.info("JVector 索引已保存: {} 条记录", size());
         } catch (IOException e) {
             log.error(
@@ -409,12 +406,35 @@ public class JVectorStore implements VectorStore {
                     e);
             throw new VectorStoreException(
                     "保存 JVector 索引失败: namespace=" + indexPath.getParent(), e);
+        } finally {
+            deleteQuietly(indexTmp);
+            deleteQuietly(metadataTmp);
         }
+    }
 
-        // 保存 metadata
-        try (var dos =
-                new DataOutputStream(
-                        new BufferedOutputStream(new FileOutputStream(metadataPath.toFile())))) {
+    private void writeIndexFile(Path target) throws IOException {
+        try (var fos = new FileOutputStream(target.toFile());
+                var dos = new DataOutputStream(new BufferedOutputStream(fos))) {
+            List<Map.Entry<String, Integer>> entries = new ArrayList<>(ordinalMap.entrySet());
+            entries.sort(Map.Entry.comparingByValue());
+            dos.writeInt(dimension);
+            dos.writeInt(entries.size());
+            for (var entry : entries) {
+                dos.writeUTF(entry.getKey());
+                dos.writeInt(entry.getValue());
+            }
+            for (VectorFloat<?> v : vectors) {
+                if (v == null) continue;
+                for (int i = 0; i < dimension; i++) dos.writeFloat(v.get(i));
+            }
+            dos.flush();
+            fos.getChannel().force(true);
+        }
+    }
+
+    private void writeMetadataFile(Path target) throws IOException {
+        try (var fos = new FileOutputStream(target.toFile());
+                var dos = new DataOutputStream(new BufferedOutputStream(fos))) {
             dos.writeInt(metadataCache.size());
             for (var entry : metadataCache.entrySet()) {
                 dos.writeUTF(entry.getKey());
@@ -424,16 +444,42 @@ public class JVectorStore implements VectorStore {
                     writeObject(dos, me.getValue());
                 }
             }
-            log.info("JVector metadata 已保存: {} 条", metadataCache.size());
+            dos.flush();
+            fos.getChannel().force(true);
+        }
+    }
+
+    private static void moveAtomically(Path source, Path target) throws IOException {
+        try {
+            Files.move(
+                    source,
+                    target,
+                    StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    private static void deleteQuietly(Path path) {
+        try {
+            Files.deleteIfExists(path);
+        } catch (IOException ignored) {
+            // 临时文件残留不影响已提交索引，下次 flush 覆盖。
+        }
+    }
+
+    /** 把损坏文件隔离为 {@code <name>.corrupt-<时间戳>}，保留现场且不阻塞以空库重建。 */
+    private void quarantine(Path path) {
+        try {
+            if (!Files.exists(path)) return;
+            Path quarantined =
+                    path.resolveSibling(
+                            path.getFileName() + ".corrupt-" + System.currentTimeMillis());
+            Files.move(path, quarantined, StandardCopyOption.REPLACE_EXISTING);
+            log.error("向量索引文件损坏，已隔离: {} -> {}", path, quarantined);
         } catch (IOException e) {
-            log.error(
-                    "保存 JVector metadata 失败: namespace={}, metadataPath={}, size={}",
-                    metadataPath.getParent(),
-                    metadataPath,
-                    metadataCache.size(),
-                    e);
-            throw new VectorStoreException(
-                    "保存 JVector metadata 失败: namespace=" + metadataPath.getParent(), e);
+            log.error("隔离损坏向量索引文件失败: {}", path, e);
         }
     }
 
@@ -453,67 +499,87 @@ public class JVectorStore implements VectorStore {
     }
 
     private void loadFromDisk() {
-        // 加载向量 + ordinal 映射
+        // 严格校验后整体装入：任一不一致（截断、序号越界/重复、维度不符）都判定损坏，
+        // 隔离坏文件并以空库启动等待重建，绝不留下映射与向量条数不一致的半成品状态。
         if (!Files.exists(indexPath)) return;
+        Map<String, Integer> loadedOrdinals = new HashMap<>();
+        Map<Integer, String> loadedIds = new HashMap<>();
+        List<VectorFloat<?>> loadedVectors = new ArrayList<>();
         try (var dis =
                 new DataInputStream(
                         new BufferedInputStream(new FileInputStream(indexPath.toFile())))) {
             int fileDim = dis.readInt();
             if (fileDim != dimension) {
-                log.error(
-                        "维度不匹配: expectedDimension={}, actualDimension={}, 跳过加载",
-                        dimension,
-                        fileDim);
-                return;
+                throw new IOException(
+                        "维度不匹配: expected=" + dimension + ", actual=" + fileDim);
             }
             int count = dis.readInt();
+            if (count < 0) throw new IOException("记录数非法: " + count);
             for (int i = 0; i < count; i++) {
                 String id = dis.readUTF();
                 int ord = dis.readInt();
-                ordinalMap.put(id, ord);
-                ordinalToId.put(ord, id);
+                if (ord < 0 || ord >= count || loadedIds.putIfAbsent(ord, id) != null) {
+                    throw new IOException("序号非法或重复: id=" + id + ", ordinal=" + ord);
+                }
+                if (loadedOrdinals.putIfAbsent(id, ord) != null) {
+                    throw new IOException("id 重复: " + id);
+                }
             }
-            vectors.clear();
-            idGen.set(count);
             for (int i = 0; i < count; i++) {
                 float[] arr = new float[dimension];
                 for (int j = 0; j < dimension; j++) arr[j] = dis.readFloat();
-                vectors.add(TYPE_SUPPORT.createFloatVector(arr));
+                loadedVectors.add(TYPE_SUPPORT.createFloatVector(arr));
             }
-            log.info("JVector 索引已加载: {} 条记录", count);
-        } catch (IOException e) {
+            if (loadedOrdinals.size() != count || loadedVectors.size() != count) {
+                throw new IOException("索引条数不一致: count=" + count);
+            }
+        } catch (IOException | RuntimeException e) {
             log.error(
-                    "加载 JVector 索引失败，以空库启动: namespace={}, indexPath={}",
+                    "加载 JVector 索引失败，隔离坏文件并以空库启动: namespace={}, indexPath={}",
                     indexPath.getParent(),
                     indexPath,
                     e);
+            quarantine(indexPath);
+            quarantine(metadataPath);
+            return;
         }
+        ordinalMap.putAll(loadedOrdinals);
+        ordinalToId.putAll(loadedIds);
+        vectors.addAll(loadedVectors);
+        idGen.set(loadedVectors.size());
+        log.info("JVector 索引已加载: {} 条记录", loadedVectors.size());
 
-        // 加载 metadata
+        // 加载 metadata（损坏只隔离 metadata，向量本身仍可用）
         if (!Files.exists(metadataPath)) return;
+        Map<String, Map<String, Object>> loadedMetadata = new HashMap<>();
         try (var dis =
                 new DataInputStream(
                         new BufferedInputStream(new FileInputStream(metadataPath.toFile())))) {
             int count = dis.readInt();
+            if (count < 0) throw new IOException("metadata 条数非法: " + count);
             for (int i = 0; i < count; i++) {
                 String id = dis.readUTF();
                 int mapSize = dis.readInt();
+                if (mapSize < 0) throw new IOException("metadata 字段数非法: " + mapSize);
                 Map<String, Object> meta = new HashMap<>();
                 for (int j = 0; j < mapSize; j++) {
                     String key = dis.readUTF();
                     meta.put(key, readObject(dis));
                 }
-                metadataCache.put(id, meta);
+                loadedMetadata.put(id, meta);
             }
-            log.info("JVector metadata 已加载: {} 条", count);
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             log.error(
-                    "加载 JVector metadata 失败: namespace={}, metadataPath={}",
+                    "加载 JVector metadata 失败，隔离坏文件: namespace={}, metadataPath={}",
                     metadataPath.getParent(),
                     metadataPath,
                     e);
+            quarantine(metadataPath);
+            return;
         }
-        metadataCache.keySet().retainAll(ordinalMap.keySet());
+        loadedMetadata.keySet().retainAll(ordinalMap.keySet());
+        metadataCache.putAll(loadedMetadata);
+        log.info("JVector metadata 已加载: {} 条", loadedMetadata.size());
     }
 
     /** 将 Object 写入 DataOutputStream（支持 String/Number/Boolean） */

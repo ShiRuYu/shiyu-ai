@@ -425,11 +425,26 @@ public class EmbeddedIngestionWorker {
                 job.getStage(),
                 exception);
         IngestionJobStage failedStage = job.getStage();
-        boolean retry = job.getAttempts() < job.getMaxAttempts();
+        // H2 MVStore 损坏（Map entry table.*）重试只会反复撞坏页并扩大损坏面：
+        // 直接置失败终态并给出可定位信息，等待恢复/重建数据库后人工重试。
+        boolean storageCorrupted = isStorageCorruption(exception);
+        if (storageCorrupted) {
+            log.error(
+                    "检测到嵌入式数据库存储损坏，任务不再自动重试: tenantId={}, jobId={}, stage={}",
+                    tenantId.value(),
+                    job.getId(),
+                    failedStage);
+        }
+        boolean retry = !storageCorrupted && job.getAttempts() < job.getMaxAttempts();
         job.setJobStatus(retry ? IngestionJobStatus.PENDING : IngestionJobStatus.FAILED);
         job.setStage(retry ? IngestionJobStage.RETRY_WAIT : IngestionJobStage.FAILED);
         job.setErrorMessage(
-                JobFailureMessage.format("文档处理失败，请稍后重试", failedStage, exception));
+                JobFailureMessage.format(
+                        storageCorrupted
+                                ? "数据库存储损坏，文档处理已停止自动重试，请恢复或重建数据库后重新导入"
+                                : "文档处理失败，请稍后重试",
+                        failedStage,
+                        exception));
         job.setHeartbeatTime(LocalDateTime.now());
         if (!retry) job.setFinishedTime(LocalDateTime.now());
         jobRepository.failClaimedIngestion(
@@ -437,6 +452,16 @@ public class EmbeddedIngestionWorker {
                 job,
                 retry ? DocumentParseStatus.PENDING : DocumentParseStatus.FAILED);
     }
+    /** 沿 cause 链识别 H2 MVStore 损坏异常（按类名匹配，避免对 H2 的编译期依赖）。 */
+    static boolean isStorageCorruption(Throwable exception) {
+        for (Throwable current = exception; current != null; current = current.getCause()) {
+            if (current.getClass().getName().endsWith("MVStoreException")) return true;
+            String message = current.getMessage();
+            if (message != null && message.contains("Map entry table.")) return true;
+        }
+        return false;
+    }
+
     /** 标识导入任务的领取权已失效，阻止旧工作线程继续发布索引结果。 */
 
     private static final class StaleIngestionClaimException extends RuntimeException {

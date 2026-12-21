@@ -61,6 +61,13 @@ public class DocumentIngestionService {
      */
     private final TransactionTemplate transactionTemplate;
 
+    /**
+     * 发布串行锁：嵌入可并发，但切片整体替换（删旧+批量插新，含大 BLOB）串行执行，
+     * 避免多个摄取任务同时压 H2 MVStore 写路径（魔搭文件库曾报 MVStoreException
+     * Map entry table.224）。锁只包发布事务，不包嵌入生成。
+     */
+    private static final Object PUBLISH_LOCK = new Object();
+
     @Autowired
     public DocumentIngestionService(
             EmbeddingService embeddingService,
@@ -153,8 +160,11 @@ public class DocumentIngestionService {
         }
         List<KnowledgeChunkBO> chunkDOs = buildChunks(
                 actor, spaceId, documentId, versionId, content, knowledgeIds);
-        if (!chunkRepository.replaceByDocumentVersion(ownerTenant, documentId, versionId, chunkDOs)) {
-            return List.of();
+        synchronized (PUBLISH_LOCK) {
+            if (!chunkRepository.replaceByDocumentVersion(
+                    ownerTenant, documentId, versionId, chunkDOs)) {
+                return List.of();
+            }
         }
         log.info(
                 "文档 {} 注入完成: {} chunks → H2（发布时通过 VectorStoreProvider 构建版本索引）",
@@ -262,7 +272,9 @@ public class DocumentIngestionService {
         if (transactionTemplate == null) {
             throw new IllegalStateException("agent transaction manager is required for ingestion publication");
         }
-        Boolean published =
+        Boolean published;
+        synchronized (PUBLISH_LOCK) {
+            published =
                 transactionTemplate.execute(
                         status -> {
                             if (!chunkRepository.replaceByDocumentVersionIfClaimed(
@@ -281,6 +293,7 @@ public class DocumentIngestionService {
                             }
                             return true;
                         });
+        }
         return Boolean.TRUE.equals(published);
     }
 

@@ -46,6 +46,56 @@ class JVectorStoreFailureTest {
         store.close();
     }
 
+    @Test
+    void corruptIndexIsQuarantinedAndStoreRebuildsEmpty() throws Exception {
+        Path dir = tempDir.resolve("corrupt");
+        Files.createDirectories(dir);
+        // 截断的索引：声明 2 条但向量数据缺失（模拟进程被杀时写一半）。
+        try (var dos =
+                new java.io.DataOutputStream(
+                        new java.io.FileOutputStream(dir.resolve("hnsw.index").toFile()))) {
+            dos.writeInt(3);
+            dos.writeInt(2);
+            dos.writeUTF("a");
+            dos.writeInt(0);
+            dos.writeUTF("b");
+            dos.writeInt(1);
+            dos.writeFloat(1F);
+        }
+        Files.writeString(dir.resolve("metadata.dat"), "garbage");
+
+        JVectorStore store = new JVectorStore(properties(dir));
+        assertThat(store.size()).isZero();
+        assertThat(Files.exists(dir.resolve("hnsw.index"))).isFalse();
+        try (var files = Files.list(dir)) {
+            assertThat(files.map(f -> f.getFileName().toString()))
+                    .anyMatch(name -> name.startsWith("hnsw.index.corrupt-"))
+                    .anyMatch(name -> name.startsWith("metadata.dat.corrupt-"));
+        }
+        // 隔离后可正常重建并落盘。
+        store.upsert(new VectorRecord("a", new float[] {1F, 0F, 0F}, Map.of("k", "v")));
+        store.flush();
+        JVectorStore reloaded = new JVectorStore(properties(dir));
+        assertThat(reloaded.size()).isEqualTo(1);
+        assertThat(reloaded.search(new float[] {1F, 0F, 0F}, 1)).hasSize(1);
+    }
+
+    @Test
+    void flushLeavesNoTempFilesAndReloadsConsistently() throws Exception {
+        Path dir = tempDir.resolve("atomic");
+        JVectorStore store = new JVectorStore(properties(dir));
+        store.upsert(new VectorRecord("a", new float[] {1F, 0F, 0F}, Map.of()));
+        store.upsert(new VectorRecord("b", new float[] {0F, 1F, 0F}, Map.of()));
+        store.flush();
+        try (var files = Files.list(dir)) {
+            assertThat(files.map(f -> f.getFileName().toString()))
+                    .containsExactlyInAnyOrder("hnsw.index", "metadata.dat");
+        }
+        JVectorStore reloaded = new JVectorStore(properties(dir));
+        assertThat(reloaded.size()).isEqualTo(2);
+        assertThat(reloaded.search(new float[] {0F, 1F, 0F}, 1).get(0).id()).isEqualTo("b");
+    }
+
     private VectorStoreProperties properties(Path dataDir) {
         VectorStoreProperties properties = new VectorStoreProperties();
         properties.setType("jvector");
