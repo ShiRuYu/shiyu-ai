@@ -423,7 +423,12 @@ public class TenantRepositoryImpl
     /** 级联删除租户及其所有关联数据 */
     @Transactional(rollbackFor = Exception.class)
     public void cascadeDelete(TenantId tenantId) {
-        long tenantValue = requireTenant(tenantId);
+        // 授权由服务层判定（超管可删其他租户、普通管理员限后代范围），此处不能再要求
+        // 目标与当前 TenantScope 一致，否则超管在租户 1 删租户 2 会被作用域校验拒绝（422）。
+        if (tenantId == null || tenantId.value() <= 0) {
+            throw new IllegalArgumentException("tenantId is required for tenant cascade delete");
+        }
+        long tenantValue = tenantId.value();
         // 先找出所有后代子租户，全部级联删除
         Set<Long> allIds = new LinkedHashSet<>(selectDescendantIds(tenantId));
         allIds.add(tenantValue);
@@ -485,7 +490,7 @@ public class TenantRepositoryImpl
                                                     .and(UserScopeRoleDO::getDelFlag)
                                                     .eq(0)));
             if (remainingAssignments == 0) {
-                userMapper.deleteById(userId);
+                TenantQueryExecutor.readAcrossTenants(() -> userMapper.deleteById(userId));
             }
         }
         for (Long authCodeId : candidateAuthCodeIds) {
@@ -497,7 +502,8 @@ public class TenantRepositoryImpl
                                                     .where(TenantAuthCodeDO::getAuthCodeId)
                                                     .eq(authCodeId)));
             if (remainingTenantRelations == 0) {
-                authCodeMapper.deleteById(authCodeId);
+                TenantQueryExecutor.readAcrossTenants(
+                        () -> authCodeMapper.deleteById(authCodeId));
             }
         }
     }

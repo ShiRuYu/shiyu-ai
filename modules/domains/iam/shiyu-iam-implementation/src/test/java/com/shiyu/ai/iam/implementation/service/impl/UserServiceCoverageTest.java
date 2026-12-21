@@ -149,6 +149,21 @@ class UserServiceCoverageTest {
     }
 
     @Test
+    void superAdminDeletesUnassignedOrCrossTenantUserOrdinaryAdminCannot() {
+        UserRepository users = mock(UserRepository.class);
+        UserServiceImpl service = new UserServiceImpl(
+                users, mock(RoleRepository.class), mock(UserScopeRoleRepository.class),
+                mock(TenantRepository.class), mock(TenantRoleRepository.class),
+                mock(MenuService.class), mock(SaTokenHelper.class));
+        when(users.isUserInScope(99L, new TenantId(7L))).thenReturn(false);
+        when(users.deleteById(99L)).thenReturn(true);
+        ActorContext superAdmin = new ActorContext(new TenantId(7), new UserId(1), true);
+        assertTrue(service.deleteUser(superAdmin, 99L));
+        assertFalse(service.deleteUser(ACTOR, 99L));
+        verify(users, times(1)).deleteById(99L);
+    }
+
+    @Test
     void coversPasswordAndTenantAssignmentGovernance() {
         UserRepository users = mock(UserRepository.class);
         RoleRepository roles = mock(RoleRepository.class);

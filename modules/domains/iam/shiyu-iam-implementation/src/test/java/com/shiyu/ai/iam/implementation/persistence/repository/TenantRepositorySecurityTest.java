@@ -394,7 +394,11 @@ class TenantRepositorySecurityTest {
         when(userRoles.selectCountByQuery(any(QueryWrapper.class))).thenReturn(0L);
         when(tenantCodes.selectCountByQuery(any(QueryWrapper.class))).thenReturn(0L);
 
-        repository.cascadeDelete(new TenantId(10L));
+        // 当前作用域为租户 1 时级联删除租户 10 不应被作用域一致性校验拒绝
+        com.shiyu.ai.kernel.context.TenantScope.withTenant(new TenantId(1L), () -> {
+            repository.cascadeDelete(new TenantId(10L));
+            return null;
+        });
 
         verify(users).deleteById(50L);
         verify(authCodes).deleteById(60L);

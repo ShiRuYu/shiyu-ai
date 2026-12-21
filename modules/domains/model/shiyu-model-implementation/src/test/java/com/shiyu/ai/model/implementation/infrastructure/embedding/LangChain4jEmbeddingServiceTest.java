@@ -26,12 +26,12 @@ import org.springframework.context.ApplicationEventPublisher;
 import java.util.List;
 
 /**
- * 验证 LangChain4j embedding 服务：本地模型在基础包可选、离线 BGE profile 产出向量、单条与批量带 actor 归属、缺租户 actor 与模型被拒。
+ * 验证 LangChain4j embedding 服务：本地 BGE 为主依赖产出向量、单条与批量带 actor 归属、缺租户 actor 与模型被拒。
  */
 class LangChain4jEmbeddingServiceTest {
 
     @Test
-    void localModelIsOptionalInTheBasePackage() {
+    void localBgeModelIsBundledAsMainDependency() {
         LangChain4jEmbeddingService service = new LangChain4jEmbeddingService();
 
         assertTrue(service.dimension() >= 0);
@@ -43,8 +43,8 @@ class LangChain4jEmbeddingServiceTest {
     }
 
     @Test
-    void offlineBgeModelProducesVectorsWhenTheOfflineProfileIsEnabled() {
-        assumeTrue(localModelAvailable(), "offline-models profile is not enabled");
+    void bundledBgeModelProducesVectors() {
+        assumeTrue(localModelAvailable(), "local BGE embedding model is not available");
 
         LangChain4jEmbeddingService service = new LangChain4jEmbeddingService();
         float[] vector = service.embed(new TenantId(1), "企业知识平台离线模型验证");

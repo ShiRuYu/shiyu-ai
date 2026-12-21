@@ -91,6 +91,20 @@ class TenantServiceImplTest {
     }
 
     @Test
+    void superAdminDeletesOtherTenantButOrdinaryAdminAndDefaultTenantAreRefused() {
+        ActorContext superAdmin = new ActorContext(new TenantId(1), new UserId(1), true);
+        // 目标租户 2 不在普通管理员后代范围内（未 stub selectDescendantIds 时返回 null 不应被调用）
+        assertTrue(service.deleteTenant(superAdmin, 2L));
+        verify(repository).cascadeDelete(new TenantId(2L));
+        // 默认租户与当前租户不可删，即使超管
+        assertFalse(service.deleteTenant(superAdmin, 1L));
+        // 普通管理员删范围外租户被拒
+        when(repository.selectDescendantIds(new TenantId(10L))).thenReturn(List.of(10L, 11L));
+        assertFalse(service.deleteTenant(ACTOR, 2L));
+        verify(repository, times(1)).cascadeDelete(new TenantId(2L));
+    }
+
+    @Test
     void rejectsInvalidTargetTenantBeforeRepositoryAccess() {
         assertNull(service.detailView(ACTOR, 0L));
         try (MockedStatic<MapstructUtils> mapper = mockStatic(MapstructUtils.class)) {

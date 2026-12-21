@@ -37,7 +37,7 @@ public class LangChain4jEmbeddingService implements EmbeddingService {
     private final EmbeddingModel embeddingModel;
     /**
      * 本地 BGE 模型加载失败原因；未尝试本地加载或加载成功时为 null。
-     * 区分「未启用 offline-models」（ClassNotFoundException）与「jar 在但加载失败」。
+     * 区分「BGE jar 缺失」（ClassNotFoundException）与「jar 在但加载失败」。
      */
     private final Throwable localModelLoadFailure;
     /**
@@ -200,11 +200,11 @@ public class LangChain4jEmbeddingService implements EmbeddingService {
                             + localModelLoadFailure.getClass().getSimpleName()
                             + ": "
                             + localModelLoadFailure.getMessage()
-                            + "); check the offline-models dependency or enable a cloud provider",
+                            + "); check the BGE embedding dependency or enable a cloud provider",
                     localModelLoadFailure);
         }
         throw new IllegalStateException(
-                "EmbeddingModel is not configured; enable a cloud provider or offline-models");
+                "EmbeddingModel is not configured; enable a cloud provider or check the BGE embedding dependency");
     }
 
     /**
@@ -221,7 +221,7 @@ public class LangChain4jEmbeddingService implements EmbeddingService {
         } catch (ReflectiveOperationException | LinkageError exception) {
             log.warn(
                     "本地 BGE embedding 模型加载失败，embedding 不可用"
-                            + "（未启用 offline-models 时为预期）",
+                            + "（BGE 依赖缺失时为预期）",
                     exception);
             return new LocalModel(null, exception);
         }

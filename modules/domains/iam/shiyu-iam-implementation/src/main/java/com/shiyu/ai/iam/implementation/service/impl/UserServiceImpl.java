@@ -352,19 +352,20 @@ public class UserServiceImpl implements UserService {
     }
 
     /**
-     * 删除当前租户范围内的用户（事务内），实际删除方式由用户仓储决定。
+     * 删除用户（事务内）：超级管理员可删无分配/跨租户用户，普通管理员限当前租户范围。
      *
      * @param actor 当前操作者上下文；为空时抛 {@link NullPointerException}
      * @param userId 目标用户 ID
-     * @return 删除成功返回 {@code true}；用户不在当前租户范围内返回 {@code false}
+     * @return 删除成功返回 {@code true}；普通管理员目标不在当前租户范围内或用户不存在返回 {@code false}
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public boolean deleteUser(ActorContext actor, Long userId) {
         actor = requireActor(actor);
         log.info("删除用户，userId={}", userId);
-        Long currentTenantId = actor.tenantId().value();
-        if (!userRepository.isUserInScope(userId, actor.tenantId())) {
+        // 超级管理员可删除无租户分配或跨租户用户；普通管理员仍限当前租户范围内用户，
+        // 否则无分配用户永远删不掉且误报“用户不存在”。
+        if (!actor.platformAdmin() && !userRepository.isUserInScope(userId, actor.tenantId())) {
             return false;
         }
         return userRepository.deleteById(userId);

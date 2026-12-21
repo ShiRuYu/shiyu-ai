@@ -127,9 +127,13 @@ public class UserRepositoryImpl
 
     /** 删除用户 */
     public boolean deleteById(Long id) {
-        userScopeRoleMapper.deleteByQuery(
-                QueryWrapper.create().where(UserScopeRoleDO::getUserId).eq(id));
-        return userMapper.deleteById(id) > 0;
+        // 用户行全局删除，其在各租户的角色分配须一并清理，不能被当前租户条件截断。
+        return TenantQueryExecutor.readAcrossTenants(
+                () -> {
+                    userScopeRoleMapper.deleteByQuery(
+                            QueryWrapper.create().where(UserScopeRoleDO::getUserId).eq(id));
+                    return userMapper.deleteById(id) > 0;
+                });
     }
 
     /** 根据用户ID查询角色列表（从 user_scope_role 去重获取） */

@@ -235,7 +235,8 @@ public class TenantServiceImpl implements TenantService {
     }
 
     /**
-     * 级联删除租户及其关联数据。禁止删除默认租户（ID 为 1）与操作者当前所在租户，目标还须在可见范围内。
+     * 级联删除租户及其关联数据。禁止删除默认租户（ID 为 1）与操作者当前所在租户；
+     * 超级管理员可删任意其他租户，普通管理员目标须在可见范围内。
      *
      * @param actor 当前操作者上下文；为空时抛 {@link IllegalArgumentException}
      * @param id 目标租户 ID
@@ -254,7 +255,9 @@ public class TenantServiceImpl implements TenantService {
             return false;
         }
 
-        if (!canAccessTenant(actor, targetTenantId)) {
+        // 超级管理员（platformAdmin）可删除任意非默认、非当前租户，不受后代可见范围限制；
+        // 普通管理员仍只能删除当前租户后代范围内的租户。
+        if (!actor.platformAdmin() && !canAccessTenant(actor, targetTenantId)) {
             return false;
         }
         tenantRepository.cascadeDelete(targetTenantId);
