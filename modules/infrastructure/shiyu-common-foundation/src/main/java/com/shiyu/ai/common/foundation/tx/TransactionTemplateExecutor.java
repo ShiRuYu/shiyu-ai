@@ -43,10 +43,16 @@ public class TransactionTemplateExecutor {
         }
     }
 
-    /** REQUIRES_NEW 语义 */
+    /**
+     * 事务内执行：已有事务时参与现有事务共用同一条连接，无事务时新建。
+     *
+     * <p>原为 REQUIRES_NEW，但 H2 嵌入式部署是单连接池，外层事务占着唯一连接时
+     * 内层新事务借不到第二条连接必然超时死锁；全仓无调用方依赖独立提交语义，
+     * 故改为参与现有事务。
+     */
     public <T> T executeNew(Supplier<T> action) {
         DefaultTransactionDefinition def = new DefaultTransactionDefinition();
-        def.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        def.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
         return execute(def, action);
     }
 }

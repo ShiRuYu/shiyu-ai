@@ -20,9 +20,8 @@ import com.shiyu.ai.model.contract.api.EmbeddingService;
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.ByteBuffer;
@@ -74,15 +73,16 @@ public class DocumentIngestionService {
             KnowledgeChunkRepository chunkRepository,
             KnowledgeIngestionJobRepository jobRepository,
             KnowledgeDocumentVersionRepository versionRepository,
-            @Qualifier("agentDataSource") javax.sql.DataSource dataSource,
+            PlatformTransactionManager transactionManager,
             DocumentParserRegistry parserRegistry,
             ChunkSplitter chunkSplitter) {
         this.embeddingService = embeddingService;
         this.chunkRepository = chunkRepository;
         this.jobRepository = jobRepository;
         this.versionRepository = versionRepository;
-        this.transactionTemplate =
-                new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+        // 必须用注入的桥接事务管理器：本地新建 DataSourceTransactionManager 只绑定
+        // Spring 连接，发布事务内的 Mapper 调用会再借一条连接，H2 单连接池下死锁。
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.chunkSplitter = chunkSplitter;
         this.parserRegistry =
                 parserRegistry != null ? parserRegistry : new DocumentParserRegistry(List.of());
