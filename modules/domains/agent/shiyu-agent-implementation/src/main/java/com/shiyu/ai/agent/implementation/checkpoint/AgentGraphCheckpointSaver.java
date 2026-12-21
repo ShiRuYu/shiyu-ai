@@ -32,6 +32,9 @@ public final class AgentGraphCheckpointSaver implements BaseCheckpointSaver {
     private final String executionId;
     private final CheckpointStore checkpointStore;
     private final Consumer<String> checkpointRecorded;
+    /** 最近一次成功写入的图检查点原件：框架 1.9 以 tag 末条还原最终状态，
+     * 不可恢复标记落库的是空状态，必须用原件保住本次运行的实时结果。 */
+    private volatile org.bsc.langgraph4j.checkpoint.Checkpoint lastGraphCheckpoint;
 
     /**
      * 创建只服务于一次已授权执行的检查点适配器。
@@ -203,6 +206,7 @@ public final class AgentGraphCheckpointSaver implements BaseCheckpointSaver {
         saveAndRecord(new Checkpoint(tenantId, executionId, checkpoint.getId(),
                 resumable ? checkpoint.getNodeId() : NONRESUMABLE_NODE,
                 checkpoint.getNextNodeId(), resumable ? publicState : Map.of()));
+        lastGraphCheckpoint = checkpoint;
         return config.withCheckPointId(checkpoint.getId());
     }
 
@@ -220,7 +224,134 @@ public final class AgentGraphCheckpointSaver implements BaseCheckpointSaver {
     @Override
     public Tag release(RunnableConfig config) {
         requireExecution(config);
-        return new Tag(executionId, List.copyOf(list(config)));
+        return new Tag(executionId, rawCheckpoints());
+    }
+
+    /**
+     * 按指定线程标识释放检查点；本适配器只服务单个执行，标识必须与执行一致。
+     *
+     * @param config 当前图运行配置
+     * @param threadId 框架传入的线程标识
+     * @return 本次执行检查点的释放标记
+     */
+    @Override
+    public Tag release(RunnableConfig config, String threadId) {
+        if (!executionId.equals(threadId)) {
+            throw new IllegalStateException("图检查点执行标识不匹配");
+        }
+        return release(config);
+    }
+
+    /**
+     * 异常结束时生成释放标记；检查点保留在仓储中供恢复，实际清理由执行生命周期控制。
+     *
+     * @param config 当前图运行配置
+     * @param error 图运行异常
+     * @return 本次执行检查点的释放标记
+     */
+    @Override
+    public Tag releaseOnError(RunnableConfig config, Throwable error) {
+        log.warn(
+                "图运行异常，保留检查点供恢复: executionId={}, errorType={}",
+                executionId,
+                error == null ? null : error.getClass().getSimpleName());
+        // 重新抛出原异常：返回空 tag 会让框架以“tag 无检查点”掩盖根因。
+        if (error instanceof RuntimeException runtime) {
+            throw runtime;
+        }
+        throw new IllegalStateException("图运行异常", error);
+    }
+
+    /**
+     * 登记框架中断元数据；项目审批/暂停走自有检查点标记，这里直接确认登记完成。
+     *
+     * @param config 当前图运行配置
+     * @param metadata 中断元数据
+     * @return 已完成的登记结果
+     */
+    @Override
+    public <State extends org.bsc.langgraph4j.state.AgentState>
+            java.util.concurrent.CompletableFuture<
+                    org.bsc.langgraph4j.action.InterruptionMetadata<State>>
+            registerInterruption(
+                    RunnableConfig config,
+                    org.bsc.langgraph4j.action.InterruptionMetadata<State> metadata) {
+        requireExecution(config);
+        return java.util.concurrent.CompletableFuture.completedFuture(metadata);
+    }
+
+    /**
+     * 查询指定版本的检查点标记；仓储不做版本分档，返回当前全部可恢复检查点。
+     *
+     * @param config 当前图运行配置
+     * @param version 框架传入的版本号
+     * @return 当前检查点标记
+     */
+    @Override
+    public Optional<Tag> tag(RunnableConfig config, Integer version) {
+        return Optional.of(new Tag(executionId, version, rawCheckpoints()));
+    }
+
+    /** 子图检查点适配器登记表（内存）：项目子 Agent 走独立执行，此处仅满足框架接口。 */
+    private final Map<String, BaseCheckpointSaver> subGraphSavers =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * 登记子图检查点适配器，供框架在恢复时枚举。
+     *
+     * @param parentConfig 父图运行配置
+     * @param subGraphConfig 子图运行配置
+     * @param saver 子图检查点适配器
+     */
+    @Override
+    public void putSubGraphSaver(
+            RunnableConfig parentConfig, RunnableConfig subGraphConfig, BaseCheckpointSaver saver) {
+        requireExecution(parentConfig);
+        String subThreadId =
+                subGraphConfig == null ? null : subGraphConfig.threadId().orElse(null);
+        if (subThreadId == null || saver == null) {
+            throw new IllegalArgumentException("子图检查点需要线程标识和适配器");
+        }
+        subGraphSavers.put(subThreadId, saver);
+    }
+
+    /**
+     * 列出已登记的子图检查点适配器。
+     *
+     * @param config 父图运行配置
+     * @return 子图适配器清单
+     */
+    @Override
+    public Collection<SubGraphSaver> listSubGraphSaver(RunnableConfig config) {
+        requireExecution(config);
+        return subGraphSavers.entrySet().stream()
+                .map(entry -> new SubGraphSaver(entry.getKey(), entry.getValue()))
+                .toList();
+    }
+
+    /**
+     * 框架 1.9 起以 tag 末条检查点还原最终状态，终局检查点下一节点为空，
+     * 不能沿用 list 的可恢复过滤；这里返回仓储原始顺序的全部检查点。
+     */
+    private List<org.bsc.langgraph4j.checkpoint.Checkpoint> rawCheckpoints() {
+        List<Checkpoint> stored = checkpointStore.listByExecutionId(tenantId, executionId);
+        List<org.bsc.langgraph4j.checkpoint.Checkpoint> raw;
+        if (stored == null || stored.isEmpty()) {
+            Checkpoint latest = checkpointStore.loadByExecutionId(tenantId, executionId);
+            raw = latest == null ? List.of() : List.of(toGraphCheckpoint(latest));
+        } else {
+            raw = stored.stream().map(AgentGraphCheckpointSaver::toGraphCheckpoint).toList();
+        }
+        org.bsc.langgraph4j.checkpoint.Checkpoint last = lastGraphCheckpoint;
+        if (last == null) {
+            return raw;
+        }
+        List<org.bsc.langgraph4j.checkpoint.Checkpoint> merged =
+                new java.util.ArrayList<>(raw.stream()
+                        .filter(cp -> !last.getId().equals(cp.getId()))
+                        .toList());
+        merged.add(last);
+        return List.copyOf(merged);
     }
 
     private void requireExecution(RunnableConfig config) {

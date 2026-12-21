@@ -1,7 +1,7 @@
 package com.shiyu.ai.education.implementation.application;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.education.implementation.domain.model.ExamBO;
 import com.shiyu.ai.education.implementation.domain.model.StudentBO;

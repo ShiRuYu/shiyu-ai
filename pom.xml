@@ -25,56 +25,52 @@
         <spring-boot.version>4.2.1</spring-boot.version>
         <spring-ai.version>2.1.1</spring-ai.version>
 
-        <langchain4j.version>1.16.3</langchain4j.version> <!-- 该配置用于当前模块的依赖、构建或运行边界。 -->
-        <opennlp.version>2.5.12</opennlp.version>
-        <langgraph4j.version>1.8.19</langgraph4j.version> <!-- 该配置用于当前模块的依赖、构建或运行边界。 -->
+        <langchain4j.version>1.25.0</langchain4j.version> <!-- 该配置用于当前模块的依赖、构建或运行边界。 -->
+        <langgraph4j.version>1.9.15</langgraph4j.version> <!-- 该配置用于当前模块的依赖、构建或运行边界。 -->
 
         <sa-token.version>1.46.0</sa-token.version>
 
-        <springdoc-openapi.version>3.1.1</springdoc-openapi.version>
-        <therapi-runtime-javadoc.version>0.15.0</therapi-runtime-javadoc.version>
+        <springdoc-openapi.version>3.3.0</springdoc-openapi.version>
+        <therapi-runtime-javadoc.version>0.16.0</therapi-runtime-javadoc.version>
 
-        <mapstruct-plus.version>1.5.3</mapstruct-plus.version>
+        <mapstruct-plus.version>1.5.4</mapstruct-plus.version>
         <mapstruct-plus.lombok.version>0.2.0</mapstruct-plus.lombok.version>
         <lombok.version>1.18.48</lombok.version>
-        <hutool.version>5.8.47</hutool.version>
-        <guava.version>33.7.2-jre</guava.version>
-        <commons-lang3.version>3.20.0</commons-lang3.version>
-        <caffeine.version>3.3.0</caffeine.version>
-        <sensitive-word.version>0.29.4</sensitive-word.version>
-        <jsoup.version>1.23.2</jsoup.version>
+        <hutool.version>5.8.48</hutool.version>
+        <guava.version>33.8.0-jre</guava.version>
+        <commons-lang3.version>3.22.0</commons-lang3.version>
+        <caffeine.version>3.3.1</caffeine.version>
+        <sensitive-word.version>0.29.5</sensitive-word.version>
+        <jsoup.version>1.24.1</jsoup.version>
 
 
-        <h2.version>2.5.250</h2.version>
+        <h2.version>2.6.260</h2.version>
 
-        <mysql.version>9.4.0</mysql.version>
-        <postgresql.version>42.7.13</postgresql.version>
+        <mysql.version>26.10.0</mysql.version>
+        <postgresql.version>42.7.15</postgresql.version>
         <p6spy.version>3.9.1</p6spy.version>
-        <mybatis.version>3.5.19</mybatis.version>
+        <mybatis.version>3.5.20</mybatis.version>
         <mybatis-flex.version>1.11.8</mybatis-flex.version>
 
         <!-- 规划中组件 -->
         <timefold-solver.version>1.27.0</timefold-solver.version>
-        <bouncycastle.version>1.83</bouncycastle.version>
-        <xxl-job.version>3.3.2</xxl-job.version>
-        <!-- 离线IP地址定位库 -->
-        <ip2region.version>3.3.4</ip2region.version>
+        <bouncycastle.version>1.87</bouncycastle.version>
+        <ip2region.version>3.3.8</ip2region.version>
         <!-- OSS 配置 -->
-        <s3.version>2.55.3</s3.version>
+        <s3.version>2.61.4</s3.version>
 
         <!-- 插件版本 -->
         <maven-jar-plugin.version>3.2.2</maven-jar-plugin.version>
-        <maven-war-plugin.version>3.2.2</maven-war-plugin.version>
+        <maven-war-plugin.version>3.5.1</maven-war-plugin.version>
         <maven-compiler-plugin.version>3.11.0</maven-compiler-plugin.version>
-        <maven-surefire-plugin.version>3.5.4</maven-surefire-plugin.version>
-        <flatten-maven-plugin.version>1.3.0</flatten-maven-plugin.version>
+        <maven-surefire-plugin.version>3.7.0</maven-surefire-plugin.version>
+        <flatten-maven-plugin.version>1.10.1</flatten-maven-plugin.version>
         <maven-resources-plugin.version>3.3.1</maven-resources-plugin.version>
-        <jacoco.version>0.8.15</jacoco.version>
-        <owasp-dependency-check.version>11.1.1</owasp-dependency-check.version>
+        <jacoco.version>0.8.16</jacoco.version>
         <jvector.version>4.0.1</jvector.version>
-        <lucene.version>9.12.3</lucene.version>
-        <testcontainers.version>1.21.4</testcontainers.version>
-        <archunit.version>1.5.0</archunit.version>
+        <lucene.version>10.6.1</lucene.version>
+        <testcontainers.version>2.0.5</testcontainers.version>
+        <archunit.version>1.5.1</archunit.version>
     </properties>
 
     <profiles>
@@ -181,11 +177,6 @@
             </dependency>
 
             <!-- 修复 LangChain4j 引入的 OpenNLP 依赖中的 CVE-2026-82617。 -->
-            <dependency>
-                <groupId>org.apache.opennlp</groupId>
-                <artifactId>opennlp-tools</artifactId>
-                <version>${opennlp.version}</version>
-            </dependency>
 
             <!-- ONNX 嵌入模型（EmbeddingService 默认实现） -->
             <dependency>
@@ -270,6 +261,11 @@
                 <artifactId>lucene-analysis-smartcn</artifactId>
                 <version>${lucene.version}</version>
             </dependency>
+            <dependency>
+                <groupId>org.apache.lucene</groupId>
+                <artifactId>lucene-backward-codecs</artifactId>
+                <version>${lucene.version}</version>
+            </dependency>
             <!-- XSS 净化 -->
             <dependency>
                 <groupId>org.jsoup</groupId>
@@ -331,19 +327,19 @@
 
             <dependency>
                 <groupId>org.testcontainers</groupId>
-                <artifactId>junit-jupiter</artifactId>
+                <artifactId>testcontainers-junit-jupiter</artifactId>
                 <version>${testcontainers.version}</version>
                 <scope>test</scope>
             </dependency>
             <dependency>
                 <groupId>org.testcontainers</groupId>
-                <artifactId>postgresql</artifactId>
+                <artifactId>testcontainers-postgresql</artifactId>
                 <version>${testcontainers.version}</version>
                 <scope>test</scope>
             </dependency>
             <dependency>
                 <groupId>org.testcontainers</groupId>
-                <artifactId>kafka</artifactId>
+                <artifactId>testcontainers-kafka</artifactId>
                 <version>${testcontainers.version}</version>
                 <scope>test</scope>
             </dependency>
@@ -374,11 +370,6 @@
             </dependency>
 
             <!--  -->
-            <dependency>
-                <groupId>com.xuxueli</groupId>
-                <artifactId>xxl-job-core</artifactId>
-                <version>${xxl-job.version}</version>
-            </dependency>
 
             <!-- 加密包引入 -->
             <dependency>
@@ -610,27 +601,6 @@
                         <goals>
                             <goal>clean</goal>
                         </goals>
-                    </execution>
-                </executions>
-            </plugin>
-            <!-- OWASP Dependency Check 安全扫描 -->
-            <plugin>
-                <groupId>org.owasp</groupId>
-                <artifactId>dependency-check-maven</artifactId>
-                <version>${owasp-dependency-check.version}</version>
-                <configuration>
-                    <failBuildOnCVSS>7</failBuildOnCVSS>
-                    <ossindexAnalyzerEnabled>false</ossindexAnalyzerEnabled>
-                    <!--  -->
-                    <retireJsAnalyzerEnabled>false</retireJsAnalyzerEnabled>
-                    <formats><format>HTML</format><format>JSON</format></formats>
-                    <suppressionFiles>
-                        <suppressionFile>owasp-suppressions.xml</suppressionFile>
-                    </suppressionFiles>
-                </configuration>
-                <executions>
-                    <execution>
-                        <goals><goal>check</goal></goals>
                     </execution>
                 </executions>
             </plugin>

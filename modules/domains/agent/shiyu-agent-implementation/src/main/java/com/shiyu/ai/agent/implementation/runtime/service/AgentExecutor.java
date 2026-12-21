@@ -172,7 +172,9 @@ public class AgentExecutor {
             var compiled = StateGraphBuilder.fromGraph(graph).pauseGate(pauseGate)
                     .build(CompileConfig.builder().checkpointSaver(saver).build());
             RunnableConfig config = RunnableConfig.builder()
-                    .threadId(execution.getExecutionId()).build();
+                    .threadId(execution.getExecutionId())
+                    // langgraph4j 1.9 默认把节点派发到公共池，会丢租户上下文且取消打不断；直跑保持原线程语义。
+                    .emitterExecutor(Runnable::run).build();
             saver.markInitial(config, graph.getStartNode(), input);
             Map<String, Object> result = invokeWithGlobalTimeout(
                     () -> NodeActorContext.publicData(compiled
@@ -307,6 +309,8 @@ public class AgentExecutor {
                                 checkpointStore, checkpointRecorded)).build());
                 RunnableConfig config = RunnableConfig.builder()
                         .threadId(execution.getExecutionId())
+                        // 同上：直跑保持租户上下文与取消打断语义。
+                        .emitterExecutor(Runnable::run)
                         .checkPointId(checkpoint.getCheckpointId()).build();
                 result = invokeWithGlobalTimeout(
                         () -> NodeActorContext.publicData(compiled.invoke(

@@ -9,7 +9,7 @@ import com.shiyu.ai.common.vector.model.VectorRecord;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -22,8 +22,8 @@ import java.util.Map;
 class PgVectorStoreContainerTest {
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES =
-            new PostgreSQLContainer<>("pgvector/pgvector:pg16");
+    static final PostgreSQLContainer POSTGRES =
+            new PostgreSQLContainer("pgvector/pgvector:pg16");
 
     @Test
     void storesSearchesAndIsolatesNamespaces() {

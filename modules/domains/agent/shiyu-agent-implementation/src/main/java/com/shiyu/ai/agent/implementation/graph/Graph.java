@@ -10,7 +10,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.bsc.async.AsyncGenerator;
 import org.bsc.langgraph4j.CompiledGraph;
 import org.bsc.langgraph4j.GraphStateException;
+import org.bsc.langgraph4j.GraphInput;
 import org.bsc.langgraph4j.NodeOutput;
+import org.bsc.langgraph4j.RunnableConfig;
 import org.bsc.langgraph4j.state.AgentState;
 import org.bsc.langgraph4j.state.Channel;
 
@@ -428,6 +430,14 @@ public class Graph {
     }
 
     /**
+     * 直跑配置：langgraph4j 1.9 默认把节点派发到公共池，会丢租户上下文、
+     * 节点增量通道且取消打不断；节点在调用线程执行保持原语义。
+     */
+    private static RunnableConfig directConfig() {
+        return RunnableConfig.builder().emitterExecutor(Runnable::run).build();
+    }
+
+    /**
      * 编译并获取流式执行源（返回 AsyncGenerator，由调用方控制消费逻辑）
      *
      * @param input 输入数据
@@ -438,7 +448,7 @@ public class Graph {
             throws GraphStateException {
         log.info("开始流式执行Graph：namePresent={}", this.name != null);
         CompiledGraph<AgentState> compiledGraph = compile();
-        return compiledGraph.stream(input);
+        return compiledGraph.stream(GraphInput.args(input), directConfig());
     }
 
     /**
@@ -454,7 +464,7 @@ public class Graph {
         CompiledGraph<AgentState> compiledGraph = compile();
 
         // 执行Graph并获取最终状态
-        var resultOptional = compiledGraph.invoke(input);
+        var resultOptional = compiledGraph.invoke(GraphInput.args(input), directConfig());
         AgentState finalState =
                 resultOptional.orElseThrow(
                         () -> new IllegalStateException("Graph执行返回空结果：" + this.name));
@@ -477,7 +487,8 @@ public class Graph {
         CompiledGraph<AgentState> compiledGraph = compile();
 
         // 流式执行Graph - 返回每个节点执行后的状态
-        return Flux.fromIterable(() -> compiledGraph.stream(input).iterator())
+        return Flux.fromIterable(
+                        () -> compiledGraph.stream(GraphInput.args(input), directConfig()).iterator())
                 .doOnSubscribe(
                         subscription -> log.debug("Graph 流式执行开始：namePresent={}", this.name != null))
                 .doOnComplete(() -> log.info("Graph 流式执行完成：namePresent={}", this.name != null))

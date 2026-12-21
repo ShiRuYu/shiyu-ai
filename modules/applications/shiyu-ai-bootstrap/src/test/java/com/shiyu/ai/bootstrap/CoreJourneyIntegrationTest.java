@@ -3,8 +3,8 @@ package com.shiyu.ai.bootstrap;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.shiyu.ai.runtimeconsole.auth.ConsoleSessionStore;
 import com.shiyu.ai.agent.implementation.runtime.port.AgentRuntime;
 import com.shiyu.ai.agent.implementation.port.repository.AgentExecutionRepository;
@@ -895,7 +895,7 @@ class CoreJourneyIntegrationTest {
         assertThat(paths.isObject()).isTrue();
         Set<String> result = new TreeSet<>();
         Set<String> methods = Set.of("get", "post", "put", "patch", "delete", "head", "options", "trace");
-        paths.properties().forEach(entry -> entry.getValue().fieldNames().forEachRemaining(method -> {
+        paths.properties().forEach(entry -> entry.getValue().propertyNames().forEach(method -> {
             if (methods.contains(method)) {
                 result.add(method.toUpperCase(java.util.Locale.ROOT) + " " + normalizeRoute(entry.getKey()));
             }

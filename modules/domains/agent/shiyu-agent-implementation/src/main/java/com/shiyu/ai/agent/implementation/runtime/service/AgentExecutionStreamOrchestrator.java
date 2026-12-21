@@ -4,6 +4,7 @@ import com.shiyu.ai.agent.AgentDefinition;
 import com.shiyu.ai.agent.AgentVersion;
 import com.shiyu.ai.agent.contract.FailureSummary;
 import com.shiyu.ai.agent.contract.node.NodeActorContext;
+import com.shiyu.ai.agent.contract.node.NodeDeltaSink;
 import com.shiyu.ai.agent.contract.runtime.AiRun;
 import com.shiyu.ai.agent.contract.runtime.AiRunEventType;
 import com.shiyu.ai.agent.implementation.checkpoint.AgentGraphCheckpointSaver;
@@ -322,7 +323,9 @@ final class AgentExecutionStreamOrchestrator {
                                         .build(CompileConfig.builder().checkpointSaver(saver)
                                                 .build());
                                 RunnableConfig config = RunnableConfig.builder()
-                                        .threadId(execution.getExecutionId()).build();
+                                        .threadId(execution.getExecutionId())
+                                        // langgraph4j 1.9 默认派发公共池会丢租户上下文且取消打不断；直跑保持原线程语义。
+                                        .emitterExecutor(Runnable::run).build();
                                 // 图已编译通过才读取全局超时：畸形图在编译处失败，不触碰同步执行器。
                                 long globalTimeoutMs = agentExecutor.globalTimeoutMs();
                                 checkGlobalTimeout(streamStartMs, globalTimeoutMs);
@@ -332,6 +335,30 @@ final class AgentExecutionStreamOrchestrator {
                                 // 先写初始检查点，覆盖首个节点前就被暂停的缺口
                                 saver.markInitial(config,
                                         agentVersion.getGraph().getStartNode(), graphInput);
+                                // 节点流式增量（LLM token）即时转发：节点经 NodeDeltaSink
+                                // 发布，这里落运行事件并推给客户端，不等节点结束。
+                                NodeDeltaSink.bind(delta -> {
+                                    boolean reasoning =
+                                            "REASONING_DELTA".equals(delta.eventType());
+                                    long sequence = events.append(runtimeRun,
+                                            reasoning
+                                                    ? AiRunEventType.MODEL_REASONING_DELTA
+                                                    : AiRunEventType.MODEL_DELTA,
+                                            JSONUtils.toJsonString(
+                                                    Map.of("content", delta.content())));
+                                    Map<String, Object> event = new HashMap<>();
+                                    event.put("status", delta.eventType());
+                                    event.put("executionId", execution.getExecutionId());
+                                    if (delta.nodeId() != null) {
+                                        event.put("node", delta.nodeId());
+                                    }
+                                    event.put("content", delta.content());
+                                    if (sequence > 0) event.put("sequence", sequence);
+                                    if (runtimeRun != null) {
+                                        event.put("runtimeRunId", runtimeRun.id());
+                                    }
+                                    sink.next(event);
+                                });
                                 compiled.stream(GraphInput.args(graphInput), config)
                                         .forEach(
                                                 nodeOutput -> {
@@ -486,6 +513,7 @@ final class AgentExecutionStreamOrchestrator {
                                     sink.error(terminalFailure);
                                 }
                             } finally {
+                                NodeDeltaSink.clear();
                                 executionWorkers.remove(
                                         execution.getExecutionId(), Thread.currentThread());
                                 AgentCancellationLogContext.clear(Thread.currentThread());

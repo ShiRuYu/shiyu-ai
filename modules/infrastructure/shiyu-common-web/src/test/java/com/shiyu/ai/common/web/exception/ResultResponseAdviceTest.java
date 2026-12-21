@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.MediaType;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.http.server.ServletServerHttpRequest;
 import org.springframework.http.server.ServletServerHttpResponse;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -42,12 +42,12 @@ class ResultResponseAdviceTest {
         assertTrue(
                 advice.supports(
                         new MethodParameter(resultMethod, -1),
-                        MappingJackson2HttpMessageConverter.class));
+                        JacksonJsonHttpMessageConverter.class));
         assertEquals(
                 false,
                 advice.supports(
                         new MethodParameter(mapMethod, -1),
-                        MappingJackson2HttpMessageConverter.class));
+                        JacksonJsonHttpMessageConverter.class));
     }
 
     @Test
@@ -62,7 +62,7 @@ class ResultResponseAdviceTest {
                 body,
                 new MethodParameter(Fixture.class.getMethod("result"), -1),
                 MediaType.APPLICATION_JSON,
-                MappingJackson2HttpMessageConverter.class,
+                JacksonJsonHttpMessageConverter.class,
                 new ServletServerHttpRequest(servletRequest),
                 new ServletServerHttpResponse(servletResponse));
 
@@ -84,7 +84,7 @@ class ResultResponseAdviceTest {
                 Result.success("payload"),
                 new MethodParameter(Fixture.class.getMethod("result"), -1),
                 MediaType.APPLICATION_JSON,
-                MappingJackson2HttpMessageConverter.class,
+                JacksonJsonHttpMessageConverter.class,
                 new ServletServerHttpRequest(servletRequest),
                 new ServletServerHttpResponse(servletResponse));
 

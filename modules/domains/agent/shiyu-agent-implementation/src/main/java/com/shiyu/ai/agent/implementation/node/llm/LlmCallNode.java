@@ -188,7 +188,8 @@ public class LlmCallNode extends BaseNode {
     }
 
     /**
-     * 流式调用：等整条流结束才返回。
+     * 流式调用：增量即时经 {@link NodeDeltaSink} 发布给流式执行入口转发客户端，
+     * 同时聚合完整文本，等整条流结束才返回节点输出。
      *
      * <p>旧实现只订阅不等完成就返回，还把一个活的 {@code StreamingChatGenerator}
      * 塞进节点输出：图会继续推进、做检查点，而流可能还没跑完——检查点序列化
@@ -198,6 +199,8 @@ public class LlmCallNode extends BaseNode {
      * 流本身的耗时受 BaseNode 的单节点超时约束，挂住时由超时中断本线程。
      */
     private NodeOutput executeStructuredStream(ChatRequest request) {
+        // 先捕获增量接收器：流事件回调跑在模型发射线程上，那里没有线程绑定。
+        java.util.function.Consumer<NodeDeltaSink.Delta> deltaSink = NodeDeltaSink.current();
         StringBuilder answer = new StringBuilder();
         CountDownLatch done = new CountDownLatch(1);
         AtomicReference<Throwable> failure = new AtomicReference<>();
@@ -207,9 +210,11 @@ public class LlmCallNode extends BaseNode {
                             if ("DELTA".equals(event.getEventType())
                                     && event.getContent() != null) {
                                 answer.append(event.getContent());
+                                publishDelta(deltaSink, "DELTA", event.getContent());
+                            } else if ("REASONING_DELTA".equals(event.getEventType())) {
+                                // 推理增量只做实时预览，不进入节点输出（下游只消费 CONTENT）。
+                                publishDelta(deltaSink, "REASONING_DELTA", event.getContent());
                             }
-                            // REASONING_DELTA 不进入节点输出：下游只消费 CONTENT，
-                            // 旧实现把它塞进无人读取的生成器里，同样到不了下游。
                         },
                         error -> {
                             failure.set(error);
@@ -244,6 +249,21 @@ public class LlmCallNode extends BaseNode {
         output.addData(FieldKey.CHAT_TYPE, ChatType.STREAM.name());
         log.info("LLM 流式调用节点执行完成, answerLength={}", answer.length());
         return output;
+    }
+
+    /** 把一段增量交给捕获的接收器；未绑定或接收器异常时静默，完整结果仍走节点输出。 */
+    private void publishDelta(
+            java.util.function.Consumer<NodeDeltaSink.Delta> deltaSink,
+            String eventType,
+            String content) {
+        if (deltaSink == null || content == null || content.isEmpty()) {
+            return;
+        }
+        try {
+            deltaSink.accept(new NodeDeltaSink.Delta(config.getNodeId(), eventType, content));
+        } catch (RuntimeException ignored) {
+            // 客户端断开等场景接收器可能抛错，不影响节点聚合。
+        }
     }
 
     @SuppressWarnings("unchecked")

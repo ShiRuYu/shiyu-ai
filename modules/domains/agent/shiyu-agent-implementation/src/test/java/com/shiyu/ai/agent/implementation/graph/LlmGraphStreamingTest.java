@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.shiyu.ai.agent.contract.node.NodeActorContext;
+import com.shiyu.ai.agent.contract.node.NodeDeltaSink;
 import com.shiyu.ai.agent.implementation.node.llm.LlmCallConfig;
 import com.shiyu.ai.agent.implementation.node.llm.LlmCallNode;
 import com.shiyu.ai.kernel.context.ActorContext;
@@ -87,5 +88,41 @@ class LlmGraphStreamingTest {
         assertTrue(outputs.stream()
                         .anyMatch(output -> "first".equals(output.state().data().get("content"))),
                 "assembled streaming content must reach the final graph state");
+    }
+
+    @Test
+    void deltaIsPublishedBeforeModelCompletes() throws Exception {
+        ChatEngine engine = mock(ChatEngine.class);
+        Sinks.Many<ChatResponse> model = Sinks.many().unicast().onBackpressureBuffer();
+        when(engine.stream(any())).thenReturn(model.asFlux());
+        LlmCallNode node = LlmCallNode.builder().chatEngine(engine)
+                .config(LlmCallConfig.builder().stream(true).build()).build();
+        Graph graph = Graph.builder().startNode("llm").endNode("llm")
+                .nodes(Map.of("llm", node)).build();
+        ActorContext actor = new ActorContext(new TenantId(1L), new UserId(2L), false);
+        java.util.concurrent.BlockingQueue<NodeDeltaSink.Delta> deltas =
+                new java.util.concurrent.LinkedBlockingQueue<>();
+        CompletableFuture<?> collected = CompletableFuture.runAsync(() -> {
+            NodeDeltaSink.bind(deltas::add);
+            try {
+                graph.executeStream(NodeActorContext.bind(actor, Map.of("query", "hello")))
+                        .collectList().block(Duration.ofSeconds(10));
+            } catch (Exception error) {
+                throw new RuntimeException(error);
+            } finally {
+                NodeDeltaSink.clear();
+            }
+        });
+        try {
+            verify(engine, timeout(10000)).stream(any());
+            model.tryEmitNext(ChatResponse.builder().eventType("DELTA").content("first").build());
+            NodeDeltaSink.Delta delta = deltas.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+            assertTrue(delta != null && "first".equals(delta.content()),
+                    "delta must be published while the model stream is still open");
+            assertFalse(collected.isDone(), "graph must still be running when delta arrives");
+        } finally {
+            model.tryEmitComplete();
+        }
+        collected.get(10, java.util.concurrent.TimeUnit.SECONDS);
     }
 }

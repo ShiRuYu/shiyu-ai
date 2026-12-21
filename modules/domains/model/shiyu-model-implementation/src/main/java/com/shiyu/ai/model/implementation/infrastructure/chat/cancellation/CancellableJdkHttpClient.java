@@ -138,7 +138,7 @@ final class CancellableJdkHttpClient implements HttpClient {
                         SuccessfulHttpResponse.builder()
                                 .statusCode(response.statusCode())
                                 .headers(response.headers().map())
-                                .body(null)
+                                .body((String) null)
                                 .build());
                 parser.parse(body, listener);
                 if (!cancelled.get()) listener.onClose();

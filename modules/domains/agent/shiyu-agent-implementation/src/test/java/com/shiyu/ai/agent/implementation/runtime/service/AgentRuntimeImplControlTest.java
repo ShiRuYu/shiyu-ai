@@ -266,7 +266,7 @@ class AgentRuntimeImplControlTest {
     private Disposable disposable;
 
     @Test
-    void streamingModelContentIsDeliveredOnlyAfterModelCompletes() throws Exception {
+    void streamingModelDeltaIsDeliveredBeforeModelCompletes() throws Exception {
         ChatEngine engine = mock(ChatEngine.class);
         Sinks.Many<ChatResponse> model = Sinks.many().unicast().onBackpressureBuffer();
         when(engine.stream(any())).thenReturn(model.asFlux());
@@ -285,16 +285,16 @@ class AgentRuntimeImplControlTest {
         verify(engine, timeout(10000)).stream(any());
         model.tryEmitNext(ChatResponse.builder().eventType("DELTA").content("answer").build());
         try {
-            // P0-4 后的约定：流式节点等整条模型流结束才返回，chunk 只组装不逐条转发；
-            // 模型完成前不应有 DELTA 事件到达订阅者。
-            assertFalse(firstChunk.await(2, TimeUnit.SECONDS),
-                    "streaming node must not forward chunks before the model completes");
+            // 真流式约定：增量在模型完成前就到达订阅者，节点输出仍聚合完整文本。
+            assertTrue(firstChunk.await(5, TimeUnit.SECONDS),
+                    "streaming delta must arrive before the model completes");
         } finally {
             model.tryEmitComplete();
         }
         assertTrue(terminal.await(10, TimeUnit.SECONDS));
-        assertTrue(events.stream().noneMatch(event -> "DELTA".equals(event.get("status"))),
-                "no incremental DELTA is expected after the P0-4 streaming fix");
+        assertTrue(events.stream().anyMatch(event -> "DELTA".equals(event.get("status"))
+                        && "answer".equals(event.get("content"))),
+                "incremental DELTA with chunk content is expected");
         Map<String, Object> completed = events.stream()
                 .filter(event -> "COMPLETED".equals(event.get("status")))
                 .findFirst().orElseThrow();

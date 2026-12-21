@@ -108,15 +108,19 @@ public final class DefaultNodeExecutionPolicy implements NodeExecutionPolicy {
             return task.call();
         }
         TenantId tenantId = TenantScope.current().orElse(null);
+        java.util.function.Consumer<NodeDeltaSink.Delta> deltaSink = NodeDeltaSink.current();
         Future<T> future =
                 SHARED_EXECUTOR.submit(
                         () -> {
                             TenantId previous = TenantScope.current().orElse(null);
                             if (tenantId == null) TenantScope.clear();
                             else TenantScope.set(tenantId);
+                            java.util.function.Consumer<NodeDeltaSink.Delta> previousSink =
+                                    NodeDeltaSink.bind(deltaSink);
                             try {
                                 return task.call();
                             } finally {
+                                NodeDeltaSink.bind(previousSink);
                                 if (previous == null) TenantScope.clear();
                                 else TenantScope.set(previous);
                             }
