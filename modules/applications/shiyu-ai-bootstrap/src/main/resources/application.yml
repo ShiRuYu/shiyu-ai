@@ -164,6 +164,11 @@ springdoc:
     path: /v3/api-docs         # OpenAPI JSON 文档访问路径，默认 /v3/api-docs
   swagger-ui:
     enabled: ${SHIYU_API_DOCS_ENABLED:false}
+    path: /swagger-ui/index.html
+    display-request-duration: true
+    operations-sorter: alpha
+    tags-sorter: alpha
+    default-model-rendering: example
   group-configs:
     - group: 'default'
       paths-to-match:
@@ -211,12 +216,6 @@ springdoc:
     - group: 'common'
       packages-to-scan:
         - com.shiyu.ai.common.storage.web
-  swagger-ui:
-    path: /swagger-ui/index.html      # Swagger UI 访问路径，默认 /swagger-ui/index.html
-    display-request-duration: true  # 显示请求耗时
-    operations-sorter: alpha     # 按字母排序接口
-    tags-sorter: alpha           # 按标签排序
-    default-model-rendering: example # 默认显示 model 示例
 
 # Spring 配置
 spring:
