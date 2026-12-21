@@ -110,7 +110,9 @@ class JdbcMagmaMemoryRepositoryTest {
         repository.findNextEvent(TENANT, "notes", "PROFILE", "u1", now);
         repository.findCandidates(TENANT, "notes", "PROFILE", "u1", 0);
         repository.findByNamespace(TENANT, "notes", 0);
-        repository.updateEventStatus(TENANT, "e1", MemoryEventStatus.REVOKED);
+        repository.transitionEventStatus(
+                TENANT, "e1",
+                java.util.Set.of(MemoryEventStatus.ACTIVE), MemoryEventStatus.REVOKED);
         repository.deactivateEdgesForNode(TENANT, "e1");
         repository.upsertEntity(entity);
         repository.insertEdge(edge);

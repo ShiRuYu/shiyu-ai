@@ -24,10 +24,7 @@ final class WebPublicPathPatterns {
                     "/api/iam/auth/forget-password",
                     "/api/iam/auth/refresh",
                     "/api/iam/auth/captcha/**",
-                    "/swagger-ui/**",
-                    "/v3/api-docs/**",
-                    "/webjars/**",
-                    "/h2/**");
+                    "/webjars/**");
 
     private WebPublicPathPatterns() {}
 

@@ -64,6 +64,8 @@ class LocalFileStorageTest {
 
         assertThrows(Exception.class, () -> storage.open("../secret.txt"));
         assertThrows(Exception.class, () -> storage.delete("tenant/1/../../secret.txt"));
+        assertThrows(Exception.class, () -> storage.open("tenant/1/../2/secret.txt"));
+        assertThrows(Exception.class, () -> storage.delete("tenant/1/../2/secret.txt"));
     }
 
     @Test

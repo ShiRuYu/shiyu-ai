@@ -19,6 +19,7 @@ import java.sql.ResultSet;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -289,21 +290,41 @@ public class JdbcMagmaMemoryRepository implements MagmaMemoryRepository {
     }
 
     /**
-     * 更新 MEMORY_EVENT 的 STATUS 并把 UPDATED_AT 刷新为当前时间；
-     * 无匹配行时静默无操作。
+     * 状态机 CAS：UPDATE 带 {@code AND STATUS IN (前置状态...)} 条件，
+     * 当前状态不在前置集合内时影响 0 行并返回 false，终态不可复活，
+     * 并发转移由行锁串行化后只有一个成功。
      *
      * @param tenantId 事件所属租户
      * @param id 事件标识
-     * @param status 新状态，存枚举名
+     * @param expectedStatuses 允许转移的前置状态集合，非空
+     * @param newStatus 转移后的状态，存枚举名
+     * @return 是否转移成功（影响行数为 1）
      */
-    public void updateEventStatus(TenantId tenantId, String id, MemoryEventStatus status) {
+    @Override
+    public boolean transitionEventStatus(
+            TenantId tenantId,
+            String id,
+            Collection<MemoryEventStatus> expectedStatuses,
+            MemoryEventStatus newStatus) {
         requireTenant(tenantId);
-        jdbc.update(
-                "UPDATE MEMORY_EVENT SET STATUS=?,UPDATED_AT=CURRENT_TIMESTAMP WHERE TENANT_ID=?"
-                        + " AND ID=?",
-                status.name(),
-                tenantId.value(),
-                id);
+        Objects.requireNonNull(newStatus, "newStatus must not be null");
+        if (expectedStatuses == null || expectedStatuses.isEmpty()) {
+            throw new IllegalArgumentException("expectedStatuses must not be empty");
+        }
+        String placeholders = String.join(",", Collections.nCopies(expectedStatuses.size(), "?"));
+        List<Object> args = new ArrayList<>();
+        args.add(newStatus.name());
+        args.add(tenantId.value());
+        args.add(id);
+        expectedStatuses.forEach(status -> args.add(status.name()));
+        int rows =
+                jdbc.update(
+                        "UPDATE MEMORY_EVENT SET STATUS=?,UPDATED_AT=CURRENT_TIMESTAMP"
+                                + " WHERE TENANT_ID=? AND ID=? AND STATUS IN ("
+                                + placeholders
+                                + ")",
+                        args.toArray());
+        return rows == 1;
     }
 
     /**

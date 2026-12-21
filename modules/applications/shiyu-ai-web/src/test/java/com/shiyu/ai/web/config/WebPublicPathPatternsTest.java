@@ -25,10 +25,8 @@ class WebPublicPathPatternsTest {
                         "/api/iam/auth/forget-password",
                         "/api/iam/auth/refresh",
                         "/api/iam/auth/captcha/**",
-                        "/swagger-ui/**",
-                        "/v3/api-docs/**",
                         "/webjars/**",
-                        "/h2/**"),
+                        "/webjars/**"),
                 WebPublicPathPatterns.all(List.of()));
     }
 
@@ -41,17 +39,17 @@ class WebPublicPathPatternsTest {
 
         List<String> paths = WebPublicPathPatterns.all(Arrays.asList(first, null, second));
 
-        assertEquals(12, paths.size());
+        assertEquals(9, paths.size());
         assertEquals(1, paths.stream().filter("/education/resources/**"::equals).count());
-        assertEquals("/education/resources/**", paths.get(10));
-        assertEquals("/education/public/**", paths.get(11));
+        assertEquals("/education/resources/**", paths.get(7));
+        assertEquals("/education/public/**", paths.get(8));
     }
 
     @Test
     void ignoresNullContributorCollectionsAndAcceptsNullContributorList() {
         WebPublicPathContributor nullCollection = () -> null;
 
-        assertEquals(10, WebPublicPathPatterns.all(List.of(nullCollection)).size());
-        assertEquals(10, WebPublicPathPatterns.all(null).size());
+        assertEquals(7, WebPublicPathPatterns.all(List.of(nullCollection)).size());
+        assertEquals(7, WebPublicPathPatterns.all(null).size());
     }
 }

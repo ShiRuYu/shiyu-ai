@@ -7,6 +7,8 @@ import com.shiyu.ai.memory.implementation.domain.magma.port.MemoryAccessRequest;
 import com.shiyu.ai.memory.implementation.domain.magma.port.MemoryGovernancePort;
 import com.shiyu.ai.memory.implementation.domain.magma.port.MemorySemanticIndex;
 import com.shiyu.ai.memory.implementation.domain.magma.port.MemorySemanticIndexUnavailableException;
+import com.shiyu.ai.common.foundation.tx.TransactionHook;
+import com.shiyu.ai.common.foundation.tx.TransactionHookExecutor;
 import com.shiyu.ai.common.foundation.utils.TokenEstimator;
 
 import com.shiyu.ai.kernel.context.TenantId;
@@ -24,6 +26,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -190,48 +193,81 @@ public class MagmaMemoryService
                             createdAt));
     }
 
+    /**
+     * 确认事件生效：仅 CANDIDATE 可转 ACTIVE，ACTIVE 幂等，终态
+     * SUPERSEDED/REVOKED 拒绝（不可复活）。状态转移走仓储 CAS，
+     * 与并发 revoke/supersede 只有一个成功；语义索引在事务提交后刷新，
+     * 回滚时不留幻影索引。
+     */
+    @Transactional
     public void confirm(
             TenantId tenantId, String eventId, String requesterSubjectType, String requesterSubjectId) {
         MemoryEvent event =
                 requireEvent(tenantId, eventId, requesterSubjectType, requesterSubjectId);
-        repository.updateEventStatus(tenantId, eventId, MemoryEventStatus.ACTIVE);
+        requireTransition(event, MemoryEventStatus.ACTIVE,
+                Set.of(MemoryEventStatus.CANDIDATE, MemoryEventStatus.ACTIVE));
+        transitionOrThrow(
+                tenantId,
+                eventId,
+                Set.of(MemoryEventStatus.CANDIDATE, MemoryEventStatus.ACTIVE),
+                MemoryEventStatus.ACTIVE);
         if (event.status() != MemoryEventStatus.ACTIVE) {
-            try {
-                semanticIndex.upsert(
-                        new MemoryEvent(
-                                event.id(), event.tenantId(), event.namespace(), event.subjectType(),
-                                event.subjectId(), event.eventType(), event.content(), event.occurredAt(),
-                                event.sourceType(), event.sourceId(), event.attributes(), event.confidence(),
-                                event.importance(), MemoryEventStatus.ACTIVE, event.confirmationPolicy(),
-                                event.createdAt(), Instant.now()));
-            } catch (RuntimeException ex) {
-                log.warn(
-                        "memory semantic confirmation index update failed:"
-                                + " tenantId={}, eventId={}, namespace={}",
-                        tenantId,
-                        eventId,
-                        event.namespace(),
-                        ex);
-            }
+            MemoryEvent confirmed =
+                    new MemoryEvent(
+                            event.id(), event.tenantId(), event.namespace(), event.subjectType(),
+                            event.subjectId(), event.eventType(), event.content(), event.occurredAt(),
+                            event.sourceType(), event.sourceId(), event.attributes(), event.confidence(),
+                            event.importance(), MemoryEventStatus.ACTIVE, event.confirmationPolicy(),
+                            event.createdAt(), Instant.now());
+            afterCommit(
+                    () -> {
+                        try {
+                            semanticIndex.upsert(confirmed);
+                        } catch (RuntimeException ex) {
+                            log.warn(
+                                    "memory semantic confirmation index update failed:"
+                                            + " tenantId={}, eventId={}, namespace={}",
+                                    tenantId,
+                                    eventId,
+                                    event.namespace(),
+                                    ex);
+                        }
+                    });
         }
     }
 
+    /**
+     * 撤销事件：CANDIDATE/ACTIVE 可转 REVOKED，REVOKED 幂等，
+     * SUPERSEDED 终态拒绝。状态 CAS 与边停用同一事务，索引删除在提交后执行。
+     */
+    @Transactional
     public void revoke(
             TenantId tenantId, String eventId, String requesterSubjectType, String requesterSubjectId) {
         MemoryEvent event =
                 requireEvent(tenantId, eventId, requesterSubjectType, requesterSubjectId);
-        repository.updateEventStatus(tenantId, eventId, MemoryEventStatus.REVOKED);
+        requireTransition(event, MemoryEventStatus.REVOKED,
+                Set.of(MemoryEventStatus.CANDIDATE, MemoryEventStatus.ACTIVE,
+                        MemoryEventStatus.REVOKED));
+        transitionOrThrow(
+                tenantId,
+                eventId,
+                Set.of(MemoryEventStatus.CANDIDATE, MemoryEventStatus.ACTIVE,
+                        MemoryEventStatus.REVOKED),
+                MemoryEventStatus.REVOKED);
         repository.deactivateEdgesForNode(tenantId, eventId);
-        try {
-            semanticIndex.delete(eventId);
-        } catch (RuntimeException ex) {
-            log.warn(
-                    "memory semantic delete failed: tenantId={}, eventId={}, namespace={}",
-                    tenantId,
-                    eventId,
-                    event.namespace(),
-                    ex);
-        }
+        afterCommit(
+                () -> {
+                    try {
+                        semanticIndex.delete(eventId);
+                    } catch (RuntimeException ex) {
+                        log.warn(
+                                "memory semantic delete failed: tenantId={}, eventId={}, namespace={}",
+                                tenantId,
+                                eventId,
+                                event.namespace(),
+                                ex);
+                    }
+                });
     }
 
     /**
@@ -552,22 +588,81 @@ public class MagmaMemoryService
             IngestMemoryCommand replacement,
             String requesterSubjectType,
             String requesterSubjectId) {
-        requireEvent(tenantId, oldEventId, requesterSubjectType, requesterSubjectId);
-        repository.updateEventStatus(tenantId, oldEventId, MemoryEventStatus.SUPERSEDED);
+        MemoryEvent oldEvent =
+                requireEvent(tenantId, oldEventId, requesterSubjectType, requesterSubjectId);
+        // 终态守卫 + CAS 必须在 ingest 之前：并发 revoke 先成功时本次整体回滚，
+        // 不留已入库的替代事件；REVOKED/SUPERSEDED 不可再被取代。
+        requireTransition(oldEvent, MemoryEventStatus.SUPERSEDED,
+                Set.of(MemoryEventStatus.CANDIDATE, MemoryEventStatus.ACTIVE));
+        transitionOrThrow(
+                tenantId,
+                oldEventId,
+                Set.of(MemoryEventStatus.CANDIDATE, MemoryEventStatus.ACTIVE),
+                MemoryEventStatus.SUPERSEDED);
         repository.deactivateEdgesForNode(tenantId, oldEventId);
         MemoryEvent next = ingest(replacement);
-        try {
-            semanticIndex.delete(oldEventId);
-        } catch (RuntimeException ex) {
-            log.warn(
-                    "memory semantic delete on supersede failed:"
-                            + " tenantId={}, oldEventId={}, namespace={}",
-                    tenantId,
-                    oldEventId,
-                    replacement.namespace(),
-                    ex);
-        }
+        afterCommit(
+                () -> {
+                    try {
+                        semanticIndex.delete(oldEventId);
+                    } catch (RuntimeException ex) {
+                        log.warn(
+                                "memory semantic delete on supersede failed:"
+                                        + " tenantId={}, oldEventId={}, namespace={}",
+                                tenantId,
+                                oldEventId,
+                                replacement.namespace(),
+                                ex);
+                    }
+                });
         return next;
+    }
+
+    /**
+     * 状态机前置守卫：当前状态不在允许集合内时抛 IllegalStateException，
+     * 给出明确的非法转移原因；并发下状态被他人改走的情形由 CAS 兜底。
+     */
+    private static void requireTransition(
+            MemoryEvent event, MemoryEventStatus target, Set<MemoryEventStatus> allowedFrom) {
+        if (!allowedFrom.contains(event.status())) {
+            throw new IllegalStateException(
+                    "memory event in terminal or incompatible status "
+                            + event.status()
+                            + " cannot transition to "
+                            + target
+                            + ": eventId="
+                            + event.id());
+        }
+    }
+
+    /** 执行 CAS 状态转移，失败说明并发转移已先行完成，抛错回滚本次事务。 */
+    private void transitionOrThrow(
+            TenantId tenantId,
+            String eventId,
+            Set<MemoryEventStatus> allowedFrom,
+            MemoryEventStatus target) {
+        if (!repository.transitionEventStatus(tenantId, eventId, allowedFrom, target)) {
+            throw new IllegalStateException(
+                    "memory event status changed concurrently, cannot transition to "
+                            + target
+                            + ": eventId="
+                            + eventId);
+        }
+    }
+
+    /**
+     * 语义索引等外部副作用延到事务提交后执行，回滚不留幻影索引；
+     * 无活动事务时（降级）立即执行。
+     */
+    private static void afterCommit(Runnable action) {
+        TransactionHookExecutor.register(
+                new TransactionHook() {
+                    @Override
+                    public void afterCommit() {
+                        action.run();
+                    }
+                },
+                true);
     }
 
     private MemoryEvent requireEvent(

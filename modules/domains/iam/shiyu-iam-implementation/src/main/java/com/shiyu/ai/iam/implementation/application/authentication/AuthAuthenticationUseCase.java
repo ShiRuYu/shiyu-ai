@@ -40,6 +40,9 @@ import java.util.stream.Collectors;
  */
 @Slf4j
 public final class AuthAuthenticationUseCase {
+
+    /** 种子默认口令：仍在使用时登录响应标记必须改密。 */
+    static final String SEED_DEFAULT_PASSWORD = "123456";
     /**
      * 用户仓储，查用户及其角色绑定。
      */
@@ -126,7 +129,11 @@ public final class AuthAuthenticationUseCase {
                 log.warn("用户登录失败, reason=INVALID_PASSWORD");
                 return null;
             }
-            return completeLogin(user, roleId, loginIp);
+            LoginResponseVO response = completeLogin(user, roleId, loginIp);
+            if (response != null && SEED_DEFAULT_PASSWORD.equals(password)) {
+                response.setMustChangePassword(true);
+            }
+            return response;
         } catch (EmailNotVerifiedException | ServiceException e) {
             // 邮箱未验证是明确的拒绝原因，completeLogin 的系统异常已带根因，均原样上抛。
             throw e;

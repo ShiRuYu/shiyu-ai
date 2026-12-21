@@ -211,7 +211,18 @@ public class FileController {
 
     private void verifyTenantKey(String key) {
         String prefix = tenantNamespace() + "/";
-        if (key == null || !key.startsWith(prefix)) {
+        // 先规范化再校验前缀：tenant/1/../2/... 前缀合法但规范化后落入其他租户。
+        String normalized =
+                key == null
+                        ? null
+                        : java.nio.file.Path.of(key.replace('\\', '/'))
+                                .normalize()
+                                .toString()
+                                .replace('\\', '/');
+        if (normalized == null
+                || normalized.startsWith("/")
+                || normalized.contains("..")
+                || !normalized.startsWith(prefix)) {
             throw new ResponseStatusException(FORBIDDEN, "无权访问该文件");
         }
     }

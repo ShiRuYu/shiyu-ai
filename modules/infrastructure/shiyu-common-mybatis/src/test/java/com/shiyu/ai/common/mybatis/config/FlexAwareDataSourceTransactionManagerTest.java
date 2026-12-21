@@ -14,15 +14,21 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.DefaultTransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.sql.Connection;
+import java.sql.Savepoint;
+import java.util.List;
 import java.util.UUID;
 
 /**
  * 验证单连接池下桥接事务管理器让 JdbcTemplate 与 MyBatis-Flex 共用一条连接：
  * 事务内 Jdbc 查询与 Flex 持有连接同源、嵌套参与不借第二条、提交落库、回滚丢弃、
- * REQUIRES_NEW 挂起恢复后外层上下文仍在。
+ * REQUIRES_NEW 挂起恢复后外层上下文仍在；afterCommit 回调里连接仍可用且写入
+ * 落库；savepoint 回滚（含 NESTED 传播）不误判整事务完成；doBegin 中途失败
+ * 不留绑定与连接泄漏。
  */
 class FlexAwareDataSourceTransactionManagerTest {
 
@@ -135,6 +141,152 @@ class FlexAwareDataSourceTransactionManagerTest {
 
             assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM probe", Integer.class));
             assertNull(TransactionContext.getXID());
+        }
+    }
+
+    @Test
+    void afterCommitJdbcAndFlexAccessUseStillOpenConnection() {
+        try (HikariDataSource dataSource = singleConnectionPool()) {
+            JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+            jdbc.execute("CREATE TABLE probe (id INT PRIMARY KEY)");
+            TransactionTemplate transactions =
+                    new TransactionTemplate(
+                            new FlexAwareDataSourceTransactionManager(dataSource));
+
+            transactions.executeWithoutResult(
+                    status -> {
+                        jdbc.update("INSERT INTO probe VALUES (1)");
+                        TransactionSynchronizationManager.registerSynchronization(
+                                new TransactionSynchronization() {
+                                    @Override
+                                    public void afterCommit() {
+                                        // 提交后连接尚未归还池：JdbcTemplate 复用的
+                                        // holder 连接必须仍打开，写入随清理恢复
+                                        // autoCommit 一并落库（outbox relay 场景）。
+                                        assertEquals(
+                                                1,
+                                                jdbc.queryForObject(
+                                                        "SELECT COUNT(*) FROM probe",
+                                                        Integer.class));
+                                        jdbc.update("INSERT INTO probe VALUES (2)");
+                                        // Flex 侧同样未释放，Mapper 连接仍可用。
+                                        String xid = TransactionContext.getXID();
+                                        assertNotNull(xid);
+                                        Connection flexConnection =
+                                                TransactionalManager.getConnection(xid, "agent");
+                                        assertNotNull(flexConnection);
+                                        try {
+                                            org.junit.jupiter.api.Assertions.assertFalse(
+                                                    flexConnection.isClosed());
+                                        } catch (Exception exception) {
+                                            throw new IllegalStateException(exception);
+                                        }
+                                    }
+                                });
+                    });
+
+            assertEquals(
+                    List.of(1, 2),
+                    jdbc.queryForList("SELECT id FROM probe ORDER BY id", Integer.class));
+            assertNull(TransactionContext.getXID());
+            assertNull(TransactionSynchronizationManager.getResource(dataSource));
+        }
+    }
+
+    @Test
+    void savepointRollbackViaFlexConnectionDoesNotCompleteTransaction() throws Exception {
+        try (HikariDataSource dataSource = singleConnectionPool()) {
+            JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+            jdbc.execute("CREATE TABLE probe (id INT PRIMARY KEY)");
+            TransactionTemplate transactions =
+                    new TransactionTemplate(
+                            new FlexAwareDataSourceTransactionManager(dataSource));
+
+            transactions.executeWithoutResult(
+                    status -> {
+                        jdbc.update("INSERT INTO probe VALUES (1)");
+                        Connection flexConnection =
+                                TransactionalManager.getConnection(
+                                        TransactionContext.getXID(), "agent");
+                        try {
+                            Savepoint savepoint = flexConnection.setSavepoint();
+                            jdbc.update("INSERT INTO probe VALUES (2)");
+                            flexConnection.rollback(savepoint);
+                            flexConnection.releaseSavepoint(savepoint);
+                        } catch (Exception exception) {
+                            throw new IllegalStateException(exception);
+                        }
+                        jdbc.update("INSERT INTO probe VALUES (3)");
+                    });
+
+            // 只回滚到保存点：1、3 必须真正提交落库，不能因误判完成而静默丢失。
+            assertEquals(
+                    List.of(1, 3),
+                    jdbc.queryForList("SELECT id FROM probe ORDER BY id", Integer.class));
+            assertNull(TransactionContext.getXID());
+        }
+    }
+
+    @Test
+    void nestedPropagationRollsBackToSavepointOnly() {
+        try (HikariDataSource dataSource = singleConnectionPool()) {
+            JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+            jdbc.execute("CREATE TABLE probe (id INT PRIMARY KEY)");
+            FlexAwareDataSourceTransactionManager manager =
+                    new FlexAwareDataSourceTransactionManager(dataSource);
+            TransactionTemplate outer = new TransactionTemplate(manager);
+            DefaultTransactionDefinition nested = new DefaultTransactionDefinition();
+            nested.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
+            TransactionTemplate inner = new TransactionTemplate(manager, nested);
+
+            outer.executeWithoutResult(
+                    status -> {
+                        jdbc.update("INSERT INTO probe VALUES (1)");
+                        assertThrows(
+                                IllegalStateException.class,
+                                () ->
+                                        inner.executeWithoutResult(
+                                                innerStatus -> {
+                                                    jdbc.update("INSERT INTO probe VALUES (2)");
+                                                    throw new IllegalStateException("boom");
+                                                }));
+                        jdbc.update("INSERT INTO probe VALUES (3)");
+                    });
+
+            assertEquals(
+                    List.of(1, 3),
+                    jdbc.queryForList("SELECT id FROM probe ORDER BY id", Integer.class));
+            assertNull(TransactionContext.getXID());
+        }
+    }
+
+    @Test
+    void beginFailureCleansUpBindingAndReturnsConnection() {
+        try (HikariDataSource dataSource = singleConnectionPool()) {
+            JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+            jdbc.execute("CREATE TABLE probe (id INT PRIMARY KEY)");
+            FlexAwareDataSourceTransactionManager failingManager =
+                    new FlexAwareDataSourceTransactionManager(dataSource) {
+                        @Override
+                        protected String beginFlexTransaction(Connection sharedConnection) {
+                            throw new IllegalStateException("flex begin boom");
+                        }
+                    };
+
+            assertThrows(
+                    IllegalStateException.class,
+                    () ->
+                            new TransactionTemplate(failingManager)
+                                    .executeWithoutResult(
+                                            status ->
+                                                    jdbc.update("INSERT INTO probe VALUES (1)")));
+
+            // 失败后不留 holder 绑定与 Flex XID，单连接已归还池、后续事务可用。
+            assertNull(TransactionSynchronizationManager.getResource(dataSource));
+            assertNull(TransactionContext.getXID());
+            new TransactionTemplate(new FlexAwareDataSourceTransactionManager(dataSource))
+                    .executeWithoutResult(status -> jdbc.update("INSERT INTO probe VALUES (1)"));
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM probe", Integer.class));
         }
     }
 }

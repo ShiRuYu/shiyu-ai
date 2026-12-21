@@ -2,6 +2,8 @@ package com.shiyu.ai.agent.contract.node;
 
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.TenantScope;
+import com.shiyu.ai.kernel.context.ThreadContextPropagation;
+import com.shiyu.ai.kernel.context.ThreadContextPropagator;
 
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
@@ -109,6 +111,10 @@ public final class DefaultNodeExecutionPolicy implements NodeExecutionPolicy {
         }
         TenantId tenantId = TenantScope.current().orElse(null);
         java.util.function.Consumer<NodeDeltaSink.Delta> deltaSink = NodeDeltaSink.current();
+        // 登录用户等 ThreadLocal 上下文显式传播：存储已改为普通 ThreadLocal，
+        // 池线程不会再继承创建它的请求用户；不传播则节点落库的审计操作人为空，
+        // 不还原则用户（含 token）滞留在池线程串到后续其他租户任务。
+        ThreadContextPropagation propagation = ThreadContextPropagation.capture();
         Future<T> future =
                 SHARED_EXECUTOR.submit(
                         () -> {
@@ -117,9 +123,12 @@ public final class DefaultNodeExecutionPolicy implements NodeExecutionPolicy {
                             else TenantScope.set(tenantId);
                             java.util.function.Consumer<NodeDeltaSink.Delta> previousSink =
                                     NodeDeltaSink.bind(deltaSink);
+                            ThreadContextPropagator.Scope scope = null;
                             try {
+                                scope = propagation.install();
                                 return task.call();
                             } finally {
+                                if (scope != null) scope.close();
                                 NodeDeltaSink.bind(previousSink);
                                 if (previous == null) TenantScope.clear();
                                 else TenantScope.set(previous);

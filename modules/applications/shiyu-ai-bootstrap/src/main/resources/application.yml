@@ -160,8 +160,10 @@ logging:
     com.shiyu: ${logging.level}
 springdoc:
   api-docs:
-    enabled: true               # 是否启用 API 文档
+    enabled: ${SHIYU_API_DOCS_ENABLED:false}  # 默认关闭，开发时显式开启
     path: /v3/api-docs         # OpenAPI JSON 文档访问路径，默认 /v3/api-docs
+  swagger-ui:
+    enabled: ${SHIYU_API_DOCS_ENABLED:false}
   group-configs:
     - group: 'default'
       paths-to-match:

@@ -179,6 +179,9 @@ public class AgentVersionServiceImpl implements AgentVersionService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void publishVersion(ActorContext actor, String agentId, Long versionId) {
+        // 先锁 agent_def 行串行化同 Agent 的发布/归档/激活，再在锁内重读校验；
+        // 状态与 currentVersion 的写入再叠加 CAS，任一失败整体回滚。
+        agentAdminRepository.lockAgentDefinition(actor.tenantId(), agentId);
         AgentVersionBO v = support.getVersionOrThrow(actor, agentId, versionId);
         if (!AgentVersionStatus.DRAFT.getCode().equals(v.getStatus()))
             throw new IllegalArgumentException("只有草稿状态才能发布");
@@ -194,38 +197,55 @@ public class AgentVersionServiceImpl implements AgentVersionService {
         }
         if (!AgentGraphConfigValidator.validate(graphConfig).isValid())
             throw new IllegalArgumentException("Agent Graph 结构无效，不能发布");
+        if (!agentAdminRepository.transitionVersionStatus(
+                actor.tenantId(),
+                versionId,
+                AgentVersionStatus.DRAFT.getCode(),
+                AgentVersionStatus.PUBLISHED.getCode())) {
+            throw new IllegalStateException("版本状态已被并发修改，发布失败: " + versionId);
+        }
         v.setStatus(AgentVersionStatus.PUBLISHED.getCode());
         v.setUpdateTime(LocalDateTime.now());
-        agentAdminRepository.updateVersion(actor.tenantId(), v);
         AgentDefBO def = agentAdminRepository.selectByAgentId(actor.tenantId(), agentId);
         if (def != null
                 && (def.getCurrentVersion() == null || def.getCurrentVersion().isBlank())) {
+            if (!agentAdminRepository.updateCurrentVersion(
+                    actor.tenantId(), agentId, def.getCurrentVersion(), v.getVersionNumber())) {
+                throw new IllegalStateException("当前版本已被并发切换，发布失败: " + agentId);
+            }
             def.setCurrentVersion(v.getVersionNumber());
             def.setUpdateTime(LocalDateTime.now());
-            agentAdminRepository.update(actor.tenantId(), def);
         }
         support.evictAgentCache(actor, agentId);
     }
 
     /**
      * 归档版本：已归档时抛错；正是 Agent 当前激活版本时抛错，须先切换当前版本。
-     * 状态置为已归档后失效运行时缓存。
+     * 事务内锁定义行后 CAS 置为已归档，提交后失效运行时缓存。
      *
      * @param actor 调用方上下文，取其租户限定版本归属
      * @param agentId Agent 业务标识
      * @param versionId 版本主键
      */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void archiveVersion(ActorContext actor, String agentId, Long versionId) {
+        // 与激活共用 agent_def 行锁：锁内重读 currentVersion 后再 CAS 归档，
+        // 不会出现「刚激活的版本被并发归档」。
+        agentAdminRepository.lockAgentDefinition(actor.tenantId(), agentId);
         AgentVersionBO v = support.getVersionOrThrow(actor, agentId, versionId);
         if (AgentVersionStatus.ARCHIVED.getCode().equals(v.getStatus()))
             throw new IllegalArgumentException("版本已归档");
         AgentDefBO def = agentAdminRepository.selectByAgentId(actor.tenantId(), agentId);
         if (def != null && Objects.equals(def.getCurrentVersion(), v.getVersionNumber()))
             throw new IllegalStateException("当前激活版本必须先被替换才能归档");
+        if (!agentAdminRepository.transitionVersionStatus(
+                actor.tenantId(), versionId, v.getStatus(),
+                AgentVersionStatus.ARCHIVED.getCode())) {
+            throw new IllegalStateException("版本状态已被并发修改，归档失败: " + versionId);
+        }
         v.setStatus(AgentVersionStatus.ARCHIVED.getCode());
         v.setUpdateTime(LocalDateTime.now());
-        agentAdminRepository.updateVersion(actor.tenantId(), v);
         support.evictAgentCache(actor, agentId);
     }
 
@@ -240,6 +260,9 @@ public class AgentVersionServiceImpl implements AgentVersionService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void activateVersion(ActorContext actor, String agentId, Long versionId) {
+        // 先锁 agent_def 行再重读版本状态：并发归档要么已提交（此处读到已归档而拒绝），
+        // 要么等本事务提交后在锁内读到新 currentVersion 而拒绝，不产生已归档的激活版本。
+        agentAdminRepository.lockAgentDefinition(actor.tenantId(), agentId);
         AgentVersionBO v = support.getVersionOrThrow(actor, agentId, versionId);
         if (!AgentVersionStatus.PUBLISHED.getCode().equals(v.getStatus()))
             throw new IllegalArgumentException("只有已发布版本才能激活");
@@ -248,9 +271,12 @@ public class AgentVersionServiceImpl implements AgentVersionService {
 
         AgentDefBO def = agentAdminRepository.selectByAgentId(actor.tenantId(), agentId);
         if (def == null) throw new IllegalArgumentException("Agent不存在");
+        if (!agentAdminRepository.updateCurrentVersion(
+                actor.tenantId(), agentId, def.getCurrentVersion(), v.getVersionNumber())) {
+            throw new IllegalStateException("当前版本已被并发切换，激活失败: " + agentId);
+        }
         def.setCurrentVersion(v.getVersionNumber());
         def.setUpdateTime(LocalDateTime.now());
-        agentAdminRepository.update(actor.tenantId(), def);
         support.evictAgentCache(actor, agentId);
     }
 

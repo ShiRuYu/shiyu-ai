@@ -44,7 +44,6 @@ public class InMemoryVerificationCodeService implements VerificationCodeService 
     private static final int CODE_LENGTH = 6;
 
     private final Map<String, CodeData> codeStore = new ConcurrentHashMap<>();
-    private final Map<String, Integer> attemptCount = new ConcurrentHashMap<>();
     private final SecureRandom secureRandom = new SecureRandom();
     private final ObjectProvider<VerificationCodeSender> senderProvider;
 
@@ -67,13 +66,6 @@ public class InMemoryVerificationCodeService implements VerificationCodeService 
                     try {
                         long now = System.currentTimeMillis();
                         codeStore.entrySet().removeIf(e -> e.getValue().isExpired(now));
-                        attemptCount
-                                .keySet()
-                                .removeIf(
-                                        key -> {
-                                            CodeData data = codeStore.get(key);
-                                            return data == null || data.isExpired(now);
-                                        });
                     } catch (Exception e) {
                         // 周期任务抛错会让后续执行全部取消，必须在这里兜住并留堆栈。
                         log.error("过期验证码清理失败", e);
@@ -96,7 +88,6 @@ public class InMemoryVerificationCodeService implements VerificationCodeService 
             Thread.currentThread().interrupt();
         }
         codeStore.clear();
-        attemptCount.clear();
     }
 
     @Override
@@ -120,13 +111,18 @@ public class InMemoryVerificationCodeService implements VerificationCodeService 
         String normalizedRecipient = normalizeRecipient(channel, recipient);
         String code = generateCode();
         String key = storeKey(channel, normalizedRecipient);
-        codeStore.put(key, new CodeData(sha256Hex(key, code), System.currentTimeMillis() + CODE_EXPIRE_MILLIS));
-        attemptCount.remove(key);
+        // 尝试计数随码一起存放在同一条目里：重发即整体替换，计数随之清零，
+        // 不再有码与计数两个 map 之间的一致性窗口。
+        CodeData issued =
+                new CodeData(sha256Hex(key, code), System.currentTimeMillis() + CODE_EXPIRE_MILLIS);
+        codeStore.put(key, issued);
         try {
             sender.send(channel, normalizedRecipient, code);
         } catch (RuntimeException e) {
             // 投递失败：已签发的码作废，避免调用方拿着一个对方永远收不到的码去校验。
-            codeStore.remove(key);
+            // 条件删除只删自己签发的那一条：并发重发已替换条目时，
+            // 先失败者不能把后发者的码一并删掉。
+            codeStore.remove(key, issued);
             throw e;
         }
         log.info("验证码已发送: channel={}", channel);
@@ -138,31 +134,36 @@ public class InMemoryVerificationCodeService implements VerificationCodeService 
             return false;
         }
         String key = storeKey(channel, normalizeRecipient(channel, recipient));
-        int attempts = attemptCount.getOrDefault(key, 0);
-        if (attempts >= MAX_ATTEMPTS) {
-            codeStore.remove(key);
-            attemptCount.remove(key);
-            log.warn("验证码尝试超限: channel={}", channel);
-            return false;
-        }
-        attemptCount.put(key, attempts + 1);
-        CodeData data = codeStore.get(key);
-        if (data == null) {
-            return false;
-        }
-        if (data.isExpired(System.currentTimeMillis())) {
-            codeStore.remove(key);
-            attemptCount.remove(key);
-            return false;
-        }
-        boolean valid = MessageDigest.isEqual(data.codeHash().getBytes(StandardCharsets.UTF_8),
-                sha256Hex(key, code).getBytes(StandardCharsets.UTF_8));
-        if (valid) {
-            // 一次有效：校验成功立即消费，同一个码不能用两次。
-            codeStore.remove(key);
-            attemptCount.remove(key);
-        }
-        return valid;
+        String submittedHash = sha256Hex(key, code);
+        long now = System.currentTimeMillis();
+        boolean[] valid = {false};
+        // 整个校验在 ConcurrentHashMap.compute 的单 key 原子段内完成：
+        // 读计数、递增、比对、消费/作废不可被并发校验插入，
+        // 因此尝试上限不可绕过，正确码也只有一个并发校验能消费成功。
+        codeStore.compute(
+                key,
+                (ignored, data) -> {
+                    if (data == null || data.isExpired(now)) {
+                        return null;
+                    }
+                    if (data.attempts >= MAX_ATTEMPTS) {
+                        log.warn("验证码尝试超限: channel={}", channel);
+                        return null;
+                    }
+                    data.attempts++;
+                    boolean matches =
+                            MessageDigest.isEqual(
+                                    data.codeHash.getBytes(StandardCharsets.UTF_8),
+                                    submittedHash.getBytes(StandardCharsets.UTF_8));
+                    if (matches) {
+                        // 一次有效：校验成功立即消费，同一个码不能用两次。
+                        valid[0] = true;
+                        return null;
+                    }
+                    // 试错达到上限即作废，后续即使提交正确码也不再通过。
+                    return data.attempts >= MAX_ATTEMPTS ? null : data;
+                });
+        return valid[0];
     }
 
     private String normalizeRecipient(VerificationCodeChannel channel, String recipient) {
@@ -191,7 +192,21 @@ public class InMemoryVerificationCodeService implements VerificationCodeService 
         }
     }
 
-    private record CodeData(String codeHash, long expireTime) {
+    /**
+     * 一条已签发验证码：摘要、过期时刻与已尝试次数。attempts 只在
+     * {@link #verifyCode} 的 compute 原子段内读写，无需额外同步；
+     * 本类不覆写 equals，条件删除按引用区分先后签发的两条码。
+     */
+    private static final class CodeData {
+        private final String codeHash;
+        private final long expireTime;
+        private int attempts;
+
+        private CodeData(String codeHash, long expireTime) {
+            this.codeHash = codeHash;
+            this.expireTime = expireTime;
+        }
+
         boolean isExpired(long now) {
             return now > expireTime;
         }

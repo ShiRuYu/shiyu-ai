@@ -217,6 +217,80 @@ class AgentCacheManagerTest {
         }
     }
 
+    @Test
+    void globalEvictionAndEvictAllCannotBeOvertakenByEarlierLoad() throws Exception {
+        assertGlobalInvalidationWaitsForLoad(cache -> cache.evict("shared"));
+        assertGlobalInvalidationWaitsForLoad(AgentCacheManager::evictAll);
+    }
+
+    @Test
+    void putSystemCannotInterleaveWithInFlightLoad() throws Exception {
+        AgentLoader loader = mock(AgentLoader.class);
+        AgentCacheManager cache = new AgentCacheManager(mock(AgentAdminRepository.class), loader);
+        ActorContext actor = actor(7, 42);
+        AgentDefinition loaded = AgentDefinition.builder().agentId("shared").name("Loaded").build();
+        AgentDefinition system = AgentDefinition.builder().agentId("shared").name("System").build();
+        CountDownLatch loadStarted = new CountDownLatch(1);
+        CountDownLatch finishLoad = new CountDownLatch(1);
+        when(loader.loadFromDb(actor, "shared")).thenAnswer(invocation -> {
+            loadStarted.countDown();
+            if (!finishLoad.await(5, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("test load was never released");
+            }
+            return loaded;
+        });
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var loading = workers.submit(() -> cache.getOrLoad(actor, "shared", loader));
+            assertTrue(loadStarted.await(5, TimeUnit.SECONDS));
+            var putting = workers.submit(() -> cache.putSystem(system));
+            try {
+                putting.get(200, TimeUnit.MILLISECONDS);
+                throw new AssertionError("putSystem should wait for the in-flight load");
+            } catch (java.util.concurrent.TimeoutException expected) {
+                // putSystem 走全部分段锁，必须等加载完成。
+            } finally {
+                finishLoad.countDown();
+            }
+            assertSame(loaded, loading.get(5, TimeUnit.SECONDS));
+            putting.get(5, TimeUnit.SECONDS);
+            assertSame(system, cache.get(actor(8, 42), "shared"));
+        }
+    }
+
+    private static void assertGlobalInvalidationWaitsForLoad(
+            java.util.function.Consumer<AgentCacheManager> invalidation) throws Exception {
+        AgentLoader loader = mock(AgentLoader.class);
+        AgentCacheManager cache = new AgentCacheManager(mock(AgentAdminRepository.class), loader);
+        ActorContext actor = actor(7, 42);
+        AgentDefinition oldDefinition = AgentDefinition.builder()
+                .agentId("shared").name("Before update").build();
+        CountDownLatch loadStarted = new CountDownLatch(1);
+        CountDownLatch finishLoad = new CountDownLatch(1);
+        when(loader.loadFromDb(actor, "shared")).thenAnswer(invocation -> {
+            loadStarted.countDown();
+            if (!finishLoad.await(5, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("test load was never released");
+            }
+            return oldDefinition;
+        });
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var loading = workers.submit(() -> cache.getOrLoad(actor, "shared", loader));
+            assertTrue(loadStarted.await(5, TimeUnit.SECONDS));
+            var eviction = workers.submit(() -> invalidation.accept(cache));
+            try {
+                eviction.get(200, TimeUnit.MILLISECONDS);
+                throw new AssertionError("global invalidation should wait for the load");
+            } catch (java.util.concurrent.TimeoutException expected) {
+                // 全局失效走全部分段锁：等加载写回后再删除，失效不被抵消。
+            } finally {
+                finishLoad.countDown();
+            }
+            assertSame(oldDefinition, loading.get(5, TimeUnit.SECONDS));
+            eviction.get(5, TimeUnit.SECONDS);
+            assertFalse(cache.containsKey(actor, "shared"));
+        }
+    }
+
     private static ActorContext actor(long tenantId, long userId) {
         return new ActorContext(new TenantId(tenantId), new UserId(userId), false);
     }

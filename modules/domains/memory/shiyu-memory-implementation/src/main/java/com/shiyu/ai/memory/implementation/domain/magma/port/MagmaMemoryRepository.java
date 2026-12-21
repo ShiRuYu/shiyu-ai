@@ -6,6 +6,7 @@ import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.memory.contract.model.*;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -107,13 +108,21 @@ public interface MagmaMemoryRepository {
     List<MemoryEvent> findByNamespace(TenantId tenantId, String namespace, int limit);
 
     /**
-     * 更新事件状态并刷新更新时间；事件不存在时静默无操作，不报错。
+     * 状态机 CAS 转移：仅当事件当前状态属于 expectedStatuses 时才置为 newStatus
+     * 并刷新更新时间，条件与写入在同一条 UPDATE 内原子完成。
+     * 并发转移只有一个能成功，终态（SUPERSEDED、REVOKED）无法被复活。
      *
      * @param tenantId 事件所属租户
      * @param eventId 事件标识
-     * @param status 新状态（CANDIDATE、ACTIVE、SUPERSEDED、REVOKED）
+     * @param expectedStatuses 允许转移的前置状态集合，非空
+     * @param newStatus 转移后的状态
+     * @return 是否转移成功；当前状态不在前置集合内或事件不存在时为 false
      */
-    void updateEventStatus(TenantId tenantId, String eventId, MemoryEventStatus status);
+    boolean transitionEventStatus(
+            TenantId tenantId,
+            String eventId,
+            Collection<MemoryEventStatus> expectedStatuses,
+            MemoryEventStatus newStatus);
 
     /**
      * 停用以该节点为源或目标的全部关系边（active 置 false，不物理删除），

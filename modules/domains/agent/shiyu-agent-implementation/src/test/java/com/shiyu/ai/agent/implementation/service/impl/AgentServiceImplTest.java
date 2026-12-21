@@ -114,13 +114,16 @@ class AgentServiceImplTest {
         when(repository.selectByAgentId(ACTOR.tenantId(), "math")).thenReturn(stored);
         when(repository.selectVersionByAgentIdAndNumber(ACTOR.tenantId(), "math", "v2"))
                 .thenReturn(published);
-        when(repository.update(eq(ACTOR.tenantId()), any(AgentDefBO.class)))
-                .thenAnswer(invocation -> invocation.getArgument(1));
+        when(repository.updateCurrentVersion(eq(ACTOR.tenantId()), eq("math"), eq("v1"), eq("v2")))
+                .thenReturn(true);
 
         assertTrue(service.switchVersion(ACTOR, "math", "v2"));
 
         assertEquals("v2", stored.getCurrentVersion());
-        verify(repository).update(ACTOR.tenantId(), stored);
+        verify(repository).lockAgentDefinition(ACTOR.tenantId(), "math");
+        verify(repository).updateCurrentVersion(ACTOR.tenantId(), "math", "v1", "v2");
+        verify(repository, never())
+                .updateCurrentVersion(eq(ACTOR.tenantId()), anyString(), any(), anyString());
         verify(cache).evictTenant(ACTOR.tenantId(), "math");
     }
 
@@ -140,7 +143,8 @@ class AgentServiceImplTest {
         assertFalse(service.switchVersion(ACTOR, "math", "missing"));
         assertFalse(service.switchVersion(ACTOR, "cache-only", "v2"));
         assertEquals("v1", stored.getCurrentVersion());
-        verify(repository, never()).update(eq(ACTOR.tenantId()), any(AgentDefBO.class));
+        verify(repository, never())
+                .updateCurrentVersion(eq(ACTOR.tenantId()), anyString(), any(), anyString());
         verify(cache, never()).evictTenant(any(TenantId.class), anyString());
     }
 
@@ -158,7 +162,8 @@ class AgentServiceImplTest {
         assertFalse(service.switchVersion(ACTOR, "math", "v2"));
 
         assertEquals("v1", stored.getCurrentVersion());
-        verify(repository, never()).update(eq(ACTOR.tenantId()), any(AgentDefBO.class));
+        verify(repository, never())
+                .updateCurrentVersion(eq(ACTOR.tenantId()), anyString(), any(), anyString());
         verify(cache, never()).evictTenant(any(TenantId.class), anyString());
     }
 
@@ -176,23 +181,26 @@ class AgentServiceImplTest {
 
         assertFalse(service.switchVersion(ACTOR, "math", "v2"));
         assertEquals("v1", stored.getCurrentVersion());
-        verify(repository, never()).update(eq(ACTOR.tenantId()), any(AgentDefBO.class));
+        verify(repository, never())
+                .updateCurrentVersion(eq(ACTOR.tenantId()), anyString(), any(), anyString());
     }
 
     @Test
-    void invalidatesTenantCacheAgainAfterTransactionCompletion() {
+    void invalidatesTenantCacheOnlyAfterTransactionCommit() {
         TransactionSynchronizationManager.initSynchronization();
         TransactionSynchronizationManager.setActualTransactionActive(true);
         try {
             service.evictRuntimeCache(ACTOR, "math");
-            verify(cache).evictTenant(ACTOR.tenantId(), "math");
+            // 提交前不失效：否则并发读会把旧定义重新载入，失效被抵消。
+            verify(cache, never()).evictTenant(any(TenantId.class), anyString());
 
             for (TransactionSynchronization synchronization
                     : TransactionSynchronizationManager.getSynchronizations()) {
+                synchronization.afterCommit();
                 synchronization.afterCompletion(TransactionSynchronization.STATUS_COMMITTED);
             }
 
-            verify(cache, times(2)).evictTenant(ACTOR.tenantId(), "math");
+            verify(cache, times(1)).evictTenant(ACTOR.tenantId(), "math");
         } finally {
             TransactionSynchronizationManager.setActualTransactionActive(false);
             TransactionSynchronizationManager.clearSynchronization();
@@ -200,22 +208,25 @@ class AgentServiceImplTest {
     }
 
     @Test
-    void rollbackDiscardsDefinitionLoadedInsideTheAbortedTransaction() {
+    void rollbackKeepsCacheConsistentWithUnchangedDatabase() {
         AgentCacheManager realCache = new AgentCacheManager(repository, loader);
         AgentServiceImpl realService = new AgentServiceImpl(realCache, loader, repository);
+        realCache.put(ACTOR, "math", AgentDefinition.builder()
+                .agentId("math").name("Committed name").build());
         TransactionSynchronizationManager.initSynchronization();
         TransactionSynchronizationManager.setActualTransactionActive(true);
         try {
             realService.evictRuntimeCache(ACTOR, "math");
-            realCache.put(ACTOR, "math", AgentDefinition.builder()
-                    .agentId("math").name("Uncommitted name").build());
+            // 事务未提交期间缓存仍是旧定义，与库中未提交状态一致。
+            assertTrue(realCache.containsKey(ACTOR, "math"));
 
             for (TransactionSynchronization synchronization
                     : TransactionSynchronizationManager.getSynchronizations()) {
                 synchronization.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
             }
 
-            assertFalse(realCache.containsKey(ACTOR, "math"));
+            // 回滚不失效：库没变，缓存继续有效。
+            assertTrue(realCache.containsKey(ACTOR, "math"));
         } finally {
             TransactionSynchronizationManager.setActualTransactionActive(false);
             TransactionSynchronizationManager.clearSynchronization();

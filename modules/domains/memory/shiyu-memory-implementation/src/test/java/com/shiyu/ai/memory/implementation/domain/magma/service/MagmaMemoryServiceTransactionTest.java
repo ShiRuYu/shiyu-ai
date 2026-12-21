@@ -3,9 +3,12 @@ package com.shiyu.ai.memory.implementation.domain.magma.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.TenantScope;
@@ -117,10 +120,92 @@ class MagmaMemoryServiceTransactionTest {
         assertEquals(0, edgeCount());
     }
 
+
+    @Test
+    void confirmCannotReviveRevokedEvent() {
+        insertEvent("revoked", MemoryEventStatus.REVOKED);
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> service.confirm(TENANT, "revoked", "USER", "7"));
+        assertEquals("REVOKED", statusOf("revoked"));
+    }
+
+    @Test
+    void confirmCandidateCommitsAndRefreshesIndexAfterCommit() {
+        insertEvent("candidate", MemoryEventStatus.CANDIDATE);
+        MemorySemanticIndex index = mock(MemorySemanticIndex.class);
+
+        serviceWith(repository, index).confirm(TENANT, "candidate", "USER", "7");
+
+        assertEquals("ACTIVE", statusOf("candidate"));
+        verify(index).upsert(any(MemoryEvent.class));
+    }
+
+    @Test
+    void revokeRollsBackStatusWhenEdgeDeactivationFails() {
+        insertEvent("active", MemoryEventStatus.ACTIVE);
+        JdbcMagmaMemoryRepository failing = spy(repository);
+        doThrow(new IllegalStateException("edge update failed"))
+                .when(failing)
+                .deactivateEdgesForNode(TENANT, "active");
+        MemorySemanticIndex index = mock(MemorySemanticIndex.class);
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> serviceWith(failing, index).revoke(TENANT, "active", "USER", "7"));
+        // 状态 CAS 与边停用同一事务：边失败，状态回滚；索引删除在提交后，同样不执行。
+        assertEquals("ACTIVE", statusOf("active"));
+        verify(index, never()).delete(anyString());
+    }
+
+    @Test
+    void supersedeCannotReplaceRevokedEventOrIngestReplacement() {
+        insertEvent("revoked", MemoryEventStatus.REVOKED);
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> service.supersede(
+                        TENANT, "revoked", command(ConfirmationPolicy.AUTO), "USER", "7"));
+        assertEquals("REVOKED", statusOf("revoked"));
+        assertEquals(1, eventCount());
+    }
+
     private MagmaMemoryService serviceWith(JdbcMagmaMemoryRepository repo) {
-        return transactional(
-                new MagmaMemoryService(repo, mock(MemorySemanticIndex.class), ALLOW_ALL),
-                transactions);
+        return serviceWith(repo, mock(MemorySemanticIndex.class));
+    }
+
+    private MagmaMemoryService serviceWith(
+            JdbcMagmaMemoryRepository repo, MemorySemanticIndex index) {
+        return transactional(new MagmaMemoryService(repo, index, ALLOW_ALL), transactions);
+    }
+
+    private void insertEvent(String id, MemoryEventStatus status) {
+        Instant occurred = OCCURRED_AT.minusSeconds(60);
+        repository.insertEvent(
+                new MemoryEvent(
+                        id,
+                        TENANT,
+                        "magma",
+                        "USER",
+                        "7",
+                        "STUDY",
+                        "progress",
+                        occurred,
+                        "conversation",
+                        "source-1",
+                        Map.of(),
+                        1.0,
+                        1.0,
+                        status,
+                        ConfirmationPolicy.AUTO,
+                        occurred,
+                        occurred));
+    }
+
+    private String statusOf(String id) {
+        return jdbc.queryForObject(
+                "SELECT STATUS FROM MEMORY_EVENT WHERE ID=?", String.class, id);
     }
 
     private void insertPreviousEvent() {

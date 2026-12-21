@@ -1,5 +1,6 @@
 package com.shiyu.ai.education.implementation.agent;
 
+import com.shiyu.ai.common.foundation.tx.TransactionTemplateExecutor;
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.education.implementation.domain.ExamType;
 import com.shiyu.ai.education.implementation.domain.QuestionPurpose;
@@ -21,12 +22,12 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * LLM 智能组卷入口：按学科、年级与知识点范围让模型生成整卷选择题，校验后落库为草稿考试。
@@ -49,6 +50,8 @@ public class ExamAgent {
     private final ExamTakingRepository composition;
     /** 题目仓储，用于落库 LLM 生成的试卷题目。 */
     private final QuestionRepository questionRepository;
+    /** 编程式事务执行器：仅落库阶段进事务，LLM 调用在事务外。 */
+    private final TransactionTemplateExecutor transactions;
 
     /**
      * 智能组卷：调用 LLM 生成试卷，解析后完整落库（考试、大题、题目及分值）。
@@ -57,14 +60,17 @@ public class ExamAgent {
      * 题目均为同科、同年级的保密选择题，满足发布校验，可直接发布或再编辑。
      * LLM 返回不可用时直接失败，不落空考试。
      *
+     * <p>本方法本身不在事务内：知识点查询与同步 LLM 调用（秒级到分钟级）都在事务外完成，
+     * 只有最后的落库进一个短事务，避免长占数据库连接（H2 单连接部署下会阻塞全站）。
+     * 调用方不得把本方法包进外层事务，否则连接仍被 LLM 调用全程占用。
+     *
      * @param subjectCode 学科编码
      * @param grade 年级
-     * @param knowledgeIds 知识点范围
+     * @param knowledgeIds 知识点范围，可为 null（视为不限定知识点）
      * @param durationMin 考试时长（分钟）
      * @param teacherId 出卷教师 ID
      * @return 生成的试卷
      */
-    @Transactional(rollbackFor = Exception.class)
     public ExamBO generateExam(
             ActorContext actor,
             String subjectCode,
@@ -72,20 +78,26 @@ public class ExamAgent {
             List<Long> knowledgeIds,
             Integer durationMin,
             Long teacherId) {
+        Objects.requireNonNull(actor, "actor");
         log.info(
                 "ExamAgent.generateExam: subject={}, grade={}, knowledgeIds={}",
                 subjectCode,
                 grade,
                 knowledgeIds);
 
-        // 1. 收集知识点详情
+        // 1. 收集知识点详情（事务外；null 列表/元素、查不到的知识点都跳过）
         List<String> knowledgeNames = new ArrayList<>();
-        for (Long kid : knowledgeIds) {
-            try {
-                KnowledgeResponse k = knowledgePointService.getResponse(actor, kid);
-                if (k != null) knowledgeNames.add(k.name());
-            } catch (Exception e) {
-                log.warn("ExamAgent: 知识点 {} 不存在", kid);
+        if (knowledgeIds != null) {
+            for (Long kid : knowledgeIds) {
+                if (kid == null) continue;
+                try {
+                    KnowledgeResponse k = knowledgePointService.getResponse(actor, kid);
+                    if (k != null && k.name() != null && !k.name().isBlank()) {
+                        knowledgeNames.add(k.name());
+                    }
+                } catch (Exception e) {
+                    log.warn("ExamAgent: 知识点 {} 不存在", kid);
+                }
             }
         }
 
@@ -101,8 +113,10 @@ public class ExamAgent {
                                 .messages(java.util.List.of(ChatMessage.text("user", prompt)))
                                 .build());
 
-        if (!resp.isSuccess()) {
-            log.error("ExamAgent: LLM 组卷失败: {}", resp.getErrorMessage());
+        if (resp == null || !resp.isSuccess()) {
+            log.error(
+                    "ExamAgent: LLM 组卷失败: {}",
+                    resp == null ? "响应为空" : resp.getErrorMessage());
             throw new RuntimeException("AI 组卷服务暂时不可用，请稍后重试");
         }
 
@@ -110,7 +124,30 @@ public class ExamAgent {
         GeneratedPaper paper = parsePaper(resp.getContent());
         int totalScore = validatePaper(paper);
 
-        // 5. 落库考试、大题与题目
+        // 5. 落库考试、大题与题目：唯一的事务段，任一步失败整卷回滚。
+        return transactions.executeNew(
+                () ->
+                        persistExam(
+                                actor,
+                                subjectCode,
+                                grade,
+                                durationMin,
+                                teacherId,
+                                paper,
+                                totalScore,
+                                knowledgeNames));
+    }
+
+    /** 事务内落库：考试、大题、题目及关联分值一次写入。 */
+    private ExamBO persistExam(
+            ActorContext actor,
+            String subjectCode,
+            Integer grade,
+            Integer durationMin,
+            Long teacherId,
+            GeneratedPaper paper,
+            int totalScore,
+            List<String> knowledgeNames) {
         int duration = durationMin == null || durationMin <= 0 ? 60 : durationMin;
         LocalDateTime startTime = LocalDateTime.now();
         ExamBO exam = new ExamBO();

@@ -4,7 +4,7 @@ spring:
       on-profile: "h2 & !mysql & !postgresql"
   h2:
     console:
-      enabled: true
+      enabled: ${SHIYU_H2_CONSOLE_ENABLED:false}
       path: /h2
       settings:
         web-allow-others: false

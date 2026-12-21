@@ -87,6 +87,25 @@ public class AgentCacheManager {
     }
 
     /**
+     * 在全部 64 个分段锁内执行跨租户操作（全租户失效、清空、系统级写入），
+     * 与 getOrLoad/put/evictTenant 的单锁互斥，防止并发加载在失效之后
+     * 把旧定义重新写入。锁按下标升序获取，单锁操作只取一把，不会死锁。
+     */
+    private void withAllLocks(Runnable action) {
+        withAllLocks(0, action);
+    }
+
+    private void withAllLocks(int index, Runnable action) {
+        if (index == tenantAgentLocks.length) {
+            action.run();
+            return;
+        }
+        synchronized (tenantAgentLocks[index]) {
+            withAllLocks(index + 1, action);
+        }
+    }
+
+    /**
      * 只读缓存查询，不触发数据库加载：先查该租户该用户的条目，未命中再查系统级定义。
      * 注意此处不校验系统回退判定，系统级定义存在即返回；需要严格隔离判定请用 {@link #getOrLoad}。
      *
@@ -128,7 +147,9 @@ public class AgentCacheManager {
      * @param agent 系统级 Agent 定义
      */
     public void putSystem(AgentDefinition agent) {
-        cache.put(systemKey(agent.getAgentId()), agent);
+        // 系统条目被所有租户的 getOrLoad 在各自的分段锁内读取，
+        // 写入须与全部锁互斥，避免回退判定与系统条目不一致的中间态被读到。
+        withAllLocks(() -> cache.put(systemKey(agent.getAgentId()), agent));
         log.debug("系统 Agent 缓存已写入: agentIdPresent={}", agent.getAgentId() != null);
     }
 
@@ -189,8 +210,13 @@ public class AgentCacheManager {
      * @param agentId Agent 标识
      */
     public void evict(String agentId) {
-        cache.asMap().keySet().removeIf(k -> k.endsWith(":" + agentId));
-        systemFallbacks.asMap().keySet().removeIf(k -> k.endsWith(":" + agentId));
+        // 跨全部租户失效：须等所有进行中的 getOrLoad 完成后再删除，
+        // 否则加载线程会在失效后把旧定义写回，失效被抵消。
+        withAllLocks(
+                () -> {
+                    cache.asMap().keySet().removeIf(k -> k.endsWith(":" + agentId));
+                    systemFallbacks.asMap().keySet().removeIf(k -> k.endsWith(":" + agentId));
+                });
         log.info("缓存已清除: agentIdPresent={}", agentId != null);
     }
 
@@ -226,8 +252,11 @@ public class AgentCacheManager {
 
     /** 清空全部租户条目、系统级条目与回退判定。 */
     public void evictAll() {
-        cache.invalidateAll();
-        systemFallbacks.invalidateAll();
+        withAllLocks(
+                () -> {
+                    cache.invalidateAll();
+                    systemFallbacks.invalidateAll();
+                });
         log.info("全部缓存已清除");
     }
 

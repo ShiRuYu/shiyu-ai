@@ -71,7 +71,8 @@ public interface NodeExecutionPolicy {
 
     /**
      * 限时执行一次调用：{@code timeoutMs} 不大于 0 时在调用线程直接执行、不设超时；
-     * 否则在共享执行池上运行并限时等待，调用方的租户上下文带到执行线程。
+     * 否则在共享执行池上运行并限时等待，调用方的租户与登录用户上下文显式传播到
+     * 执行线程、任务结束后还原，池线程不滞留身份。
      * 超时取消执行任务并抛 {@code timeoutFailure} 给出的异常；等待线程被中断时
      * 同样取消任务、恢复中断标记后原样抛出中断异常。任务异常解包
      * ExecutionException 后抛根因（Exception 原样、Error 原样），

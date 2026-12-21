@@ -20,6 +20,7 @@ import com.shiyu.ai.iam.implementation.service.UserService;
 import com.shiyu.ai.iam.implementation.utils.PasswordStrengthValidator;
 import com.shiyu.ai.iam.implementation.utils.SaTokenHelper;
 import com.shiyu.ai.iam.implementation.vo.UserTenantAssignmentVO;
+import com.shiyu.ai.iam.implementation.utils.ExtInfoSanitizer;
 import com.shiyu.ai.iam.implementation.vo.UserVO;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.TenantId;
@@ -56,7 +57,11 @@ public class UserServiceImpl implements UserService {
      */
     @Override
     public UserVO detailView(ActorContext actor, Long userId) {
-        return MapstructUtils.convert(getUserDetail(requireActor(actor), userId), UserVO.class);
+        UserVO view = MapstructUtils.convert(getUserDetail(requireActor(actor), userId), UserVO.class);
+        if (view != null) {
+            view.setExtInfo(ExtInfoSanitizer.sanitize(view.getExtInfo()));
+        }
+        return view;
     }
 
     /**
@@ -346,7 +351,11 @@ public class UserServiceImpl implements UserService {
                             userRoleIds.put(user.getId(), roleIds);
                         });
         List<UserVO> userVOs = MapstructUtils.convert(result.getRight(), UserVO.class);
-        userVOs.forEach(user -> user.setRoleIds(userRoleIds.getOrDefault(user.getId(), List.of())));
+        userVOs.forEach(
+                user -> {
+                    user.setRoleIds(userRoleIds.getOrDefault(user.getId(), List.of()));
+                    user.setExtInfo(ExtInfoSanitizer.sanitize(user.getExtInfo()));
+                });
 
         return new PageData<>(userVOs, result.getLeft());
     }

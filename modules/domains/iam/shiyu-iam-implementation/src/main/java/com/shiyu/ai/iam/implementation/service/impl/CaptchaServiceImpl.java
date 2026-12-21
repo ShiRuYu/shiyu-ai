@@ -147,14 +147,6 @@ public class CaptchaServiceImpl implements CaptchaService, ApplicationRunner {
             return attempts;
         }
 
-        /**
-         * 判断验证码是否已过期。
-         *
-         * @return 当前时间已超过过期时刻为 true
-         */
-        public boolean isExpired() {
-            return System.currentTimeMillis() > expireTime;
-        }
     }
 
     /**
@@ -241,39 +233,52 @@ public class CaptchaServiceImpl implements CaptchaService, ApplicationRunner {
             return false;
         }
         ensureTable();
+        // 原子认领一次尝试：上限与过期条件都写进同一条 UPDATE 的 WHERE，
+        // 并发校验由数据库行锁串行化，attempts 不可能越过上限。
+        // 先查后改（check-then-act）会让 N 个并发请求都读到 attempts<上限 再各自递增。
+        long now = System.currentTimeMillis();
+        int claimed =
+                jdbc.update(
+                        "UPDATE auth_captcha SET attempts = attempts + 1"
+                                + " WHERE captcha_key = ? AND attempts < ? AND expire_time >= ?",
+                        key,
+                        MAX_ATTEMPTS,
+                        now);
+        if (claimed == 0) {
+            // 不存在、已过期或尝试已耗尽：只条件删除过期/耗尽行，
+            // 不无条件删，以免误删并发下刚被认领的行。
+            int removed =
+                    jdbc.update(
+                            "DELETE FROM auth_captcha WHERE captcha_key = ?"
+                                    + " AND (attempts >= ? OR expire_time < ?)",
+                            key,
+                            MAX_ATTEMPTS,
+                            now);
+            log.warn(
+                    "验证码不可校验（不存在/过期/尝试超限）：key={}, removed={}", key, removed);
+            return false;
+        }
         CaptchaData captchaData = find(key);
         if (captchaData == null) {
-            log.warn("验证码不存在：key={}", key);
+            // 认领后行被并发的成功校验消费删除：一次性语义下本次失败。
+            log.warn("验证码已被并发消费：key={}", key);
             return false;
         }
-        // 检查尝试次数上限（计数在库中，多实例共享同一上限）
-        if (captchaData.getAttempts() >= MAX_ATTEMPTS) {
-            log.warn("验证码尝试超限：key={}, attempts={}", key, captchaData.getAttempts());
-            destroyCaptcha(key);
-            return false;
-        }
-        // 原子递增尝试计数，避免并发校验绕过上限
-        jdbc.update(
-                "UPDATE auth_captcha SET attempts = attempts + 1 WHERE captcha_key = ?", key);
-
-        // 检查是否过期
-        if (captchaData.isExpired()) {
-            log.warn("验证码已过期：key={}", key);
-            destroyCaptcha(key);
-            return false;
-        }
-
         // 验证验证码（忽略大小写）
-        boolean valid = captchaData.getCode().equalsIgnoreCase(code);
-        if (valid) {
-            log.info("验证码验证成功：key={}", key);
-            // 验证成功后立即销毁
-            destroyCaptcha(key);
-        } else {
+        if (!captchaData.getCode().equalsIgnoreCase(code)) {
             log.warn("验证码错误：key={}", key);
+            return false;
         }
-
-        return valid;
+        // 成功消费必须是 CAS 删除：并发正确校验只有一个能删到行并返回 true，
+        // 其余删到 0 行返回 false，杜绝同一验证码重放/双双成功。
+        int consumed =
+                jdbc.update("DELETE FROM auth_captcha WHERE captcha_key = ?", key);
+        if (consumed == 1) {
+            log.info("验证码验证成功：key={}", key);
+            return true;
+        }
+        log.warn("验证码已被并发消费：key={}", key);
+        return false;
     }
 
     /** 按 key 查验证码行，不存在返回 null。 */

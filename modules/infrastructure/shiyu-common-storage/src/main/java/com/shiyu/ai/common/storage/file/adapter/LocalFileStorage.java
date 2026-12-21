@@ -177,6 +177,9 @@ public class LocalFileStorage implements KeyedFileStorage {
         if (key == null || key.isBlank()) {
             throw new IOException("文件标识不能为空");
         }
+        if (key.contains("..") || key.contains("\\") || key.startsWith("/")) {
+            throw new IOException("非法文件标识");
+        }
         Path path = root.resolve(key).normalize();
         if (!path.startsWith(root)) {
             throw new IOException("非法文件标识");

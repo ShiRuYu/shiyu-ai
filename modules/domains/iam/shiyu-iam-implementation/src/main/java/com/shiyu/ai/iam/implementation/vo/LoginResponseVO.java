@@ -67,6 +67,9 @@ public class LoginResponseVO implements Serializable {
     /** 可用租户列表 */
     private List<TenantInfoVO> tenants;
 
+    /** 是否必须修改密码（仍在使用种子默认口令时为 true，前端应强制跳改密） */
+    private boolean mustChangePassword;
+
     /** 子租户列表（含角色） */
     private List<TenantContextVO> subTenants;
 }

@@ -63,6 +63,36 @@ public class UserContext implements Serializable {
     private String currentRoleCode;
 
     /**
+     * 防御性拷贝：全部字段复制，extInfo 独立拷贝。跨线程传播用户上下文时
+     * 必须拷贝，提交线程事后修改（或工作线程修改）不串扰另一侧。
+     *
+     * @return 与本对象字段相同的独立副本
+     */
+    public UserContext copy() {
+        UserContext copy = new UserContext();
+        copy.userId = userId;
+        copy.token = token;
+        copy.userType = userType;
+        copy.loginTime = loginTime;
+        copy.expireTime = expireTime;
+        copy.ipaddr = ipaddr;
+        copy.loginLocation = loginLocation;
+        copy.browser = browser;
+        copy.os = os;
+        copy.username = username;
+        copy.nickName = nickName;
+        copy.avatar = avatar;
+        copy.extInfo = extInfo == null ? null : new HashMap<>(extInfo);
+        copy.homeTenantId = homeTenantId;
+        copy.currentTenantId = currentTenantId;
+        copy.currentRoleId = currentRoleId;
+        copy.currentRoleCode = currentRoleCode;
+        copy.switchMode = switchMode;
+        copy.switchFromTenantId = switchFromTenantId;
+        return copy;
+    }
+
+    /**
      * 当前角色是否为超级管理员。
      *
      * @return currentRoleCode 为 tenant_super 或 super 时为 true

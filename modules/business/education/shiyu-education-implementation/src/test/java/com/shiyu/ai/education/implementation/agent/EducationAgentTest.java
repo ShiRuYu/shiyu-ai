@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.shiyu.ai.common.foundation.tx.TransactionTemplateExecutor;
 import com.shiyu.ai.education.implementation.domain.model.ExamBO;
 import com.shiyu.ai.education.implementation.domain.QuestionPurpose;
 import com.shiyu.ai.education.implementation.domain.QuestionType;
@@ -24,12 +25,15 @@ import com.shiyu.ai.model.contract.api.ChatEngine;
 import com.shiyu.ai.model.contract.model.ChatResponse;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Supplier;
 
 /**
  * 验证教育智能体：组卷收集知识点并持久化、LLM 试卷不可用时不落库、规划智能体校验目标并分发每日条目。
@@ -72,7 +76,7 @@ class EducationAgentTest {
                 .when(questions)
                 .insert(eq(new TenantId(1L)), any(QuestionBO.class));
 
-        ExamAgent agent = new ExamAgent(chat, points, repo, composition, questions);
+        ExamAgent agent = new ExamAgent(chat, points, repo, composition, questions, passthroughTransactions());
         ExamBO exam = agent.generateExam(ACTOR, "MATH", 8, List.of(10L, 11L), 45, 7L);
         assertEquals(99L, exam.getId());
         assertEquals("MATH", exam.getSubjectCode());
@@ -116,7 +120,7 @@ class EducationAgentTest {
         ExamRepository repo = mock(ExamRepository.class);
         ExamTakingRepository composition = mock(ExamTakingRepository.class);
         QuestionRepository questions = mock(QuestionRepository.class);
-        ExamAgent agent = new ExamAgent(chat, points, repo, composition, questions);
+        ExamAgent agent = new ExamAgent(chat, points, repo, composition, questions, passthroughTransactions());
 
         // 非 JSON 内容：明确失败，不落空考试。
         when(chat.chat(any()))
@@ -143,6 +147,104 @@ class EducationAgentTest {
         verify(composition, never())
                 .insertSection(any(), anyLong(), anyString(), anyInt(), any(BigDecimal.class));
         verify(questions, never()).insert(any(), any());
+    }
+
+    @Test
+    void examAgentToleratesNullKnowledgeIdsAndNullLlmResponse() {
+        ChatEngine chat = mock(ChatEngine.class);
+        KnowledgePointPort points = mock(KnowledgePointPort.class);
+        ExamRepository repo = mock(ExamRepository.class);
+        ExamTakingRepository composition = mock(ExamTakingRepository.class);
+        QuestionRepository questions = mock(QuestionRepository.class);
+        ExamAgent agent =
+                new ExamAgent(chat, points, repo, composition, questions, passthroughTransactions());
+
+        // knowledgeIds 为 null、含 null 元素都不应 NPE，照常组卷落库。
+        when(chat.chat(any()))
+                .thenReturn(ChatResponse.builder().success(true).content(VALID_PAPER_JSON).build());
+        doAnswer(
+                        invocation -> {
+                            ((ExamBO) invocation.getArgument(1)).setId(100L);
+                            return 1;
+                        })
+                .when(repo)
+                .insert(eq(new TenantId(1L)), any(ExamBO.class));
+        when(composition.insertSection(
+                        eq(new TenantId(1L)), eq(100L), anyString(), anyInt(), any(BigDecimal.class)))
+                .thenReturn(21L, 22L);
+        AtomicLong questionIds = new AtomicLong(200L);
+        doAnswer(
+                        invocation -> {
+                            ((QuestionBO) invocation.getArgument(1))
+                                    .setId(questionIds.getAndIncrement());
+                            return 1;
+                        })
+                .when(questions)
+                .insert(eq(new TenantId(1L)), any(QuestionBO.class));
+
+        assertEquals(100L, agent.generateExam(ACTOR, "MATH", 8, null, 30, 7L).getId());
+        assertEquals(
+                100L,
+                agent.generateExam(ACTOR, "MATH", 8, Arrays.asList(null, null), 30, 7L).getId());
+        verify(points, never()).getResponse(any(), any());
+
+        // LLM 响应为 null：明确失败（而非 NPE），且不再落库。
+        when(chat.chat(any())).thenReturn(null);
+        RuntimeException failure =
+                assertThrows(
+                        RuntimeException.class,
+                        () -> agent.generateExam(ACTOR, "MATH", 8, null, 30, 7L));
+        assertEquals("AI 组卷服务暂时不可用，请稍后重试", failure.getMessage());
+        verify(repo, times(2)).insert(any(), any());
+    }
+
+    @Test
+    void examAgentCallsLlmBeforeOpeningPersistTransaction() {
+        ChatEngine chat = mock(ChatEngine.class);
+        KnowledgePointPort points = mock(KnowledgePointPort.class);
+        ExamRepository repo = mock(ExamRepository.class);
+        ExamTakingRepository composition = mock(ExamTakingRepository.class);
+        QuestionRepository questions = mock(QuestionRepository.class);
+        TransactionTemplateExecutor transactions = passthroughTransactions();
+        ExamAgent agent = new ExamAgent(chat, points, repo, composition, questions, transactions);
+        when(chat.chat(any()))
+                .thenReturn(ChatResponse.builder().success(true).content(VALID_PAPER_JSON).build());
+        doAnswer(
+                        invocation -> {
+                            ((ExamBO) invocation.getArgument(1)).setId(101L);
+                            return 1;
+                        })
+                .when(repo)
+                .insert(eq(new TenantId(1L)), any(ExamBO.class));
+        when(composition.insertSection(
+                        eq(new TenantId(1L)), eq(101L), anyString(), anyInt(), any(BigDecimal.class)))
+                .thenReturn(31L, 32L);
+        AtomicLong questionIds = new AtomicLong(300L);
+        doAnswer(
+                        invocation -> {
+                            ((QuestionBO) invocation.getArgument(1))
+                                    .setId(questionIds.getAndIncrement());
+                            return 1;
+                        })
+                .when(questions)
+                .insert(eq(new TenantId(1L)), any(QuestionBO.class));
+
+        agent.generateExam(ACTOR, "MATH", 8, List.of(), 30, 7L);
+
+        // 同步 LLM 调用必须发生在开启落库事务之前，事务内只有落库。
+        InOrder order = inOrder(chat, transactions, repo);
+        order.verify(chat).chat(any());
+        order.verify(transactions).executeNew(any());
+        order.verify(repo).insert(eq(new TenantId(1L)), any(ExamBO.class));
+    }
+
+    /** 直通事务执行器：直接执行动作，模拟事务内落库（真实事务边界由集成环境保证）。 */
+    @SuppressWarnings("unchecked")
+    private static TransactionTemplateExecutor passthroughTransactions() {
+        TransactionTemplateExecutor transactions = mock(TransactionTemplateExecutor.class);
+        when(transactions.executeNew(any()))
+                .thenAnswer(invocation -> ((Supplier<Object>) invocation.getArgument(0)).get());
+        return transactions;
     }
 
     /** 两大题、共 4 道选择题的有效试卷 JSON，总分 3+4+5+6=18。 */

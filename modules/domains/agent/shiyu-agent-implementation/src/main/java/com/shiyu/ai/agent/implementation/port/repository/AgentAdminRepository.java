@@ -134,6 +134,47 @@ public interface AgentAdminRepository {
     AgentVersionBO updateVersion(TenantId tenantId, AgentVersionBO versionBO);
 
     /**
+     * 以 SELECT ... FOR UPDATE 锁定 Agent 定义行直至当前事务结束，
+     * 串行化同一 Agent 的发布/归档/激活，避免跨行不变式
+     * （currentVersion 不得指向已归档版本）被并发操作打破。
+     * 必须在事务内调用；定义不存在或已删除时返回 false 且不加锁。
+     *
+     * @param tenantId 定义所属租户
+     * @param agentId Agent 业务标识
+     * @return 是否锁到定义行
+     */
+    boolean lockAgentDefinition(TenantId tenantId, String agentId);
+
+    /**
+     * 版本状态 CAS：仅当版本当前状态等于 expectedStatus 时才置为 newStatus
+     * 并刷新更新时间，条件与写入同一条 UPDATE 原子完成。
+     *
+     * @param tenantId 版本所属租户
+     * @param versionId 版本主键
+     * @param expectedStatus 期望的当前状态编码
+     * @param newStatus 转移后的状态编码
+     * @return 是否转移成功；状态已被并发改走或版本不存在时为 false
+     */
+    boolean transitionVersionStatus(
+            TenantId tenantId, Long versionId, Integer expectedStatus, Integer newStatus);
+
+    /**
+     * 当前版本 CAS：仅当 agent_def.current_version 等于 expectedCurrentVersion
+     * （为 null 时要求库中为 NULL）时才改为 newCurrentVersion 并刷新更新时间。
+     *
+     * @param tenantId 定义所属租户
+     * @param agentId Agent 业务标识
+     * @param expectedCurrentVersion 期望的当前版本号，可为 null
+     * @param newCurrentVersion 切换后的版本号
+     * @return 是否切换成功；已被并发改走或定义不存在时为 false
+     */
+    boolean updateCurrentVersion(
+            TenantId tenantId,
+            String agentId,
+            String expectedCurrentVersion,
+            String newCurrentVersion);
+
+    /**
      * 按主键逻辑删除 Agent 版本（置删除标记）；不存在时无操作。
      *
      * @param tenantId 版本所属租户

@@ -113,12 +113,21 @@ class MagmaMemoryServiceTest {
     void confirmsRevokesAndChecksAccessBeforeMutatingEvents() {
         MemoryEvent event = event("event-1", MemoryEventStatus.CANDIDATE);
         when(repository.findEvent(TENANT, "event-1")).thenReturn(Optional.of(event));
+        when(repository.transitionEventStatus(eq(TENANT), anyString(), any(), any()))
+                .thenReturn(true);
 
         service.confirm(TENANT, "event-1", "USER", "7");
-        verify(repository).updateEventStatus(TENANT, "event-1", MemoryEventStatus.ACTIVE);
+        verify(repository).transitionEventStatus(
+                TENANT, "event-1",
+                Set.of(MemoryEventStatus.CANDIDATE, MemoryEventStatus.ACTIVE),
+                MemoryEventStatus.ACTIVE);
 
         service.revoke(TENANT, "event-1", "USER", "7");
-        verify(repository).updateEventStatus(TENANT, "event-1", MemoryEventStatus.REVOKED);
+        verify(repository).transitionEventStatus(
+                TENANT, "event-1",
+                Set.of(MemoryEventStatus.CANDIDATE, MemoryEventStatus.ACTIVE,
+                        MemoryEventStatus.REVOKED),
+                MemoryEventStatus.REVOKED);
         verify(repository).deactivateEdgesForNode(TENANT, "event-1");
         verify(semanticIndex).delete("event-1");
 
@@ -215,12 +224,19 @@ class MagmaMemoryServiceTest {
                 .delete(anyString());
         when(repository.findEvent(TENANT, "event-1"))
                 .thenReturn(Optional.of(event("event-1", MemoryEventStatus.ACTIVE)));
+        when(repository.transitionEventStatus(eq(TENANT), anyString(), any(), any()))
+                .thenReturn(true);
         service.revoke(TENANT, "event-1", "USER", "7");
         verify(repository).deactivateEdgesForNode(TENANT, "event-1");
         when(repository.findEvent(TENANT, "old"))
                 .thenReturn(Optional.of(event("old", MemoryEventStatus.ACTIVE)));
+        when(repository.transitionEventStatus(eq(TENANT), anyString(), any(), any()))
+                .thenReturn(true);
         service.supersede(TENANT, "old", command(ConfirmationPolicy.AUTO), "USER", "7");
-        verify(repository).updateEventStatus(TENANT, "old", MemoryEventStatus.SUPERSEDED);
+        verify(repository).transitionEventStatus(
+                TENANT, "old",
+                Set.of(MemoryEventStatus.CANDIDATE, MemoryEventStatus.ACTIVE),
+                MemoryEventStatus.SUPERSEDED);
     }
 
     @Test
@@ -735,6 +751,44 @@ class MagmaMemoryServiceTest {
                 "test",
                 true,
                 OCCURRED_AT);
+    }
+
+    @Test
+    void terminalStatesCannotBeRevivedByGovernance() {
+        when(repository.findEvent(TENANT, "revoked"))
+                .thenReturn(Optional.of(event("revoked", MemoryEventStatus.REVOKED)));
+        when(repository.findEvent(TENANT, "superseded"))
+                .thenReturn(Optional.of(event("superseded", MemoryEventStatus.SUPERSEDED)));
+
+        // REVOKED 不可 confirm 回 ACTIVE，SUPERSEDED 不可 confirm/revoke/再取代。
+        assertThrows(IllegalStateException.class,
+                () -> service.confirm(TENANT, "revoked", "USER", "7"));
+        assertThrows(IllegalStateException.class,
+                () -> service.confirm(TENANT, "superseded", "USER", "7"));
+        assertThrows(IllegalStateException.class,
+                () -> service.revoke(TENANT, "superseded", "USER", "7"));
+        assertThrows(IllegalStateException.class,
+                () -> service.supersede(
+                        TENANT, "revoked", command(ConfirmationPolicy.AUTO), "USER", "7"));
+        verify(repository, never()).transitionEventStatus(any(), anyString(), any(), any());
+        verify(repository, never()).deactivateEdgesForNode(any(), anyString());
+    }
+
+    @Test
+    void casFailureAbortsGovernanceWithoutSideEffects() {
+        when(repository.findEvent(TENANT, "event-1"))
+                .thenReturn(Optional.of(event("event-1", MemoryEventStatus.CANDIDATE)));
+        // 并发转移已先行完成：CAS 返回 false，本次必须抛错且不触碰边与索引。
+        when(repository.transitionEventStatus(eq(TENANT), anyString(), any(), any()))
+                .thenReturn(false);
+
+        assertThrows(IllegalStateException.class,
+                () -> service.confirm(TENANT, "event-1", "USER", "7"));
+        assertThrows(IllegalStateException.class,
+                () -> service.revoke(TENANT, "event-1", "USER", "7"));
+        verify(repository, never()).deactivateEdgesForNode(any(), anyString());
+        verify(semanticIndex, never()).upsert(any());
+        verify(semanticIndex, never()).delete(anyString());
     }
 
     private static IngestMemoryCommand command(ConfirmationPolicy policy) {

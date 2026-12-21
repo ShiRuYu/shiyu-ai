@@ -63,7 +63,8 @@ import java.util.concurrent.TimeUnit;
  */
 @SpringBootTest(
         classes = ShiyuBootstrapApplication.class,
-        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "springdoc.api-docs.enabled=true")
 class CoreJourneyIntegrationTest {
 
     private static final String PREVIOUS_APP_HOME = System.getProperty("app.home");

@@ -179,6 +179,36 @@ class AgentAdminRepositoryCoverageTest {
         }
     }
 
+    @Test
+    void casUpdatesCarryExpectedValueConditionsAndLockDelegates() {
+        AgentDefMapper defs = mock(AgentDefMapper.class);
+        AgentVersionMapper versions = mock(AgentVersionMapper.class);
+        AgentAdminRepositoryImpl repository = repository(defs, versions);
+        when(defs.lockAgentDefinition(11L, "agent")).thenReturn(10L);
+        when(defs.lockAgentDefinition(11L, "missing")).thenReturn(null);
+        when(versions.updateByQuery(any(AgentVersionDO.class), any(QueryWrapper.class)))
+                .thenReturn(1, 0);
+        when(defs.updateByQuery(any(AgentDefDO.class), any(QueryWrapper.class))).thenReturn(1, 0);
+
+        assertTrue(repository.lockAgentDefinition(TENANT, "agent"));
+        assertFalse(repository.lockAgentDefinition(TENANT, "missing"));
+        assertTrue(repository.transitionVersionStatus(TENANT, 20L, 0, 1));
+        assertFalse(repository.transitionVersionStatus(TENANT, 20L, 0, 1));
+        assertTrue(repository.updateCurrentVersion(TENANT, "agent", null, "v2"));
+        assertFalse(repository.updateCurrentVersion(TENANT, "agent", "v1", "v2"));
+
+        var versionQueries = org.mockito.ArgumentCaptor.forClass(QueryWrapper.class);
+        verify(versions, times(2))
+                .updateByQuery(any(AgentVersionDO.class), versionQueries.capture());
+        assertTrue(versionQueries.getAllValues().get(0).toSQL().toLowerCase().contains("status"));
+        var defQueries = org.mockito.ArgumentCaptor.forClass(QueryWrapper.class);
+        verify(defs, times(2)).updateByQuery(any(AgentDefDO.class), defQueries.capture());
+        assertTrue(
+                defQueries.getAllValues().get(0).toSQL().toLowerCase().contains("current_version"));
+        assertTrue(
+                defQueries.getAllValues().get(1).toSQL().toLowerCase().contains("current_version"));
+    }
+
     private static AgentAdminRepositoryImpl repository(
             AgentDefMapper defs, AgentVersionMapper versions) {
         AgentAdminRepositoryImpl repository = new AgentAdminRepositoryImpl();

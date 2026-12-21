@@ -104,8 +104,12 @@ class DefaultMemoryAccessPolicyTest {
                 IllegalArgumentException.class,
                 () -> service.requireAccessibleEvent(TENANT, "foreign", "USER", "7"));
 
+        when(repository.transitionEventStatus(any(), any(), any(), any())).thenReturn(true);
         service.confirm(TENANT, "own", null, "7");
-        verify(repository).updateEventStatus(TENANT, "own", MemoryEventStatus.ACTIVE);
+        verify(repository).transitionEventStatus(
+                TENANT, "own",
+                Set.of(MemoryEventStatus.CANDIDATE, MemoryEventStatus.ACTIVE),
+                MemoryEventStatus.ACTIVE);
         assertThrows(
                 IllegalArgumentException.class, () -> service.confirm(TENANT, "own", "USER", "8"));
     }

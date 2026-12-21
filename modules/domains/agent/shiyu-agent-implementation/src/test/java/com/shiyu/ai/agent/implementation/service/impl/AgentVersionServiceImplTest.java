@@ -57,12 +57,19 @@ class AgentVersionServiceImplTest {
         request.setDescription("second");
         assertEquals("v2", service.createVersion(ACTOR, "math", request).getVersionNumber());
         when(repository.selectVersionById(ACTOR.tenantId(), 2L)).thenReturn(version);
+        when(repository.transitionVersionStatus(eq(ACTOR.tenantId()), eq(2L), any(), any()))
+                .thenReturn(true);
+        when(repository.updateCurrentVersion(eq(ACTOR.tenantId()), eq("math"), any(), anyString()))
+                .thenReturn(true);
         service.publishVersion(ACTOR, "math", 2L);
         assertEquals(AgentVersionStatus.PUBLISHED.getCode(), version.getStatus());
         // 尚无当前版本时发布即激活，否则新建 Agent 调试执行/APP 发布必失败。
         assertEquals("v2", def.getCurrentVersion());
         service.activateVersion(ACTOR, "math", 2L);
-        verify(repository, times(2)).update(eq(ACTOR.tenantId()), eq(def));
+        // 发布自动激活与手动激活都走 currentVersion CAS，不再整行 update。
+        verify(repository, times(2))
+                .updateCurrentVersion(eq(ACTOR.tenantId()), eq("math"), any(), eq("v2"));
+        verify(repository, never()).update(eq(ACTOR.tenantId()), any(AgentDefBO.class));
         version.setStatus(AgentVersionStatus.PUBLISHED.getCode());
         assertThrows(IllegalStateException.class,
                 () -> service.archiveVersion(ACTOR, "math", 2L));
@@ -85,7 +92,8 @@ class AgentVersionServiceImplTest {
         assertThrows(IllegalArgumentException.class,
                 () -> service.activateVersion(ACTOR, "math", 21L));
         assertEquals("v1", definition.getCurrentVersion());
-        verify(repository, never()).update(eq(ACTOR.tenantId()), any(AgentDefBO.class));
+        verify(repository, never())
+                .updateCurrentVersion(eq(ACTOR.tenantId()), anyString(), any(), anyString());
     }
 
     @Test
@@ -882,6 +890,54 @@ class AgentVersionServiceImplTest {
         Map<?, ?> nodes = (Map<?, ?>) JSONUtils.parseMap(draft.getGraphConfig()).get("nodes");
         assertEquals("renamed", ((Map<?, ?>) nodes.get("n")).get("nodeName"));
         verify(repository).updateVersion(ACTOR.tenantId(), draft);
+    }
+
+    @Test
+    void publishAbortsWhenStatusCasLosesToConcurrentChange() {
+        AgentVersionBO version = version(31L, "math", "v31", AgentVersionStatus.DRAFT.getCode());
+        version.setGraphConfig(
+                "{\"startNode\":\"n\",\"endNode\":\"n\",\"nodes\":{\"n\":{\"nodeType\":\"DEFAULT\"}}}");
+        when(repository.selectVersionById(ACTOR.tenantId(), 31L)).thenReturn(version);
+        // 并发归档/发布已先行改走状态：CAS 失败必须抛错回滚，不激活、不失效缓存。
+        when(repository.transitionVersionStatus(
+                        ACTOR.tenantId(), 31L,
+                        AgentVersionStatus.DRAFT.getCode(),
+                        AgentVersionStatus.PUBLISHED.getCode()))
+                .thenReturn(false);
+
+        assertThrows(IllegalStateException.class,
+                () -> service.publishVersion(ACTOR, "math", 31L));
+        verify(repository).lockAgentDefinition(ACTOR.tenantId(), "math");
+        verify(repository, never())
+                .updateCurrentVersion(eq(ACTOR.tenantId()), anyString(), any(), anyString());
+        verify(agentService, never()).evictRuntimeCache(ACTOR, "math");
+    }
+
+    @Test
+    void archiveAndActivateAbortWhenCasLosesToConcurrentChange() {
+        AgentVersionBO version =
+                version(32L, "math", "v32", AgentVersionStatus.PUBLISHED.getCode());
+        version.setGraphConfig(
+                "{\"startNode\":\"n\",\"endNode\":\"n\",\"nodes\":{\"n\":{\"nodeType\":\"DEFAULT\"}}}");
+        AgentDefBO definition = new AgentDefBO();
+        definition.setAgentId("math");
+        definition.setCurrentVersion("v1");
+        when(repository.selectVersionById(ACTOR.tenantId(), 32L)).thenReturn(version);
+        when(repository.selectByAgentId(ACTOR.tenantId(), "math")).thenReturn(definition);
+        when(repository.transitionVersionStatus(
+                        ACTOR.tenantId(), 32L,
+                        AgentVersionStatus.PUBLISHED.getCode(),
+                        AgentVersionStatus.ARCHIVED.getCode()))
+                .thenReturn(false);
+        assertThrows(IllegalStateException.class,
+                () -> service.archiveVersion(ACTOR, "math", 32L));
+
+        when(repository.updateCurrentVersion(ACTOR.tenantId(), "math", "v1", "v32"))
+                .thenReturn(false);
+        assertThrows(IllegalStateException.class,
+                () -> service.activateVersion(ACTOR, "math", 32L));
+        assertEquals("v1", definition.getCurrentVersion());
+        verify(agentService, never()).evictRuntimeCache(ACTOR, "math");
     }
 
     private static AgentVersionBO version(Long id, String agentId, String number, Integer status) {

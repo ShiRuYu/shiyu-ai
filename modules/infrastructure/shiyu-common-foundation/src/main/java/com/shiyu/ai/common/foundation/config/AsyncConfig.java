@@ -107,29 +107,6 @@ public class AsyncConfig {
 
     /** 用户上下文浅拷贝（extInfo 独立拷贝），防提交线程事后修改串扰。 */
     private static UserContext copy(UserContext source) {
-        if (source == null) {
-            return null;
-        }
-        UserContext copy = new UserContext();
-        copy.setUserId(source.getUserId());
-        copy.setToken(source.getToken());
-        copy.setUserType(source.getUserType());
-        copy.setLoginTime(source.getLoginTime());
-        copy.setExpireTime(source.getExpireTime());
-        copy.setIpaddr(source.getIpaddr());
-        copy.setLoginLocation(source.getLoginLocation());
-        copy.setBrowser(source.getBrowser());
-        copy.setOs(source.getOs());
-        copy.setUsername(source.getUsername());
-        copy.setNickName(source.getNickName());
-        copy.setAvatar(source.getAvatar());
-        copy.setExtInfo(source.getExtInfo() == null ? null : new HashMap<>(source.getExtInfo()));
-        copy.setHomeTenantId(source.getHomeTenantId());
-        copy.setCurrentTenantId(source.getCurrentTenantId());
-        copy.setCurrentRoleId(source.getCurrentRoleId());
-        copy.setCurrentRoleCode(source.getCurrentRoleCode());
-        copy.setSwitchMode(source.getSwitchMode());
-        copy.setSwitchFromTenantId(source.getSwitchFromTenantId());
-        return copy;
+        return source == null ? null : source.copy();
     }
 }

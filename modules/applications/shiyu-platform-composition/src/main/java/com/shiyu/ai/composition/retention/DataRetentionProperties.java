@@ -34,4 +34,12 @@ public class DataRetentionProperties {
      * 已终结知识摄取任务保留天数；未终结任务不删。
      */
     private int taskDays = 30;
+    /**
+     * 单批删除行数上限：每批一个独立事务提交，避免单事务无界删除长占连接与行锁。
+     */
+    private int batchSize = 1000;
+    /**
+     * 单表单轮最多删除批数：积压再多也给调度线程留出间隙，剩余过期行下一轮继续删。
+     */
+    private int maxBatchesPerTable = 100;
 }

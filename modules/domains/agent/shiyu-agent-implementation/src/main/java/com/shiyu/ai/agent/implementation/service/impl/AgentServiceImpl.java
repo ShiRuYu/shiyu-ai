@@ -162,6 +162,9 @@ public class AgentServiceImpl implements AgentService {
         if (agentId == null || agentId.isBlank() || version == null || version.isBlank()) {
             return false;
         }
+        // 与版本发布/归档/激活共用 agent_def 行锁，锁内重读后再 CAS 切换，
+        // 避免把 currentVersion 切到刚被并发归档的版本。
+        agentAdminRepository.lockAgentDefinition(actor.tenantId(), agentId);
         AgentDefBO definition = agentAdminRepository.selectByAgentId(actor.tenantId(), agentId);
         if (definition == null) {
             log.warn("Agent 不存在，切换失败：agentId={}", agentId);
@@ -178,9 +181,13 @@ public class AgentServiceImpl implements AgentService {
                     version);
             return false;
         }
+        if (!agentAdminRepository.updateCurrentVersion(
+                actor.tenantId(), agentId, definition.getCurrentVersion(), version)) {
+            log.warn("版本切换失败，当前版本已被并发切换：agentId={}, version={}", agentId, version);
+            return false;
+        }
         definition.setCurrentVersion(version);
         definition.setUpdateTime(LocalDateTime.now());
-        agentAdminRepository.update(actor.tenantId(), definition);
         evictRuntimeCache(actor, agentId);
         log.info("版本切换成功：agentIdPresent={}, versionPresent={}", agentId != null, version != null);
         return true;
@@ -206,28 +213,35 @@ public class AgentServiceImpl implements AgentService {
      */
     @Override
     public void evictRuntimeCache(String agentId) {
-        cacheManager.evict(agentId);
+        evictAfterCommit(() -> cacheManager.evict(agentId));
         log.info("运行时缓存已清除: agentIdPresent={}", agentId != null);
     }
 
     /**
-     * 清除本租户所有用户维度下该 agentId 的缓存；处于事务中时注册事务完成回调再次清除，
-     * 防止事务未提交期间并发读把旧定义回填进缓存。
+     * 清除本租户所有用户维度下该 agentId 的缓存。处于事务中时只注册提交后回调，
+     * 不在提交前失效：否则并发读会把未提交前的旧定义重新载入缓存，
+     * 失效被抵消直至过期；回滚时缓存保持原样（仍与库中一致）。无事务时立即清除。
      *
      * @param actor 调用方上下文，取其租户限定清除范围
      * @param agentId Agent 业务标识
      */
     @Override
     public void evictRuntimeCache(ActorContext actor, String agentId) {
-        cacheManager.evictTenant(actor.tenantId(), agentId);
+        evictAfterCommit(() -> cacheManager.evictTenant(actor.tenantId(), agentId));
+    }
+
+    /** 事务内延到提交后失效缓存；无活动事务时立即执行。 */
+    private static void evictAfterCommit(Runnable eviction) {
         if (TransactionContext.isTransactionActive()
                 && TransactionContext.isSynchronizationActive()) {
             TransactionHookExecutor.register(new TransactionHook() {
                 @Override
-                public void afterCompletion() {
-                    cacheManager.evictTenant(actor.tenantId(), agentId);
+                public void afterCommit() {
+                    eviction.run();
                 }
             });
+        } else {
+            eviction.run();
         }
     }
 

@@ -1,6 +1,8 @@
 package com.shiyu.ai.common.thread.config;
 
 import com.shiyu.ai.common.foundation.utils.Threads;
+import com.shiyu.ai.common.thread.context.ContextAwareRunnable;
+import com.shiyu.ai.common.thread.context.ContextPropagatingScheduledExecutorService;
 import com.shiyu.ai.common.thread.executor.LoggingRejectedExecutionHandler;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -19,6 +21,8 @@ import java.util.concurrent.ThreadPoolExecutor;
  * {@code threadPoolTaskExecutor} 的 {@link ThreadPoolTaskExecutor}（仅
  * {@code thread-pool.enabled=true} 时）与名为 {@code scheduledExecutorService}
  * 的调度执行器。两者队列满时都由提交线程自己执行（CallerRuns），不丢任务。
+ * 两者都带身份传播：提交时捕获租户/用户/MDC 快照，池线程执行时安装、
+ * 结束后还原，避免池线程滞留首个请求用户串话、或完全拿不到提交者身份。
  *
  * <p>与 {@link ThreadingAutoConfiguration} 的托管线程池相互独立：本类服务于
  * Spring 的 {@code @Async}/调度注入，那边服务于按名取池的业务代码。
@@ -53,6 +57,7 @@ public class ThreadPoolConfig {
         executor.setRejectedExecutionHandler(
                 new LoggingRejectedExecutionHandler(
                         "threadPoolTaskExecutor", new ThreadPoolExecutor.CallerRunsPolicy()));
+        executor.setTaskDecorator(task -> new ContextAwareRunnable(task, false));
         return executor;
     }
 
@@ -71,23 +76,26 @@ public class ThreadPoolConfig {
                         : cores + 1;
         CustomizableThreadFactory threadFactory = new CustomizableThreadFactory("schedule-pool-");
         threadFactory.setDaemon(true);
-        return new ScheduledThreadPoolExecutor(
-                scheduledCoreSize,
-                threadFactory,
-                new LoggingRejectedExecutionHandler(
-                        "scheduledExecutorService", new ThreadPoolExecutor.CallerRunsPolicy())) {
-            /**
-             * 任务执行后钩子：把任务抛出的异常（或 Future 中包装的异常）打印到日志，
-             * 否则提交后无人取结果的调度任务失败了也无迹可查。
-             *
-             * @param r 刚执行完的任务
-             * @param t 任务抛出的异常，无异常时为 {@code null}
-             */
-            @Override
-            protected void afterExecute(Runnable r, Throwable t) {
-                super.afterExecute(r, t);
-                Threads.printException(r, t);
-            }
-        };
+        ScheduledThreadPoolExecutor executor =
+                new ScheduledThreadPoolExecutor(
+                        scheduledCoreSize,
+                        threadFactory,
+                        new LoggingRejectedExecutionHandler(
+                                "scheduledExecutorService",
+                                new ThreadPoolExecutor.CallerRunsPolicy())) {
+                    /**
+                     * 任务执行后钩子：把任务抛出的异常（或 Future 中包装的异常）打印到日志，
+                     * 否则提交后无人取结果的调度任务失败了也无迹可查。
+                     *
+                     * @param r 刚执行完的任务
+                     * @param t 任务抛出的异常，无异常时为 {@code null}
+                     */
+                    @Override
+                    protected void afterExecute(Runnable r, Throwable t) {
+                        super.afterExecute(r, t);
+                        Threads.printException(r, t);
+                    }
+                };
+        return new ContextPropagatingScheduledExecutorService(executor);
     }
 }

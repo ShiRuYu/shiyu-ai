@@ -15,12 +15,13 @@ import jakarta.annotation.Resource;
 import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
  * 智能体定义与版本的管理端仓储，同时操作 agent_def 与 agent_version 两表；所有查询都带 tenantId 与 delFlag=0，只见本租户未删除数据。
  * selectPage 按 name 模糊、status 精确过滤（传 null 不加条件），pageNo 与 pageSize 均非空时才 limit 分页且不排序，返回总数与当页列表；selectAllActive 只取 status=1 并按 name 升序；版本列表按 createTime 倒序。
- * create/createVersion 用 insertSelective 写入并回填自增 id 与 tenantId；update/updateVersion 先按 tenantId+id+delFlag=0 查存在性，不存在或已逻辑删除抛 IllegalStateException，再按 tenantId+id+delFlag=0 条件更新且不写入 delFlag（只改业务字段，不复活已删记录）；写入影响行数为 0 同样抛异常。delete 系列为逻辑删除（delFlag 置 1），记录不存在时静默返回，可重复调用。
+ * create/createVersion 用 insertSelective 写入并回填自增 id 与 tenantId；update/updateVersion 先按 tenantId+id+delFlag=0 查存在性，不存在或已逻辑删除抛 IllegalStateException，再按 tenantId+id+delFlag=0 条件更新且不写入 delFlag（只改业务字段，不复活已删记录）；写入影响行数为 0 同样抛异常。delete 系列为逻辑删除（delFlag 置 1），记录不存在时静默返回，可重复调用。lockAgentDefinition 以 FOR UPDATE 串行化版本生命周期，transitionVersionStatus/updateCurrentVersion 为带期望值条件的 CAS 更新，影响 0 行返回 false。
  */
 @Component
 public class AgentAdminRepositoryImpl
@@ -213,6 +214,48 @@ public class AgentAdminRepositoryImpl
         requireAffected(
                 agentVersionMapper.updateByQuery(update, updateQuery), "update agent version");
         return versionBO;
+    }
+
+    @Override
+    public boolean lockAgentDefinition(TenantId tenantId, String agentId) {
+        return agentDefMapper.lockAgentDefinition(tenantId.value(), agentId) != null;
+    }
+
+    @Override
+    public boolean transitionVersionStatus(
+            TenantId tenantId, Long versionId, Integer expectedStatus, Integer newStatus) {
+        AgentVersionDO update = new AgentVersionDO();
+        update.setStatus(newStatus);
+        update.setUpdateTime(LocalDateTime.now());
+        QueryWrapper updateQuery = new QueryWrapper();
+        updateQuery.eq(AgentVersionDO::getTenantId, tenantId.value());
+        updateQuery.eq(AgentVersionDO::getId, versionId);
+        updateQuery.eq(AgentVersionDO::getDelFlag, 0);
+        // CAS 条件：状态已被并发改走时影响 0 行，调用方据此回滚。
+        updateQuery.eq(AgentVersionDO::getStatus, expectedStatus);
+        return agentVersionMapper.updateByQuery(update, updateQuery) == 1;
+    }
+
+    @Override
+    public boolean updateCurrentVersion(
+            TenantId tenantId,
+            String agentId,
+            String expectedCurrentVersion,
+            String newCurrentVersion) {
+        AgentDefDO update = new AgentDefDO();
+        update.setCurrentVersion(newCurrentVersion);
+        update.setUpdateTime(LocalDateTime.now());
+        QueryWrapper updateQuery = new QueryWrapper();
+        updateQuery.eq(AgentDefDO::getTenantId, tenantId.value());
+        updateQuery.eq(AgentDefDO::getAgentId, agentId);
+        updateQuery.eq(AgentDefDO::getDelFlag, 0);
+        // CAS 条件：current_version 已被并发切换时影响 0 行。
+        if (expectedCurrentVersion == null) {
+            updateQuery.isNull(AgentDefDO::getCurrentVersion);
+        } else {
+            updateQuery.eq(AgentDefDO::getCurrentVersion, expectedCurrentVersion);
+        }
+        return agentDefMapper.updateByQuery(update, updateQuery) == 1;
     }
 
     @Override
