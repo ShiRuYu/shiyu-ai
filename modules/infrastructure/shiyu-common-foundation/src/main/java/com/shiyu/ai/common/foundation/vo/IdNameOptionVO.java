@@ -25,4 +25,7 @@ public class IdNameOptionVO {
 
     /** 业务值（模型名称等） */
     private String value;
+
+    /** 是否默认选项（Y 是 / N 否），无默认概念的选项可为空。 */
+    private String isDefault;
 }

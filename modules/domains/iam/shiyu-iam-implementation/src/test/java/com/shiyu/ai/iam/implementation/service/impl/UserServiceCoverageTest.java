@@ -395,9 +395,15 @@ class UserServiceCoverageTest {
             createRequest.setPassword(" ");
             UserBO created = user(26L, "generated");
             when(users.insert(any(UserBO.class))).thenReturn(created);
+            when(roles.isRoleOwnedByTenant(30L, new TenantId(7L))).thenReturn(true);
+            when(users.selectById(26L)).thenReturn(created);
             mapper.when(() -> MapstructUtils.convert(createRequest, UserBO.class))
                     .thenReturn(created);
-            assertNotNull(service.createUser(ACTOR, createRequest, null, 7L));
+            assertNotNull(service.createUser(ACTOR, createRequest, new Long[] {30L}, 7L));
+            // 无角色建号必须拒绝，否则用户列表不可见且无法管理。
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> service.createUser(ACTOR, createRequest, new Long[0], 7L));
         }
 
         UserRequest patch = new UserRequest();

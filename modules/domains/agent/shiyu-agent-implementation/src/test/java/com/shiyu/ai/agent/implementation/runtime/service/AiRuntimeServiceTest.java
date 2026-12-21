@@ -82,6 +82,17 @@ class AiRuntimeServiceTest {
         assertThrows(IllegalArgumentException.class,
                 () -> service.publish(app.id(), bound.id(), tenant, 2));
 
+        // 已发布未激活（currentVersion 空）时回退最新已发布版本可发布。
+        AgentVersionBO publishedOnly = new AgentVersionBO();
+        publishedOnly.setStatus(1);
+        publishedOnly.setGraphConfig(
+                "{\"startNode\":\"n\",\"endNode\":\"n\",\"nodes\":{\"n\":{}}}");
+        when(agents.selectVersionsByAgentId(tenant, "agent-1"))
+                .thenReturn(List.of(publishedOnly));
+        AiAppVersion fallback = service.createVersion(app.id(), tenant, 2, "fallback",
+                "{\"agentId\":\"agent-1\"}");
+        assertEquals("PUBLISHED", service.publish(app.id(), fallback.id(), tenant, 2).status());
+
         definition.setCurrentVersion("v1");
         AgentVersionBO version = new AgentVersionBO();
         version.setStatus(0);

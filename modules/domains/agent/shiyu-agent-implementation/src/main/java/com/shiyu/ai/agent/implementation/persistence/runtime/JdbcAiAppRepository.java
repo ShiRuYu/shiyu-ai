@@ -227,6 +227,32 @@ public class JdbcAiAppRepository implements AiAppRepository {
                 tenant(tenant));
     }
 
+    /**
+     * 删除应用及其全部版本，仅租户与属主匹配时生效；先删版本再删应用。
+     *
+     * @param id 应用 id
+     * @param tenant 租户，须与当前 TenantScope 一致
+     * @param ownerUserId 属主用户 id
+     * @return 1 表示已删除；0 表示不存在或租户、属主不符
+     */
+    @Override
+    @Transactional
+    public int delete(String id, TenantId tenant, long ownerUserId) {
+        long tenantValue = tenant(tenant);
+        int n =
+                jdbc.update(
+                        "DELETE FROM AI_APP WHERE ID=? AND TENANT_ID=? AND OWNER_USER_ID=?",
+                        id,
+                        tenantValue,
+                        ownerUserId);
+        if (n == 1)
+            jdbc.update(
+                    "DELETE FROM AI_APP_VERSION WHERE APP_ID=? AND TENANT_ID=?",
+                    id,
+                    tenantValue);
+        return n;
+    }
+
     private AiApp mapApp(java.sql.ResultSet rs) throws java.sql.SQLException {
         return new AiApp(
                 rs.getString("ID"),

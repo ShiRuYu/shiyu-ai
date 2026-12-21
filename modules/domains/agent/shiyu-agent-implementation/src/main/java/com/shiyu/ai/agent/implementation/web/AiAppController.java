@@ -18,6 +18,7 @@ import jakarta.validation.Valid;
 
 import lombok.Data;
 
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -69,6 +70,15 @@ public class AiAppController {
     @GetMapping("/apps")
     public Result<List<AiApp>> apps(@RequestParam(defaultValue = "50") int limit) {
         return Result.success(apps.listApps(tenant(), user(), limit));
+    }
+
+    /**
+     * 删除本人归属的 AI 应用及其全部版本。
+     */
+    @DeleteMapping("/apps/{id}")
+    public Result<Void> deleteApp(@PathVariable String id) {
+        apps.deleteApp(id, tenant(), user());
+        return Result.success();
     }
 
     /**

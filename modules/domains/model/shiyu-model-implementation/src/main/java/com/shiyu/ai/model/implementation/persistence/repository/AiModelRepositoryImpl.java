@@ -43,7 +43,7 @@ public class AiModelRepositoryImpl
         if (platformId != null) {
             queryWrapper.eq(AiModelDO::getPlatformId, platformId);
         }
-        queryWrapper.orderBy(AiModelDO::getIsDefault, true);
+        queryWrapper.orderBy(AiModelDO::getIsDefault, false);
         queryWrapper.orderBy(AiModelDO::getSort, true);
         if (pageNo != null && pageSize != null) {
             queryWrapper.limit(
@@ -61,7 +61,7 @@ public class AiModelRepositoryImpl
                 .eq(AiModelDO::getPlatformId, platformId);
         queryWrapper.eq(AiModelDO::getDelFlag, 0);
         queryWrapper.eq(AiModelDO::getStatus, 1);
-        queryWrapper.orderBy(AiModelDO::getIsDefault, true);
+        queryWrapper.orderBy(AiModelDO::getIsDefault, false);
         queryWrapper.orderBy(AiModelDO::getSort, true);
 
         List<AiModelDO> list = aiModelMapper.selectListByQuery(queryWrapper);
@@ -128,9 +128,13 @@ public class AiModelRepositoryImpl
         if (platformId != null) {
             queryWrapper.eq(AiModelDO::getPlatformId, platformId);
         }
-        queryWrapper.orderBy(AiModelDO::getIsDefault, true);
+        queryWrapper.orderBy(AiModelDO::getIsDefault, false);
         queryWrapper.orderBy(AiModelDO::getSort, true);
-        queryWrapper.select(AiModelDO::getId, AiModelDO::getDisplayName, AiModelDO::getModelName);
+        queryWrapper.select(
+                AiModelDO::getId,
+                AiModelDO::getDisplayName,
+                AiModelDO::getModelName,
+                AiModelDO::getIsDefault);
 
         List<AiModelDO> list = aiModelMapper.selectListByQuery(queryWrapper);
         return list.stream()
@@ -140,6 +144,7 @@ public class AiModelRepositoryImpl
                                         .id(m.getId())
                                         .name(m.getDisplayName())
                                         .value(m.getModelName())
+                                        .isDefault(m.getIsDefault())
                                         .build())
                 .collect(Collectors.toList());
     }

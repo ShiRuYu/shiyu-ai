@@ -215,6 +215,22 @@ public class InMemoryAiAppRepository implements AiAppRepository {
         return 1;
     }
 
+    /**
+     * 同步删除应用及其全部版本，仅租户与属主匹配时生效。
+     *
+     * @param id 应用 id
+     * @param tenantId 租户，不能为空
+     * @param ownerUserId 属主用户 id
+     * @return 1 表示已删除；0 表示不存在或租户、属主不符
+     */
+    @Override
+    public synchronized int delete(String id, TenantId tenantId, long ownerUserId) {
+        if (find(id, tenantId, ownerUserId).isEmpty()) return 0;
+        apps.remove(id);
+        versions.values().removeIf(v -> v.appId().equals(id));
+        return 1;
+    }
+
     private static TenantId requireTenant(TenantId tenantId) {
         if (tenantId == null) throw new IllegalArgumentException("tenantId is required");
         return tenantId;

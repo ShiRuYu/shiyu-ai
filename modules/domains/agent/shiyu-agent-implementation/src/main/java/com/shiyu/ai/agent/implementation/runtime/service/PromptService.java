@@ -136,6 +136,20 @@ public class PromptService {
                 output.toString(), estimateTokens(output.toString()), extract(template));
     }
 
+    /**
+     * 删除模板；不存在或租户/所有者不匹配时抛 IllegalArgumentException。
+     *
+     * @param id 模板标识
+     * @param tenantId 租户校验条件
+     * @param ownerUserId 所有者校验条件
+     */
+    public void delete(String id, TenantId tenantId, long ownerUserId) {
+        requireTenant(tenantId);
+        if (templates.delete(id, tenantId, ownerUserId) != 1) {
+            throw new IllegalArgumentException("prompt not found");
+        }
+    }
+
     private PromptTemplate require(String id, TenantId tenantId, long ownerUserId) {
         requireTenant(tenantId);
         return templates

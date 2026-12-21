@@ -110,6 +110,24 @@ public class JdbcPromptTemplateRepository implements PromptTemplateRepository {
                 template.ownerUserId());
     }
 
+    /**
+     * 删除模板，仅租户与所有者匹配时生效。
+     *
+     * @param id 模板 id
+     * @param tenantId 租户，须与当前 TenantScope 一致
+     * @param ownerUserId 所有者用户 id
+     * @return 生效行数；不存在或租户、所有者不符时为 0
+     */
+    @Override
+    public int delete(String id, TenantId tenantId, long ownerUserId) {
+        return jdbc.update(
+                "DELETE FROM AGENT_PROMPT_TEMPLATE WHERE ID=? AND TENANT_ID=?"
+                        + " AND OWNER_USER_ID=?",
+                id,
+                tenant(tenantId),
+                ownerUserId);
+    }
+
     private PromptTemplate map(ResultSet rs, int rowNum) throws SQLException {
         String variablesJson = rs.getString("VARIABLES_JSON");
         List<String> variables =

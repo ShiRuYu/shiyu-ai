@@ -30,18 +30,22 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Flow;
 
 /**
  * 上传摄取实现：校验空间 EDITOR 权限与文件安全性，内容写入对象存储（命名空间 knowledge/租户/空间）后
- * 登记文档与摄取任务；重复内容删除新写对象，失败时清理已写对象。URL 导入限 http/https、拒绝内网地址
- * 且不跟随重定向。
+ * 登记文档与摄取任务；重复内容删除新写对象，失败时清理已写对象。URL 导入限 http/https、拒绝内网地址，
+ * 重定向逐跳校验后跟随（上限 5 跳），HTML 转纯文本入库以避开上传扫描的 HTML 白名单禁令。
  */
 @Slf4j
 @Service
@@ -135,7 +139,7 @@ public class KnowledgeDocumentUploadServiceImpl implements KnowledgeDocumentUplo
 
     /**
      * 抓取外部 URL 内容后转交 {@link #upload} 登记：仅允许 http/https 且拒绝内网/回环地址，
-     * 不跟随重定向，下载上限 200 MB，文件名与内容类型分别由 URL 路径和响应头推导。
+     * 重定向逐跳校验内网后跟随，下载上限 200 MB，HTML 转纯文本，文件名与内容类型由 URL 路径和响应头推导。
      *
      * @param actor 当前操作主体，须对目标空间有 EDITOR 权限。
      * @param spaceId 目标知识空间标识。
@@ -147,33 +151,34 @@ public class KnowledgeDocumentUploadServiceImpl implements KnowledgeDocumentUplo
     public EnterpriseDocumentIngestionService.UploadResult importUrl(
             ActorContext actor, Long spaceId, String title, String url) {
         requireEditor(actor, spaceId);
-        URI uri;
         try {
-            uri = URI.create(url == null ? "" : url.trim());
-            validateExternalUrl(uri);
-            HttpRequest request =
-                    HttpRequest.newBuilder(uri)
-                            .timeout(Duration.ofSeconds(60))
-                            .header(
-                                    "Accept",
-                                    "text/plain,text/html,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,*/*")
-                            .GET()
-                            .build();
-            HttpResponse<byte[]> response =
-                    httpClient.send(request, ignored -> new LimitedBodySubscriber(MAX_IMPORT_BYTES));
-            if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                throw new ServiceException("网页内容获取失败，HTTP 状态码: " + response.statusCode());
-            }
+            URI uri = URI.create(url == null ? "" : url.trim());
+            HttpResponse<byte[]> response = fetchFollowingRedirects(uri);
             byte[] content = response.body();
             if (content.length == 0 || content.length > MAX_IMPORT_BYTES) {
                 throw new ServiceException("网页内容为空或超过 200 MB 限制");
             }
-            String originalName = fileName(uri);
-            String contentType =
-                    response.headers()
-                            .firstValue("Content-Type")
-                            .map(value -> value.split(";", 2)[0].trim())
-                            .orElse("text/html");
+            String rawContentType =
+                    response.headers().firstValue("Content-Type").orElse("text/html");
+            String contentType = rawContentType.split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
+            URI finalUri = response.uri() == null ? uri : response.uri();
+            String originalName = fileName(finalUri);
+            // 上传扫描白名单不含 html（防存储型 XSS），网页导入把 HTML 转纯文本以 .txt 入库；
+            // 无扩展名/未知扩展名按响应类型补齐，避免 example.com 这类根路径导入必失败。
+            if ("text/html".equals(contentType) || originalName.endsWith(".html")
+                    || originalName.endsWith(".htm")) {
+                String text =
+                        org.jsoup.Jsoup.parse(new String(content, charsetOf(rawContentType)))
+                                .text();
+                if (text.isBlank()) throw new ServiceException("网页内容为空");
+                content = text.getBytes(StandardCharsets.UTF_8);
+                contentType = "text/plain";
+                originalName = replaceExtension(originalName, "txt");
+            } else if (!ALLOWED_EXTENSIONS.contains(extensionOf(originalName))) {
+                String ext = extensionFor(contentType);
+                if (ext == null) throw new ServiceException("不支持的网页内容类型: " + contentType);
+                originalName = replaceExtension(originalName, ext);
+            }
             return upload(actor, spaceId, title, originalName, contentType, content);
         } catch (IllegalArgumentException exception) {
             throw new ServiceException("URL 格式不正确", exception);
@@ -183,6 +188,79 @@ public class KnowledgeDocumentUploadServiceImpl implements KnowledgeDocumentUplo
         } catch (IOException exception) {
             throw new ServiceException("网页内容获取失败: spaceId=" + spaceId, exception);
         }
+    }
+
+    private static final Set<String> ALLOWED_EXTENSIONS =
+            Set.of("pdf", "docx", "md", "markdown", "txt");
+
+    /** 逐跳校验目标地址后跟随重定向（上限 5 跳），防重定向绕过内网校验。 */
+    private HttpResponse<byte[]> fetchFollowingRedirects(URI uri)
+            throws IOException, InterruptedException {
+        URI current = uri;
+        for (int hop = 0; hop <= 5; hop++) {
+            validateExternalUrl(current);
+            HttpRequest request =
+                    HttpRequest.newBuilder(current)
+                            .timeout(Duration.ofSeconds(60))
+                            .header(
+                                    "Accept",
+                                    "text/plain,text/html,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,*/*")
+                            .header("User-Agent", "ShiYuAI-KnowledgeImport/1.0")
+                            .GET()
+                            .build();
+            HttpResponse<byte[]> response =
+                    httpClient.send(request, ignored -> new LimitedBodySubscriber(MAX_IMPORT_BYTES));
+            int status = response.statusCode();
+            if (status >= 300 && status < 400) {
+                String location = response.headers().firstValue("Location").orElse(null);
+                if (location == null || hop == 5) {
+                    throw new ServiceException("网页内容获取失败，HTTP 状态码: " + status);
+                }
+                current = current.resolve(location.trim());
+                continue;
+            }
+            if (status < 200 || status >= 300) {
+                throw new ServiceException("网页内容获取失败，HTTP 状态码: " + status);
+            }
+            return response;
+        }
+        throw new ServiceException("网页重定向次数过多");
+    }
+
+    private Charset charsetOf(String contentType) {
+        for (String part : contentType.split(";")) {
+            String trimmed = part.trim();
+            if (trimmed.toLowerCase(Locale.ROOT).startsWith("charset=")) {
+                try {
+                    return Charset.forName(trimmed.substring("charset=".length()).trim());
+                } catch (RuntimeException ignored) {
+                    return StandardCharsets.UTF_8;
+                }
+            }
+        }
+        return StandardCharsets.UTF_8;
+    }
+
+    private String extensionOf(String name) {
+        int index = name.lastIndexOf('.');
+        return index < 0 ? "" : name.substring(index + 1).toLowerCase(Locale.ROOT);
+    }
+
+    private String replaceExtension(String name, String extension) {
+        int index = name.lastIndexOf('.');
+        String base = index <= 0 ? name : name.substring(0, index);
+        return (base.isBlank() ? "web-page" : base) + "." + extension;
+    }
+
+    private String extensionFor(String contentType) {
+        return switch (contentType) {
+            case "application/pdf" -> "pdf";
+            case "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ->
+                    "docx";
+            case "text/markdown", "text/x-markdown" -> "md";
+            case "text/plain" -> "txt";
+            default -> null;
+        };
     }
 
     /** 在响应接收过程中限制累计字节，超限时取消下载而不是继续缓冲整个响应。 */

@@ -87,6 +87,11 @@ class NodeTypeRegistryTest {
         NodeTypeMetaVO.FieldMeta platform =
                 NodeTypeRegistry.fieldMetas(NodeType.LLM_CALL).get(0);
         assertEquals("/api/model/platforms/enabled", platform.getSource().getUrl());
+        NodeTypeMetaVO.FieldMeta model =
+                NodeTypeRegistry.fieldMetas(NodeType.LLM_CALL).get(1);
+        assertEquals(
+                "/api/model/model-configurations/platform/by-code?platformCode={platform}",
+                model.getSource().getUrl());
     }
 
     @Test

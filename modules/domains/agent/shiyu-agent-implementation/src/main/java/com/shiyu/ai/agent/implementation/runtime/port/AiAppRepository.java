@@ -97,4 +97,14 @@ public interface AiAppRepository {
      * @return 1 表示已归档；0 表示未归档（不存在、非草稿或租户不符）
      */
     int archiveVersion(String appId, String versionId, TenantId tenantId);
+
+    /**
+     * 删除应用及其全部版本，仅当租户与属主都匹配时生效。
+     *
+     * @param id 应用标识
+     * @param tenantId 应用所属租户
+     * @param ownerUserId 应用属主用户标识
+     * @return 1 表示已删除；0 表示不存在或租户、属主不符
+     */
+    int delete(String id, TenantId tenantId, long ownerUserId);
 }

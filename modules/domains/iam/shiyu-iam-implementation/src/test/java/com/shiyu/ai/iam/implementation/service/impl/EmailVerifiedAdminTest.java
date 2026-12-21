@@ -58,7 +58,8 @@ class EmailVerifiedAdminTest {
 
         try (MockedStatic<MapstructUtils> mapper = mockStatic(MapstructUtils.class)) {
             stubRequestConversion(mapper);
-            assertNotNull(service.createUser(ACTOR, request, null, 7L));
+            when(users.selectById(21L)).thenReturn(user(21L, "new", null));
+            assertNotNull(service.createUser(ACTOR, request, new Long[] {30L}, 7L));
         }
         assertNull(inserted.getValue().getEmailVerified());
     }
@@ -82,7 +83,8 @@ class EmailVerifiedAdminTest {
 
         try (MockedStatic<MapstructUtils> mapper = mockStatic(MapstructUtils.class)) {
             stubRequestConversion(mapper);
-            assertNotNull(service.createUser(ACTOR, request, null, 7L));
+            when(users.selectById(21L)).thenReturn(user(21L, "new", null));
+            assertNotNull(service.createUser(ACTOR, request, new Long[] {30L}, 7L));
         }
         assertEquals(Boolean.FALSE, inserted.getValue().getEmailVerified());
     }
@@ -162,9 +164,11 @@ class EmailVerifiedAdminTest {
     }
 
     private UserServiceImpl newService(UserRepository users) {
+        RoleRepository roles = mock(RoleRepository.class);
+        when(roles.isRoleOwnedByTenant(30L, new TenantId(7L))).thenReturn(true);
         return new UserServiceImpl(
                 users,
-                mock(RoleRepository.class),
+                roles,
                 mock(UserScopeRoleRepository.class),
                 mock(TenantRepository.class),
                 mock(TenantRoleRepository.class),

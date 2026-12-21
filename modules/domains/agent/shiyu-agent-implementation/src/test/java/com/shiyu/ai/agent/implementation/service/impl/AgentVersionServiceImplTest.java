@@ -59,8 +59,10 @@ class AgentVersionServiceImplTest {
         when(repository.selectVersionById(ACTOR.tenantId(), 2L)).thenReturn(version);
         service.publishVersion(ACTOR, "math", 2L);
         assertEquals(AgentVersionStatus.PUBLISHED.getCode(), version.getStatus());
+        // 尚无当前版本时发布即激活，否则新建 Agent 调试执行/APP 发布必失败。
+        assertEquals("v2", def.getCurrentVersion());
         service.activateVersion(ACTOR, "math", 2L);
-        verify(repository).update(eq(ACTOR.tenantId()), eq(def));
+        verify(repository, times(2)).update(eq(ACTOR.tenantId()), eq(def));
         version.setStatus(AgentVersionStatus.PUBLISHED.getCode());
         assertThrows(IllegalStateException.class,
                 () -> service.archiveVersion(ACTOR, "math", 2L));

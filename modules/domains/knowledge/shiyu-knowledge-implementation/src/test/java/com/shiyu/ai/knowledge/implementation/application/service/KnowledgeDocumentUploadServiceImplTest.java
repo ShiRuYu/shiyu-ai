@@ -323,6 +323,41 @@ class KnowledgeDocumentUploadServiceImplTest {
         }
     }
 
+    @Test
+    void followsRedirectAndConvertsHtmlToText() throws Exception {
+        ObjectStorage storage = mock(ObjectStorage.class);
+        ContentSecurityScanner scanner = mock(ContentSecurityScanner.class);
+        EnterpriseDocumentIngestionService documents = mock(EnterpriseDocumentIngestionService.class);
+        KnowledgeSpaceService spaces = mock(KnowledgeSpaceService.class);
+        var service = new KnowledgeDocumentUploadServiceImpl(storage, scanner, documents, spaces);
+        HttpClient client = mock(HttpClient.class);
+        Field clientField = KnowledgeDocumentUploadServiceImpl.class.getDeclaredField("httpClient");
+        clientField.setAccessible(true);
+        clientField.set(service, client);
+
+        HttpResponse<byte[]> redirect = mock(HttpResponse.class);
+        when(redirect.statusCode()).thenReturn(301);
+        when(redirect.headers()).thenReturn(HttpHeaders.of(
+                Map.of("Location", List.of("https://198.51.100.1/")), (n, v) -> true));
+        HttpResponse<byte[]> page = mock(HttpResponse.class);
+        when(page.statusCode()).thenReturn(200);
+        when(page.uri()).thenReturn(URI.create("https://198.51.100.1/"));
+        when(page.headers()).thenReturn(HttpHeaders.of(
+                Map.of("Content-Type", List.of("text/html; charset=utf-8")), (n, v) -> true));
+        when(page.body()).thenReturn(
+                "<html><head><title>T</title></head><body><p>hello web</p></body></html>"
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        doReturn(redirect, page).when(client).send(any(), any());
+        when(storage.put(anyString(), eq("web-page.txt"), eq("text/plain"), anyLong(), any()))
+                .thenReturn(new ObjectStorage.StoredObject(
+                        "obj/web", "web-page.txt", "text/plain", 9, "local"));
+        when(documents.registerStoredFile(eq(ACTOR), any()))
+                .thenReturn(new EnterpriseDocumentIngestionService.UploadResult(null, 1L, 2L, false));
+
+        assertNotNull(service.importUrl(ACTOR, 10L, "t", "http://198.51.100.1"));
+        verify(scanner).validate(eq("web-page.txt"), eq("text/plain"), any());
+    }
+
     private static Object invoke(
             KnowledgeDocumentUploadServiceImpl service, String name, Object... args)
             throws Exception {

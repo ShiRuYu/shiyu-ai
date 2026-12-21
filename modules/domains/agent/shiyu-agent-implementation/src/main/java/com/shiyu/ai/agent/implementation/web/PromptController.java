@@ -70,6 +70,18 @@ public class PromptController {
     }
 
     /**
+     * 删除本人归属的提示词模板。
+     *
+     * @param id 模板标识。
+     * @return 成功返回空数据；不存在或不属于本人时抛错。
+     */
+    @DeleteMapping("/{id}")
+    public Result<Void> delete(@PathVariable String id) {
+        prompts.delete(id, tenant(), user());
+        return Result.success();
+    }
+
+    /**
      * 预览模板渲染结果：把正文中的变量占位替换为给定值（缺失值以空串填充），并估算令牌数，不保存。
      *
      * @param request 模板正文与变量取值。

@@ -103,6 +103,19 @@ public class AiAppService {
      * @param limit 最多返回的应用数量。
      * @return 应用列表。
      */
+    /**
+     * 删除指定租户和所有者名下的应用及其全部版本；不存在或不属于该范围时拒绝。
+     *
+     * @param id 应用标识。
+     * @param tenantId 应用所属租户。
+     * @param ownerUserId 应用所有者用户标识。
+     */
+    public void deleteApp(String id, TenantId tenantId, long ownerUserId) {
+        if (apps.delete(id, tenant(tenantId), ownerUserId) != 1) {
+            throw new IllegalArgumentException("app not found");
+        }
+    }
+
     public List<AiApp> listApps(TenantId tenantId, long ownerUserId, int limit) {
         return apps.list(tenant(tenantId), ownerUserId, limit);
     }
@@ -417,11 +430,29 @@ public class AiAppService {
                 requestedVersion == null
                         ? agent.getCurrentVersion()
                         : String.valueOf(requestedVersion);
-        if (versionNumber == null || versionNumber.isBlank())
-            throw new IllegalArgumentException("bound agent has no active version");
-        AgentVersionBO version =
-                agentAdminRepository.selectVersionByAgentIdAndNumber(
-                        tenantId, agentId, versionNumber);
+        AgentVersionBO version = null;
+        if (versionNumber != null && !versionNumber.isBlank()) {
+            version =
+                    agentAdminRepository.selectVersionByAgentIdAndNumber(
+                            tenantId, agentId, versionNumber);
+        }
+        if (version == null && requestedVersion == null
+                && (agent.getCurrentVersion() == null
+                        || agent.getCurrentVersion().isBlank())) {
+            // 存量 Agent 可能已发布但未激活（currentVersion 为空），回退到最新已发布版本，
+            // 与前端 validateAgentGraph 取已发布版本的口径一致。
+            List<AgentVersionBO> published =
+                    agentAdminRepository.selectVersionsByAgentId(tenantId, agentId);
+            version =
+                    (published == null ? List.<AgentVersionBO>of() : published).stream()
+                            .filter(v -> Integer.valueOf(1).equals(v.getStatus()))
+                            .max(
+                                    java.util.Comparator.comparing(
+                                            AgentVersionBO::getUpdateTime,
+                                            java.util.Comparator.nullsFirst(
+                                                    java.util.Comparator.naturalOrder())))
+                            .orElse(null);
+        }
         if (version == null
                 || !Integer.valueOf(1).equals(version.getStatus())
                 || !AgentGraphConfigValidator.isValidJson(version.getGraphConfig()))

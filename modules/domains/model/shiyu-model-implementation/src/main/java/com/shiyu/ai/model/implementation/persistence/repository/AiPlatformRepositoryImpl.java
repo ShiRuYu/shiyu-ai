@@ -56,7 +56,7 @@ public class AiPlatformRepositoryImpl
                 .eq(AiPlatformDO::getDelFlag, 0);
         if (name != null) queryWrapper.like(AiPlatformDO::getName, name);
         if (code != null) queryWrapper.like(AiPlatformDO::getCode, code);
-        queryWrapper.orderBy(AiPlatformDO::getIsDefault, true);
+        queryWrapper.orderBy(AiPlatformDO::getIsDefault, false);
         queryWrapper.orderBy(AiPlatformDO::getId, true);
         if (pageNo != null && pageSize != null) {
             queryWrapper.limit(
@@ -73,7 +73,7 @@ public class AiPlatformRepositoryImpl
                 .eq(AiPlatformDO::getTenantId, tenantId.value())
                 .eq(AiPlatformDO::getDelFlag, 0);
         queryWrapper.eq(AiPlatformDO::getStatus, 1);
-        queryWrapper.orderBy(AiPlatformDO::getIsDefault, true);
+        queryWrapper.orderBy(AiPlatformDO::getIsDefault, false);
 
         List<AiPlatformDO> list = aiPlatformMapper.selectListByQuery(queryWrapper);
         return list.stream().map(item -> hydrate(tenantId, item)).toList();
@@ -143,9 +143,13 @@ public class AiPlatformRepositoryImpl
                 .eq(AiPlatformDO::getTenantId, tenantId.value())
                 .eq(AiPlatformDO::getDelFlag, 0);
         queryWrapper.eq(AiPlatformDO::getStatus, 1);
-        queryWrapper.orderBy(AiPlatformDO::getIsDefault, true);
+        queryWrapper.orderBy(AiPlatformDO::getIsDefault, false);
         queryWrapper.orderBy(AiPlatformDO::getId, true);
-        queryWrapper.select(AiPlatformDO::getId, AiPlatformDO::getName, AiPlatformDO::getCode);
+        queryWrapper.select(
+                AiPlatformDO::getId,
+                AiPlatformDO::getName,
+                AiPlatformDO::getCode,
+                AiPlatformDO::getIsDefault);
 
         List<AiPlatformDO> list = aiPlatformMapper.selectListByQuery(queryWrapper);
         return list.stream()
@@ -155,6 +159,7 @@ public class AiPlatformRepositoryImpl
                                         .id(p.getId())
                                         .name(p.getName())
                                         .code(p.getCode())
+                                        .isDefault(p.getIsDefault())
                                         .build())
                 .collect(Collectors.toList());
     }

@@ -488,10 +488,14 @@ public class UserServiceImpl implements UserService {
             PasswordStrengthValidator.validate(userBO.getPassword());
             userBO.setPassword(PasswordUtils.encode(userBO.getPassword()));
         }
-        UserBO createdUser = userRepository.insert(userBO);
-        if (roleIds != null) {
-            syncUserRoles(actor, createdUser.getId(), roleIds, targetTenantId);
+        // 无角色用户不写 user_scope_role，列表按角色关系过滤会不可见且无法管理：
+        // 建号必须至少分配一个角色（前端表单同样必填）。
+        if (roleIds == null
+                || java.util.Arrays.stream(roleIds).noneMatch(Objects::nonNull)) {
+            throw new IllegalArgumentException("新建用户必须至少分配一个角色");
         }
+        UserBO createdUser = userRepository.insert(userBO);
+        syncUserRoles(actor, createdUser.getId(), roleIds, targetTenantId);
         Map<String, Object> result = new java.util.HashMap<>();
         result.put("id", createdUser.getId());
         result.put("plainPassword", plainPassword);
@@ -681,6 +685,9 @@ public class UserServiceImpl implements UserService {
         actor = requireActor(actor);
         Long targetTenantId = requireTargetTenant(requestedTenantId);
         List<Long> targetRoleIds = validateRequestedRoles(actor, roleIds, targetTenantId);
+        if (targetRoleIds.isEmpty()) {
+            throw new IllegalArgumentException("用户必须至少保留一个角色");
+        }
         if (userRepository.selectById(userId) == null) {
             throw new IllegalArgumentException("用户不属于当前租户作用域");
         }

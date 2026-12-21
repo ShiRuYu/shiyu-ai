@@ -93,7 +93,11 @@ final class BaselineUpdateRegistry {
                     new BaselineUpdate(
                             "classpath:db/updates/education/20261220_wrong_question_correct_times.sql",
                             "classpath:db/updates/postgresql/education/20261220_wrong_question_correct_times.sql",
-                            true));
+                            true),
+                    new BaselineUpdate(
+                            "classpath:db/updates/iam/20261221_orphan_user_default_role.sql",
+                            "classpath:db/updates/postgresql/iam/20261221_orphan_user_default_role.sql",
+                            false));
 
     private BaselineUpdateRegistry() {}
 

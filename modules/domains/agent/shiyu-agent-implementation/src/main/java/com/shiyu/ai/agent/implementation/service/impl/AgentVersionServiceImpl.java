@@ -169,7 +169,8 @@ public class AgentVersionServiceImpl implements AgentVersionService {
 
     /**
      * 发布草稿版本：非草稿、图配置为空、不是合法 JSON 或图结构校验不通过时抛错；
-     * 通过后状态置为已发布，事务内落库并失效运行时缓存。不改变 Agent 当前版本。
+     * 通过后状态置为已发布，事务内落库并失效运行时缓存。Agent 尚无当前版本时同时激活本版本，
+     * 否则新建 Agent 发布后 currentVersion 为空，调试执行与 APP 发布都会失败；已有当前版本时不切换。
      *
      * @param actor 调用方上下文，取其租户限定版本归属
      * @param agentId Agent 业务标识
@@ -196,6 +197,13 @@ public class AgentVersionServiceImpl implements AgentVersionService {
         v.setStatus(AgentVersionStatus.PUBLISHED.getCode());
         v.setUpdateTime(LocalDateTime.now());
         agentAdminRepository.updateVersion(actor.tenantId(), v);
+        AgentDefBO def = agentAdminRepository.selectByAgentId(actor.tenantId(), agentId);
+        if (def != null
+                && (def.getCurrentVersion() == null || def.getCurrentVersion().isBlank())) {
+            def.setCurrentVersion(v.getVersionNumber());
+            def.setUpdateTime(LocalDateTime.now());
+            agentAdminRepository.update(actor.tenantId(), def);
+        }
         support.evictAgentCache(actor, agentId);
     }
 

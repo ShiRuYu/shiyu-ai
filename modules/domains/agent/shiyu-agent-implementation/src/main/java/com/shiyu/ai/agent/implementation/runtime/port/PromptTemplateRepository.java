@@ -44,4 +44,14 @@ public interface PromptTemplateRepository {
      * @return 生效行数；模板不存在或租户、所有者不符时为 0
      */
     int publish(PromptTemplate template);
+
+    /**
+     * 删除模板，仅当租户与所有者都匹配时生效。
+     *
+     * @param id 模板标识
+     * @param tenantId 模板所属租户
+     * @param ownerUserId 模板所有者用户标识
+     * @return 生效行数；模板不存在或租户、所有者不符时为 0
+     */
+    int delete(String id, TenantId tenantId, long ownerUserId);
 }

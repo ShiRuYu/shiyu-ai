@@ -107,6 +107,17 @@ class PromptServiceCoverageTest {
     }
 
     @Test
+    void deleteRemovesOnlyOwnTemplate() {
+        PromptTemplate draft =
+                service.create(new TenantId(1L), 2L, "DeleteMe", "Hi", null);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> service.delete(draft.id(), new TenantId(1L), 3L));
+        service.delete(draft.id(), new TenantId(1L), 2L);
+        assertEquals(0, service.list(new TenantId(1L), 2L).size());
+    }
+
+    @Test
     void previewPreservesWhitespaceAroundPlaceholders() {
         assertEquals(
                 "a 1  b\n2\tc",
