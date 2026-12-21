@@ -48,6 +48,10 @@ class DatabaseProfileConfigurationTest {
             assertTrue(h2Url.replace('\\', '/').contains(
                     appHome.resolve("data/db/shiyudb").toAbsolutePath().normalize().toString()
                             .replace('\\', '/')));
+            // 网络文件系统防 MVStore 损坏：同步落盘、只追加不复用、关闭自动压缩
+            assertTrue(h2Url.contains("WRITE_DELAY=0"));
+            assertTrue(h2Url.contains("REUSE_SPACE=FALSE"));
+            assertTrue(h2Url.contains("AUTO_COMPACT_FILL_RATE=0"));
             assertTrue(Boolean.parseBoolean(
                     context.getEnvironment().getProperty("spring.h2.console.enabled")));
             Path databaseFile = appHome.resolve("data/db/shiyudb.mv.db");

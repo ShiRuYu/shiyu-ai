@@ -14,7 +14,12 @@ mybatis-flex:
     agent:
       type: com.zaxxer.hikari.HikariDataSource
       driverClassName: org.h2.Driver
-      url: jdbc:h2:file:${app.home}/data/db/shiyudb;MODE=MySQL;DB_CLOSE_DELAY=-1;AUTO_SERVER=FALSE;WRITE_DELAY=0
+      # WRITE_DELAY=0 同步落盘；REUSE_SPACE=FALSE 只追加不复用旧 chunk、
+      # AUTO_COMPACT_FILL_RATE=0 关闭自动压缩重写：魔搭 /mnt/workspace 疑似网络
+      # 文件系统，写重排/截断会损坏 MVStore（全新目录首次导入即报 table.225），
+      # 追加写把损坏面压到最小，代价是文件只增不减，需停机 SHUTDOWN COMPACT 回收。
+      # 连接池另在 AgentDataSourceConfiguration 收紧为单连接串行读写。
+      url: jdbc:h2:file:${app.home}/data/db/shiyudb;MODE=MySQL;DB_CLOSE_DELAY=-1;AUTO_SERVER=FALSE;WRITE_DELAY=0;FILE_LOCK=FS;REUSE_SPACE=FALSE;AUTO_COMPACT_FILL_RATE=0
       username: sa
       password:
       validationQuery: SELECT 1
