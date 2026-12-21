@@ -13,18 +13,15 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.core.task.TaskDecorator;
-import org.springframework.scheduling.annotation.AsyncConfigurer;
 import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 import java.util.HashMap;
 import java.util.Map;
-import java.util.concurrent.Executor;
 
 /**
- * 启用 {@code @Async}（类代理）与 {@code @Scheduled}，并通过 {@link AsyncConfigurer}
- * 显式装配异步线程池与未捕获异常处理器：执行器带上下文装饰器，提交时捕获
+ * 启用 {@code @Async}（类代理）与 {@code @Scheduled}，显式装配异步线程池与未捕获异常处理器：执行器带上下文装饰器，提交时捕获
  * MDC（含 traceId）、租户与用户上下文，工作线程执行时安装、结束后还原，
  * 异步日志可与触发请求串联；void {@code @Async} 方法失败由处理器记 error
  * 全堆栈（类名+方法名），不吞异常。
@@ -33,10 +30,10 @@ import java.util.concurrent.Executor;
 @EnableAsync(proxyTargetClass = true)
 @EnableScheduling
 @Configuration
-public class AsyncConfig implements AsyncConfigurer {
+public class AsyncConfig {
 
     /** 自定义 @Async 注解使用的线程池，带上下文透传装饰器。 */
-    @Bean
+    @Bean(name = {"taskExecutor", "shiyuAsyncExecutor"})
     public AsyncTaskExecutor shiyuAsyncExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
         executor.setCorePoolSize(2);
@@ -60,28 +57,6 @@ public class AsyncConfig implements AsyncConfigurer {
                         method.getName(),
                         objects == null ? 0 : objects.length,
                         throwable);
-    }
-
-    /**
-     * {@code @Async} 默认执行器：显式返回 {@link #shiyuAsyncExecutor()}，
-     * 不依赖框架按 Bean 名猜测。
-     *
-     * @return 带上下文装饰器的异步线程池
-     */
-    @Override
-    public Executor getAsyncExecutor() {
-        return shiyuAsyncExecutor();
-    }
-
-    /**
-     * {@code @Async} void 方法未捕获异常处理器：显式返回
-     * {@link #asyncUncaughtExceptionHandler()}，确保失败有堆栈日志。
-     *
-     * @return 异步未捕获异常处理器
-     */
-    @Override
-    public AsyncUncaughtExceptionHandler getAsyncUncaughtExceptionHandler() {
-        return asyncUncaughtExceptionHandler();
     }
 
     /**

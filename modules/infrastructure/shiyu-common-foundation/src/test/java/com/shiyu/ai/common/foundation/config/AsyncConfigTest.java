@@ -34,8 +34,8 @@ class AsyncConfigTest {
     void asyncConfigurerExposesExecutorAndHandler() {
         AsyncConfig config = new AsyncConfig();
 
-        assertNotNull(config.getAsyncExecutor());
-        assertNotNull(config.getAsyncUncaughtExceptionHandler());
+        assertNotNull(config.shiyuAsyncExecutor());
+        assertNotNull(config.asyncUncaughtExceptionHandler());
     }
 
     @Test
