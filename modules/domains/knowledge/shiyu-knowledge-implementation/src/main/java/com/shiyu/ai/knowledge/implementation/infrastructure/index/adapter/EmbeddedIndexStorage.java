@@ -25,6 +25,8 @@ import org.apache.lucene.index.DirectoryReader;
 import org.apache.lucene.index.IndexWriter;
 import org.apache.lucene.index.IndexWriterConfig;
 import org.apache.lucene.search.IndexSearcher;
+import org.apache.lucene.index.IndexNotFoundException;
+import org.apache.lucene.store.ByteBuffersDirectory;
 import org.apache.lucene.store.Directory;
 import org.apache.lucene.store.FSDirectory;
 
@@ -33,6 +35,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Duration;
@@ -238,25 +241,55 @@ final class EmbeddedIndexStorage {
         VectorStore vectorStore = null;
         try {
             Path versionPath = path(key.tenantId(), key.spaceId(), key.version());
-            directory = FSDirectory.open(versionPath.resolve("lucene"));
-            reader = DirectoryReader.open(directory);
             analyzer = new SmartChineseAnalyzer();
-            Path vectorPath = versionPath.resolve("vector");
-            VectorManifest manifest = readVectorManifest(vectorPath);
-            if (!vectorStoreProvider.type().equalsIgnoreCase(manifest.provider())) {
-                throw new IllegalStateException(
-                        "Vector provider changed from "
-                                + manifest.provider()
-                                + " to "
-                                + vectorStoreProvider.type()
-                                + "; rebuild the space index");
+            try {
+                directory = FSDirectory.open(versionPath.resolve("lucene"));
+                reader = DirectoryReader.open(directory);
+            } catch (IndexNotFoundException | NoSuchFileException missing) {
+                // 部署重建可能丢失索引文件：以空全文索引打开，向量路照常可用，
+                // 检索降级为空/仅向量并提示重建，不整链失败。
+                log.warn(
+                        "Lucene 索引缺失，降级为空全文索引: tenantId={}, spaceId={}, version={}，请重建索引",
+                        key.tenantId(),
+                        key.spaceId(),
+                        key.version(),
+                        missing);
+                closeQuietly(directory);
+                directory = new ByteBuffersDirectory();
+                try (IndexWriter writer =
+                        new IndexWriter(
+                                directory,
+                                new IndexWriterConfig(analyzer)
+                                        .setOpenMode(IndexWriterConfig.OpenMode.CREATE))) {
+                    writer.commit();
+                }
+                reader = DirectoryReader.open(directory);
             }
-            vectorStore =
-                    vectorStoreProvider.open(
-                            vectorOptions(
-                                    manifest.namespace(),
-                                    manifest.dimension(),
-                                    vectorPath));
+            Path vectorPath = versionPath.resolve("vector");
+            if (!Files.exists(vectorPath.resolve(VECTOR_MANIFEST))) {
+                log.warn(
+                        "向量索引清单缺失，降级为空向量索引: tenantId={}, spaceId={}, version={}，请重建索引",
+                        key.tenantId(),
+                        key.spaceId(),
+                        key.version());
+                vectorStore = emptyVectorStore();
+            } else {
+                VectorManifest manifest = readVectorManifest(vectorPath);
+                if (!vectorStoreProvider.type().equalsIgnoreCase(manifest.provider())) {
+                    throw new IllegalStateException(
+                            "Vector provider changed from "
+                                    + manifest.provider()
+                                    + " to "
+                                    + vectorStoreProvider.type()
+                                    + "; rebuild the space index");
+                }
+                vectorStore =
+                        vectorStoreProvider.open(
+                                vectorOptions(
+                                        manifest.namespace(),
+                                        manifest.dimension(),
+                                        vectorPath));
+            }
             return new IndexHandle(
                     directory, reader, new IndexSearcher(reader), analyzer, vectorStore);
         } catch (Exception exception) {
@@ -266,6 +299,37 @@ final class EmbeddedIndexStorage {
             closeQuietly(analyzer);
             throw new IllegalStateException(exception);
         }
+    }
+
+    /** 索引文件缺失时的空向量存储：检索恒空，写入直接拒绝，避免误以为已落盘。 */
+    private static VectorStore emptyVectorStore() {
+        return new VectorStore() {
+            @Override
+            public String type() {
+                return "empty-missing-index";
+            }
+
+            @Override
+            public void upsert(VectorRecord record) {
+                throw new IllegalStateException("向量索引缺失，请先重建索引");
+            }
+
+            @Override
+            public List<VectorRecord> search(float[] queryVector, int topK) {
+                return List.of();
+            }
+
+            @Override
+            public int count(Map<String, Object> filter) {
+                return 0;
+            }
+
+            @Override
+            public void delete(String id) {}
+
+            @Override
+            public void close() {}
+        };
     }
 
     void cleanupAbandonedStaging(Long tenantId, Long spaceId, long activeFencingVersion) {

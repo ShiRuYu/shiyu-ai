@@ -152,7 +152,7 @@ final class HybridSearchEngine {
      * @param topK 期望返回条数，实际截断到 1 至 100 之间
      * @param threshold 最低相关性分数，负数按 0 处理
      * @param rerank 是否对 {@code HYBRID} 融合候选做重排
-     * @return 按相关性排序的命中列表；空间不存在或尚无激活索引时返回空列表
+     * @return 按相关性排序的命中列表；空间不存在、尚无激活索引或索引文件缺失时降级返回空/单路结果
      */
     public List<HybridHit> hybridSearch(
             TenantId tenantId,
@@ -178,7 +178,7 @@ final class HybridSearchEngine {
      * @param topK 期望返回条数，实际截断到 1 至 100 之间
      * @param threshold 最低相关性分数，负数按 0 处理
      * @param rerank 是否对 {@code HYBRID} 融合候选做重排
-     * @return 按相关性排序的命中列表；空间不存在或尚无激活索引时返回空列表
+     * @return 按相关性排序的命中列表；空间不存在、尚无激活索引或索引文件缺失时降级返回空/单路结果
      */
     public List<HybridHit> hybridSearch(
             ActorContext actor,
@@ -211,8 +211,29 @@ final class HybridSearchEngine {
         int requestedTopK = Math.max(1, Math.min(100, topK));
         double minScore = Math.max(0D, threshold);
         int candidates = Math.max(20, requestedTopK);
-        List<FullTextHit> textHits =
-                search(tenantId, spaceId, space.getActiveIndexVersion(), query, candidates);
+        List<FullTextHit> textHits = List.of();
+        if (normalizedMode != RetrievalMode.VECTOR) {
+            try {
+                textHits =
+                        search(
+                                tenantId,
+                                spaceId,
+                                space.getActiveIndexVersion(),
+                                query,
+                                candidates);
+            } catch (ServiceException exception) {
+                if (!isIndexMissing(exception)) throw exception;
+                // 索引文件随部署重建丢失时降级：KEYWORD 返回空，HYBRID 只走向量路，
+                // 不让整条 Agent 链因知识检索失败；恢复需重建该空间索引。
+                log.warn(
+                        "全文索引缺失，检索降级: tenantId={}, spaceId={}, version={}, mode={}，请重建索引",
+                        tenantId.value(),
+                        spaceId,
+                        space.getActiveIndexVersion(),
+                        normalizedMode,
+                        exception);
+            }
+        }
         if (normalizedMode == RetrievalMode.KEYWORD)
             return keywordHits(tenantId, textHits, requestedTopK, minScore);
         List<VectorHit> vectorHits;
@@ -228,6 +249,17 @@ final class HybridSearchEngine {
                             space.getActiveIndexVersion(),
                             queryVector,
                             candidates);
+        } catch (ServiceException exception) {
+            if (!isIndexMissing(exception)) throw exception;
+            log.warn(
+                    "向量索引缺失，检索降级: tenantId={}, spaceId={}, version={}, mode={}，请重建索引",
+                    tenantId.value(),
+                    spaceId,
+                    space.getActiveIndexVersion(),
+                    normalizedMode,
+                    exception);
+            if (normalizedMode == RetrievalMode.VECTOR) return List.of();
+            return keywordHits(tenantId, textHits, requestedTopK, minScore);
         } catch (IllegalStateException exception) {
             if (normalizedMode == RetrievalMode.HYBRID) {
                 log.warn(
@@ -325,6 +357,19 @@ final class HybridSearchEngine {
                                     item.rerank);
                         })
                 .toList();
+    }
+
+    /** 判断异常链是否为索引文件/清单缺失（部署重建丢文件），区别于真实检索故障。 */
+    static boolean isIndexMissing(Throwable exception) {
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (cause instanceof org.apache.lucene.index.IndexNotFoundException
+                    || cause instanceof java.nio.file.NoSuchFileException) return true;
+            String message = cause.getMessage();
+            if (message != null
+                    && (message.contains("no segments")
+                            || message.contains("manifest is missing"))) return true;
+        }
+        return false;
     }
 
     private long requireTenant(TenantId tenantId) {
