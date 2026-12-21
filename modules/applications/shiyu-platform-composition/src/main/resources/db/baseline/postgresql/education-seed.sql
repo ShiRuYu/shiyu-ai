@@ -1,6 +1,6 @@
 -- 从 H2 源资源生成的 PostgreSQL 资源。
 -- 不要直接编辑此生成文件；请修改源资源后重新生成。
--- 基线种子数据
+-- 种子数据（已存在行跳过，不覆盖已有数据）
 
 -- 来源：modules/business/education/shiyu-education-implementation/src/main/resources/db/baseline/h2/seed/education/01_auth.sql
 -- 扩展模式：iam

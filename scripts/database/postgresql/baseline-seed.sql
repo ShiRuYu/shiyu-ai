@@ -1,6 +1,6 @@
 -- 从 H2 源资源生成的 PostgreSQL 资源。
 -- 不要直接编辑此生成文件；请修改源资源后重新生成。
--- 基线种子数据
+-- 种子数据（已存在行跳过，不覆盖已有数据）
 
 -- 来源：modules/infrastructure/shiyu-common-foundation/src/main/resources/db/baseline/h2/seed/common/01_common.sql
 
@@ -899,21 +899,25 @@ INSERT INTO "edu_resource_knowledge"
     ("resource_id", "knowledge_id", "sort_order", "tenant_id", "status", "del_flag", "create_by", "update_by")
 VALUES (2, 1001, 2, 1, 1, 0, 'system', 'system');
 
--- 在数据库结构和种子语句完成后写入版本标记。
-INSERT INTO common_schema_baseline (id, baseline_version, seed_profile) VALUES (1, '4', 'system-ai');
-
--- 显式种子标识写入后需要同步 PostgreSQL 自增序列。
+-- 显式种子标识写入后把 PostgreSQL 自增序列向前推进到不小于现有最大值（不回退）。
 DO $$
 DECLARE identity_column record; identity_value bigint;
 BEGIN
   FOR identity_column IN
     SELECT table_name, column_name FROM information_schema.columns
-    WHERE table_schema = 'public' AND is_identity = 'YES' AND table_name IN ('agent_checkpoint', 'agent_def', 'agent_eval_case', 'agent_eval_dataset', 'agent_eval_run', 'agent_execution', 'agent_intent_def', 'agent_node_execution', 'agent_prompt_template', 'agent_version', 'ai_app', 'ai_app_version', 'ai_run', 'ai_run_event', 'ai_tool_approval', 'auth_auth_code', 'auth_menu', 'auth_role', 'auth_role_scope_auth_code', 'auth_role_scope_menu', 'auth_tenant', 'auth_tenant_auth_code', 'auth_tenant_menu', 'auth_user', 'auth_user_scope_role', 'chat_character_asset', 'chat_conversation', 'chat_generation_active', 'chat_generation_postprocessing', 'chat_generation_run', 'chat_group_chat', 'chat_idempotency_key', 'chat_lorebook_asset', 'chat_message', 'chat_persona_asset', 'chat_prompt_template', 'common_dict', 'common_schema_baseline', 'edu_ability', 'edu_achievement', 'edu_chapter', 'edu_course', 'edu_course_chapter', 'edu_course_knowledge', 'edu_course_section', 'edu_exam', 'edu_exam_attempt', 'edu_exam_attempt_question', 'edu_exam_question', 'edu_exam_section', 'edu_knowledge_textbook', 'edu_question', 'edu_question_knowledge', 'edu_resource', 'edu_resource_knowledge', 'edu_review_task', 'edu_student', 'edu_study_plan', 'edu_study_plan_item', 'edu_study_record', 'edu_subject', 'edu_teacher', 'edu_textbook', 'edu_wrong_question', 'governance_quota_reservation', 'governance_quota_tenant', 'governance_usage_record', 'knowledge_audit_log', 'knowledge_base', 'knowledge_difficulty_scale', 'knowledge_difficulty_scale_level', 'knowledge_doc_relation', 'knowledge_document', 'knowledge_document_relation', 'knowledge_document_version', 'knowledge_evaluation_case', 'knowledge_ingestion_job', 'knowledge_relation', 'knowledge_review_record', 'knowledge_space', 'knowledge_space_member', 'memory_consolidation_job', 'memory_edge', 'memory_entity', 'memory_event', 'memory_retrieval_trace', 'model_ai_model', 'model_ai_platform', 'observation_audit_log', 'observation_execution_timeline', 'plugin_market_entry', 'storage_object', 'storage_upload_chunk', 'storage_upload_session', 'vector_knowledge_chunk')
+    WHERE table_schema = 'public' AND is_identity = 'YES' AND table_name IN ('agent_checkpoint', 'agent_def', 'agent_eval_case', 'agent_eval_dataset', 'agent_eval_run', 'agent_execution', 'agent_intent_def', 'agent_node_execution', 'agent_prompt_template', 'agent_version', 'ai_app', 'ai_app_version', 'ai_run', 'ai_run_event', 'ai_tool_approval', 'auth_auth_code', 'auth_menu', 'auth_role', 'auth_role_scope_auth_code', 'auth_role_scope_menu', 'auth_tenant', 'auth_tenant_auth_code', 'auth_tenant_menu', 'auth_user', 'auth_user_scope_role', 'chat_character_asset', 'chat_conversation', 'chat_generation_active', 'chat_generation_postprocessing', 'chat_generation_run', 'chat_group_chat', 'chat_idempotency_key', 'chat_lorebook_asset', 'chat_message', 'chat_persona_asset', 'chat_prompt_template', 'common_dict', 'edu_ability', 'edu_achievement', 'edu_chapter', 'edu_course', 'edu_course_chapter', 'edu_course_knowledge', 'edu_course_section', 'edu_exam', 'edu_exam_attempt', 'edu_exam_attempt_question', 'edu_exam_question', 'edu_exam_section', 'edu_knowledge_textbook', 'edu_question', 'edu_question_knowledge', 'edu_resource', 'edu_resource_knowledge', 'edu_review_task', 'edu_student', 'edu_study_plan', 'edu_study_plan_item', 'edu_study_record', 'edu_subject', 'edu_teacher', 'edu_textbook', 'edu_wrong_question', 'governance_quota_reservation', 'governance_quota_tenant', 'governance_usage_record', 'knowledge_audit_log', 'knowledge_base', 'knowledge_difficulty_scale', 'knowledge_difficulty_scale_level', 'knowledge_doc_relation', 'knowledge_document', 'knowledge_document_relation', 'knowledge_document_version', 'knowledge_evaluation_case', 'knowledge_ingestion_job', 'knowledge_relation', 'knowledge_review_record', 'knowledge_space', 'knowledge_space_member', 'memory_consolidation_job', 'memory_edge', 'memory_entity', 'memory_event', 'memory_retrieval_trace', 'model_ai_model', 'model_ai_platform', 'observation_audit_log', 'observation_execution_timeline', 'plugin_market_entry', 'storage_object', 'storage_upload_chunk', 'storage_upload_session', 'vector_knowledge_chunk')
   LOOP
     EXECUTE format('LOCK TABLE %I.%I IN ACCESS EXCLUSIVE MODE',
       'public', identity_column.table_name);
     EXECUTE format('SELECT COALESCE(MAX(%I), 0) + 1 FROM %I.%I',
       identity_column.column_name, 'public', identity_column.table_name) INTO identity_value;
+    SELECT GREATEST(identity_value, COALESCE(
+      (SELECT last_value + 1 FROM pg_sequences
+        WHERE schemaname = 'public'
+          AND sequencename = split_part(pg_get_serial_sequence(
+                'public.' || quote_ident(identity_column.table_name),
+                identity_column.column_name), '.', 2)),
+      identity_value)) INTO identity_value;
     EXECUTE format('ALTER TABLE %I.%I ALTER COLUMN %I RESTART WITH %s',
       'public', identity_column.table_name, identity_column.column_name, identity_value);
   END LOOP;
@@ -923,7 +927,7 @@ $$;
 
 -- 从 H2 源资源生成的 PostgreSQL 资源。
 -- 不要直接编辑此生成文件；请修改源资源后重新生成。
--- 按初始化器顺序执行幂等启动增补
+-- 按初始化顺序执行的幂等增补脚本
 
 -- 来源：modules/domains/iam/shiyu-iam-implementation/src/main/resources/db/updates/iam/20260914_platform_usage.sql
 -- v4 权限增补；在事务内执行，不覆盖已有权限或授权的启停状态。
@@ -1402,3 +1406,15 @@ WHERE "del_flag" = 0
        OR "status" IS NULL
        OR ("correct_times" >= 2 AND "status" <> 0)
        OR ("correct_times" < 2 AND "status" <> 1));
+
+-- 来源：modules/domains/iam/shiyu-iam-implementation/src/main/resources/db/updates/iam/20261221_orphan_user_default_role.sql
+-- 修复无角色孤儿用户：此前建号可不选角色，不写 AUTH_USER_SCOPE_ROLE，
+-- 用户列表按角色关系过滤导致其不可见、无法编辑/删除。给无任何角色分配的
+-- 未删除用户补默认租户的普通用户角色（幂等：已有分配的用户不受影响）。
+INSERT INTO AUTH_USER_SCOPE_ROLE
+    (USER_ID, ROLE_ID, TENANT_ID, STATUS, DEL_FLAG, CREATE_BY, CREATE_TIME, UPDATE_BY, UPDATE_TIME)
+SELECT u.ID, r.ID, 1, 1, 0, 'system', CURRENT_TIMESTAMP, 'system', CURRENT_TIMESTAMP
+FROM AUTH_USER u
+JOIN AUTH_ROLE r ON r.CODE = 'user' AND r.TENANT_ID = 1 AND r.STATUS = 1 AND r.DEL_FLAG = 0
+WHERE u.DEL_FLAG = 0
+  AND NOT EXISTS (SELECT 1 FROM AUTH_USER_SCOPE_ROLE a WHERE a.USER_ID = u.ID);

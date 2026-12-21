@@ -107,7 +107,7 @@ python scripts/database/verify_postgresql_api.py
 
 docker exec "$container" psql -U shiyu_verify -d shiyu_verify \
   -v ON_ERROR_STOP=1 -c "INSERT INTO common_dict (dict_type, dict_label, dict_value, tenant_id, remark) VALUES ('ci-sentinel', 'preserve', 'persisted', 1, 'startup restart sentinel')" >/dev/null
-# 匹配基线的重启必须保留已修改的种子记录和哨兵数据。
+# 重启重跑种子必须保留已修改的种子记录和哨兵数据。
 docker exec "$container" psql -U shiyu_verify -d shiyu_verify \
   -v ON_ERROR_STOP=1 -c "UPDATE common_dict SET remark='customized by PostgreSQL CI' WHERE id=1" >/dev/null
 stop_app
@@ -123,40 +123,23 @@ fi
 python scripts/database/verify_postgresql_api.py
 stop_app
 
-# 版本标记不匹配时必须拒绝启动，并保留应用记录。
-docker exec "$container" psql -U shiyu_verify -d shiyu_verify \
-  -v ON_ERROR_STOP=1 -c "UPDATE common_schema_baseline SET baseline_version='3' WHERE id=1" >/dev/null
-if start_app; then
-  echo 'PostgreSQL unexpectedly accepted an unsupported baseline marker.'
-  exit 1
-fi
-custom_seed_count="$(docker exec "$container" psql -U shiyu_verify -d shiyu_verify \
-  -At -v ON_ERROR_STOP=1 -c "SELECT COUNT(*) FROM common_dict WHERE id=1 AND remark='customized by PostgreSQL CI'")"
-if [[ "$custom_seed_count" != 1 ]]; then
-  echo 'Refusing a mismatched marker changed existing seed data.'
-  exit 1
-fi
-stop_app
-
-# 验证非空且无标记的数据库会拒绝初始化，并保留已有内容。
+# 不做版本检测：非空库（含未知遗留表）也直接初始化并复用，遗留内容保留。
 docker exec "$container" psql -U shiyu_verify -d shiyu_verify \
   -v ON_ERROR_STOP=1 -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public; CREATE EXTENSION vector' >/dev/null
-# 通过其他模式内的对象确认初始化器仅检查 public 模式中的应用表。
 docker exec "$container" psql -U shiyu_verify -d shiyu_verify \
   -v ON_ERROR_STOP=1 -c 'CREATE TABLE public.unmarked_sentinel (id integer PRIMARY KEY); INSERT INTO public.unmarked_sentinel VALUES (7)' >/dev/null
-if start_app; then
-  echo 'PostgreSQL unexpectedly accepted a non-empty unmarked database.'
-  exit 1
-fi
+start_app
 unmarked_count="$(docker exec "$container" psql -U shiyu_verify -d shiyu_verify \
   -At -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) FROM public.unmarked_sentinel WHERE id=7')"
-if [[ "$unmarked_count" != 1 ]]; then
-  echo 'Refusing an unmarked database changed its sentinel.'
+admin_count="$(docker exec "$container" psql -U shiyu_verify -d shiyu_verify \
+  -At -v ON_ERROR_STOP=1 -c "SELECT COUNT(*) FROM public.auth_user WHERE username='admin'")"
+if [[ "$unmarked_count" != 1 || "$admin_count" != 1 ]]; then
+  echo 'PostgreSQL initialization did not reuse the non-empty database or seed admin.'
   exit 1
 fi
 stop_app
 
-printf '%s\n' 'PostgreSQL empty-database initialization, restart preservation, refusal and API reads passed.'
+printf '%s\n' 'PostgreSQL empty-database initialization, restart preservation, non-empty reuse and API reads passed.'
 docker exec "$container" psql -U shiyu_verify -d shiyu_verify \
   -v ON_ERROR_STOP=1 -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public; CREATE EXTENSION vector' >/dev/null
 export SHIYU_VECTOR_STORE_TYPE=pgvector

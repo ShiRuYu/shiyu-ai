@@ -1,9 +1,11 @@
 package com.shiyu.ai.composition.database;
 
-import com.shiyu.ai.common.mybatis.config.DatabaseInfrastructureProperties;
 import com.shiyu.ai.common.foundation.database.DatabaseBaselineContributor;
+import com.shiyu.ai.common.mybatis.config.DatabaseInfrastructureProperties;
 
 import jakarta.annotation.PostConstruct;
+
+import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -14,42 +16,28 @@ import java.sql.Connection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 
 import javax.sql.DataSource;
 
 /**
- * 数据库基线初始化门面：启动时按数据库产品名把初始化工作分派给各方言的流程类。
+ * 数据初始化门面：启动时按数据库产品名把初始化工作分派给各方言的流程类。
  *
- * <p>此前这个类 800 行，把资源清单、标记读写、schema 校验、H2/PostgreSQL/外部库三套流程、
- * 幂等增补与迁移判断全混在一起。现在职责已拆分：
+ * <p>不做数据版本检测，也没有版本标记表：H2 与 PostgreSQL 每次启动都幂等执行建表、种子与
+ * 增补脚本，空库完整建好、已有库复用数据且只补缺失项。脚本与旧数据不兼容时启动失败，
+ * 由用户手动删除旧数据后重启，不做自动迁移或修复。其他外部数据库（如 MySQL）没有内置脚本，
+ * 直接复用已有数据，不安装也不校验。
  *
- * <ul>
- *   <li>{@link BaselineResourceCatalog}——schema/seed 脚本清单与期望表清单；
- *   <li>{@link BaselineMarkerStore}——基线版本标记的读写；
- *   <li>{@link BaselineSchemaValidator}——表与关键列的校验；
- *   <li>{@link BaselineUpdateRegistry}——增补脚本的唯一清单（H2 与 PostgreSQL 共用）；
- *   <li>{@link BaselineMigrationRegistry}/{@link DatabaseMigrationRunner}——旧版本基线的增量迁移链；
- *   <li>{@link H2BaselineInitializer}/{@link PostgresqlBaselineInstaller}/{@link
- *       ExternalDatabaseValidator}——三套方言流程。
- * </ul>
- *
- * <p>{@code schemaResources()}/{@code seedResources()}/{@code expectedTables()}
- * 保持包级可见且可重写：测试用匿名子类重写它们来模拟初始化失败。
+ * <p>{@code schemaResources()}/{@code seedResources()} 保持包级可见且可重写：
+ * 测试用匿名子类重写它们来模拟初始化失败。
  */
+@Slf4j
 @Component
 public class DatabaseInitializer {
-
-    /** 当前基线版本；标记表里的版本号低于它时按迁移注册表升级，高于它时拒绝启动。 */
-    static final String BASELINE_VERSION = "4";
-    /** 种子档案；与标记表里的档案不一致时无法迁移，只能手动处理。 */
-    static final String SEED_PROFILE = "system-ai";
-    /** 基线标记表名。 */
-    static final String BASELINE_TABLE = "COMMON_SCHEMA_BASELINE";
 
     private final Map<String, DataSource> dataSources;
     private final DatabaseInfrastructureProperties databaseProperties;
     private final List<DatabaseBaselineContributor> contributors;
+    private final BaselineResourceCatalog catalog = new BaselineResourceCatalog();
     private final BaselineInstallContext context;
 
     public DatabaseInitializer(
@@ -77,25 +65,15 @@ public class DatabaseInitializer {
         this.dataSources = dataSources;
         this.databaseProperties = databaseProperties;
         this.contributors = contributors == null ? List.of() : List.copyOf(contributors);
-        PathMatchingResourcePatternResolver resourceResolver =
-                new PathMatchingResourcePatternResolver(applicationContext);
-        BaselineResourceCatalog catalog = new BaselineResourceCatalog();
-        BaselineMarkerStore markerStore = new BaselineMarkerStore(BASELINE_TABLE);
         this.context =
                 new BaselineInstallContext(
-                        resourceResolver,
-                        this.contributors,
-                        databaseProperties,
-                        catalog,
-                        markerStore,
-                        new BaselineSchemaValidator(),
-                        new DatabaseMigrationRunner(markerStore),
+                        new PathMatchingResourcePatternResolver(applicationContext),
+                        hasEducationContributor(this.contributors),
                         this::schemaResources,
-                        this::seedResources,
-                        this::expectedTables);
+                        this::seedResources);
     }
 
-    /** 启动时初始化或校验数据库基线；按数据库产品名分派给对应的方言流程。 */
+    /** 启动时初始化数据；按数据库产品名分派给对应的方言流程。 */
     @PostConstruct
     public void initialize() {
         DataSource dataSource = resolveDataSource();
@@ -108,27 +86,45 @@ public class DatabaseInitializer {
                 return;
             }
             if (!"H2".equalsIgnoreCase(productName)) {
-                new ExternalDatabaseValidator(context).validate(connection, productName);
+                log.warn(
+                        "External database {} has no built-in initialization scripts;"
+                                + " reusing existing data as-is",
+                        productName);
                 return;
             }
             new H2BaselineInitializer(context).initialize(connection);
         } catch (RuntimeException e) {
             throw e;
         } catch (Exception e) {
-            throw new IllegalStateException("Database baseline initialization failed", e);
+            throw new IllegalStateException(
+                    "Database initialization failed; existing data may be incompatible,"
+                            + " delete the old database manually and restart",
+                    e);
         }
     }
 
     List<String> schemaResources() {
-        return context.catalog().schemaResources(contributors);
+        return catalog.schemaResources(contributors);
     }
 
     List<String> seedResources() {
-        return context.catalog().seedResources(contributors);
+        return catalog.seedResources(contributors);
     }
 
-    Set<String> expectedTables() {
-        return context.catalog().expectedTables(contributors);
+    /** 是否有 contributor 贡献了 education 资源，即 education 初始化已启用。 */
+    private static boolean hasEducationContributor(
+            List<DatabaseBaselineContributor> contributors) {
+        return contributors.stream()
+                .flatMap(
+                        contributor ->
+                                java.util.stream.Stream.concat(
+                                        nullSafe(contributor.schemaResources()).stream(),
+                                        nullSafe(contributor.seedResources()).stream()))
+                .anyMatch(resource -> resource.contains("/education/"));
+    }
+
+    private static List<String> nullSafe(java.util.Collection<String> resources) {
+        return resources == null ? List.of() : List.copyOf(resources);
     }
 
     private DataSource resolveDataSource() {

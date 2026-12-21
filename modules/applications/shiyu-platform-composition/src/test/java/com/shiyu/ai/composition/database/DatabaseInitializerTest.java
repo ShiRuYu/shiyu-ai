@@ -24,7 +24,8 @@ import java.util.UUID;
 import javax.sql.DataSource;
 
 /**
- * 验证数据库初始化：完整 baseline 安装且二次运行跳过、旧 baseline 迁移保留数据、种子模型与样本应用升级不覆盖定制、权限对齐升级、缺教育表或含已移除表时拒绝启动。
+ * 验证数据初始化：不做版本检测，每次启动幂等执行建表/种子/增补；空库完整建好、重启复用已有数据
+ * 且不覆盖用户改动、缺失表与种子行补回、未知遗留表保留、种子与旧数据不兼容时失败并提示手动删库。
  */
 class DatabaseInitializerTest {
 
@@ -232,9 +233,6 @@ class DatabaseInitializerTest {
         assertEquals(3, scalar(dataSource,
                 "SELECT COUNT(*) FROM AUTH_AUTH_CODE WHERE CODE IN "
                         + "('model:admin','agent:intent:edit','plugin:market')"));
-        assertEquals(3, scalar(dataSource,
-                "SELECT COUNT(*) FROM AUTH_AUTH_CODE WHERE CODE IN "
-                        + "('model:admin','agent:intent:edit','plugin:market') AND ID>214"));
         assertEquals(6, scalar(dataSource,
                 "SELECT COUNT(*) FROM AUTH_ROLE_SCOPE_AUTH_CODE G JOIN AUTH_AUTH_CODE C ON C.ID=G.AUTH_CODE_ID "
                         + "JOIN AUTH_ROLE R ON R.ID=G.ROLE_ID WHERE C.CODE IN "
@@ -248,9 +246,6 @@ class DatabaseInitializerTest {
         assertEquals(3, scalar(dataSource,
                 "SELECT COUNT(*) FROM AUTH_AUTH_CODE WHERE CODE IN "
                         + "('model:admin','agent:intent:edit','plugin:market')"));
-        assertEquals(3, scalar(dataSource,
-                "SELECT COUNT(*) FROM AUTH_AUTH_CODE WHERE CODE IN "
-                        + "('model:admin','agent:intent:edit','plugin:market') AND ID>214"));
         long maximumPermissionId = scalar(dataSource, "SELECT MAX(ID) FROM AUTH_AUTH_CODE");
         execute(dataSource,
                 "INSERT INTO AUTH_AUTH_CODE (CODE, NAME, STATUS, DEL_FLAG, CREATE_BY, UPDATE_BY) "
@@ -261,21 +256,25 @@ class DatabaseInitializerTest {
     }
 
     @Test
-    void refusesMarkedBaselineWithoutEducationTablesWhenEducationContributorIsEnabled() throws Exception {
+    void installsEducationIntoExistingPlatformDatabaseOnRestart() throws Exception {
         DataSource dataSource = newDataSource();
         DatabaseInitializer platformInitializer =
                 new DatabaseInitializer(Map.of("agent", dataSource), new StaticApplicationContext());
         platformInitializer.initialize();
-
-        IllegalStateException error =
-                assertThrows(
-                        IllegalStateException.class,
-                        () -> newInitializer(dataSource).initialize());
-
-        assertTrue(error.getMessage().contains("installed without Education"));
         assertEquals(0, scalar(dataSource,
                 "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES "
                         + "WHERE TABLE_SCHEMA='PUBLIC' AND TABLE_NAME LIKE 'EDU_%'"));
+
+        // 不做版本检测：启用 education 后重启即补建教育表与种子，已有平台数据复用。
+        newInitializer(dataSource).initialize();
+
+        assertTrue(scalar(dataSource,
+                "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES "
+                        + "WHERE TABLE_SCHEMA='PUBLIC' AND TABLE_NAME LIKE 'EDU_%'") > 0);
+        assertEquals(1, scalar(dataSource,
+                "SELECT COUNT(*) FROM EDU_STUDENT WHERE NAME='示例学生'"));
+        assertEquals(1, scalar(dataSource,
+                "SELECT COUNT(*) FROM AUTH_USER WHERE USERNAME='admin'"));
     }
 
     @Test
@@ -289,9 +288,6 @@ class DatabaseInitializerTest {
         assertTrue(
                 platformInitializer.seedResources().stream()
                         .noneMatch(resource -> resource.contains("education")));
-        assertTrue(
-                platformInitializer.expectedTables().stream()
-                        .noneMatch(table -> table.startsWith("EDU_")));
     }
 
     private static final Set<String> SEEDED_TABLES =
@@ -361,25 +357,26 @@ class DatabaseInitializerTest {
                     "PLUGIN_MARKET_ENTRY");
 
     @Test
-    void installsCompleteBaselineAndSkipsSecondRun() throws Exception {
+    void installsCompleteBaselineAndReusesDataOnSecondRun() throws Exception {
         DataSource dataSource = newDataSource();
         DatabaseInitializer initializer = newInitializer(dataSource);
 
         initializer.initialize();
 
-        // 含 2026-12-20 新增的 AGENT_PROMPT_TEMPLATE 表。
+        // 无版本标记表；含 2026-12-20 新增的 AGENT_PROMPT_TEMPLATE 表。
         assertEquals(
-                96,
+                95,
                 scalar(
                         dataSource,
                         "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES "
                                 + "WHERE TABLE_SCHEMA='PUBLIC' AND TABLE_TYPE='BASE TABLE'"));
         assertEquals(
-                1,
+                0,
                 scalar(
                         dataSource,
-                        "SELECT COUNT(*) FROM COMMON_SCHEMA_BASELINE "
-                                + "WHERE BASELINE_VERSION='4' AND SEED_PROFILE='system-ai'"));
+                        "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES "
+                                + "WHERE TABLE_SCHEMA='PUBLIC'"
+                                + " AND TABLE_NAME='COMMON_SCHEMA_BASELINE'"));
 
         assertEquals(18, scalar(dataSource, "SELECT COUNT(*) FROM COMMON_DICT"));
         assertEquals(
@@ -697,29 +694,18 @@ class DatabaseInitializerTest {
                                 "INSERT INTO EDU_STUDENT (ID,TENANT_ID,USER_ID,NAME,GRADE) "
                                         + "VALUES (104,NULL,99,'missing-tenant',7)"));
 
+        // 重启重跑种子：用户改过的种子行不被覆盖，计数不重复增长。
+        execute(dataSource, "UPDATE AUTH_TENANT SET NAME='用户改过的租户' WHERE ID=1");
         initializer.initialize();
         assertEquals(18, scalar(dataSource, "SELECT COUNT(*) FROM COMMON_DICT"));
         assertEquals(1, scalar(dataSource, "SELECT COUNT(*) FROM AUTH_USER"));
         assertEquals(11, scalar(dataSource, "SELECT COUNT(*) FROM AGENT_VERSION"));
+        assertEquals(1, scalar(dataSource,
+                "SELECT COUNT(*) FROM AUTH_TENANT WHERE ID=1 AND NAME='用户改过的租户'"));
     }
 
     @Test
-    void refusesDatabaseContainingRemovedRecordTables() throws Exception {
-        DataSource dataSource = newDataSource();
-        DatabaseInitializer initializer = newInitializer(dataSource);
-        initializer.initialize();
-
-        execute(dataSource, "CREATE TABLE RECORD_LEGACY_SENTINEL (ID BIGINT PRIMARY KEY)");
-
-        IllegalStateException error =
-                assertThrows(IllegalStateException.class, initializer::initialize);
-
-        assertTrue(error.getMessage().contains("schema does not match baseline"));
-        assertTrue(error.getMessage().contains("RECORD_LEGACY_SENTINEL"));
-    }
-
-    @Test
-    void migratesOldBaselineToCurrentWhilePreservingExistingData() throws Exception {
+    void reusesExistingDataAndUnknownLegacyTablesOnRestart() throws Exception {
         DataSource dataSource = newDataSource();
         DatabaseInitializer initializer = newInitializer(dataSource);
         initializer.initialize();
@@ -728,101 +714,48 @@ class DatabaseInitializerTest {
                 dataSource,
                 "INSERT INTO COMMON_DICT"
                     + " (ID,DICT_TYPE,DICT_LABEL,DICT_VALUE,TENANT_ID,REMARK,CREATE_BY,UPDATE_BY)"
-                    + " VALUES (9999,'migration-check','保留业务数据','kept',1,'must survive"
-                    + " migration','test','test')");
-        execute(dataSource, "UPDATE COMMON_SCHEMA_BASELINE SET BASELINE_VERSION='3'");
+                    + " VALUES (9999,'reuse-check','保留业务数据','kept',1,'must survive restart',"
+                    + "'test','test')");
+        execute(dataSource, "CREATE TABLE RECORD_LEGACY_SENTINEL (ID BIGINT PRIMARY KEY)");
+        execute(dataSource, "INSERT INTO RECORD_LEGACY_SENTINEL VALUES (1)");
+        execute(
+                dataSource,
+                "CREATE TABLE SHIYU_EVENT_OUTBOX (EVENT_ID VARCHAR(64) PRIMARY KEY, PAYLOAD TEXT"
+                        + " NOT NULL)");
 
-        initializer.initialize();
-
-        assertEquals(
-                1,
-                scalar(
-                        dataSource,
-                        "SELECT COUNT(*) FROM COMMON_SCHEMA_BASELINE WHERE BASELINE_VERSION='4'"));
+        // 不做版本/schema 校验：未知遗留表与基础设施表原样保留，业务数据复用。
+        assertDoesNotThrow(initializer::initialize);
         assertEquals(
                 1,
                 scalar(
                         dataSource,
                         "SELECT COUNT(*) FROM COMMON_DICT WHERE ID=9999 AND DICT_VALUE='kept'"));
+        assertEquals(1, scalar(dataSource, "SELECT COUNT(*) FROM RECORD_LEGACY_SENTINEL"));
         assertEquals(117, scalar(dataSource, "SELECT COUNT(*) FROM AUTH_AUTH_CODE"));
     }
 
     @Test
-    void refusesLegacyTablesAfterMigratingOldBaseline() throws Exception {
-        DataSource dataSource = newDataSource();
-        DatabaseInitializer initializer = newInitializer(dataSource);
-        initializer.initialize();
-
-        execute(
-                dataSource,
-                "INSERT INTO COMMON_DICT"
-                    + " (ID,DICT_TYPE,DICT_LABEL,DICT_VALUE,TENANT_ID,REMARK,CREATE_BY,UPDATE_BY)"
-                    + " VALUES (9999,'migration-check','保留业务数据','kept',1,'must survive rejected"
-                    + " rebuild','test','test')");
-        execute(
-                dataSource,
-                "CREATE TABLE MEMORY_LONG_TERM_MEMORY (ID BIGINT PRIMARY KEY, CONTENT"
-                        + " VARCHAR(255))");
-        execute(
-                dataSource,
-                "INSERT INTO MEMORY_LONG_TERM_MEMORY VALUES (1,'legacy memory remains untouched')");
-        execute(dataSource, "UPDATE COMMON_SCHEMA_BASELINE SET BASELINE_VERSION='3'");
-
-        IllegalStateException error =
-                assertThrows(IllegalStateException.class, initializer::initialize);
-
-        // 迁移本身已执行（标记已升到 4），但遗留表让最终的 schema 校验仍然拒绝启动，业务数据原样保留。
-        assertTrue(error.getMessage().contains("schema does not match baseline"));
-        assertTrue(error.getMessage().contains("MEMORY_LONG_TERM_MEMORY"));
-        assertEquals(
-                1,
-                scalar(
-                        dataSource,
-                        "SELECT COUNT(*) FROM COMMON_SCHEMA_BASELINE WHERE BASELINE_VERSION='4'"));
-        assertEquals(
-                1,
-                scalar(
-                        dataSource,
-                        "SELECT COUNT(*) FROM COMMON_DICT WHERE ID=9999 AND DICT_VALUE='kept'"));
-        assertEquals(
-                1, scalar(dataSource, "SELECT COUNT(*) FROM MEMORY_LONG_TERM_MEMORY WHERE ID=1"));
-    }
-
-    @Test
-    void refusesBaselineWithMismatchedSeedProfileBeforeRunningUpdates() throws Exception {
+    void recreatesMissingTablesAndSeedRowsOnRestart() throws Exception {
         DataSource dataSource = newDataSource();
         DatabaseInitializer initializer = newInitializer(dataSource);
         initializer.initialize();
         execute(dataSource, "DROP TABLE GOVERNANCE_QUOTA_RESERVATION");
-        execute(
-                dataSource,
-                "INSERT INTO COMMON_DICT"
-                        + " (ID,DICT_TYPE,DICT_LABEL,DICT_VALUE,TENANT_ID,REMARK,CREATE_BY,UPDATE_BY)"
-                        + " VALUES (9998,'profile-check','保留种子数据','kept',1,'must survive rejected"
-                        + " profile','test','test')");
-        execute(dataSource, "UPDATE COMMON_SCHEMA_BASELINE SET SEED_PROFILE='other-profile'");
+        execute(dataSource, "DELETE FROM AUTH_ROLE WHERE ID=3");
 
-        IllegalStateException error =
-                assertThrows(IllegalStateException.class, initializer::initialize);
+        initializer.initialize();
 
-        assertTrue(error.getMessage().contains("Unsupported database baseline"));
         assertEquals(
-                0,
+                1,
                 scalar(
                         dataSource,
                         "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES "
                                 + "WHERE TABLE_SCHEMA='PUBLIC' "
                                 + "AND TABLE_NAME='GOVERNANCE_QUOTA_RESERVATION'"));
-        assertEquals(
-                1,
-                scalar(
-                        dataSource,
-                        "SELECT COUNT(*) FROM COMMON_DICT "
-                                + "WHERE ID=9998 AND DICT_VALUE='kept'"));
+        assertEquals(1, scalar(dataSource, "SELECT COUNT(*) FROM AUTH_ROLE WHERE ID=3"));
     }
 
     @Test
-    void refusesBaselineWithIncompleteQuotaAndPostprocessingColumns() throws Exception {
+    void doesNotValidateExistingSchemaColumns() throws Exception {
         DataSource dataSource = newDataSource();
         DatabaseInitializer initializer = newInitializer(dataSource);
         initializer.initialize();
@@ -834,99 +767,40 @@ class DatabaseInitializerTest {
                 dataSource,
                 "ALTER TABLE CHAT_GENERATION_POSTPROCESSING DROP COLUMN CLAIM_TOKEN");
 
-        IllegalStateException error =
-                assertThrows(IllegalStateException.class, initializer::initialize);
-
-        assertTrue(error.getMessage().contains("GOVERNANCE_QUOTA_TENANT.TOKENS_RESERVED"));
-        assertTrue(error.getMessage().contains("GOVERNANCE_QUOTA_RESERVATION.RESERVED_ON_DATE"));
-        assertTrue(error.getMessage().contains("CHAT_GENERATION_POSTPROCESSING.CLAIM_TOKEN"));
+        // 不做版本/schema 检测：缺列不拒绝启动，出问题由用户手动删除旧数据。
+        assertDoesNotThrow(initializer::initialize);
     }
 
     @Test
-    void refusesV4DatabaseWithOutdatedModelPlatformSchema() throws Exception {
+    void failsWithManualDeleteHintWhenSeedIsIncompatibleWithOldData() throws Exception {
         DataSource dataSource = newDataSource();
         DatabaseInitializer initializer = newInitializer(dataSource);
         initializer.initialize();
 
+        // 种子 INSERT 是位置式 VALUES，旧表缺列时无法执行：启动失败并提示手动删库，不自动修复。
         execute(dataSource, "ALTER TABLE MODEL_AI_PLATFORM DROP COLUMN ADAPTER_TYPE");
 
         IllegalStateException error =
                 assertThrows(IllegalStateException.class, initializer::initialize);
 
-        assertTrue(error.getMessage().contains("ADAPTER_TYPE"));
-        assertTrue(error.getMessage().contains("manual rebuild required"));
+        assertTrue(error.getMessage().contains("delete the old database manually"));
     }
 
     @Test
-    void allowsOptionalInfrastructureTablesOnSubsequentValidation() throws Exception {
-        DataSource dataSource = newDataSource();
-        DatabaseInitializer initializer = newInitializer(dataSource);
-        initializer.initialize();
-
-        execute(
-                dataSource,
-                "CREATE TABLE SHIYU_EVENT_INBOX (EVENT_ID VARCHAR(64) PRIMARY KEY, CONSUMED_AT"
-                        + " TIMESTAMP NOT NULL)");
-        execute(
-                dataSource,
-                "CREATE TABLE SHIYU_EVENT_OUTBOX (EVENT_ID VARCHAR(64) PRIMARY KEY, PAYLOAD TEXT"
-                        + " NOT NULL)");
-        execute(
-                dataSource,
-                "CREATE TABLE SHIYU_VECTOR_ITEM (VECTOR_NAMESPACE VARCHAR(512) NOT NULL, ITEM_ID"
-                        + " VARCHAR(255) NOT NULL)");
-
-        assertDoesNotThrow(initializer::initialize);
-    }
-
-    @Test
-    void refusesNonEmptyDatabaseWithoutBaselineMarker() throws Exception {
+    void initializesNonEmptyDatabaseWithoutAnyMarker() throws Exception {
         DataSource dataSource = newDataSource();
         execute(dataSource, "CREATE TABLE LEGACY_TABLE(ID INTEGER PRIMARY KEY)");
+        execute(dataSource, "INSERT INTO LEGACY_TABLE VALUES (1)");
 
-        IllegalStateException error =
-                assertThrows(
-                        IllegalStateException.class, () -> newInitializer(dataSource).initialize());
+        newInitializer(dataSource).initialize();
 
-        assertTrue(error.getMessage().contains("non-empty database"));
+        assertEquals(1, scalar(dataSource, "SELECT COUNT(*) FROM LEGACY_TABLE"));
         assertEquals(
-                1,
-                scalar(
-                        dataSource,
-                        "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES "
-                                + "WHERE TABLE_SCHEMA='PUBLIC' AND TABLE_NAME='LEGACY_TABLE'"));
+                1, scalar(dataSource, "SELECT COUNT(*) FROM AUTH_USER WHERE USERNAME='admin'"));
     }
 
     @Test
-    void refusesMismatchedBaselineVersion() throws Exception {
-        DataSource dataSource = newDataSource();
-        DatabaseInitializer initializer = newInitializer(dataSource);
-        initializer.initialize();
-        execute(dataSource, "UPDATE COMMON_SCHEMA_BASELINE SET BASELINE_VERSION='999'");
-
-        IllegalStateException error =
-                assertThrows(IllegalStateException.class, initializer::initialize);
-
-        assertTrue(error.getMessage().contains("Unsupported database baseline"));
-    }
-
-    @Test
-    void ignoresRequiredColumnsFromNonApplicationSchemas() throws Exception {
-        DataSource dataSource = newDataSource();
-        DatabaseInitializer initializer = newInitializer(dataSource);
-        initializer.initialize();
-        execute(dataSource, "ALTER TABLE PUBLIC.MODEL_AI_PLATFORM DROP COLUMN ADAPTER_TYPE");
-        execute(dataSource, "CREATE SCHEMA OTHER");
-        execute(dataSource, "CREATE TABLE OTHER.MODEL_AI_PLATFORM (ADAPTER_TYPE VARCHAR(32))");
-
-        IllegalStateException error =
-                assertThrows(IllegalStateException.class, initializer::initialize);
-
-        assertTrue(error.getMessage().contains("MODEL_AI_PLATFORM.ADAPTER_TYPE"));
-    }
-
-    @Test
-    void doesNotDeleteObjectsAfterFailedFreshInstall() throws Exception {
+    void doesNotDeleteObjectsAfterFailedInstall() throws Exception {
         DataSource dataSource = newDataSource();
         DatabaseInitializer initializer =
                 new DatabaseInitializer(
@@ -981,7 +855,6 @@ class DatabaseInitializerTest {
                 tables.add(resultSet.getString(1));
             }
         }
-        tables.remove(DatabaseInitializer.BASELINE_TABLE);
         tables.removeAll(SEEDED_TABLES);
         assertFalse(tables.isEmpty());
         for (String table : tables) {

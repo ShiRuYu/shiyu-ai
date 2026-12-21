@@ -5,10 +5,9 @@ import java.util.List;
 /**
  * 数据库增补脚本的唯一来源。
  *
- * <p>此前 H2 的增补清单以硬编码列表写在 {@code DatabaseInitializer} 里，PostgreSQL 的清单则写在
- * {@code db/baseline/postgresql/update-manifest.txt} 里（文件头自称“生成文件”，但仓库里并没有生成器，
- * 两份清单只能靠人工同步）。现在两份清单合并为这一处：H2 初始化、PostgreSQL 初始化与基线迁移链
- * 都遍历同一份注册表，顺序与内容以这里为准。
+ * <p>增补脚本是建表/种子之外的幂等补丁（补列、补权限、补种子行等），每次启动在种子之后
+ * 按注册表顺序执行；H2 与 PostgreSQL 共用同一份清单，不做数据版本检测，也不记录执行状态，
+ * 因此每条脚本自身必须幂等（{@code IF NOT EXISTS} / {@code WHERE NOT EXISTS} / 条件 UPDATE）。
  *
  * <p>新增增补脚本时只改这里：同时补 H2 与 PostgreSQL 两个方言的脚本文件，并在下面加一行；不要再去别处
  * 另起一份清单。

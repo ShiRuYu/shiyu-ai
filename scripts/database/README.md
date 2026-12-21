@@ -1,14 +1,14 @@
-# 数据库迁移与 PostgreSQL 基线
+# 数据库脚本与 PostgreSQL 初始化
 
-应用启动器会在 H2 或 PostgreSQL 的空库上安装本地基线。PostgreSQL 初始化使用事务级 advisory lock，安装生成的 schema、seed、identity 序列和基线 marker 后执行幂等更新；匹配版本 `4` 与 seed profile `system-ai` 的已有库只运行更新，不重放 seed。非空但缺少 marker、marker 不匹配或 schema 不兼容时，启动会失败且不会重建表。MySQL 仍由部署方预置 schema，启动时只校验 marker、表和必要列。切换 provider 前应先核对目标库和数据量，应用不会跨库复制数据。
+应用启动器每次启动都会对 H2 或 PostgreSQL 幂等执行建表（`IF NOT EXISTS`）、种子（已存在行跳过、不覆盖用户改动）与增补脚本，不做数据版本检测，也没有版本标记表。PostgreSQL 初始化使用事务级 advisory lock，依次执行 schema、seed、增补，最后把 identity 序列向前推进。空库完整建好，已有库复用数据只补缺失项；脚本与旧数据不兼容时启动失败，由用户手动删除旧数据后重启，不自动迁移或修复。MySQL 没有内置脚本，由部署方预置数据，启动时直接复用。切换 provider 前应先核对目标库和数据量，应用不会跨库复制数据。
 
 应用通过 `shiyu.infrastructure.database.provider`（`h2`、`mysql`、`postgresql`）选择数据库；连接地址、账号和密码只从环境变量或密钥管理系统注入。向量、文件、Redis 和事件 provider 的切换规则见[外部基础设施切换](../../docs/外部基础设施切换.md)。
 
 JDBC 方言在连接数据库后检测；连接失败或缺少 DataSource 时直接报错，避免将 PostgreSQL/MySQL 错判为 H2 并缓存错误的 SQL 方言。
 
-`postgresql/baseline-schema.sql` 和 `postgresql/baseline-seed.sql` 按应用启动器的 schema、seed、增补资源顺序生成。转换器保留 seed 字符串原文，将 H2 的表、类型和更新时间语法转换为 PostgreSQL 可执行 SQL，并为 `ON UPDATE CURRENT_TIMESTAMP` 生成触发器；完整基线在写入种子后写入版本标记，同步 identity 序列，再运行幂等增补。源资源变更后，运行 `python scripts/database/generate-postgresql-baseline.py` 重新生成，并在全新 PostgreSQL 测试库验证基线和应用冒烟。仓库 CI 使用 `scripts/database/verify_postgresql_ci.sh` 做该检查。
+`postgresql/baseline-schema.sql` 和 `postgresql/baseline-seed.sql` 按应用启动器的 schema、seed、增补资源顺序生成。转换器保留 seed 字符串原文，将 H2 的表、类型和更新时间语法转换为 PostgreSQL 可执行 SQL，并为 `ON UPDATE CURRENT_TIMESTAMP` 生成触发器；完整初始化脚本在写入种子后同步 identity 序列，再运行幂等增补；建表带 `IF NOT EXISTS`，可对已有库重复执行。源资源变更后，运行 `python scripts/database/generate-postgresql-baseline.py` 重新生成，并在全新 PostgreSQL 测试库验证基线和应用冒烟。仓库 CI 使用 `scripts/database/verify_postgresql_ci.sh` 做该检查。
 
-`migrate.ps1 -Action baseline` 在一个 PostgreSQL 事务中执行两份脚本；任一语句失败都会回滚，不会留下部分安装的 schema。只在空目标库执行基线安装。
+`migrate.ps1 -Action baseline` 在一个 PostgreSQL 事务中执行两份脚本；任一语句失败都会回滚。脚本幂等，可对已有库重复执行补齐缺失项；种子 INSERT 撞已存在行时需由应用启动器逐句跳过，直接用 psql 重放种子会因主键冲突回滚。
 
 现有外部数据库在升级 Agent 检查点恢复逻辑前，需先增加 `agent_execution.last_checkpoint_id`：PostgreSQL 执行 `postgresql/20261012_checkpoint_pointer.sql`；MySQL 执行一次 `mysql/20261012_checkpoint_pointer.sql`。新建 PostgreSQL 库的基线已包含该列；H2 启动增补脚本会为现有本地库添加该列。迁移前先备份数据库。
 
@@ -52,11 +52,6 @@ pwsh ./scripts/database/migrate.ps1 -Action dump -Provider postgresql -File .\ba
 pwsh ./scripts/database/migrate.ps1 -Action restore -Provider postgresql -File .\backup\shiyu-db.dump
 ```
 
-MySQL 使用 `MYSQL_HOST`、`MYSQL_PORT`、`MYSQL_DATABASE`、`MYSQL_USER`、`MYSQL_PWD` 环境变量和 `mysqldump`/`mysql` 客户端。仓库不提供从空 MySQL 库自动建表的脚本；应使用经过验证的 MySQL 结构转储，然后写入：
+MySQL 使用 `MYSQL_HOST`、`MYSQL_PORT`、`MYSQL_DATABASE`、`MYSQL_USER`、`MYSQL_PWD` 环境变量和 `mysqldump`/`mysql` 客户端。仓库不提供从空 MySQL 库自动建表的脚本；应使用经过验证的 MySQL 结构与数据转储，应用启动时直接复用、不做版本检测。
 
-```sql
-INSERT INTO common_schema_baseline (id, baseline_version, seed_profile)
-VALUES (1, '4', 'system-ai');
-```
-
-恢复后检查应用期望的表和 `MODEL_AI_PLATFORM.ADAPTER_TYPE` 列，再把 `shiyu.infrastructure.database.provider` 切换为目标数据库。运行时 provider 切换不会自动迁移数据；回滚时恢复原连接配置即可。
+恢复后检查应用需要的表和 `MODEL_AI_PLATFORM.ADAPTER_TYPE` 列，再把 `shiyu.infrastructure.database.provider` 切换为目标数据库。运行时 provider 切换不会自动迁移数据；回滚时恢复原连接配置即可。

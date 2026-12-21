@@ -1,4 +1,8 @@
-"""generate-postgresql-baseline 脚本，执行项目架构与工程校验。"""
+"""把 H2 建表/种子/增补源脚本转换为 PostgreSQL 初始化资源。
+
+数据初始化不做版本检测：应用每次启动幂等执行建表（IF NOT EXISTS）、种子
+（已存在行跳过）与增补脚本，重启复用已有数据；不兼容时手动删除旧数据。
+"""
 
 from pathlib import Path
 import re
@@ -9,11 +13,7 @@ RUNTIME_RESOURCES = (
     ROOT
     / "modules/applications/shiyu-platform-composition/src/main/resources"
 )
-BASELINE_VERSION = "4"
-SEED_PROFILE = "system-ai"
-
 SCHEMA = [
-    "modules/applications/shiyu-platform-composition/src/main/resources/db/baseline/h2/schema/application/00_baseline.sql",
     "modules/infrastructure/shiyu-common-storage/src/main/resources/db/baseline/h2/schema/storage/01_storage.sql",
     "modules/infrastructure/shiyu-common-foundation/src/main/resources/db/baseline/h2/schema/common/02_common.sql",
     "modules/domains/iam/shiyu-iam-implementation/src/main/resources/db/baseline/h2/schema/iam/03_auth.sql",
@@ -135,7 +135,7 @@ def generated_header(description: str) -> list[str]:
 
 
 def schema_sql(paths: list[str]) -> str:
-    chunks = generated_header("安装数据库结构")
+    chunks = generated_header("建表脚本（IF NOT EXISTS，可重复执行）")
     update_columns = []
     for path in paths:
         source = (ROOT / path).read_text(encoding="utf-8")
@@ -146,13 +146,14 @@ def schema_sql(paths: list[str]) -> str:
         for table, column in update_columns:
             function_name = f"shiyu_touch_{table}_{column}"
             chunks += [
-                f"CREATE FUNCTION {function_name}() RETURNS trigger LANGUAGE plpgsql AS $$",
+                f"CREATE OR REPLACE FUNCTION {function_name}() RETURNS trigger LANGUAGE plpgsql AS $$",
                 "BEGIN",
                 f'    NEW."{column}" = CURRENT_TIMESTAMP;',
                 "    RETURN NEW;",
                 "END;",
                 "$$;",
                 "",
+                f'DROP TRIGGER IF EXISTS {function_name} ON "{table}";',
                 f'CREATE TRIGGER {function_name} BEFORE UPDATE ON "{table}"',
                 f"FOR EACH ROW EXECUTE FUNCTION {function_name}();",
                 "",
@@ -161,7 +162,7 @@ def schema_sql(paths: list[str]) -> str:
 
 
 def seed_sql(paths: list[str]) -> str:
-    chunks = generated_header("基线种子数据")
+    chunks = generated_header("种子数据（已存在行跳过，不覆盖已有数据）")
     for path in paths:
         chunks += [
             f"-- 来源：{path}",
@@ -190,7 +191,7 @@ def convert_update(text: str) -> str:
 
 
 def updates_sql(paths: list[str]) -> str:
-    chunks = generated_header("按初始化器顺序执行幂等启动增补")
+    chunks = generated_header("按初始化顺序执行的幂等增补脚本")
     for path in paths:
         chunks += [
             f"-- 来源：{path}",
@@ -214,7 +215,7 @@ def identity_sequence_sql(paths: list[str]) -> list[str]:
     )
     values = ", ".join("'" + table.replace("'", "''") + "'" for table in table_names)
     return [
-        "-- 显式种子标识写入后需要同步 PostgreSQL 自增序列。",
+        "-- 显式种子标识写入后把 PostgreSQL 自增序列向前推进到不小于现有最大值（不回退）。",
         "DO $$",
         "DECLARE identity_column record; identity_value bigint;",
         "BEGIN",
@@ -226,6 +227,14 @@ def identity_sequence_sql(paths: list[str]) -> list[str]:
         "      'public', identity_column.table_name);",
         "    EXECUTE format('SELECT COALESCE(MAX(%I), 0) + 1 FROM %I.%I',",
         "      identity_column.column_name, 'public', identity_column.table_name) INTO identity_value;",
+        # 每次启动都会执行：只向前推进序列，不回退到已删除行的 ID，避免复用标识。
+        "    SELECT GREATEST(identity_value, COALESCE(",
+        "      (SELECT last_value + 1 FROM pg_sequences",
+        "        WHERE schemaname = 'public'",
+        "          AND sequencename = split_part(pg_get_serial_sequence(",
+        "                'public.' || quote_ident(identity_column.table_name),",
+        "                identity_column.column_name), '.', 2)),",
+        "      identity_value)) INTO identity_value;",
         "    EXECUTE format('ALTER TABLE %I.%I ALTER COLUMN %I RESTART WITH %s',",
         "      'public', identity_column.table_name, identity_column.column_name, identity_value);",
         "  END LOOP;",
@@ -273,7 +282,7 @@ def write_baseline_resources() -> None:
     write_generated(
         RUNTIME_RESOURCES / "db/baseline/postgresql/identity-sequences.sql",
         "\n".join(
-            generated_header("写入显式种子标识后推进自增序列")
+            generated_header("把自增序列向前推进到不小于现有最大值")
             + identity_sequence_sql(SCHEMA)
         ),
     )
@@ -293,13 +302,7 @@ def write_baseline_resources() -> None:
 
     write_generated(OUT / "baseline-schema.sql", all_schema_sql)
     baseline_seed = seed_sql(ordered_seed).rstrip().splitlines()
-    baseline_seed += [
-        "",
-        "-- 在数据库结构和种子语句完成后写入版本标记。",
-        "INSERT INTO common_schema_baseline (id, baseline_version, seed_profile) "
-        f"VALUES (1, '{BASELINE_VERSION}', '{SEED_PROFILE}');",
-        "",
-    ]
+    baseline_seed += [""]
     baseline_seed += identity_sequence_sql(ordered_schema)
     baseline_seed += [""]
     baseline_seed += updates_sql(UPDATES).rstrip().splitlines()

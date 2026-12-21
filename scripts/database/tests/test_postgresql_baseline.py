@@ -89,7 +89,10 @@ CREATE CACHED TABLE "PUBLIC"."EDU_QUESTION"(
         self.assertIn("LOCK TABLE %I.%I IN ACCESS EXCLUSIVE MODE", identity_sql)
         self.assertIn("COALESCE(MAX(%I), 0) + 1", identity_sql)
         self.assertIn("ALTER TABLE %I.%I ALTER COLUMN %I RESTART WITH %s", identity_sql)
-        self.assertNotIn("pg_get_serial_sequence", identity_sql)
+        # 每次启动都执行：只向前推进，不回退到已删除行的 ID。
+        self.assertIn("pg_get_serial_sequence", identity_sql)
+        self.assertIn("GREATEST(identity_value", identity_sql)
+        self.assertNotIn("common_schema_baseline", identity_sql)
         self.assertNotIn("setval", identity_sql)
 
 
@@ -118,16 +121,19 @@ CREATE CACHED TABLE "PUBLIC"."EDU_QUESTION"(
         MODULE.write_baseline_resources()
         initializer = (
             MODULE.ROOT
-            / "modules/applications/shiyu-platform-composition/src/main/java/com/shiyu/ai/composition/database/DatabaseInitializer.java"
+            / "modules/applications/shiyu-platform-composition/src/main/java/com/shiyu/ai/composition/database/PostgresqlBaselineInstaller.java"
         ).read_text(encoding="utf-8")
-        fresh_branch = initializer.index("if (freshInstall) {")
-        existing_branch = initializer.index("} else if (existingTables.contains(BASELINE_TABLE)) {")
-        updates = initializer.index("executePostgresqlUpdates(connection);")
-        fresh_sync = initializer.index(
-            '"classpath:db/baseline/postgresql/identity-sequences.sql"', fresh_branch
+        # 不做版本检测：每次启动依次执行建表、种子、增补，最后向前同步 identity 序列。
+        schema = initializer.index('"classpath:db/baseline/postgresql/schema.sql"')
+        seed = initializer.index('"classpath:db/baseline/postgresql/seed.sql"')
+        updates = initializer.index("context.updateResources(true)")
+        identity_sync = initializer.index(
+            '"classpath:db/baseline/postgresql/identity-sequences.sql"'
         )
-        self.assertLess(fresh_sync, updates)
-        self.assertNotIn("identity-sequences-permission.sql", initializer[existing_branch:updates])
+        self.assertLess(schema, seed)
+        self.assertLess(seed, updates)
+        self.assertLess(updates, identity_sync)
+        self.assertNotIn("BASELINE_TABLE", initializer)
 
         permission_updates = [
             path for path in MODULE.UPDATES if path.endswith("20260914_platform_usage.sql")
@@ -162,13 +168,12 @@ CREATE CACHED TABLE "PUBLIC"."EDU_QUESTION"(
         identity_sql = (resources / "identity-sequences.sql").read_text(encoding="utf-8")
         self.assertIn("DO $$", identity_sql)
         self.assertIn("'common_dict'", identity_sql)
-        self.assertIn("'common_schema_baseline'", identity_sql)
+        self.assertNotIn("'common_schema_baseline'", identity_sql)
         self.assertIn("'memory_consolidation_job'", identity_sql)
         self.assertNotIn("AND table_name IN ()", identity_sql)
         baseline_seed = (MODULE.OUT / "baseline-seed.sql").read_text(encoding="utf-8")
-        marker_insert = baseline_seed.index("INSERT INTO common_schema_baseline")
+        self.assertNotIn("common_schema_baseline", baseline_seed)
         sequence_sync = baseline_seed.index("DO $$")
-        self.assertLess(marker_insert, sequence_sync)
         self.assertLess(
             sequence_sync,
             baseline_seed.index("20260914_platform_usage.sql"),
@@ -193,8 +198,10 @@ CREATE CACHED TABLE "PUBLIC"."EDU_QUESTION"(
         education_schema = (resources / "education-schema.sql").read_text(encoding="utf-8")
         platform_seed = (resources / "seed.sql").read_text(encoding="utf-8")
         education_seed = (resources / "education-seed.sql").read_text(encoding="utf-8")
-        self.assertNotIn('CREATE TABLE "edu_', platform_schema)
-        self.assertIn('CREATE TABLE "edu_', education_schema)
+        self.assertNotIn('CREATE TABLE IF NOT EXISTS "edu_', platform_schema)
+        self.assertIn('CREATE TABLE IF NOT EXISTS "edu_', education_schema)
+        self.assertIn("CREATE OR REPLACE FUNCTION shiyu_touch_", education_schema)
+        self.assertIn("DROP TRIGGER IF EXISTS shiyu_touch_", education_schema)
         self.assertNotIn('INSERT INTO "edu_', platform_seed)
         self.assertIn('INSERT INTO "edu_', education_seed)
 
