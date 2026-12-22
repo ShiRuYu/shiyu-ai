@@ -1,6 +1,7 @@
 package com.shiyu.ai.knowledge.implementation.application.service;
 
 import com.shiyu.ai.common.foundation.api.PageData;
+import com.shiyu.ai.common.foundation.api.PageQuery;
 import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
@@ -72,7 +73,11 @@ public class KnowledgeAuditServiceImpl implements KnowledgeAuditService {
             ActorContext actor, int pageNum, int pageSize, Long spaceId) {
         requireActor(actor);
         PageData<KnowledgeAuditLogBO> data =
-                repository.pageAudit(actor.tenantId(), pageNum, pageSize, spaceId);
+                repository.pageAudit(
+                        actor.tenantId(),
+                        PageQuery.normalizePageNum(pageNum),
+                        PageQuery.normalizePageSize(pageSize),
+                        spaceId);
         return new PageData<>(
                 MapstructUtils.convert(data.getItems(), KnowledgeAuditResponse.class),
                 data.getTotal());

@@ -90,6 +90,21 @@ class CourseServiceImplTest {
     }
 
     @Test
+    void pageClampsOversizedAndNonPositivePagination() {
+        PageData<CourseBO> page = new PageData<>(List.of(), 0L);
+        when(repository.selectPage(ACTOR.tenantId(), 1, 100)).thenReturn(page);
+        when(repository.selectPage(ACTOR.tenantId(), 1, 10)).thenReturn(page);
+        try (MockedStatic<MapstructUtils> mapper = mockStatic(MapstructUtils.class)) {
+            mapper.when(() -> MapstructUtils.convert(any(List.class), eq(CourseResponse.class)))
+                    .thenReturn(List.of());
+            assertEquals(0, service.page(ACTOR, 0, 10_000).getItems().size());
+            assertEquals(0, service.page(ACTOR, -3, 0).getItems().size());
+        }
+        verify(repository).selectPage(ACTOR.tenantId(), 1, 100);
+        verify(repository).selectPage(ACTOR.tenantId(), 1, 10);
+    }
+
+    @Test
     void progressCountsSectionsWhoseKnowledgeIsAllMastered() {
         CourseBO course = new CourseBO();
         course.setId(1L);

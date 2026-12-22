@@ -33,4 +33,19 @@ public abstract class LoginHelper {
 
     /** 检查是否已登录（基于认证框架） */
     public abstract boolean isFrameworkLogin();
+
+    /**
+     * 由 Token 反查其登录态当前操作租户，供无请求上下文的长连接（如 WebSocket
+     * 握手时以 token 参数传入）在连接时绑定租户作用域。
+     *
+     * <p>默认实现不支持反查并返回 {@code null}；调用方必须把 {@code null}
+     * 按无法解析租户 fail-closed 处理（拒绝连接或不推送），不得退化为全量广播。
+     *
+     * @param token 待反查的 Token
+     * @return Token 登录态的当前操作租户标识；Token 无效、登录上下文尚未建立
+     *         或实现不支持反查时返回 {@code null}
+     */
+    public Long getTenantIdByToken(String token) {
+        return null;
+    }
 }

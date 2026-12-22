@@ -3,6 +3,7 @@ package com.shiyu.ai.iam.implementation.service.impl;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.shiyu.ai.common.foundation.api.PageData;
+import com.shiyu.ai.common.foundation.api.PageQuery;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.iam.implementation.domain.model.MenuBO;
 import com.shiyu.ai.iam.implementation.port.repository.MenuRepository;
@@ -445,7 +446,13 @@ public class MenuServiceImpl implements MenuService {
         actor = requireActor(actor);
         var page =
                 menuRepository.selectPage(
-                        actor.tenantId(), pageNo, pageSize, name, code, type, status);
+                        actor.tenantId(),
+                        PageQuery.normalizePageNumOrNull(pageNo),
+                        PageQuery.normalizePageSizeOrNull(pageSize),
+                        name,
+                        code,
+                        type,
+                        status);
         return new PageData<>(
                 MapstructUtils.convert(page.getRight(), MenuVO.class), page.getLeft());
     }

@@ -6,6 +6,7 @@ import com.shiyu.ai.agent.implementation.request.IntentDefRequest;
 import com.shiyu.ai.agent.implementation.service.IntentDefService;
 import com.shiyu.ai.agent.implementation.vo.IntentDefVO;
 import com.shiyu.ai.common.foundation.api.PageData;
+import com.shiyu.ai.common.foundation.api.PageQuery;
 import com.shiyu.ai.common.foundation.api.Result;
 import com.shiyu.ai.common.foundation.vo.IdNameOptionVO;
 import com.shiyu.ai.common.web.auth.ActorContextHttpAdapter;
@@ -53,8 +54,8 @@ public class IntentDefController {
         var p =
                 service.pageView(
                         ActorContextHttpAdapter.currentActor(),
-                        pageNo,
-                        pageSize,
+                        PageQuery.normalizePageNum(pageNo),
+                        PageQuery.normalizePageSize(pageSize),
                         agentId,
                         name,
                         code,

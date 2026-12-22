@@ -199,6 +199,10 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
         }
 
         PlatformAdapterType adapterType = PlatformAdapterType.parse(platform.getAdapterType());
+        // 调用侧 SSRF 复核：覆盖直插数据库/历史行与保存后 DNS 变更指向内网的情况；
+        // reloadFromDb 时命中校验的平台会被跳过并记日志，不打挂其余平台。
+        PlatformBaseUrlValidator.validateForCall(
+                code, adapterType, baseUrl, platformProperties.isAllowPrivateBaseUrls());
         if (PlatformCode.DEEPSEEK.matches(code)) {
             // DeepSeek 统一注册原生适配器，不再同时维护 Generic 注册条目与独立 Provider。
             // 执行侧兜底默认模型保持入体系前的取值：配置租户以数据库默认模型优先、
@@ -376,6 +380,10 @@ public class ModelManager implements ApplicationRunner, ModelRoutingPort {
 
     private ModelAdapter adapterForConfig(PlatformConfig config) {
         PlatformAdapterType adapterType = PlatformAdapterType.parse(config.getAdapterType());
+        // 动态配置的 baseUrl 同样复核：复用注册适配器时请求仍按 config.baseUrl 发出。
+        PlatformBaseUrlValidator.validateForCall(
+                config.getPlatformType(), adapterType, config.getBaseUrl(),
+                platformProperties.isAllowPrivateBaseUrls());
         if (adapterType == PlatformAdapterType.OLLAMA) {
             return new OllamaPlatformAdapter(
                     config.getBaseUrl(),

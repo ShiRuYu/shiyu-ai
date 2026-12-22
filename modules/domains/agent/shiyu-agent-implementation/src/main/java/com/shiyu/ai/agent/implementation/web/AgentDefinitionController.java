@@ -10,6 +10,7 @@ import com.shiyu.ai.agent.implementation.vo.AgentDetailVO;
 import com.shiyu.ai.agent.implementation.vo.AgentVO;
 import com.shiyu.ai.agent.implementation.vo.NodeTypeMetaVO;
 import com.shiyu.ai.common.foundation.api.PageData;
+import com.shiyu.ai.common.foundation.api.PageQuery;
 import com.shiyu.ai.common.foundation.api.Result;
 import com.shiyu.ai.common.foundation.vo.IdNameOptionVO;
 import com.shiyu.ai.common.web.auth.ActorContextHttpAdapter;
@@ -78,7 +79,12 @@ public class AgentDefinitionController {
             @RequestParam(required = false) String name,
             @RequestParam(required = false) Integer status) {
         Pair<Long, List<AgentVO>> result =
-                agentAdminService.getPage(actor(), pageNo, pageSize, name, status);
+                agentAdminService.getPage(
+                        actor(),
+                        PageQuery.normalizePageNum(pageNo),
+                        PageQuery.normalizePageSize(pageSize),
+                        name,
+                        status);
         return Result.success(new PageData<>(result.getRight(), result.getLeft()));
     }
 

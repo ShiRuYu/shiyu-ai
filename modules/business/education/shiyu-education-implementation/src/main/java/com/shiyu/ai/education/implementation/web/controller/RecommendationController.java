@@ -2,6 +2,7 @@ package com.shiyu.ai.education.implementation.web.controller;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
 
+import com.shiyu.ai.common.foundation.api.PageQuery;
 import com.shiyu.ai.common.foundation.api.Result;
 import com.shiyu.ai.common.web.auth.ActorContextHttpAdapter;
 import com.shiyu.ai.education.implementation.application.RecommendationService;
@@ -59,7 +60,8 @@ public class RecommendationController {
         var actor = ActorContextHttpAdapter.currentActor();
         studentAccessGuard.requireAccess(actor, studentId);
         return Result.success(
-                recommendationService.recommendKnowledge(actor, studentId, topK));
+                recommendationService.recommendKnowledge(
+                        actor, studentId, PageQuery.clampLimit(topK, PageQuery.MAX_PAGE_SIZE)));
     }
 
     /**
@@ -77,7 +79,8 @@ public class RecommendationController {
         var actor = ActorContextHttpAdapter.currentActor();
         studentAccessGuard.requireAccess(actor, studentId);
         return Result.success(
-                recommendationService.recommendQuestions(actor, studentId, count));
+                recommendationService.recommendQuestions(
+                        actor, studentId, PageQuery.clampLimit(count, PageQuery.MAX_PAGE_SIZE)));
     }
 
     /**
@@ -95,7 +98,8 @@ public class RecommendationController {
         var actor = ActorContextHttpAdapter.currentActor();
         studentAccessGuard.requireAccess(actor, studentId);
         return Result.success(
-                recommendationService.recommendResources(actor, studentId, topK));
+                recommendationService.recommendResources(
+                        actor, studentId, PageQuery.clampLimit(topK, PageQuery.MAX_PAGE_SIZE)));
     }
 
     /**
@@ -113,7 +117,8 @@ public class RecommendationController {
         var actor = ActorContextHttpAdapter.currentActor();
         studentAccessGuard.requireAccess(actor, studentId);
         return Result.success(
-                recommendationService.recommendReviewTasks(actor, studentId, count));
+                recommendationService.recommendReviewTasks(
+                        actor, studentId, PageQuery.clampLimit(count, PageQuery.MAX_PAGE_SIZE)));
     }
 
     /**

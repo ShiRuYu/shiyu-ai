@@ -179,6 +179,39 @@ class IamAdapterCoverageTest {
     }
 
     @Test
+    void resolvesTenantFromTokenLoginStateAndFailsClosedOtherwise() {
+        try (MockedStatic<StpUtil> stp = mockStatic(StpUtil.class)) {
+            SaTokenHelper helper = new SaTokenHelper();
+            SaSession session = mock(SaSession.class);
+            UserContext context = new UserContext();
+            context.setUserId(7L);
+            context.setCurrentTenantId(9L);
+            stp.when(() -> StpUtil.getLoginIdByToken("valid")).thenReturn("7");
+            stp.when(() -> StpUtil.getSessionByLoginId(7L, false)).thenReturn(session);
+            when(session.get("userContext")).thenReturn(context);
+            assertEquals(9L, helper.getTenantIdByToken("valid"));
+
+            // 登录上下文尚未写入 Session（首个 HTTP 请求前）时无法解析租户
+            when(session.get("userContext")).thenReturn(null);
+            assertNull(helper.getTenantIdByToken("valid"));
+
+            // 上下文用户与 Token 所属用户不一致时不串用他人租户
+            context.setUserId(8L);
+            when(session.get("userContext")).thenReturn(context);
+            assertNull(helper.getTenantIdByToken("valid"));
+            context.setUserId(7L);
+
+            // 无账号 Session / Token 无效 / 空白 Token 一律无法解析
+            stp.when(() -> StpUtil.getSessionByLoginId(7L, false)).thenReturn(null);
+            assertNull(helper.getTenantIdByToken("valid"));
+            stp.when(() -> StpUtil.getLoginIdByToken("missing")).thenReturn(null);
+            assertNull(helper.getTenantIdByToken("missing"));
+            assertNull(helper.getTenantIdByToken(" "));
+            assertNull(helper.getTenantIdByToken(null));
+        }
+    }
+
+    @Test
     void handlesUnavailableSessionAsUnauthenticated() {
         try (MockedStatic<StpUtil> stp = mockStatic(StpUtil.class)) {
             stp.when(StpUtil::getSession).thenThrow(new IllegalStateException("session expired"));

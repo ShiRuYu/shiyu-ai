@@ -2,6 +2,7 @@ package com.shiyu.ai.iam.implementation.service.impl;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.shiyu.ai.common.foundation.api.PageQuery;
 import com.shiyu.ai.iam.implementation.domain.model.DictBO;
 import com.shiyu.ai.iam.implementation.port.repository.DictRepository;
 import com.shiyu.ai.iam.implementation.request.DictRequest;
@@ -121,7 +122,10 @@ public class DictServiceImpl implements DictService {
     }
 
     private Pair<Long, List<DictBO>> getAll(ActorContext actor, Number pageNo, Number pageSize) {
-        return dictRepository.selectPage(actor.tenantId(), pageNo, pageSize);
+        return dictRepository.selectPage(
+                actor.tenantId(),
+                PageQuery.normalizePageNumOrNull(pageNo),
+                PageQuery.normalizePageSizeOrNull(pageSize));
     }
 
     private DictBO getById(ActorContext actor, Long id) {

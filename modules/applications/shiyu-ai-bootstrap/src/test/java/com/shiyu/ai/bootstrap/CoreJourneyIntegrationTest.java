@@ -64,7 +64,12 @@ import java.util.concurrent.TimeUnit;
 @SpringBootTest(
         classes = ShiyuBootstrapApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "springdoc.api-docs.enabled=true")
+        // 租户模型端点夹具是本机 HttpServer，显式开启运维开关放行私有 baseUrl；
+        // 生产默认关闭（SSRF 防护），Ollama 本地部署不受该开关影响。
+        properties = {
+            "springdoc.api-docs.enabled=true",
+            "shiyu.ai.allow-private-base-urls=true"
+        })
 class CoreJourneyIntegrationTest {
 
     private static final String PREVIOUS_APP_HOME = System.getProperty("app.home");
@@ -91,6 +96,8 @@ class CoreJourneyIntegrationTest {
         registry.add("app.home", () -> APP_HOME.toString());
         registry.add("spring.profiles.active", () -> "dev");
         registry.add("shiyu.modules.education.enabled", () -> "true");
+        // 运行时控制台默认关闭，本测试覆盖控制台旅程，须显式开启
+        registry.add("shiyu.console.enabled", () -> "true");
         registry.add("shiyu.console.announce-startup-link", () -> "false");
         registry.add("shiyu.ai.platform-key-encryption-key", () ->
                 java.util.Base64.getEncoder().encodeToString(

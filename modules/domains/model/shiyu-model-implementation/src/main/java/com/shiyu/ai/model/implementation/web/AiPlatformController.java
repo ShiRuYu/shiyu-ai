@@ -3,6 +3,7 @@ package com.shiyu.ai.model.implementation.web;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 
 import com.shiyu.ai.common.foundation.api.PageData;
+import com.shiyu.ai.common.foundation.api.PageQuery;
 import com.shiyu.ai.common.foundation.api.Result;
 import com.shiyu.ai.common.foundation.enums.BizResultCode;
 import com.shiyu.ai.common.foundation.vo.IdNameOptionVO;
@@ -72,7 +73,11 @@ public class AiPlatformController {
             @RequestParam(required = false, defaultValue = "10") Integer pageSize) {
         var result =
                 aiPlatformService.pageResponse(
-                        ActorContextHttpAdapter.currentActor(), pageNo, pageSize, name, code);
+                        ActorContextHttpAdapter.currentActor(),
+                        PageQuery.normalizePageNum(pageNo),
+                        PageQuery.normalizePageSize(pageSize),
+                        name,
+                        code);
         var vos =
                 com.shiyu.ai.common.foundation.utils.MapstructUtils.convert(
                         result.getRight(), AiPlatformVO.class);

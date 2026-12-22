@@ -3,6 +3,7 @@ package com.shiyu.ai.education.implementation.web.controller;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 
 import com.shiyu.ai.common.foundation.api.PageData;
+import com.shiyu.ai.common.foundation.api.PageQuery;
 import com.shiyu.ai.common.foundation.api.Result;
 import com.shiyu.ai.common.web.auth.ActorContextHttpAdapter;
 import com.shiyu.ai.education.implementation.application.QuestionService;
@@ -46,7 +47,8 @@ public class QuestionController {
             @RequestParam(defaultValue = "1") Integer pageNum,
             @RequestParam(defaultValue = "10") Integer pageSize) {
         return Result.success(
-                questionService.page(ActorContextHttpAdapter.currentActor(), pageNum, pageSize));
+                questionService.page(ActorContextHttpAdapter.currentActor(), PageQuery.normalizePageNum(pageNum),
+                        PageQuery.normalizePageSize(pageSize)));
     }
 
     /**

@@ -85,7 +85,7 @@ class ModelManagerTest {
         AiPlatformBO platform = new AiPlatformBO();
         platform.setId(7L);
         platform.setCode("OPENAI");
-        platform.setBaseUrl("http://localhost:1234/v1");
+        platform.setBaseUrl("https://93.184.216.34/v1");
         when(platforms.selectAllEnabled(new TenantId(9L))).thenAnswer(invocation -> {
             assertEquals(new TenantId(9L), TenantScope.require());
             return List.of(platform);
@@ -413,6 +413,36 @@ class ModelManagerTest {
                         .allMatch(descriptor -> "CUSTOM".equals(descriptor.platform())));
         // 其他租户无平台行时目录为空，不借用配置租户的平台。
         assertTrue(manager.routableModels(new TenantId(10L)).isEmpty());
+    }
+
+    @Test
+    void skipsPrivateBaseUrlPlatformAtCallTimeExceptOllama() {
+        AiPlatformRepository platforms = mock(AiPlatformRepository.class);
+        AiModelRepository models = mock(AiModelRepository.class);
+        PlatformProperties props = new PlatformProperties();
+        props.setTenantId(9L);
+        props.init();
+        // 直插数据库的非 Ollama 平台指向内网：调用侧复核拦截，reload 时跳过该平台。
+        AiPlatformBO intranet = new AiPlatformBO();
+        intranet.setId(11L);
+        intranet.setCode("INTRANET");
+        intranet.setBaseUrl("http://10.0.0.1:8080/v1");
+        intranet.setAdapterType("OPENAI_COMPATIBLE");
+        when(platforms.selectAllEnabled(new TenantId(9L))).thenReturn(List.of(intranet));
+        ModelManager manager = new ModelManager(platforms, models, props);
+        manager.reloadFromDb();
+        assertTrue(manager.isDbLoaded());
+        assertTrue(manager.getAllAdapters().isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> manager.getAdapter("INTRANET"));
+
+        // 动态配置同样复核；Ollama 本地地址放行。
+        PlatformConfig intranetConfig = new PlatformConfig(
+                "OPENAI", "http://127.0.0.1:9999/v1", "key", "gpt-test", .7, 10, 1);
+        assertThrows(IllegalArgumentException.class,
+                () -> manager.getChatModel(intranetConfig));
+        PlatformConfig ollamaConfig = new PlatformConfig(
+                "LOCAL_OLLAMA", "OLLAMA", "http://localhost:11434", "", "llama3", .7, 10, 1);
+        assertNotNull(manager.getChatModel(ollamaConfig));
     }
 
 }

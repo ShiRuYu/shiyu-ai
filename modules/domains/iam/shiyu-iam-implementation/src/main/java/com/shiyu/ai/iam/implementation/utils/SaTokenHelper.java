@@ -2,6 +2,7 @@ package com.shiyu.ai.iam.implementation.utils;
 
 import cn.dev33.satoken.SaManager;
 import cn.dev33.satoken.exception.NotLoginException;
+import cn.dev33.satoken.session.SaSession;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.dev33.satoken.stp.parameter.SaLoginParameter;
 
@@ -97,6 +98,42 @@ public class SaTokenHelper extends LoginHelper {
             throw new ServiceException("Token 反查失败，请稍后重试", e);
         }
         return null;
+    }
+
+    /**
+     * 由 Token 反查登录态当前操作租户：先以 Token 反查登录用户，再读该用户
+     * 账号 Session 中缓存的 UserContext，取其 currentTenantId（业务数据过滤
+     * 口径），并校验上下文用户与 Token 所属用户一致，防止串用他人上下文。
+     *
+     * <p>UserContext 在登录后首个 HTTP 请求时才写入 Session；在此之前或切换
+     * 租户后缓存被清除的窗口内反查不到租户，返回 {@code null} 由调用方
+     * fail-closed 处理。Token 反查的系统异常沿用 getUserIdByToken 口径上抛
+     * ServiceException，不伪装成无租户。
+     *
+     * @param token 待反查的 Token，空白时直接返回 {@code null}
+     * @return 当前操作租户标识；Token 无效、Session 或上下文缺失、上下文用户
+     *         与 Token 不一致时返回 {@code null}
+     */
+    @Override
+    public Long getTenantIdByToken(String token) {
+        if (token == null || token.isBlank()) {
+            return null;
+        }
+        Long userId = getUserIdByToken(token.trim());
+        if (userId == null) {
+            return null;
+        }
+        // isCreate=false：只读已有账号 Session，不为反查新建空 Session。
+        SaSession session = StpUtil.getSessionByLoginId(userId, false);
+        if (session == null) {
+            return null;
+        }
+        Object cached = session.get(SESSION_KEY_LOGIN_USER);
+        if (!(cached instanceof UserContext userContext)
+                || !userId.equals(userContext.getUserId())) {
+            return null;
+        }
+        return userContext.getCurrentTenantId();
     }
 
     /**

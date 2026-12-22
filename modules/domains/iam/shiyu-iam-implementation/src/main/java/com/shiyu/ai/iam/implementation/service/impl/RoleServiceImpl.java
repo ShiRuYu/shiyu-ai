@@ -1,6 +1,7 @@
 package com.shiyu.ai.iam.implementation.service.impl;
 
 import com.shiyu.ai.common.foundation.api.PageData;
+import com.shiyu.ai.common.foundation.api.PageQuery;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.iam.implementation.domain.model.RoleBO;
 import com.shiyu.ai.iam.implementation.domain.model.UserScopeRoleBO;
@@ -152,7 +153,11 @@ public class RoleServiceImpl implements RoleService {
                 name != null);
 
         Pair<Long, List<RoleBO>> result =
-                roleRepository.selectPage(actor.tenantId(), pageNum, pageSize, name);
+                roleRepository.selectPage(
+                        actor.tenantId(),
+                        PageQuery.normalizePageNumOrNull(pageNum),
+                        PageQuery.normalizePageSizeOrNull(pageSize),
+                        name);
         List<RoleBO> roleBOs = result.getRight();
 
         // 批量查询菜单权限（修复 N+1 问题）

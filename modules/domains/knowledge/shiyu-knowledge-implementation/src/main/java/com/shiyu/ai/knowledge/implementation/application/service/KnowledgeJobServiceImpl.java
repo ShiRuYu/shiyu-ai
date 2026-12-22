@@ -1,5 +1,6 @@
 package com.shiyu.ai.knowledge.implementation.application.service;
 
+import com.shiyu.ai.common.foundation.api.PageQuery;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeJobService.JobView;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeSpaceService.SpaceRole;
 
@@ -59,14 +60,14 @@ public class KnowledgeJobServiceImpl implements KnowledgeJobService {
                 spaceId != null
                         ? jobRepository.pageJobsByTenant(
                                 actor.tenantId(),
-                                pageNum,
-                                pageSize,
+                                PageQuery.normalizePageNum(pageNum),
+                                PageQuery.normalizePageSize(pageSize),
                                 spaceId,
                                 IngestionJobStatus.fromCode(status))
                         : jobRepository.pageJobsByVisibleSpaces(
                                 actor.tenantId(),
-                                pageNum,
-                                pageSize,
+                                PageQuery.normalizePageNum(pageNum),
+                                PageQuery.normalizePageSize(pageSize),
                                 spaceService.visibleSpaceIds(actor),
                                 IngestionJobStatus.fromCode(status));
         return new PageData<>(

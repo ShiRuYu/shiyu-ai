@@ -1,6 +1,7 @@
 package com.shiyu.ai.iam.implementation.service.impl;
 
 import com.shiyu.ai.common.foundation.api.PageData;
+import com.shiyu.ai.common.foundation.api.PageQuery;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.iam.contract.module.TenantModuleAccessProvisioning;
 import com.shiyu.ai.iam.implementation.domain.model.TenantBO;
@@ -144,7 +145,13 @@ public class TenantServiceImpl implements TenantService {
             Integer status) {
         requireActor(actor);
         var page =
-                tenantRepository.selectPage(actor.tenantId(), pageNo, pageSize, name, code, status);
+                tenantRepository.selectPage(
+                        actor.tenantId(),
+                        PageQuery.normalizePageNumOrNull(pageNo),
+                        PageQuery.normalizePageSizeOrNull(pageSize),
+                        name,
+                        code,
+                        status);
         return new PageData<>(
                 MapstructUtils.convert(page.getRight(), TenantVO.class), page.getLeft());
     }

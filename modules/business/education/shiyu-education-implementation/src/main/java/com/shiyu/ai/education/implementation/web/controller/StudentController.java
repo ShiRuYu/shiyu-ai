@@ -4,6 +4,7 @@ import cn.dev33.satoken.annotation.SaCheckPermission;
 import cn.dev33.satoken.annotation.SaCheckLogin;
 
 import com.shiyu.ai.common.foundation.api.PageData;
+import com.shiyu.ai.common.foundation.api.PageQuery;
 import com.shiyu.ai.common.foundation.api.Result;
 import com.shiyu.ai.common.web.auth.ActorContextHttpAdapter;
 import com.shiyu.ai.education.implementation.application.StudentService;
@@ -52,7 +53,8 @@ public class StudentController {
     public Result<PageData<StudentResponse>> list(
             @RequestParam(defaultValue = "1") Integer pageNum,
             @RequestParam(defaultValue = "10") Integer pageSize) {
-        return Result.success(studentService.page(actor(), pageNum, pageSize));
+        return Result.success(studentService.page(actor(), PageQuery.normalizePageNum(pageNum),
+                        PageQuery.normalizePageSize(pageSize)));
     }
 
     /**

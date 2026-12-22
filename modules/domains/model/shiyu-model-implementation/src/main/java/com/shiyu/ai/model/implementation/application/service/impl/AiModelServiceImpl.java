@@ -1,5 +1,6 @@
 package com.shiyu.ai.model.implementation.application.service.impl;
 
+import com.shiyu.ai.common.foundation.api.PageQuery;
 import com.shiyu.ai.common.foundation.vo.IdNameOptionVO;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.model.implementation.application.assembler.AiModelAssembler;
@@ -154,7 +155,11 @@ public class AiModelServiceImpl implements AiModelService {
     private Pair<Long, List<AiModelBO>> getPageBO(
             ActorContext actor, Long platformId, Number pageNo, Number pageSize) {
         Pair<Long, List<AiModelBO>> result =
-                aiModelRepository.selectPage(actor.tenantId(), platformId, pageNo, pageSize);
+                aiModelRepository.selectPage(
+                        actor.tenantId(),
+                        platformId,
+                        PageQuery.normalizePageNumOrNull(pageNo),
+                        PageQuery.normalizePageSizeOrNull(pageSize));
         fillPlatformName(actor, result.getRight());
         return result;
     }

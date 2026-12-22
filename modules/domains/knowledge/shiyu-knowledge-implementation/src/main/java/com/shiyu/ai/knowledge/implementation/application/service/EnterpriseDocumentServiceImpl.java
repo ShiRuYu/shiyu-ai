@@ -1,6 +1,7 @@
 package com.shiyu.ai.knowledge.implementation.application.service;
 
 
+import com.shiyu.ai.common.foundation.api.PageQuery;
 import com.shiyu.ai.knowledge.implementation.application.EnterpriseDocumentService.DocumentView;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeSpaceService.SpaceRole;
 import com.shiyu.ai.knowledge.implementation.application.EnterpriseDocumentService.VersionView;
@@ -122,8 +123,8 @@ public class EnterpriseDocumentServiceImpl implements EnterpriseDocumentService 
                 documentRepository.pageBySpace(
                         actor.tenantId(),
                         spaceId,
-                        pageNum,
-                        pageSize,
+                        PageQuery.normalizePageNum(pageNum),
+                        PageQuery.normalizePageSize(pageSize),
                         keyword,
                         DocumentLifecycleStatus.fromCode(lifecycleStatus),
                         DocumentParseStatus.fromCode(parseStatus));

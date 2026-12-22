@@ -5,6 +5,7 @@ import com.shiyu.ai.knowledge.implementation.application.EnterpriseDocumentInges
 import com.shiyu.ai.knowledge.implementation.application.EnterpriseDocumentIngestionService.UploadResult;
 
 import com.shiyu.ai.common.foundation.exception.ServiceException;
+import com.shiyu.ai.common.foundation.security.SsrfGuard;
 import com.shiyu.ai.common.storage.api.*;
 import com.shiyu.ai.common.storage.backup.*;
 import com.shiyu.ai.common.storage.config.*;
@@ -79,6 +80,9 @@ public class KnowledgeDocumentUploadServiceImpl implements KnowledgeDocumentUplo
                     .connectTimeout(Duration.ofSeconds(10))
                     .followRedirects(HttpClient.Redirect.NEVER)
                     .build();
+
+    /** URL 导入的主机解析器，生产用系统解析；非 final 以便测试注入 rebinding 桩。 */
+    private SsrfGuard.HostResolver hostResolver = InetAddress::getAllByName;
 
     /**
      * 校验空间编辑权限与文件安全性后，将内容写入对象存储并登记文档与摄取任务；
@@ -193,7 +197,13 @@ public class KnowledgeDocumentUploadServiceImpl implements KnowledgeDocumentUplo
     private static final Set<String> ALLOWED_EXTENSIONS =
             Set.of("pdf", "docx", "md", "markdown", "txt");
 
-    /** 逐跳校验目标地址后跟随重定向（上限 5 跳），防重定向绕过内网校验。 */
+    /**
+     * 逐跳校验目标地址后跟随重定向（上限 5 跳），防重定向绕过内网校验。
+     * 每跳发送前二次解析校验，缩小 DNS rebinding 窗口：java.net.http.HttpClient
+     * 无自定义 DNS 入口、无法把连接绑定到校验过的地址，校验与连接间的 TOCTOU
+     * 只能靠二次校验 + JVM DNS 缓存（两次解析通常命中同一缓存结果）缓解，
+     * 不能完全消除；彻底修复需自管 Socket 并保留 Host/SNI/证书校验。
+     */
     private HttpResponse<byte[]> fetchFollowingRedirects(URI uri)
             throws IOException, InterruptedException {
         URI current = uri;
@@ -208,6 +218,8 @@ public class KnowledgeDocumentUploadServiceImpl implements KnowledgeDocumentUplo
                             .header("User-Agent", "ShiYuAI-KnowledgeImport/1.0")
                             .GET()
                             .build();
+            // 发送前紧贴连接再解析校验一次：首检后 DNS 改指内网（rebinding）在此拦截。
+            validateExternalUrl(current);
             HttpResponse<byte[]> response =
                     httpClient.send(request, ignored -> new LimitedBodySubscriber(MAX_IMPORT_BYTES));
             int status = response.statusCode();
@@ -345,21 +357,17 @@ public class KnowledgeDocumentUploadServiceImpl implements KnowledgeDocumentUplo
         }
     }
 
-    private void validateExternalUrl(URI uri) throws IOException {
-        if (uri.getScheme() == null
-                || (!"http".equalsIgnoreCase(uri.getScheme())
-                        && !"https".equalsIgnoreCase(uri.getScheme()))
-                || uri.getHost() == null) {
-            throw new ServiceException("仅支持 http/https URL");
-        }
-        for (InetAddress address : InetAddress.getAllByName(uri.getHost())) {
-            if (address.isAnyLocalAddress()
-                    || address.isLoopbackAddress()
-                    || address.isLinkLocalAddress()
-                    || address.isSiteLocalAddress()
-                    || address.isMulticastAddress()) {
-                throw new ServiceException("不允许访问内网或本机地址");
-            }
+    /**
+     * URL 导入的 SSRF 校验：仅 http/https、无 userinfo、端口限 80/443，解析出的
+     * 全部 A/AAAA 逐个分类，拒绝回环/RFC1918/CGNAT/ULA/链路本地（含元数据）/
+     * 组播/保留网段及 IPv4-mapped、NAT64、6to4 内嵌私有地址。原实现仅靠
+     * InetAddress 的 isSiteLocalAddress 等判断，漏检 CGNAT、ULA、端口与 userinfo。
+     */
+    private void validateExternalUrl(URI uri) {
+        try {
+            SsrfGuard.validateHttpUrl(uri, SsrfGuard.Options.publicWebUrl(), hostResolver);
+        } catch (IllegalArgumentException exception) {
+            throw new ServiceException(exception.getMessage(), exception);
         }
     }
 

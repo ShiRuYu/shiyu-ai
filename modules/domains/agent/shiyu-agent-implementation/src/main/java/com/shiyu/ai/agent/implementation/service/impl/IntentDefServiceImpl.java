@@ -6,6 +6,7 @@ import com.shiyu.ai.agent.implementation.port.repository.IntentDefRepository;
 import com.shiyu.ai.agent.implementation.request.IntentDefRequest;
 import com.shiyu.ai.agent.implementation.service.IntentDefService;
 import com.shiyu.ai.agent.implementation.vo.IntentDefVO;
+import com.shiyu.ai.common.foundation.api.PageQuery;
 import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.common.foundation.vo.IdNameOptionVO;
@@ -107,7 +108,13 @@ public class IntentDefServiceImpl implements IntentDefService {
             String code,
             String category) {
         return intentDefRepository.selectPage(
-                actor.tenantId(), pageNo, pageSize, agentId, name, code, category);
+                actor.tenantId(),
+                PageQuery.normalizePageNumOrNull(pageNo),
+                PageQuery.normalizePageSizeOrNull(pageSize),
+                agentId,
+                name,
+                code,
+                category);
     }
 
     private IntentDefBO getByIdBO(ActorContext actor, Long id) {

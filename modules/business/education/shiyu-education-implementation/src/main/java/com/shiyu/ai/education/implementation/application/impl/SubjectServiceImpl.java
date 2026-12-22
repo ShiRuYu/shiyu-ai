@@ -1,6 +1,7 @@
 package com.shiyu.ai.education.implementation.application.impl;
 
 import com.shiyu.ai.common.foundation.api.PageData;
+import com.shiyu.ai.common.foundation.api.PageQuery;
 import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.education.implementation.application.SubjectService;
@@ -83,7 +84,8 @@ public class SubjectServiceImpl implements SubjectService {
     @Override
     public PageData<SubjectResponse> page(ActorContext actor, int pageNum, int pageSize) {
         PageData<SubjectBO> boPage =
-                subjectRepository.selectPage(requireActor(actor).tenantId(), pageNum, pageSize);
+                subjectRepository.selectPage(requireActor(actor).tenantId(), PageQuery.normalizePageNum(pageNum),
+                        PageQuery.normalizePageSize(pageSize));
         List<SubjectResponse> items =
                 MapstructUtils.convert(boPage.getItems(), SubjectResponse.class);
         return new PageData<>(items, boPage.getTotal());

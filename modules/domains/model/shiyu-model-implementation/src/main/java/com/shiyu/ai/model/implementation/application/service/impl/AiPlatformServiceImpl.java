@@ -1,5 +1,6 @@
 package com.shiyu.ai.model.implementation.application.service.impl;
 
+import com.shiyu.ai.common.foundation.api.PageQuery;
 import com.shiyu.ai.common.foundation.vo.IdNameOptionVO;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.model.implementation.application.assembler.AiPlatformAssembler;
@@ -8,6 +9,7 @@ import com.shiyu.ai.model.implementation.domain.model.AiPlatformBO;
 import com.shiyu.ai.model.contract.model.PlatformAdapterType;
 import com.shiyu.ai.model.implementation.domain.port.repository.AiPlatformRepository;
 import com.shiyu.ai.model.implementation.infrastructure.config.PlatformProperties;
+import com.shiyu.ai.model.implementation.infrastructure.service.PlatformBaseUrlValidator;
 import com.shiyu.ai.model.implementation.web.request.AiPlatformRequest;
 import com.shiyu.ai.model.implementation.web.response.AiPlatformResponse;
 
@@ -155,7 +157,12 @@ public class AiPlatformServiceImpl implements AiPlatformService {
     private Pair<Long, List<AiPlatformBO>> getPageBO(
             ActorContext actor, Number pageNo, Number pageSize, String name, String code) {
         Pair<Long, List<AiPlatformBO>> result =
-                aiPlatformRepository.selectPage(actor.tenantId(), pageNo, pageSize, name, code);
+                aiPlatformRepository.selectPage(
+                        actor.tenantId(),
+                        PageQuery.normalizePageNumOrNull(pageNo),
+                        PageQuery.normalizePageSizeOrNull(pageSize),
+                        name,
+                        code);
         result.getRight().forEach(this::fillApiKey);
         return result;
     }
@@ -185,7 +192,12 @@ public class AiPlatformServiceImpl implements AiPlatformService {
     }
 
     private AiPlatformBO createBO(ActorContext actor, AiPlatformBO bo) {
-        bo.setAdapterType(PlatformAdapterType.parse(bo.getAdapterType()).name());
+        PlatformAdapterType adapterType = PlatformAdapterType.parse(bo.getAdapterType());
+        bo.setAdapterType(adapterType.name());
+        // 保存前做 SSRF 校验：非 Ollama 平台的 baseUrl 不得指向内网/回环/元数据地址。
+        PlatformBaseUrlValidator.validateForSave(
+                bo.getCode(), adapterType, bo.getBaseUrl(),
+                platformProperties.isAllowPrivateBaseUrls());
         if ("Y".equals(bo.getIsDefault())) {
             aiPlatformRepository.clearDefaultExcept(actor.tenantId(), null);
         }
@@ -193,23 +205,29 @@ public class AiPlatformServiceImpl implements AiPlatformService {
     }
 
     private AiPlatformBO updateBO(ActorContext actor, AiPlatformBO bo, boolean clearApiKey) {
-        AiPlatformBO existing = null;
-        if (StringUtils.isBlank(bo.getAdapterType()) || StringUtils.isBlank(bo.getApiKey())) {
-            existing = aiPlatformRepository.selectById(actor.tenantId(), bo.getId());
-            if (existing == null) {
-                throw new IllegalArgumentException("平台不存在: " + bo.getId());
-            }
+        // 恒查现有行：apiKey/adapterType/baseUrl 空白时保留旧值，且 SSRF 校验必须针对
+        // 生效组合（新 adapterType + 保留的旧 baseUrl 也可能构成内网指向）。
+        AiPlatformBO existing = aiPlatformRepository.selectById(actor.tenantId(), bo.getId());
+        if (existing == null) {
+            throw new IllegalArgumentException("平台不存在: " + bo.getId());
         }
         if (clearApiKey) {
             bo.setApiKey("");
         } else if (StringUtils.isBlank(bo.getApiKey())) {
             bo.setApiKey(existing.getApiKey());
         }
-        if (StringUtils.isBlank(bo.getAdapterType())) {
-            bo.setAdapterType(PlatformAdapterType.parse(existing.getAdapterType()).name());
-        } else {
-            bo.setAdapterType(PlatformAdapterType.parse(bo.getAdapterType()).name());
+        if (StringUtils.isBlank(bo.getBaseUrl())) {
+            bo.setBaseUrl(existing.getBaseUrl());
         }
+        PlatformAdapterType adapterType =
+                PlatformAdapterType.parse(
+                        StringUtils.isBlank(bo.getAdapterType())
+                                ? existing.getAdapterType()
+                                : bo.getAdapterType());
+        bo.setAdapterType(adapterType.name());
+        PlatformBaseUrlValidator.validateForSave(
+                bo.getCode(), adapterType, bo.getBaseUrl(),
+                platformProperties.isAllowPrivateBaseUrls());
         if ("Y".equals(bo.getIsDefault())) {
             aiPlatformRepository.clearDefaultExcept(actor.tenantId(), bo.getId());
         }

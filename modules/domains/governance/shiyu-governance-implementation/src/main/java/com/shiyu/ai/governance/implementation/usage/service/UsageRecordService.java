@@ -136,6 +136,7 @@ public class UsageRecordService implements UsageGovernance {
         if (inserted) {
             if ("LLM".equalsIgnoreCase(usageType)) {
                 publishUsageEvent(
+                        envelope.tenantId(),
                         platform,
                         model,
                         safeInt(measurement.inputTokens()),
@@ -144,6 +145,7 @@ public class UsageRecordService implements UsageGovernance {
                         cost == null ? null : cost.doubleValue());
             } else if ("EMBEDDING".equalsIgnoreCase(usageType)) {
                 publishEmbeddingEvent(
+                        envelope.tenantId(),
                         measurement.attributes().getOrDefault("model", "UNKNOWN"),
                         safeInt("textLength", measurement.sourceId(), measurement.attributes().get("textLength")),
                         safeInt(
@@ -250,6 +252,7 @@ public class UsageRecordService implements UsageGovernance {
                 latencyMs);
 
         publishUsageEvent(
+                tenantId,
                 platform,
                 model,
                 promptTokens,
@@ -297,7 +300,7 @@ public class UsageRecordService implements UsageGovernance {
         if (realtimePublisher != null) {
             try {
                 realtimePublisher.publishEmbeddingUsage(
-                        model, textLength, estimatedTokens, vectorCount, latencyMs);
+                        tenantId, model, textLength, estimatedTokens, vectorCount, latencyMs);
             } catch (Exception e) {
                 log.warn(
                         "WebSocket 推送 Embedding 用量失败: model={}, tenantId={}, userId={}, sessionId={}",
@@ -346,6 +349,7 @@ public class UsageRecordService implements UsageGovernance {
     }
 
     private void publishUsageEvent(
+            TenantId tenantId,
             String platform,
             String model,
             int promptTokens,
@@ -355,7 +359,7 @@ public class UsageRecordService implements UsageGovernance {
         if (realtimePublisher != null) {
             try {
                 realtimePublisher.publishUsageRecord(
-                        platform, model, promptTokens, completionTokens, latencyMs, cost);
+                        tenantId, platform, model, promptTokens, completionTokens, latencyMs, cost);
             } catch (Exception e) {
                 log.warn(
                         "WebSocket 推送用量失败: platform={}, model={}", platform, model, e);
@@ -364,11 +368,16 @@ public class UsageRecordService implements UsageGovernance {
     }
 
     private void publishEmbeddingEvent(
-            String model, int textLength, int estimatedTokens, int vectorCount, long latencyMs) {
+            TenantId tenantId,
+            String model,
+            int textLength,
+            int estimatedTokens,
+            int vectorCount,
+            long latencyMs) {
         if (realtimePublisher != null) {
             try {
                 realtimePublisher.publishEmbeddingUsage(
-                        model, textLength, estimatedTokens, vectorCount, latencyMs);
+                        tenantId, model, textLength, estimatedTokens, vectorCount, latencyMs);
             } catch (Exception e) {
                 log.warn("WebSocket 推送 Embedding 用量失败: model={}", model, e);
             }

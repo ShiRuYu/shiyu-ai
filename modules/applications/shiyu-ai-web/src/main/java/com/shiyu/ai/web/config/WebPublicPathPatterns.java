@@ -20,6 +20,7 @@ final class WebPublicPathPatterns {
             List.of(
                     "/api/iam/auth/login",
                     "/api/iam/auth/register",
+                    "/api/iam/auth/register-options",
                     "/api/iam/auth/code-login",
                     "/api/iam/auth/forget-password",
                     "/api/iam/auth/refresh",

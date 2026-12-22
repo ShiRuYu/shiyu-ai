@@ -262,6 +262,85 @@ class ModelCatalogServiceTest {
         }
     }
 
+    @Test
+    void platformSaveRejectsPrivateBaseUrlExceptOllamaLocalDeployment() throws Exception {
+        AiPlatformRepository repository = mock(AiPlatformRepository.class);
+        AiPlatformServiceImpl service =
+                inject(new AiPlatformServiceImpl(), "aiPlatformRepository", repository);
+        inject(service, "platformProperties", new PlatformProperties());
+        when(repository.create(eq(ACTOR.tenantId()), any(AiPlatformBO.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+        when(repository.update(eq(ACTOR.tenantId()), any(AiPlatformBO.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+        AiPlatformBO existingOllama = new AiPlatformBO();
+        existingOllama.setId(5L);
+        existingOllama.setCode("LOCAL_OLLAMA");
+        existingOllama.setAdapterType("OLLAMA");
+        existingOllama.setBaseUrl("http://localhost:11434");
+        existingOllama.setApiKey("stored-secret");
+        when(repository.selectById(ACTOR.tenantId(), 5L)).thenReturn(existingOllama);
+        try (MockedStatic<MapstructUtils> mapper = mockStatic(MapstructUtils.class)) {
+            mapper.when(() -> MapstructUtils.convert(
+                            any(AiPlatformRequest.class), eq(AiPlatformBO.class)))
+                    .thenAnswer(invocation -> {
+                        AiPlatformRequest request = invocation.getArgument(0);
+                        AiPlatformBO bo = new AiPlatformBO();
+                        bo.setName(request.getName());
+                        bo.setCode(request.getCode());
+                        bo.setAdapterType(request.getAdapterType());
+                        bo.setBaseUrl(request.getBaseUrl());
+                        bo.setApiKey(request.getApiKey());
+                        return bo;
+                    });
+            mapper.when(() -> MapstructUtils.convert(
+                            any(AiPlatformBO.class), eq(AiPlatformResponse.class)))
+                    .thenReturn(new AiPlatformResponse());
+
+            // 非 Ollama 平台指向回环/CGNAT/ULA/userinfo/非 http 均在落库前拒绝。
+            for (String baseUrl : List.of(
+                    "http://127.0.0.1:11434/v1",
+                    "http://100.64.0.1/v1",
+                    "http://[fd00::1]/v1",
+                    "https://user:secret@93.184.216.34/v1",
+                    "ftp://93.184.216.34/v1")) {
+                assertThrows(IllegalArgumentException.class, () -> service.createResponse(
+                        ACTOR, platformRequest("CUSTOM", "OPENAI_COMPATIBLE", baseUrl)), baseUrl);
+            }
+            // Ollama 本地部署放行回环与局域网，但元数据地址恒拒绝；
+            // DEEPSEEK 编码实际走原生适配器，写 OLLAMA 类型也不放行本地地址。
+            assertThrows(IllegalArgumentException.class, () -> service.createResponse(
+                    ACTOR, platformRequest("LOCAL_OLLAMA", "OLLAMA",
+                            "http://169.254.169.254/latest/meta-data")));
+            assertThrows(IllegalArgumentException.class, () -> service.createResponse(
+                    ACTOR, platformRequest("DEEPSEEK", "OLLAMA", "http://localhost:11434")));
+            verify(repository, never()).create(any(), any());
+
+            assertNotNull(service.createResponse(ACTOR, platformRequest(
+                    "LOCAL_OLLAMA", "OLLAMA", "http://localhost:11434")));
+            assertNotNull(service.createResponse(ACTOR, platformRequest(
+                    "LAN_OLLAMA", "OLLAMA", "http://192.168.1.10:11434")));
+            assertNotNull(service.createResponse(ACTOR, platformRequest(
+                    "CUSTOM", "OPENAI_COMPATIBLE", "https://93.184.216.34/v1")));
+
+            // 更新时 baseUrl 空白保留旧值：把本地 Ollama 改成 OpenAI 兼容协议后，
+            // 生效组合（旧 localhost + 非 Ollama）仍须拒绝。
+            assertThrows(IllegalArgumentException.class, () -> service.updateResponse(
+                    ACTOR, 5L, platformRequest("LOCAL_OLLAMA", "OPENAI_COMPATIBLE", null)));
+            verify(repository, never()).update(any(), any());
+        }
+    }
+
+    private static AiPlatformRequest platformRequest(
+            String code, String adapterType, String baseUrl) {
+        AiPlatformRequest request = new AiPlatformRequest();
+        request.setName(code);
+        request.setCode(code);
+        request.setAdapterType(adapterType);
+        request.setBaseUrl(baseUrl);
+        request.setApiKey("test-only-key");
+        return request;
+    }
+
     private static <T> T inject(T target, String name, Object value) throws Exception {
         Field field = target.getClass().getDeclaredField(name);
         field.setAccessible(true);

@@ -3,6 +3,7 @@ package com.shiyu.ai.model.implementation.web;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 
 import com.shiyu.ai.common.foundation.api.PageData;
+import com.shiyu.ai.common.foundation.api.PageQuery;
 import com.shiyu.ai.common.foundation.api.Result;
 import com.shiyu.ai.common.foundation.vo.IdNameOptionVO;
 import com.shiyu.ai.common.web.auth.ActorContextHttpAdapter;
@@ -69,7 +70,10 @@ public class AiModelController {
             @RequestParam(required = false, defaultValue = "10") Integer pageSize) {
         var result =
                 aiModelService.pageResponse(
-                        ActorContextHttpAdapter.currentActor(), platformId, pageNo, pageSize);
+                        ActorContextHttpAdapter.currentActor(),
+                        platformId,
+                        PageQuery.normalizePageNum(pageNo),
+                        PageQuery.normalizePageSize(pageSize));
         var vos =
                 com.shiyu.ai.common.foundation.utils.MapstructUtils.convert(
                         result.getRight(), AiModelVO.class);

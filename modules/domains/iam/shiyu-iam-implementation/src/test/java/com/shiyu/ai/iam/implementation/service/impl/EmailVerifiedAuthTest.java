@@ -2,6 +2,7 @@ package com.shiyu.ai.iam.implementation.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -130,6 +131,33 @@ class EmailVerifiedAuthTest {
         assertNotNull(response);
         assertEquals("registered-token", response.getAccessToken());
         assertEquals(Boolean.TRUE, inserted.getValue().getEmailVerified());
+    }
+
+
+    @Test
+    void registerWithoutEmailChannelAllowsUsernamePasswordOnly() {
+        RoleBO defaultRole = role(3L, 1L, "user", "User");
+        UserBO registered = user(21L, "relaxed-user", "Secret123", 1, null);
+        when(users.selectByUsername("relaxed-user")).thenReturn(null);
+        ArgumentCaptor<UserBO> inserted = ArgumentCaptor.forClass(UserBO.class);
+        doAnswer(invocation -> { UserBO v = invocation.getArgument(0); v.setId(21L); return v; })
+                .when(users).insert(inserted.capture());
+        when(users.selectById(21L)).thenReturn(registered);
+        when(tenantRoles.selectEnabledRoleByCode(new TenantId(1L), "user")).thenReturn(defaultRole);
+        when(users.update(any(UserBO.class))).thenReturn(true);
+        when(users.selectActiveUserByUsername("relaxed-user")).thenReturn(registered);
+        when(users.selectRolesByUserId(21L)).thenReturn(List.of(defaultRole));
+        when(assignments.selectByUserId(21L)).thenReturn(List.of(assignment(21L, 1L, 3L)));
+        when(tenantRoles.selectTenantById(new TenantId(1L))).thenReturn(tenant(1L, "default", "Default"));
+        when(tenantRoles.selectRoleById(3L)).thenReturn(defaultRole);
+        when(captcha.validateCaptcha("k", "ok")).thenReturn(true);
+        when(verificationCodes.isChannelConfigured(VerificationCodeChannel.EMAIL)).thenReturn(false);
+        helper("relaxed-token");
+        LoginResponseVO response = service.register("relaxed-user", "Secret123", null, "k", "ok", null);
+        assertNotNull(response);
+        assertEquals("relaxed-token", response.getAccessToken());
+        assertNull(inserted.getValue().getEmail());
+        assertNull(inserted.getValue().getEmailVerified());
     }
 
     @Test

@@ -159,6 +159,7 @@ class UsageRecordServiceTest {
         assertEquals(UsageRecordResult.DUPLICATE, service.record(actor, envelope));
         verify(publisher, never())
                 .publishUsageRecord(
+                        any(TenantId.class),
                         any(),
                         any(),
                         any(Integer.class),
@@ -204,6 +205,7 @@ class UsageRecordServiceTest {
         org.mockito.Mockito.doThrow(new IllegalStateException("socket down"))
                 .when(publisher)
                 .publishUsageRecord(
+                        any(TenantId.class),
                         any(),
                         any(),
                         any(Integer.class),
@@ -247,7 +249,7 @@ class UsageRecordServiceTest {
                         measurement);
 
         assertEquals(UsageRecordResult.RECORDED, service.record(actor, envelope));
-        verify(publisher).publishEmbeddingUsage("embed", 42, 12, 3, 22);
+        verify(publisher).publishEmbeddingUsage(new TenantId(9), "embed", 42, 12, 3, 22);
     }
 
     @Test
@@ -351,7 +353,8 @@ class UsageRecordServiceTest {
         assertEquals(new BigDecimal("0.011"), record.getCost());
         assertTrue(record.getExtInfo().contains("\"costKnown\":true"));
         assertTrue(record.getExtInfo().contains("\"pricingVersion\":\"price-v1\""));
-        verify(publisher).publishUsageRecord("DEEPSEEK", "deepseek-flash", 3, 4, 20, 0.011);
+        verify(publisher)
+                .publishUsageRecord(new TenantId(9), "DEEPSEEK", "deepseek-flash", 3, 4, 20, 0.011);
     }
 
     @Test
@@ -433,7 +436,8 @@ class UsageRecordServiceTest {
         service.setRealtimePublisher(publisher);
         service.recordEmbedding(
                 "embed", 10, 3, Integer.MAX_VALUE, 2, new TenantId(9L), 7L, "session");
-        verify(publisher).publishEmbeddingUsage("embed", 10, 3, Integer.MAX_VALUE, 2);
+        verify(publisher)
+                .publishEmbeddingUsage(new TenantId(9), "embed", 10, 3, Integer.MAX_VALUE, 2);
     }
 
     @Test
@@ -474,7 +478,8 @@ class UsageRecordServiceTest {
                         Instant.now(),
                         measurement);
         service.record(actor, envelope);
-        verify(publisher).publishEmbeddingUsage("embed", 0, Integer.MAX_VALUE, 0, 2);
+        verify(publisher)
+                .publishEmbeddingUsage(new TenantId(9), "embed", 0, Integer.MAX_VALUE, 0, 2);
     }
 
     @Test
@@ -483,6 +488,7 @@ class UsageRecordServiceTest {
         doThrow(new IllegalStateException("socket down"))
                 .when(publisher)
                 .publishEmbeddingUsage(
+                        any(TenantId.class),
                         any(),
                         any(Integer.class),
                         any(Integer.class),

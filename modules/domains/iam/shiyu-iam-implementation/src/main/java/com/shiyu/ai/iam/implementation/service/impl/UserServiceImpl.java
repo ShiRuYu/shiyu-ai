@@ -1,6 +1,7 @@
 package com.shiyu.ai.iam.implementation.service.impl;
 
 import com.shiyu.ai.common.foundation.api.PageData;
+import com.shiyu.ai.common.foundation.api.PageQuery;
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.common.foundation.utils.PasswordUtils;
@@ -322,7 +323,11 @@ public class UserServiceImpl implements UserService {
                 pageSize);
 
         Pair<Long, List<UserBO>> result =
-                userRepository.selectPage(actor.tenantId(), pageNum, pageSize, username);
+                userRepository.selectPage(
+                        actor.tenantId(),
+                        PageQuery.normalizePageNumOrNull(pageNum),
+                        PageQuery.normalizePageSizeOrNull(pageSize),
+                        username);
         Long currentTenantId = actor.tenantId().value();
         Map<Long, List<Long>> userRoleIds = new java.util.HashMap<>();
         List<Long> userIds =

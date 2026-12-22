@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.shiyu.ai.common.foundation.exception.ServiceException;
+import com.shiyu.ai.common.foundation.security.SsrfGuard;
 import com.shiyu.ai.common.storage.api.*;
 import com.shiyu.ai.common.storage.backup.*;
 import com.shiyu.ai.common.storage.config.*;
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.lang.reflect.Field;
+import java.net.InetAddress;
 import java.net.URI;
 import java.net.InetSocketAddress;
 import java.net.http.HttpClient;
@@ -35,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Flow;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 覆盖 URL 导入的流式大小上限与超限取消、内网地址校验、文件安全上传判重清理，以及存储与登记失败的转译。
@@ -135,7 +138,7 @@ class KnowledgeDocumentUploadServiceImplTest {
         }).when(client).send(any(), any());
 
         assertThrows(ServiceException.class,
-                () -> service.importUrl(ACTOR, 10L, "t", "http://198.51.100.1/large"));
+                () -> service.importUrl(ACTOR, 10L, "t", "http://93.184.216.34/large"));
         verifyNoInteractions(storage, scanner, documents);
     }
 
@@ -270,29 +273,29 @@ class KnowledgeDocumentUploadServiceImplTest {
         when(documents.registerStoredFile(eq(ACTOR), any()))
                 .thenReturn(new EnterpriseDocumentIngestionService.UploadResult(null, 1L, 2L, false));
         doReturn(response).when(client).send(any(), any());
-        assertNotNull(service.importUrl(ACTOR, 10L, " ", "http://198.51.100.1/path.txt"));
+        assertNotNull(service.importUrl(ACTOR, 10L, " ", "http://93.184.216.34/path.txt"));
         verify(scanner).validate(eq("path.txt"), eq("text/plain"), any());
 
         when(response.statusCode()).thenReturn(503);
         assertThrows(
                 ServiceException.class,
-                () -> service.importUrl(ACTOR, 10L, "t", "http://198.51.100.1/error"));
+                () -> service.importUrl(ACTOR, 10L, "t", "http://93.184.216.34/error"));
         when(response.statusCode()).thenReturn(200);
         when(response.body()).thenReturn(new byte[0]);
         assertThrows(
                 ServiceException.class,
-                () -> service.importUrl(ACTOR, 10L, "t", "http://198.51.100.1/empty"));
+                () -> service.importUrl(ACTOR, 10L, "t", "http://93.184.216.34/empty"));
         doThrow(new IOException("network")).when(client).send(any(), any());
         ServiceException importFailure =
                 assertThrows(
                         ServiceException.class,
-                        () -> service.importUrl(ACTOR, 10L, "t", "http://198.51.100.1/io"));
+                        () -> service.importUrl(ACTOR, 10L, "t", "http://93.184.216.34/io"));
         assertEquals("网页内容获取失败: spaceId=10", importFailure.getMessage());
         assertEquals("network", importFailure.getCause().getMessage());
         doThrow(new InterruptedException("cancelled")).when(client).send(any(), any());
         assertThrows(
                 ServiceException.class,
-                () -> service.importUrl(ACTOR, 10L, "t", "http://198.51.100.1/interrupted"));
+                () -> service.importUrl(ACTOR, 10L, "t", "http://93.184.216.34/interrupted"));
         assertTrue(Thread.interrupted());
 
         assertEquals(
@@ -311,7 +314,7 @@ class KnowledgeDocumentUploadServiceImplTest {
                 ServiceException.class,
                 () -> invoke(service, "validateExternalUrl", URI.create("http://127.0.0.1/a")));
         assertDoesNotThrow(
-                () -> invoke(service, "validateExternalUrl", URI.create("http://198.51.100.1/a")));
+                () -> invoke(service, "validateExternalUrl", URI.create("http://93.184.216.34/a")));
         assertEquals(64, ((String) invoke(service, "sha256", "hello".getBytes())).length());
         try (var mockedDigest = mockStatic(MessageDigest.class)) {
             mockedDigest
@@ -338,10 +341,10 @@ class KnowledgeDocumentUploadServiceImplTest {
         HttpResponse<byte[]> redirect = mock(HttpResponse.class);
         when(redirect.statusCode()).thenReturn(301);
         when(redirect.headers()).thenReturn(HttpHeaders.of(
-                Map.of("Location", List.of("https://198.51.100.1/")), (n, v) -> true));
+                Map.of("Location", List.of("https://93.184.216.34/")), (n, v) -> true));
         HttpResponse<byte[]> page = mock(HttpResponse.class);
         when(page.statusCode()).thenReturn(200);
-        when(page.uri()).thenReturn(URI.create("https://198.51.100.1/"));
+        when(page.uri()).thenReturn(URI.create("https://93.184.216.34/"));
         when(page.headers()).thenReturn(HttpHeaders.of(
                 Map.of("Content-Type", List.of("text/html; charset=utf-8")), (n, v) -> true));
         when(page.body()).thenReturn(
@@ -354,8 +357,81 @@ class KnowledgeDocumentUploadServiceImplTest {
         when(documents.registerStoredFile(eq(ACTOR), any()))
                 .thenReturn(new EnterpriseDocumentIngestionService.UploadResult(null, 1L, 2L, false));
 
-        assertNotNull(service.importUrl(ACTOR, 10L, "t", "http://198.51.100.1"));
+        assertNotNull(service.importUrl(ACTOR, 10L, "t", "http://93.184.216.34"));
         verify(scanner).validate(eq("web-page.txt"), eq("text/plain"), any());
+    }
+
+    @Test
+    void rejectsCgnatUlaMetadataMappedUserinfoAndNonWebPorts() {
+        ObjectStorage storage = mock(ObjectStorage.class);
+        ContentSecurityScanner scanner = mock(ContentSecurityScanner.class);
+        EnterpriseDocumentIngestionService documents = mock(EnterpriseDocumentIngestionService.class);
+        KnowledgeSpaceService spaces = mock(KnowledgeSpaceService.class);
+        var service = new KnowledgeDocumentUploadServiceImpl(storage, scanner, documents, spaces);
+        for (String url : List.of(
+                "http://100.64.0.1/a",
+                "http://[fd00::1]/a",
+                "http://[fe80::1]/a",
+                "http://169.254.169.254/latest/meta-data",
+                "http://[::ffff:127.0.0.1]/a",
+                "http://user:secret@93.184.216.34/a",
+                "http://93.184.216.34:8080/a",
+                "https://93.184.216.34:8443/a")) {
+            assertThrows(ServiceException.class,
+                    () -> service.importUrl(ACTOR, 10L, "t", url), url);
+        }
+        verifyNoInteractions(storage, scanner, documents);
+    }
+
+    @Test
+    void rejectsDnsRebindingBetweenFirstAndSecondCheck() throws Exception {
+        ObjectStorage storage = mock(ObjectStorage.class);
+        ContentSecurityScanner scanner = mock(ContentSecurityScanner.class);
+        EnterpriseDocumentIngestionService documents = mock(EnterpriseDocumentIngestionService.class);
+        KnowledgeSpaceService spaces = mock(KnowledgeSpaceService.class);
+        var service = new KnowledgeDocumentUploadServiceImpl(storage, scanner, documents, spaces);
+        HttpClient client = mock(HttpClient.class);
+        Field clientField = KnowledgeDocumentUploadServiceImpl.class.getDeclaredField("httpClient");
+        clientField.setAccessible(true);
+        clientField.set(service, client);
+        // 首检解析到公网、发送前二次解析改指回环，模拟 DNS rebinding。
+        AtomicInteger resolutions = new AtomicInteger();
+        SsrfGuard.HostResolver rebinding = host -> new InetAddress[] {
+            InetAddress.getByAddress(resolutions.incrementAndGet() == 1
+                    ? new byte[] {93, (byte) 184, (byte) 216, 34}
+                    : new byte[] {127, 0, 0, 1})};
+        Field resolverField =
+                KnowledgeDocumentUploadServiceImpl.class.getDeclaredField("hostResolver");
+        resolverField.setAccessible(true);
+        resolverField.set(service, rebinding);
+
+        assertThrows(ServiceException.class,
+                () -> service.importUrl(ACTOR, 10L, "t", "http://rebinding.test/a.txt"));
+        verify(client, never()).send(any(), any());
+        verifyNoInteractions(storage, scanner, documents);
+    }
+
+    @Test
+    void rejectsRedirectToPrivateAddress() throws Exception {
+        ObjectStorage storage = mock(ObjectStorage.class);
+        ContentSecurityScanner scanner = mock(ContentSecurityScanner.class);
+        EnterpriseDocumentIngestionService documents = mock(EnterpriseDocumentIngestionService.class);
+        KnowledgeSpaceService spaces = mock(KnowledgeSpaceService.class);
+        var service = new KnowledgeDocumentUploadServiceImpl(storage, scanner, documents, spaces);
+        HttpClient client = mock(HttpClient.class);
+        Field clientField = KnowledgeDocumentUploadServiceImpl.class.getDeclaredField("httpClient");
+        clientField.setAccessible(true);
+        clientField.set(service, client);
+        HttpResponse<byte[]> redirect = mock(HttpResponse.class);
+        when(redirect.statusCode()).thenReturn(302);
+        when(redirect.headers()).thenReturn(HttpHeaders.of(
+                Map.of("Location", List.of("http://10.0.0.1/secret")), (n, v) -> true));
+        doReturn(redirect).when(client).send(any(), any());
+
+        assertThrows(ServiceException.class,
+                () -> service.importUrl(ACTOR, 10L, "t", "http://93.184.216.34/a.txt"));
+        verify(client, times(1)).send(any(), any());
+        verifyNoInteractions(storage, scanner, documents);
     }
 
     private static Object invoke(

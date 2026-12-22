@@ -138,6 +138,9 @@ public interface AuthService {
      * @param emailCode 发到注册邮箱的 6 位验证码
      * @return 注册成功后自动登录的登录响应
      */
+    /** 注册是否需要邮箱验证码（邮箱通道已接通时为 true）。 */
+    boolean isEmailVerificationRequired();
+
     LoginResponseVO register(
             String username,
             String password,

@@ -12,6 +12,7 @@ import com.shiyu.ai.agent.implementation.vo.AgentDetailVO;
 import com.shiyu.ai.agent.implementation.vo.AgentVO;
 import com.shiyu.ai.agent.implementation.vo.AgentVersionVO;
 import com.shiyu.ai.agent.implementation.vo.NodeTypeMetaVO;
+import com.shiyu.ai.common.foundation.api.PageQuery;
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.common.foundation.vo.IdNameOptionVO;
 import com.shiyu.ai.kernel.context.ActorContext;
@@ -71,7 +72,12 @@ public class AgentAdminServiceImpl implements AgentAdminService {
     public Pair<Long, List<AgentVO>> getPage(
             ActorContext actor, Number pageNo, Number pageSize, String name, Integer status) {
         Pair<Long, List<AgentDefBO>> result =
-                agentAdminRepository.selectPage(actor.tenantId(), pageNo, pageSize, name, status);
+                agentAdminRepository.selectPage(
+                        actor.tenantId(),
+                        PageQuery.normalizePageNumOrNull(pageNo),
+                        PageQuery.normalizePageSizeOrNull(pageSize),
+                        name,
+                        status);
         List<AgentVO> vos = result.getRight().stream().map(this::toVO).collect(Collectors.toList());
         return Pair.of(result.getLeft(), vos);
     }

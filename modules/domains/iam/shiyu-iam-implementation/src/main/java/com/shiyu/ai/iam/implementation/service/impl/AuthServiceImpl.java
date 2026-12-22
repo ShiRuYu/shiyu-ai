@@ -277,6 +277,11 @@ public class AuthServiceImpl implements AuthService {
         return authentication.register(username, password, email, captchaKey, captchaCode, emailCode);
     }
 
+    @Override
+    public boolean isEmailVerificationRequired() {
+        return authentication.isEmailVerificationRequired();
+    }
+
     /**
      * 短信验证码登录：先校验发到手机号的短信验证码，手机号未注册直接拒绝、不自动创建账号；
      * 通过后走统一登录门禁（邮箱验证、租户与角色解析）并签发令牌。

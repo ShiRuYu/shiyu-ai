@@ -1,5 +1,6 @@
 package com.shiyu.ai.knowledge.implementation.infrastructure.point.impl;
 
+import com.shiyu.ai.common.foundation.api.PageQuery;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeSpaceService.SpaceRole;
 import com.shiyu.ai.knowledge.implementation.infrastructure.point.KnowledgePointService.CreatePointRequest;
 import com.shiyu.ai.knowledge.implementation.infrastructure.point.KnowledgePointService.PointView;
@@ -84,8 +85,8 @@ public class KnowledgePointServiceImpl implements KnowledgePointService, Knowled
                 repository.pageBySpace(
                         actor.tenantId(),
                         spaceId,
-                        pageNum,
-                        Math.min(pageSize, 100),
+                        PageQuery.normalizePageNum(pageNum),
+                        PageQuery.normalizePageSize(pageSize),
                         keyword,
                         category);
         return new PageData<>(page.getItems().stream().map(this::toView).toList(), page.getTotal());

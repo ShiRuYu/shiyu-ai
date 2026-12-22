@@ -1,6 +1,7 @@
 package com.shiyu.ai.knowledge.implementation.application.service;
 
 
+import com.shiyu.ai.common.foundation.api.PageQuery;
 import com.shiyu.ai.knowledge.contract.model.RetrievalMode;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeEvaluationService.CaseResult;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeEvaluationService.CaseView;
@@ -67,7 +68,10 @@ public class KnowledgeEvaluationServiceImpl implements KnowledgeEvaluationServic
         spaceService.requireAccess(spaceId, KnowledgeSpaceService.SpaceRole.VIEWER, actor);
         PageData<KnowledgeEvaluationCaseBO> page =
                 repository.pageEvaluations(
-                        actor.tenantId(), pageNum, Math.min(pageSize, 100), spaceId);
+                        actor.tenantId(),
+                        PageQuery.normalizePageNum(pageNum),
+                        PageQuery.normalizePageSize(pageSize),
+                        spaceId);
         return new PageData<>(page.getItems().stream().map(this::toView).toList(), page.getTotal());
     }
 

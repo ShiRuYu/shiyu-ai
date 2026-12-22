@@ -39,6 +39,14 @@ public class PlatformProperties {
     private Long tenantId;
 
     /**
+     * 是否放行指向私有地址（回环/RFC1918/CGNAT/ULA）的平台 baseUrl，绑定
+     * {@code shiyu.ai.allow-private-base-urls}，默认关闭。仅自托管 OpenAI 兼容端点
+     * （vLLM、LM Studio 等）确需内网地址时由运维开启；Ollama 平台不受此开关影响
+     * （本地部署默认放行私有地址）。链路本地/云元数据等恒拦截地址开启后仍拒绝。
+     */
+    private boolean allowPrivateBaseUrls;
+
+    /**
      * 平台编码到外部配置的映射，绑定 {@code shiyu.ai.platforms.<编码>}。
      * 键在 {@link #init()} 中归一为大写平台编码（如 {@code siliconflow} 归一为
      * {@code SILICON_FLOW}）。

@@ -36,9 +36,20 @@ import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 
-/** 装配本地运行时控制台的 Web、配置和生命周期组件。 */
+/**
+ * 装配本地运行时控制台的 Web、配置和生命周期组件。
+ *
+ * <p>默认关闭：仅当显式配置 {@code shiyu.console.enabled=true}（或环境变量
+ * {@code SHIYU_CONSOLE_ENABLED=true} 经 bootstrap 配置映射）时才装配；未配置或
+ * 为 false 时本自动配置整体不生效，控制台 controller、访问 filter 与公开路径
+ * 贡献者均不注册，{@code /console/**} 不对外提供服务。
+ */
 @AutoConfiguration
-@ConditionalOnProperty(prefix = "shiyu.console", name = "enabled", havingValue = "true")
+@ConditionalOnProperty(
+        prefix = "shiyu.console",
+        name = "enabled",
+        havingValue = "true",
+        matchIfMissing = false)
 @Import({ConsoleSessionController.class, ConsoleWebController.class, RuntimeConsoleController.class, ConfigConsoleController.class, RuntimeLifecycleController.class})
 public class RuntimeConsoleAutoConfiguration {
 

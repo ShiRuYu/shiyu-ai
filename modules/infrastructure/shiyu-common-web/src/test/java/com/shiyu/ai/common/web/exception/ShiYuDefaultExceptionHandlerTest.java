@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.shiyu.ai.common.foundation.api.Result;
 import com.shiyu.ai.common.foundation.enums.BizResultCode;
+import com.shiyu.ai.common.foundation.exception.base.BaseException;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -88,6 +89,20 @@ class ShiYuDefaultExceptionHandlerTest {
     }
 
     @Test
+    void baseExceptionMessageIsNotExposed() throws Exception {
+        mockMvc.perform(get("/base"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.message").value("服务器内部错误"));
+    }
+
+    @Test
+    void responseStatus5xxReasonIsNotExposed() throws Exception {
+        mockMvc.perform(get("/rse5xx"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.message").value("服务器内部错误"));
+    }
+
+    @Test
     void domainAccessDeniedMapsToForbiddenWithStableCode() throws Exception {
         mockMvc.perform(get("/domain-denied"))
                 .andExpect(status().isForbidden())
@@ -135,6 +150,17 @@ class ShiYuDefaultExceptionHandlerTest {
         @GetMapping("/rse")
         public Result<Void> responseStatus() {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "custom reason");
+        }
+
+        @GetMapping("/base")
+        public Result<Void> base() {
+            throw new BaseException("file", "/var/data/secret-path.db 不可写");
+        }
+
+        @GetMapping("/rse5xx")
+        public Result<Void> responseStatus5xx() {
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR, "jdbc:mysql://internal-host/db 连接失败");
         }
 
         @GetMapping("/rte")

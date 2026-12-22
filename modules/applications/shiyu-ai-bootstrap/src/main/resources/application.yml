@@ -4,7 +4,9 @@
 
 shiyu:
   console:
-    enabled: ${SHIYU_CONSOLE_ENABLED:true}
+    # 运行时控制台默认关闭（不注册 controller/filter）；需显式开启：
+    # SHIYU_CONSOLE_ENABLED=true 或 --shiyu.console.enabled=true（Windows 启动器会显式开启）
+    enabled: ${SHIYU_CONSOLE_ENABLED:false}
     announce-startup-link: true
     sample-interval-ms: 5000
   # 名称
@@ -12,6 +14,9 @@ shiyu:
   # ModelManager/PlatformProperties 的统一 OpenAI-compatible 配置
   ai:
     tenant-id: ${SHIYU_AI_TENANT_ID:1}
+    # 平台 baseUrl 是否放行私有地址（SSRF 防护）：默认拒绝，仅自托管 OpenAI 兼容端点
+    # （vLLM/LM Studio 等内网地址）确需时开启；Ollama 本地部署不受影响，元数据/链路本地恒拒绝
+    allow-private-base-urls: ${SHIYU_AI_ALLOW_PRIVATE_BASE_URLS:false}
     platform-key-encryption-key: ${SHIYU_AI_PLATFORM_KEY_ENCRYPTION_KEY:}
     openai:
       base-url: ${AI_OPENAI_BASE_URL:https://api.openai.com/v1}

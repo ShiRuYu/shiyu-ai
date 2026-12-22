@@ -356,19 +356,20 @@ public final class AuthAuthenticationUseCase {
         if (username == null || username.isBlank()) {
             throw new IllegalArgumentException("用户名不能为空");
         }
-        if (email == null || email.isBlank()) {
-            throw new IllegalArgumentException("注册邮箱不能为空");
-        }
         // 先校验密码强度：弱密码直接拒绝，不消耗一次性的邮箱验证码。
         PasswordStrengthValidator.validate(password);
-        // 邮箱验证码通道没接通时明确报错，绝不静默放行（fail-closed）。
-        if (!verificationCodeService.isChannelConfigured(VerificationCodeChannel.EMAIL)) {
-            throw new IllegalStateException("验证码通道未配置，请联系管理员");
+        // 邮箱通道已接通时保持严格：邮箱+邮箱验证码证明所有权。
+        // 未接通（无 SMTP）时放宽为用户名+密码+图形验证码直接注册，邮箱可选。
+        boolean emailVerificationRequired = isEmailVerificationRequired();
+        if (emailVerificationRequired && (email == null || email.isBlank())) {
+            throw new IllegalArgumentException("注册邮箱不能为空");
         }
         if (!captchaService.validateCaptcha(captchaKey, captchaCode)) {
             throw new IllegalArgumentException("图形验证码错误或已过期");
         }
-        if (!verificationCodeService.verifyCode(VerificationCodeChannel.EMAIL, email, emailCode)) {
+        if (emailVerificationRequired
+                && !verificationCodeService.verifyCode(
+                        VerificationCodeChannel.EMAIL, email, emailCode)) {
             throw new IllegalArgumentException("邮箱验证码错误或已过期");
         }
         UserBO existing = userRepository.selectByUsername(username);
@@ -379,14 +380,20 @@ public final class AuthAuthenticationUseCase {
         UserBO user = new UserBO();
         user.setUsername(username);
         user.setPassword(PasswordUtils.encode(password));
-        user.setEmail(email);
-        // 注册已凭发到该邮箱的 6 位验证码证明邮箱所有权，建号即已验证。
-        user.setEmailVerified(Boolean.TRUE);
+        user.setEmail(email == null || email.isBlank() ? null : email.trim());
+        // 严格模式已凭邮箱验证码证明所有权，建号即已验证；放宽模式未验证，
+        // 置 NULL（与老账号一致放行登录），不能置 FALSE 否则注册完无法登录。
+        user.setEmailVerified(emailVerificationRequired ? Boolean.TRUE : null);
         user.setStatus(1);
         userRepository.insert(user);
         assignDefaultTenantScopeRole(user.getId());
         log.info("用户注册成功: userId={}", user.getId());
         return login(username, password, null, null);
+    }
+
+    /** 邮箱验证码通道是否已接通；未接通时注册放宽为用户名+密码。 */
+    public boolean isEmailVerificationRequired() {
+        return verificationCodeService.isChannelConfigured(VerificationCodeChannel.EMAIL);
     }
 
     /**

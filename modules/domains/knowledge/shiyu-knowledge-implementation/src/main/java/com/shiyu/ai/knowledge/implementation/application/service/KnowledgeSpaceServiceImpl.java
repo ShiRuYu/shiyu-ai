@@ -1,5 +1,6 @@
 package com.shiyu.ai.knowledge.implementation.application.service;
 
+import com.shiyu.ai.common.foundation.api.PageQuery;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeSpaceService.CreateSpaceRequest;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeSpaceService.DifficultyLevelView;
 import com.shiyu.ai.knowledge.implementation.application.KnowledgeSpaceService.DifficultyScaleView;
@@ -234,8 +235,8 @@ public class KnowledgeSpaceServiceImpl implements KnowledgeSpaceService {
         PageData<KnowledgeSpaceBO> page =
                 repository.pageSpacesByTenant(
                         actor.tenantId(),
-                        pageNum,
-                        pageSize,
+                        PageQuery.normalizePageNum(pageNum),
+                        PageQuery.normalizePageSize(pageSize),
                         keyword,
                         normalizedDomain,
                         visibleSpaceIds(actor));

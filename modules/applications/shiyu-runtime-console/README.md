@@ -4,9 +4,9 @@
 
 ## 运行与授权
 
-- 开发 / IDEA：使用现有启动类，访问 `http://127.0.0.1:9000/console/`。启动输出中的 `SHIYU_CONSOLE_URL=...` 是一次性本机授权链接；浏览器兑换后会立即从地址栏清除授权凭证。保存启动项后由 IDEA 用户手动重启。
+- 开发 / IDEA：控制台默认关闭，先以环境变量 `SHIYU_CONSOLE_ENABLED=true`（或启动参数 `--shiyu.console.enabled=true`）显式开启，再使用现有启动类访问 `http://127.0.0.1:9000/console/`。启动输出中的 `SHIYU_CONSOLE_URL=...` 是一次性本机授权链接；浏览器兑换后会立即从地址栏清除授权凭证。保存启动项后由 IDEA 用户手动重启。
 - 直接运行 Jar：以 `--spring.profiles.active=windows` 加载桌面运行配置，使用系统属性 `-Dapp.home=...` 或环境变量 `APP_HOME` 指定持久化目录。默认端口为 9000。
-- 一般生产 profile 默认关闭控制台；可通过 `SHIYU_CONSOLE_ENABLED=true` 显式开启。页面和管理 API 仅接受 loopback 来源，不作为远程管理入口。
+- 所有 profile 默认关闭控制台（未开启时不注册控制台 controller/filter）；可通过 `SHIYU_CONSOLE_ENABLED=true` 或 `--shiyu.console.enabled=true` 显式开启，Windows 启动器托管后端时会自动显式开启。页面和管理 API 仅接受 loopback 来源，不作为远程管理入口。
 
 一次性授权链接只在本机控制台启动输出中显示，不要复制到工单、诊断包或共享日志。管理 Cookie 为进程内存会话；业务 Token 仍须由接口工作台的业务登录获得，并继续经过原有业务授权。
 

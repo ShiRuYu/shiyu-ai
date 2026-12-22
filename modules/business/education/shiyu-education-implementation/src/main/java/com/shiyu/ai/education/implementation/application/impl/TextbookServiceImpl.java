@@ -1,6 +1,7 @@
 package com.shiyu.ai.education.implementation.application.impl;
 
 import com.shiyu.ai.common.foundation.api.PageData;
+import com.shiyu.ai.common.foundation.api.PageQuery;
 import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.education.implementation.application.TextbookService;
@@ -39,7 +40,8 @@ public class TextbookServiceImpl implements TextbookService {
     @Override
     public PageData<TextbookResponse> page(ActorContext actor, int pageNum, int pageSize) {
         PageData<TextbookBO> boPage =
-                textbookRepository.selectPage(requireActor(actor).tenantId(), pageNum, pageSize);
+                textbookRepository.selectPage(requireActor(actor).tenantId(), PageQuery.normalizePageNum(pageNum),
+                        PageQuery.normalizePageSize(pageSize));
         List<TextbookResponse> items =
                 MapstructUtils.convert(boPage.getItems(), TextbookResponse.class);
         return new PageData<>(items, boPage.getTotal());

@@ -1,6 +1,7 @@
 package com.shiyu.ai.education.implementation.application.impl;
 
 import com.shiyu.ai.common.foundation.api.PageData;
+import com.shiyu.ai.common.foundation.api.PageQuery;
 import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.education.implementation.application.QuestionService;
@@ -136,7 +137,8 @@ public class QuestionServiceImpl implements QuestionService {
     @Override
     public PageData<QuestionResponse> page(ActorContext actor, int pageNum, int pageSize) {
         PageData<QuestionBO> boPage =
-                questionRepository.selectPage(actor.tenantId(), pageNum, pageSize);
+                questionRepository.selectPage(actor.tenantId(), PageQuery.normalizePageNum(pageNum),
+                        PageQuery.normalizePageSize(pageSize));
         List<QuestionResponse> items =
                 MapstructUtils.convert(boPage.getItems(), QuestionResponse.class);
         return new PageData<>(items, boPage.getTotal());

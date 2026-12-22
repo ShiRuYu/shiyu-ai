@@ -137,6 +137,15 @@ public class AuthController {
                 () -> knowledgeSpaceService.initializeTenantDefaults(tenantId));
     }
 
+    /** 注册选项 GET /api/iam/auth/register-options：前端据此决定是否展示邮箱验证码。 */
+    @Operation(summary = "Register options")
+    @GetMapping("/register-options")
+    public Result<java.util.Map<String, Boolean>> registerOptions() {
+        return Result.success(
+                java.util.Map.of(
+                        "emailVerificationRequired", authService.isEmailVerificationRequired()));
+    }
+
     /** 用户注册 POST /api/iam/auth/register */
     @Operation(summary = "Register")
     @PostMapping("/register")
@@ -162,8 +171,8 @@ public class AuthController {
             // 这些信息不含他人隐私；用户名已存在时不带用户名，避免反推注册状态。
             return Result.fail(e.getMessage());
         } catch (IllegalStateException e) {
-            log.warn("注册失败：验证码通道未配置", e);
-            return Result.fail("验证码通道未配置，请联系管理员");
+            log.warn("注册失败", e);
+            return Result.fail(e.getMessage());
         }
     }
 

@@ -81,7 +81,8 @@ public class ShiYuDefaultExceptionHandler {
             }
             return stringBuilder.toString();
         }
-        return e.getMessage();
+        // 无字段错误时不回显绑定异常原文（可能含对象/类型内部细节）。
+        return "请求参数有误";
     }
 
     /**
@@ -181,10 +182,14 @@ public class ShiYuDefaultExceptionHandler {
      */
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<Result<String>> exception(ResponseStatusException e) {
+        // 5xx 的 reason 可能含内部细节（如文件路径、连接串），只回固定文案；
+        // 4xx reason 是代码显式给调用方的拒绝原因，保留。
         String message =
-                e.getReason() == null || e.getReason().isBlank()
-                        ? e.getStatusCode().toString()
-                        : e.getReason();
+                e.getStatusCode().is5xxServerError()
+                        ? "服务器内部错误"
+                        : e.getReason() == null || e.getReason().isBlank()
+                                ? e.getStatusCode().toString()
+                                : e.getReason();
         log.warn("显式 HTTP 状态异常: status={}, reason={}", e.getStatusCode().value(), message);
         return respond(
                 HttpStatus.valueOf(e.getStatusCode().value()),
@@ -275,7 +280,8 @@ public class ShiYuDefaultExceptionHandler {
     }
 
     /**
-     * 已知基础异常：以 error 级别记录，失败响应只带异常消息、不带业务码。
+     * 已知基础异常：以 error 级别记录，失败响应只回固定文案，
+     * 异常消息可能含内部细节（如文件路径），不回显给客户端。
      *
      * @param e 基础异常
      * @return 消息取自异常的失败响应
@@ -288,7 +294,9 @@ public class ShiYuDefaultExceptionHandler {
                 e.getMessageCode(),
                 e.getMessage(),
                 e);
-        return respond(HttpStatus.INTERNAL_SERVER_ERROR, Result.fail(e.getMessage()));
+        return respond(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                Result.fail(BizResultCode.ERROR, "服务器内部错误"));
     }
 
     /**
