@@ -88,7 +88,7 @@ public class CaptchaServiceImpl implements CaptchaService, ApplicationRunner {
                     });
 
     /** 图片宽度 */
-    private static final int WIDTH = 120;
+    private static final int WIDTH = 150;
 
     /** 图片高度 */
     private static final int HEIGHT = 40;
@@ -403,7 +403,7 @@ public class CaptchaServiceImpl implements CaptchaService, ApplicationRunner {
 
         for (int i = 0; i < code.length(); i++) {
             char c = code.charAt(i);
-            int x = charWidth * (i + 1) - 10;
+            int x = charWidth * (i + 1);
             int y = HEIGHT / 2 + fontSize / 2 - 5;
 
             // 随机旋转角度（-15 到 15 度）
@@ -413,7 +413,7 @@ public class CaptchaServiceImpl implements CaptchaService, ApplicationRunner {
             String color = getRandomDarkColor();
 
             // 添加文字变换效果
-            svg.append("<text x=\"")
+            svg.append("<text text-anchor=\"middle\" x=\"")
                     .append(x)
                     .append("\" y=\"")
                     .append(y)

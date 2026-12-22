@@ -104,6 +104,10 @@ final class BaselineUpdateRegistry {
                     new BaselineUpdate(
                             "classpath:db/updates/knowledge/20261222_demo_space_admin_member.sql",
                             "classpath:db/updates/postgresql/knowledge/20261222_demo_space_admin_member.sql",
+                            false),
+                    new BaselineUpdate(
+                            "classpath:db/updates/tooling/20261222_builtin_plugin_market.sql",
+                            "classpath:db/updates/postgresql/tooling/20261222_builtin_plugin_market.sql",
                             false));
 
     private BaselineUpdateRegistry() {}

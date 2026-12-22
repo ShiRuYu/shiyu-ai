@@ -15,7 +15,11 @@ import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.web.bind.annotation.*;
 
+import com.shiyu.ai.tooling.contract.plugin.spi.Plugin;
+import com.shiyu.ai.tooling.contract.plugin.spi.PluginDescriptor;
+
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
@@ -187,6 +191,25 @@ public class PluginController {
      * @param pluginId 要禁用的市场条目 id
      * @return 成功结果
      */
+    /** 安装市场条目：仅内置来源（builtin:）可直接安装启动，外部 JAR 需走目录扫描与签名校验。 */
+    @SaCheckPermission("plugin:market")
+    @PostMapping("/market/{pluginId}/install")
+    public Result<Void> installFromMarket(@PathVariable String pluginId) {
+        try {
+            PluginMarketEntry entry = market.find(pluginId);
+            if (entry == null || !entry.enabled()) return Result.fail("插件不存在或已下线");
+            if (entry.source() == null || !entry.source().startsWith("builtin:"))
+                return Result.fail("外部插件需经签名校验后通过插件目录安装");
+            String entrypoint = entry.manifest().replaceAll(".*\"entrypoint\"\\s*:\\s*\"([^\"]+)\".*", "$1");
+            Plugin plugin = (Plugin) Class.forName(entrypoint).getDeclaredConstructor().newInstance();
+            registry.installBuiltin(new PluginDescriptor(entry.id(), plugin.getName(), entry.version(),
+                    "内置插件", "shiyu", entrypoint, Map.of()), plugin);
+            return Result.success();
+        } catch (Exception e) {
+            return lifecycleFailure("安装", pluginId, e);
+        }
+    }
+
     @SaCheckPermission("plugin:market")
     @PostMapping("/market/{pluginId}/disable")
     public Result<Void> disable(@PathVariable String pluginId) {

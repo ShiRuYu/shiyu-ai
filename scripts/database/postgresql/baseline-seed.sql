@@ -704,10 +704,10 @@ VALUES (1, 1, 'demo-memory-event-math', 'COMPLETED', 1, TIMESTAMP '2026-09-08 09
 -- 来源：modules/domains/tooling/shiyu-tooling-implementation/src/main/resources/db/baseline/h2/seed/tooling/15_plugin_market.sql
 INSERT INTO "plugin_market_entry"
     ("id", "version", "source", "manifest", "signature", "publisher_key", "permissions_json", "checksum", "update_policy", "published_at", "enabled")
-VALUES ('edu-calculator', '1.0.0', 'https://plugins.example.invalid/edu-calculator-1.0.0.jar',
-        '{"name":"教育计算器","description":"为数学练习提供安全的表达式计算工具","entrypoint":"com.shiyu.plugin.education.CalculatorPlugin"}',
+VALUES ('edu-calculator', '1.0.0', 'builtin:edu-calculator',
+        '{"name":"教育计算器","description":"为数学练习提供安全的表达式计算工具","entrypoint":"com.shiyu.ai.tooling.implementation.plugin.builtin.EduCalculatorPlugin"}',
         NULL, NULL, '["calculator:read"]', 'demo-checksum-edu-calculator', 'MANUAL',
-        TIMESTAMP '2026-09-08 08:00:00', FALSE);
+        TIMESTAMP '2026-09-08 08:00:00', TRUE);
 
 -- 来源：modules/business/education/shiyu-education-implementation/src/main/resources/db/baseline/h2/seed/education/01_auth.sql
 -- 扩展模式：iam

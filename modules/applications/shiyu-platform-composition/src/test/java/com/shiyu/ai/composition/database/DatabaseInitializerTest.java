@@ -616,7 +616,7 @@ class DatabaseInitializerTest {
                 scalar(
                         dataSource,
                         "SELECT COUNT(*) FROM PLUGIN_MARKET_ENTRY WHERE ID='edu-calculator' AND"
-                                + " ENABLED=FALSE"));
+                                + " ENABLED=TRUE"));
         assertEquals(8, scalar(dataSource, "SELECT COUNT(*) FROM AGENT_INTENT_DEF"));
         assertEquals(
                 1,

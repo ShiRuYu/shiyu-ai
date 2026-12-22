@@ -128,6 +128,14 @@ public class PluginRegistry {
         pluginManager.install(descriptor, plugin);
     }
 
+    /** 安装随应用分发的内置插件（已在 classpath 内受信代码，不受 in-process 开关限制）并启动。 */
+    public void installBuiltin(PluginDescriptor descriptor, Plugin plugin) {
+        if (pluginManager.getDescriptor(descriptor.getId()) == null) {
+            pluginManager.install(descriptor, plugin);
+        }
+        pluginManager.start(descriptor.getId());
+    }
+
     /**
      * 启动插件（init 后 start，成功后状态 ACTIVE）。in-process 未启用抛
      * {@link SecurityException}；启动失败状态置 FAILED 并抛 RuntimeException。
