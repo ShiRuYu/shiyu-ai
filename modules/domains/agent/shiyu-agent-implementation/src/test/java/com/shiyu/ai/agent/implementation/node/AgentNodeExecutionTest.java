@@ -1379,6 +1379,52 @@ class AgentNodeExecutionTest {
     }
 
     @Test
+    void approvedBuiltinToolResumesWithQueryAliasAndCompletesApproval() throws Exception {
+        // 部署复现：入口只传 query，CALCULATOR 要求 expression。审批拦截正常，
+        // 批准续跑时工具因缺必填参数失败，审批停在 CLAIMED、运行 RUN_FAILED。
+        ToolService tools = mock(ToolService.class);
+        when(tools.requiresApproval("CALCULATOR")).thenReturn(false);
+        AtomicReference<Map<String, Object>> received = new AtomicReference<>();
+        when(tools.execute(eq("CALCULATOR"), any(), any())).thenAnswer(invocation -> {
+            received.set(invocation.getArgument(1));
+            return new ToolService.ToolExecutionResult(true, Map.of("result", 3), null);
+        });
+        AiRuntimeService runtime = new AiRuntimeService(
+                new InMemoryAiRunRepository(), new AiAppService());
+        ToolApprovalService approvals =
+                new ToolApprovalService(new InMemoryToolApprovalRepository());
+        ToolCallNode node = ToolCallNode.builder()
+                .toolService(tools)
+                .executionPipeline(new ToolExecutionPipeline(runtime, approvals))
+                .config(ToolCallConfig.builder().toolName("CALCULATOR")
+                        .toolType("NORMAL").requireApproval(true).build())
+                .build();
+        AiRun run = runtime.startRun(
+                new AiRunContext(new TenantId(1), 2, null, null, null, null, null, null, Map.of()),
+                AiRunSource.AGENT, "agent", "model", "prompt");
+        Map<String, Object> state = new java.util.HashMap<>(Map.of(
+                "_aiRun", run, "query", "1+2",
+                "tenantId", 1L, "userId", 2L, "agentId", "agent", "version", "1.0.0"));
+
+        NodeApprovalRequiredException pending = assertThrows(
+                NodeApprovalRequiredException.class,
+                () -> invoke(node, trustedInput(state)));
+        approvals.decide(pending.approvalId(), new TenantId(1), 2, ToolApprovalStatus.APPROVED);
+
+        // 检查点恢复状态携带 agentApprovalId，与部署续跑一致。
+        state.put("agentApprovalId", pending.approvalId());
+        NodeOutput output = invoke(node, trustedInput(state));
+
+        assertTrue(output.isSuccess());
+        assertEquals(ToolApprovalStatus.COMPLETED,
+                approvals.require(pending.approvalId(), new TenantId(1), 2).status());
+        assertEquals("1+2", received.get().get("expression"));
+        assertFalse(received.get().containsKey("tenantId"));
+        assertFalse(received.get().containsKey("userId"));
+        assertFalse(received.get().containsKey("agentId"));
+    }
+
+    @Test
     void llmNodeUsesConfigFallbacksAndMapsMessageVariants() throws Exception {
         ChatEngine engine = mock(ChatEngine.class);
         LlmCallNode node =

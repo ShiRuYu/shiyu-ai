@@ -346,9 +346,15 @@ public class ToolCallNode extends BaseNode {
             String key = entry.getKey();
             Object value = entry.getValue();
 
-            // 排除元数据字段
+            // 排除元数据与内部身份字段：租户/用户/Agent 标识是运行时注入的
+            // 可信上下文，不是工具参数，倾倒进参数会污染审批哈希与工具入参。
             if (FieldKey.TOOL_NAME.key().equals(key)
                     || FieldKey.TOOL_TYPE.key().equals(key)
+                    || FieldKey.TENANT_ID.key().equals(key)
+                    || FieldKey.USER_ID.key().equals(key)
+                    || FieldKey.AGENT_ID.key().equals(key)
+                    || FieldKey.VERSION.key().equals(key)
+                    || FieldKey.SESSION_ID.key().equals(key)
                     || FieldKey.INTENT_CODE.key().equals(key)
                     || FieldKey.INTENT_NAME.key().equals(key)
                     || FieldKey.CONFIDENCE.key().equals(key)
@@ -414,7 +420,27 @@ public class ToolCallNode extends BaseNode {
             }
         }
 
+        // 6. 内置工具必填参数别名补齐：调试/会话入口只传 query/content，
+        // 工具却要求 expression/text/location；不补齐时审批能通过、续跑
+        // 执行却因缺必填参数失败，审批停在 CLAIMED、运行 RUN_FAILED。
+        fillAlias(raw, "expression", "query", "content", "message", "input", "prompt", "text");
+        fillAlias(raw, "text", "query", "content", "message", "input", "prompt");
+        fillAlias(raw, "location", "query", "content", "message", "input", "prompt");
         return raw;
+    }
+
+    /** 目标参数缺失或为空白时，按别名顺序取首个非空白字符串补齐。 */
+    private static void fillAlias(
+            java.util.Map<String, Object> raw, String target, String... aliases) {
+        Object current = raw.get(target);
+        if (current != null && !String.valueOf(current).isBlank()) return;
+        for (String alias : aliases) {
+            Object value = raw.get(alias);
+            if (value instanceof CharSequence text && !text.toString().isBlank()) {
+                raw.put(target, text.toString());
+                return;
+            }
+        }
     }
 
     private static java.util.Map<String, Object> redactArguments(

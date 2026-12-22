@@ -32,7 +32,7 @@ public class OutputFormatNode extends BaseNode {
     /** 备选的输入字段键集合，按优先级从高到低排列 */
     private static final FieldKey[] GET_CONTENT_KEYS = {
         FieldKey.CONTENT, FieldKey.RESPONSE, FieldKey.RESULT,
-        FieldKey.OUTPUT, FieldKey.ANSWER, FieldKey.MESSAGES
+        FieldKey.OUTPUT, FieldKey.ANSWER, FieldKey.TOOL_RESULT, FieldKey.MESSAGES
     };
 
     /**
