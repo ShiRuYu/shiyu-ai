@@ -100,6 +100,10 @@ final class BaselineUpdateRegistry {
                     new BaselineUpdate(
                             "classpath:db/updates/agent/20261222_seed_agent_default_model.sql",
                             "classpath:db/updates/postgresql/agent/20261222_seed_agent_default_model.sql",
+                            false),
+                    new BaselineUpdate(
+                            "classpath:db/updates/knowledge/20261222_demo_space_admin_member.sql",
+                            "classpath:db/updates/postgresql/knowledge/20261222_demo_space_admin_member.sql",
                             false));
 
     private BaselineUpdateRegistry() {}

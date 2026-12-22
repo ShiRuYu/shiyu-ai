@@ -531,6 +531,12 @@ INSERT INTO "knowledge_space"
     ("id", "code", "name", "description", "access_mode", "review_mode", "embedding_profile", "rerank_profile", "chunk_strategy", "chunk_size", "chunk_overlap", "active_index_version", "tenant_id", "status", "del_flag", "create_by", "update_by", "difficulty_scale_id", "binding_mode", "domain_code")
 VALUES (1, 'DEMO_EDU_MATH', '七年级数学知识库', '用于数学辅导问答的课程资料与例题知识库', 'TENANT', 'OPTIONAL', 'text-embedding-v3', 'default', 'HEADING', 800, 100, 1, 1, 1, 0, 'system', 'system', 1, 'OPTIONAL', 'EDUCATION');
 
+-- 种子空间须有成员行：无成员时编辑保存的全量成员替换会被“至少需要一个管理员”拒绝。
+-- 主体为种子 admin 用户（ID 2）；单独一条 INSERT，存量库靠增补脚本补齐。
+INSERT INTO "knowledge_space_member"
+    ("id", "space_id", "principal_type", "principal_id", "space_role", "tenant_id", "status", "del_flag", "create_by", "update_by")
+VALUES (1, 1, 'USER', 2, 'ADMIN', 1, 1, 0, 'system', 'system');
+
 INSERT INTO "knowledge_base"
     ("id", "code", "name", "description", "difficulty", "category", "tags", "tenant_id", "status", "del_flag", "create_by", "update_by", "space_id", "difficulty_level")
 VALUES (1001, 'MATH_LINEAR_EQUATION', '一元一次方程', '含有一个未知数且未知数次数为一的整式方程', 2, 'math', '["代数","方程","七年级"]', 1, 1, 0, 'system', 'system', 1, 2);

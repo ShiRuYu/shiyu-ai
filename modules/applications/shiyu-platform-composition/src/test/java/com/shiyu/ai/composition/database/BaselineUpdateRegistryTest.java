@@ -18,13 +18,13 @@ import java.util.stream.Collectors;
 class BaselineUpdateRegistryTest {
 
     @Test
-    void listsTwentyOneUpdatesInOrderWithBothDialects() {
-        assertEquals(21, BaselineUpdateRegistry.UPDATES.size());
+    void listsTwentyTwoUpdatesInOrderWithBothDialects() {
+        assertEquals(22, BaselineUpdateRegistry.UPDATES.size());
         assertEquals(
-                21,
+                22,
                 BaselineUpdateRegistry.updates(true).size());
         assertEquals(
-                16,
+                17,
                 BaselineUpdateRegistry.updates(false).size());
 
         // education 专属脚本只有 5 个，且只在 education 启用时执行。
@@ -69,7 +69,7 @@ class BaselineUpdateRegistryTest {
                         .map(update -> update.postgresqlResource().substring("classpath:".length()))
                         .collect(Collectors.toSet());
 
-        assertEquals(21, onDisk.length);
+        assertEquals(22, onDisk.length);
         for (Resource resource : onDisk) {
             String path = resource.getURL().getPath();
             String relative = path.substring(path.indexOf("db/updates/postgresql/"));

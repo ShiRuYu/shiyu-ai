@@ -301,6 +301,7 @@ class DatabaseInitializerTest {
                     "AUTH_TENANT_MENU",
                     "AUTH_USER",
                     "AUTH_USER_SCOPE_ROLE",
+                    "KNOWLEDGE_SPACE_MEMBER",
                     "MODEL_AI_MODEL",
                     "MODEL_AI_PLATFORM",
                     "AGENT_DEF",
@@ -439,6 +440,14 @@ class DatabaseInitializerTest {
                 scalar(
                         dataSource,
                         "SELECT COUNT(*) FROM KNOWLEDGE_SPACE WHERE CODE='DEMO_EDU_MATH'"));
+        // 种子教育空间须有管理员成员行，否则编辑保存的成员替换会被拒绝。
+        assertEquals(
+                1,
+                scalar(
+                        dataSource,
+                        "SELECT COUNT(*) FROM KNOWLEDGE_SPACE_MEMBER WHERE SPACE_ID=1"
+                                + " AND PRINCIPAL_TYPE='USER' AND PRINCIPAL_ID=2"
+                                + " AND SPACE_ROLE='ADMIN'"));
         assertEquals(
                 1,
                 scalar(
