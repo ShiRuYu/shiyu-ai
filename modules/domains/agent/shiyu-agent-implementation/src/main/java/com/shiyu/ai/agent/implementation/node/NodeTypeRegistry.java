@@ -273,8 +273,25 @@ public final class NodeTypeRegistry {
                 ToolCallConfig.class,
                 "#9C27B0",
                 List.of(
-                        field("toolName", "工具名称", "text", "", true, "调用的工具标识"),
-                        field("toolType", "工具类型", "text", "", false, "工具类型分类"),
+                        field("toolName", "工具名称", "text", "", true, "调用的工具标识，如 CALCULATOR、WEATHER；非内置工具默认需审批"),
+                        field(
+                                "toolType",
+                                "风险等级",
+                                "select",
+                                "NORMAL",
+                                false,
+                                Map.of(
+                                        "options",
+                                        Map.of(
+                                                "NORMAL", "普通（直接执行）",
+                                                "HIGH_RISK", "高风险（执行前人工审批）"))),
+                        field(
+                                "requireApproval",
+                                "执行前人工审批",
+                                "boolean",
+                                false,
+                                false,
+                                "开启后工具调用先进入工具审批，批准后才执行"),
                         field("toolTimeout", "超时时间(ms)", "number", 10000L, false, "工具调用超时")));
         registerBuiltIn(
                 registry,
@@ -370,7 +387,7 @@ public final class NodeTypeRegistry {
                 .type(type)
                 .defaultValue(defaultValue)
                 .required(required)
-                .description("")
+                .description(extra instanceof String text ? text : "")
                 .options(extra instanceof Map ? (Map<String, Object>) extra : null)
                 .build();
     }

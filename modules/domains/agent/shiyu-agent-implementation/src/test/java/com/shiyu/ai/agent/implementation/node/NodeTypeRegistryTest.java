@@ -70,7 +70,7 @@ class NodeTypeRegistryTest {
                 keys(NodeTypeRegistry.fieldMetas(NodeType.RAG_RETRIEVAL)));
         // 工具结果不缓存，注册表不再提供 enableCache 字段。
         assertEquals(
-                List.of("toolName", "toolType", "toolTimeout"),
+                List.of("toolName", "toolType", "requireApproval", "toolTimeout"),
                 keys(NodeTypeRegistry.fieldMetas(NodeType.TOOL_CALL)));
         assertEquals(9, NodeTypeRegistry.fieldMetas(NodeType.LLM_CALL).size());
         assertEquals(4, NodeTypeRegistry.fieldMetas(NodeType.INTENT).size());

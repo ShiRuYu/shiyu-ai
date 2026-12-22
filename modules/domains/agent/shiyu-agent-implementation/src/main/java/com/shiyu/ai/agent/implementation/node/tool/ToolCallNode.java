@@ -161,7 +161,7 @@ public class ToolCallNode extends BaseNode {
     /**
      * 调用配置指定的工具并输出结果。
      *
-     * <p>工具名取自配置，为空时返回失败输出。toolType 为 HIGH、HIGH_RISK 或工具服务
+     * <p>工具名取自配置，为空时返回失败输出。requireApproval 为 true、toolType 为 HIGH/HIGH_RISK 或工具服务
      * 要求审批时视为高风险：缺少执行管线或运行标识（AI_RUN、AI_RUN_ID）时返回失败，
      * 审批未决时抛 NodeApprovalRequiredException，运行归属与认证主体不一致时抛异常。
      * 工具失败或其它异常统一抛 IllegalStateException，标记副作用结果不确定、禁止自动重放。
@@ -198,7 +198,8 @@ public class ToolCallNode extends BaseNode {
             Object runtimeRun = input.getParameter(FieldKey.AI_RUN, null);
             Object runtimeRunId = input.getParameter(FieldKey.AI_RUN_ID, null);
             boolean highRisk =
-                    "HIGH".equalsIgnoreCase(config.getToolType())
+                    Boolean.TRUE.equals(config.getRequireApproval())
+                            || "HIGH".equalsIgnoreCase(config.getToolType())
                             || "HIGH_RISK".equalsIgnoreCase(config.getToolType())
                             || toolService.requiresApproval(toolName);
             if (highRisk

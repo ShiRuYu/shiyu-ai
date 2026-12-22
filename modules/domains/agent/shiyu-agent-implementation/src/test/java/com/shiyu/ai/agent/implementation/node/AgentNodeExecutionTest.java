@@ -1352,6 +1352,33 @@ class AgentNodeExecutionTest {
     }
 
     @Test
+    void requireApprovalConfigTriggersApprovalForBuiltinTool() throws Exception {
+        // 前端审批开关写入 config.requireApproval=true，内置工具也须先审批。
+        ToolService tools = mock(ToolService.class);
+        when(tools.requiresApproval("CALCULATOR")).thenReturn(false);
+        AiRun run = new AiRuntimeService().startRun(
+                new AiRunContext(new TenantId(1), 2, null, null, null, null, null, null, Map.of()),
+                AiRunSource.AGENT, "agent", "model", "prompt");
+        ToolExecutionPipeline pipeline = mock(ToolExecutionPipeline.class);
+        var approval = mock(com.shiyu.ai.agent.implementation.runtime.model.ToolApproval.class);
+        when(approval.id()).thenReturn("approval-2");
+        when(pipeline.executeWithContext(
+                eq(run), argThat(request -> request.highRisk()), any()))
+                .thenReturn(new ToolExecutionPipeline.Result(
+                        ToolExecutionPipeline.Result.Status.APPROVAL_REQUIRED,
+                        null, approval));
+        ToolCallNode node = ToolCallNode.builder()
+                .toolService(tools).executionPipeline(pipeline)
+                .config(ToolCallConfig.builder().toolName("CALCULATOR")
+                        .toolType("NORMAL").requireApproval(true).build())
+                .build();
+
+        assertThrows(NodeApprovalRequiredException.class,
+                () -> invoke(node, trustedInput(Map.of("_aiRun", run, "expression", "1+1"))));
+        verify(tools, never()).execute(eq("CALCULATOR"), any());
+    }
+
+    @Test
     void llmNodeUsesConfigFallbacksAndMapsMessageVariants() throws Exception {
         ChatEngine engine = mock(ChatEngine.class);
         LlmCallNode node =
