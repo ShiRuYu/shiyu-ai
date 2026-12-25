@@ -1,55 +1,30 @@
 package com.shiyu.ai.common.event.support;
 
-import org.springframework.dao.DuplicateKeyException;
-import org.springframework.jdbc.core.JdbcTemplate;
-
-import java.util.Objects;
-
 /**
- * 事件消费幂等去重：以 eventId 为主键落 {@code shiyu_event_inbox} 表，首次插入成功
- * 才放行处理，重复投递被主键冲突挡下。
+ * 事件消费幂等去重契约：以 (consumer, eventId) 为键登记消费，首次登记成功才
+ * 放行处理，重复投递被挡下。不同消费组互不影响，同一事件可被多个消费者各
+ * 处理一次。实现由事件实现模块提供（spring 实现为 JDBC inbox 表）。
  */
-public final class EventConsumptionDeduplicator {
+public interface EventConsumptionDeduplicator {
 
     /**
-     * inbox 表的读写通道。
-     */
-    private final JdbcTemplate jdbc;
-
-    /**
-     * 保存 JdbcTemplate（为 null 抛 NullPointerException）并幂等创建 inbox 表。
+     * 登记 (consumer, eventId) 并判断该消费者是否首次见到：首次返回 true，
+     * 调用方应处理该事件；重复或参数空白返回 false，调用方应跳过。注意登记
+     * 即占位，处理失败后重投也会被判为重复。
      *
-     * @param jdbc inbox 表的读写通道
+     * @param consumer 消费组标识
+     * @param eventId 事件信封的唯一标识
+     * @return true 表示该消费者首次见到、应处理；false 表示重复或无效、应跳过
      */
-    public EventConsumptionDeduplicator(JdbcTemplate jdbc) {
-        this.jdbc = Objects.requireNonNull(jdbc, "JdbcTemplate must not be null");
-        jdbc.execute(
-                """
-                CREATE TABLE IF NOT EXISTS shiyu_event_inbox (
-                    event_id VARCHAR(64) PRIMARY KEY,
-                    consumed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-                )
-                """);
-    }
+    boolean firstSeen(String consumer, String eventId);
 
     /**
-     * 登记 eventId 并判断是否首次见到：插入成功返回 true，调用方应处理该事件；
-     * 主键冲突（已消费过）或 eventId 为空白返回 false，调用方应跳过。注意登记即占位，
-     * 处理失败后重投也会被判为重复。
+     * 以默认消费组登记，兼容单消费者场景。
      *
      * @param eventId 事件信封的唯一标识
      * @return true 表示首次见到、应处理；false 表示重复或无效、应跳过
      */
-    public boolean firstSeen(String eventId) {
-        if (eventId == null || eventId.isBlank()) return false;
-        try {
-            return jdbc.update(
-                            "INSERT INTO shiyu_event_inbox (event_id, consumed_at) VALUES (?,"
-                                    + " CURRENT_TIMESTAMP)",
-                            eventId)
-                    == 1;
-        } catch (DuplicateKeyException duplicate) {
-            return false;
-        }
+    default boolean firstSeen(String eventId) {
+        return firstSeen("default", eventId);
     }
 }

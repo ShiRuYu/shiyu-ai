@@ -60,7 +60,7 @@
         </dependency>
         <dependency>
             <groupId>com.shiyu.ai</groupId>
-            <artifactId>shiyu-common-event</artifactId>
+            <artifactId>shiyu-common-event-spring</artifactId>
             <version>${revision}</version>
         </dependency>
         <!-- 该配置用于当前模块的职责边界和运行约束。 -->

@@ -14,16 +14,16 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 /**
- * 接收并处理 postgres-outbox relay 投递的用量事件。
+ * 接收并处理 JDBC outbox relay 投递的用量事件。
  *
- * <p>postgres-outbox provider 下的消费端：outbox relay 把行以 {@link OutboxRelayedEvent}
+ * <p>outbox-enabled=true 时的消费端：outbox relay 把行以 {@link OutboxRelayedEvent}
  * 发到进程内 Spring 事件总线，这里解析信封后调同一个 {@code UsageGovernance.record()}
- * 落库，与 in-process（{@code UsageMeasurementEventListener}）、kafka
+ * 落库，与进程内直发（{@code UsageMeasurementEventListener}）、kafka
  * （{@code UsageMeasurementKafkaConsumer}）两条路径等价。
  *
  * <p>监听器必须是同步的：relay 以"同步派发无人抛错"判定投递成功并标记已发布，
  * 解析或落库失败必须抛回 relay 触发退避重试、耗尽进死信，而不是吞掉后被标记
- * 已发布造成静默丢失。非用量事件同样抛错——本 provider 下没有其他消费者，
+ * 已发布造成静默丢失。非用量事件同样抛错——本路下没有其他消费者，
  * 未知类型静默跳过等于丢弃，抛错进死信后 payload 保留可人工恢复。
  *
  * <p>幂等与 kafka 路一致：不依赖消费端 inbox，{@code record()} 底层的唯一约束
@@ -33,15 +33,15 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnProperty(
         prefix = "shiyu.infrastructure.event",
-        name = "provider",
-        havingValue = "postgres-outbox")
+        name = "outbox-enabled",
+        havingValue = "true")
 public class UsageMeasurementOutboxRelayListener {
 
     /** 用量治理服务，relay 事件解析出的用量信封经其 record() 幂等落库。 */
     private final UsageGovernance usageGovernance;
 
     /**
-     * 注入用量落库入口；本监听器只在 postgres-outbox provider 下装配。
+     * 注入用量落库入口；本监听器只在 outbox-enabled=true 时装配。
      *
      * @param usageGovernance 用量治理服务，relay 事件解析出的用量信封经其 record() 落库
      */

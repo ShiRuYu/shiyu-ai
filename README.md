@@ -26,7 +26,7 @@ Conversation：会话与生成生命周期    IAM：用户·租户·权限    Go
 
 ## 架构
 
-Maven reactor 共 **32 个项目**：根 POM + 30 个产品模块 + 1 个架构测试模块。**9 个域**（agent、conversation、education、governance、iam、knowledge、memory、model、tooling）各自拆分为 `-contract`（对外接口与 DTO）与 `-implementation`（实现），域间只依赖 contract，不依赖实现。
+Maven reactor 共 **34 个项目**：根 POM + 32 个产品模块 + 1 个架构测试模块。**9 个域**（agent、conversation、education、governance、iam、knowledge、memory、model、tooling）各自拆分为 `-contract`（对外接口与 DTO）与 `-implementation`（实现），域间只依赖 contract，不依赖实现。
 
 | 层 | 模块 | 职责 |
 |---|---|---|
@@ -48,7 +48,9 @@ Maven reactor 共 **32 个项目**：根 POM + 30 个产品模块 + 1 个架构�
 | 基础设施 | `shiyu-common-mybatis` | MyBatis-Flex 配置、租户条件注入 |
 | 基础设施 | `shiyu-common-vector` | 向量存储统一接口（JVector / InMemory / pgvector） |
 | 基础设施 | `shiyu-common-storage` | 文件存储（本地 / S3 兼容） |
-| 基础设施 | `shiyu-common-event` | 领域事件与 outbox |
+| 基础设施 | `shiyu-common-event` | 领域事件契约（发布接口、事件模型、outbox/去重契约） |
+| 基础设施 | `shiyu-common-event-spring` | 默认事件实现（进程内直发 / JDBC outbox relay） |
+| 基础设施 | `shiyu-common-event-kafka` | Kafka 事件实现（outbox relay 到 Kafka，引入后优先） |
 | 基础设施 | `shiyu-common-thread` | 线程池与上下文传播 |
 | 共享 | `shiyu-shared-kernel` | 跨域共享内核类型 |
 | 测试 | `shiyu-architecture-tests` | ArchUnit 架构边界校验 |

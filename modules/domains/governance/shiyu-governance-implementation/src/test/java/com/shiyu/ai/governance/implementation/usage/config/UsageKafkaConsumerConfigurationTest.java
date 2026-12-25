@@ -14,8 +14,8 @@ import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 
 /**
- * 验证 用量 Kafka 消费端装配 相关功能：只在事件 provider 为 kafka 时建消费端
- * 与监听容器工厂，其他 provider 下不建，不影响默认的进程内投递。
+ * 验证用量 Kafka 消费端装配：组装引入 event-kafka（类在 classpath）时建消费端
+ * 与监听容器工厂；默认组装不引入该模块，消费端不装配。
  */
 class UsageKafkaConsumerConfigurationTest {
 
@@ -37,11 +37,9 @@ class UsageKafkaConsumerConfigurationTest {
                             });
 
     @Test
-    void createsKafkaConsumerWiringWhenProviderIsKafka() {
+    void createsKafkaConsumerWiringWhenKafkaModulePresent() {
         contextRunner
-                .withPropertyValues(
-                        "shiyu.infrastructure.event.provider=kafka",
-                        "spring.kafka.listener.auto-startup=false")
+                .withPropertyValues("spring.kafka.listener.auto-startup=false")
                 .run(
                         context -> {
                             assertThat(context).hasSingleBean(UsageMeasurementKafkaConsumer.class);
@@ -52,27 +50,5 @@ class UsageKafkaConsumerConfigurationTest {
                         });
     }
 
-    @Test
-    void createsNoKafkaConsumerWiringWhenProviderIsInProcess() {
-        contextRunner
-                .withPropertyValues("shiyu.infrastructure.event.provider=in-process")
-                .run(
-                        context -> {
-                            assertThat(context)
-                                    .doesNotHaveBean(UsageMeasurementKafkaConsumer.class);
-                            assertThat(context)
-                                    .doesNotHaveBean(ConcurrentKafkaListenerContainerFactory.class);
-                            assertThat(context).doesNotHaveBean(KafkaTemplate.class);
-                        });
-    }
 
-    @Test
-    void createsNoKafkaConsumerWiringWhenProviderIsUnset() {
-        contextRunner.run(
-                context -> {
-                    assertThat(context).doesNotHaveBean(UsageMeasurementKafkaConsumer.class);
-                    assertThat(context)
-                            .doesNotHaveBean(ConcurrentKafkaListenerContainerFactory.class);
-                });
-    }
 }

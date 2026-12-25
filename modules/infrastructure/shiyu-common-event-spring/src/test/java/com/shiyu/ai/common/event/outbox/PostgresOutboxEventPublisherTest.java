@@ -37,7 +37,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * 验证 postgres-outbox relay 的认领、退避、死信终态与事务绑定。
+ * 验证 JDBC outbox relay 的认领、退避、死信终态与事务绑定。
  *
  * <p>说明：ApplicationEventPublisher 用 Mockito 桩，不依赖真实订阅者；H2 内存库提供真实的 outbox 表。
  */

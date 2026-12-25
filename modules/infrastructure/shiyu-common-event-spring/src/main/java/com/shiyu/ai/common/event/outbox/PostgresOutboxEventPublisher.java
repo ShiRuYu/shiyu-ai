@@ -20,19 +20,18 @@ import java.time.Instant;
 import java.util.Map;
 
 /**
- * postgres-outbox 的 relay：把 outbox 表里的行投递到进程内 Spring 事件总线。
+ * JDBC outbox 的 relay（spring 实现）：把 outbox 表里的行投递到进程内 Spring 事件总线。
  *
  * <p>定位：不依赖任何外部 broker 的持久化投递。事件先随业务事务原子写入 outbox 表，
  * 再由 relay 以 {@link OutboxRelayedEvent} 的形式发给进程内订阅者；投递失败按指数退避
- * 重试，耗尽后行进死信终态（dead_lettered_at 置值，payload 保留供人工恢复）。选了
- * postgres-outbox provider 即表示启用这路 relay，没有单独开关——写-only 的行为正是
- * 本次修复要消除的缺陷（行无限累积、事件无人消费）。
+ * 重试，耗尽后行进死信终态（dead_lettered_at 置值，payload 保留供人工恢复）。由 {@code shiyu.infrastructure.event.outbox-enabled=true} 启用（引入 kafka
+ * 实现时本路不装配）。
  *
  * <p>relay 语义与 Kafka 路完全一致，只差投递目标：每行先原子认领（claimed_by/claimed_until
  * 租约，默认 60 秒），只有认领成功的实例才投递，多实例下同一行不会重复投递；租约过期后
  * 可被其他实例重认领。投递失败按指数退避写 next_attempt_at，未到重试时间不参与 relay。
  * 与 Kafka 路不同的是这里没有第二条死信通道：投递次数达到 maxAttempts 后直接进死信
- * 终态，deadLetterMaxAttempts 对本 provider 不适用。
+ * 终态，deadLetterMaxAttempts 对本路不适用。
  *
  * <p>投递成功指同步派发给全部订阅者且无人抛错；异步（{@code @Async}）订阅者的失败 relay
  * 看不到，需订阅方自己处理。消费必须是幂等的（至少一次投递）。
@@ -102,6 +101,7 @@ public final class PostgresOutboxEventPublisher extends JdbcOutboxEventPublisher
      */
     @Scheduled(fixedDelayString = "${shiyu.infrastructure.event.relay-interval-ms:5000}")
     public void relayPending() {
+        purgePublished();
         int batchSize = Math.max(1, properties.getRelayBatchSize());
         Instant now = Instant.now();
         Timestamp nowTs = Timestamp.from(now);
@@ -136,7 +136,11 @@ public final class PostgresOutboxEventPublisher extends JdbcOutboxEventPublisher
             }
             try {
                 applicationEvents.publishEvent(toRelayedEvent(record));
-                markPublished(eventId, Instant.now());
+                if (!markPublished(eventId, Instant.now())) {
+                    log.warn(
+                            "outbox mark-published fenced out (lease lost): eventId={}",
+                            eventId);
+                }
             } catch (RuntimeException deliveryError) {
                 // 同步订阅者抛错即本次投递失败：记日志、写下次重试时间（指数退避）、释放认领。
                 Throwable root = unwrap(deliveryError);

@@ -154,7 +154,7 @@ class ConfigServiceTest {
                 .withProperty("shiyu.infrastructure.database.provider", "h2")
                 .withProperty("shiyu.vector-store.type", "jvector")
                 .withProperty("shiyu.storage.type", "local")
-                .withProperty("shiyu.infrastructure.event.provider", "in-process")
+                .withProperty("shiyu.infrastructure.event.outbox-enabled", "false")
                 .withProperty("shiyu.infrastructure.redis.provider", "disabled");
     }
 

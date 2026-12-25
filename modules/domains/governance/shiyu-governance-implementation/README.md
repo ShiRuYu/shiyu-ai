@@ -6,7 +6,7 @@
 
 ## 依赖
 
-- 内部模块：shiyu-governance-contract、shiyu-iam-contract、shiyu-common-foundation、shiyu-common-web、shiyu-common-mybatis、shiyu-common-event、shiyu-model-contract
+- 内部模块：shiyu-governance-contract、shiyu-iam-contract、shiyu-common-foundation、shiyu-common-web、shiyu-common-mybatis、shiyu-common-event、shiyu-common-event-kafka（optional）、shiyu-model-contract
 - 外部关键依赖：Spring WebSocket、Kafka、Sa-Token
 - 版本统一由根 POM 管理，详见本目录 `pom.xml`。
 

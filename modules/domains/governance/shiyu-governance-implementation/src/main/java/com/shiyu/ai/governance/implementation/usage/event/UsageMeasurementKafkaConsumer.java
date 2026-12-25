@@ -9,12 +9,12 @@ import com.shiyu.ai.kernel.event.DomainEventEnvelope;
 import lombok.extern.slf4j.Slf4j;
 
 import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
 /**
- * 消费 Kafka 中的用量事件信封并落库（kafka 模式的消费端）。
+ * 消费 Kafka 中的用量事件信封并落库（引入 event-kafka 时的消费端）。
  *
  * <p>outbox relay 把用量事件投递到
  * {@code shiyu.domain-events.v1} 主题（消息键是租户 id，同一租户的事件落在同一
@@ -31,10 +31,8 @@ import org.springframework.stereotype.Component;
  */
 @Slf4j
 @Component
-@ConditionalOnProperty(
-        prefix = "shiyu.infrastructure.event",
-        name = "provider",
-        havingValue = "kafka")
+@ConditionalOnClass(
+        name = "com.shiyu.ai.common.event.config.KafkaEventAutoConfiguration")
 public class UsageMeasurementKafkaConsumer {
 
     /** 用量记账契约，信封最终经它落库。 */

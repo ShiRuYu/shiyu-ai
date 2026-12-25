@@ -6,7 +6,7 @@
 
 ## 依赖
 
-- 内部模块：shiyu-common-mybatis、shiyu-common-event 及 iam/agent/conversation/model/memory/knowledge/tooling/governance/education 各 implementation
+- 内部模块：shiyu-common-mybatis、shiyu-common-event-spring 及 iam/agent/conversation/model/memory/knowledge/tooling/governance/education 各 implementation
 - 外部关键依赖：Spring Context/JDBC/Tx
 - 版本统一由根 POM 管理，详见本目录 `pom.xml`。
 

@@ -7,7 +7,7 @@ import com.shiyu.ai.kernel.context.UserId;
 import java.time.Instant;
 
 /**
- * postgres-outbox relay 把 outbox 行投递到进程内 Spring 事件总线时发布的事件。
+ * JDBC outbox relay 把 outbox 行投递到进程内 Spring 事件总线时发布的事件。
  *
  * <p>订阅者收到的是行里的原始内容：{@code payload} 是 publish 时写入的信封全文 JSON
  * （{@link com.shiyu.ai.kernel.event.DomainEventEnvelope} 的序列化结果），由订阅方按

@@ -8,7 +8,7 @@ import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
@@ -28,16 +28,14 @@ import java.util.Map;
 /**
  * 用量事件的 Kafka 消费装配：消费工厂、死信生产者与监听容器工厂。
  *
- * <p>只在事件 provider 为 kafka 时生效：消费 {@code shiyu.domain-events.v1}
+ * <p>只在组装引入 event-kafka 时生效：消费 {@code shiyu.domain-events.v1}
  * 主题的用量事件。确认模式为逐记录确认；落库或解析失败时固定退避重试 3 次，仍
  * 失败投递到死信主题（与 outbox relay 的死信主题一致），不静默丢弃。
  * 消费组默认从最早位点起消费，重复投递由 {@code record()} 的唯一约束去重。
  */
 @Configuration
-@ConditionalOnProperty(
-        prefix = "shiyu.infrastructure.event",
-        name = "provider",
-        havingValue = "kafka")
+@ConditionalOnClass(
+        name = "com.shiyu.ai.common.event.config.KafkaEventAutoConfiguration")
 public class UsageKafkaConsumerConfiguration {
 
     /**

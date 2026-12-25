@@ -34,7 +34,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 验证 postgres-outbox relay 用量事件消费端：relay 投递后消费者收到并落库，
+ * 验证 JDBC outbox relay 用量事件消费端：relay 投递后消费者收到并落库，
  * 重复投递靠 {@code record()} 唯一约束只处理一次，无法消费的事件抛错
  * 交 relay 重试/死信而不是被标记已发布静默丢失。
  */

@@ -6,7 +6,7 @@ import com.shiyu.ai.kernel.event.DomainEventEnvelope;
 import org.springframework.context.ApplicationEventPublisher;
 
 /**
- * 默认 provider 实现：不落库、不经 broker，直接把信封发到 Spring 事件总线由同进程
+ * spring 实现的默认发布器：不落库、不经 broker，直接把信封发到 Spring 事件总线由同进程
  * 监听器同步接收；无持久化与重试，进程重启会丢失尚未处理完的事件。
  */
 public final class InProcessEventPublisher implements DomainEventPublisher {

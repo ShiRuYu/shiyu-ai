@@ -16,15 +16,15 @@ Apache Kafka 是分布式事件流平台：生产者把消息追加写入主题�
 
 ## 项目中哪里引用
 
-- 依赖：`modules/infrastructure/shiyu-common-event/pom.xml` 与 `modules/domains/governance/shiyu-governance-implementation/pom.xml` 引入 `spring-kafka`。
-- 事件装配：`common/event/config/EventInfrastructureConfiguration.java` 按 `shiyu.infrastructure.event.provider` 三选一（`in-process` 默认 / `postgres-outbox` / `kafka`）；provider=kafka 时建 producer 工厂（字符串序列化、acks=all、幂等开启）、`KafkaTemplate` 与消费去重器。
+- 依赖：只有 `modules/infrastructure/shiyu-common-event-kafka/pom.xml` 直接引入 `spring-kafka`；governance 以 optional 依赖 event-kafka 编译其消费端，默认组装不带 Kafka。
+- 事件装配：引入模块即切换——默认组装引 `shiyu-common-event-spring`（进程内直发，可选 JDBC outbox）；引入 `shiyu-common-event-kafka` 后其 `KafkaEventAutoConfiguration` 先于 spring 实现装配（producer 工厂字符串序列化、acks=all、幂等开启、delivery.timeout 小于 relay 租约），spring 发布器退让。
 - 发布：`common/event/outbox/KafkaOutboxEventPublisher.java`——事件先随业务事务写 outbox，relay 按间隔批量转发信封 JSON 到主题，失败重试、超限进死信主题。
-- 消费：governance 域 `usage/config/UsageKafkaConsumerConfiguration.java`（`@ConditionalOnProperty` provider=kafka 才装配）、`usage/event/UsageMeasurementKafkaConsumer.java`、`UsageMeasurementEventListener.java`、`UsageMeasurementOutboxRelayListener.java`；composition 层 `integration/governance/UsageEventListener.java`。
-- 配置开关：`application.yml` 中 `shiyu.infrastructure.event.provider` 默认 `in-process`（`SHIYU_INFRA_EVENT_PROVIDER`）；Kafka 参数 `SHIYU_KAFKA_TOPIC`（默认 `shiyu.domain-events.v1`）、`SHIYU_KAFKA_BOOTSTRAP_SERVERS`（默认 `127.0.0.1:9092`）、`SHIYU_KAFKA_DEAD_LETTER_TOPIC`、`SHIYU_KAFKA_RELAY_INTERVAL_MS`（5000）、`SHIYU_KAFKA_RELAY_BATCH_SIZE`（100）、`SHIYU_KAFKA_MAX_ATTEMPTS`（5）。
+- 消费：governance 域 `usage/config/UsageKafkaConsumerConfiguration.java`（classpath 有 event-kafka 才装配）、`usage/event/UsageMeasurementKafkaConsumer.java`、`UsageMeasurementEventListener.java`、`UsageMeasurementOutboxRelayListener.java`；composition 层 `integration/governance/UsageEventListener.java`。
+- 配置开关：无 provider 属性，靠引入模块切换；Kafka 参数 `SHIYU_KAFKA_TOPIC`（默认 `shiyu.domain-events.v1`）、`SHIYU_KAFKA_BOOTSTRAP_SERVERS`（默认 `127.0.0.1:9092`）、`SHIYU_KAFKA_DEAD_LETTER_TOPIC`、`SHIYU_KAFKA_RELAY_INTERVAL_MS`（5000）、`SHIYU_KAFKA_RELAY_BATCH_SIZE`（100）、`SHIYU_KAFKA_MAX_ATTEMPTS`（5）。
 
 ## 起到的功能
 
-1. **可选的跨进程事件总线**：默认进程内事件零依赖；多实例/跨服务部署切 `SHIYU_INFRA_EVENT_PROVIDER=kafka`，领域事件经 outbox+relay 可靠投递到 Kafka，发布方代码不变。
+1. **可选的跨进程事件总线**：默认进程内事件零依赖；多实例/跨服务部署在组装中引入 `shiyu-common-event-kafka`，领域事件经 outbox+relay 可靠投递到 Kafka，发布方代码不变。
 2. **用量计量异步化**：模型调用用量事件经 Kafka 到 governance 域消费落账，计量不阻塞 Chat 主链路，峰值时靠主题积压削峰。
 3. **不丢不重**：outbox 保证业务提交则事件必达；生产者幂等 + 消费端 eventId 去重，把至少一次投递收敛为业务上恰好处理一次。
 4. **毒消息隔离**：relay 重试达上限（默认 5 次）转死信主题，主主题不被单条坏消息阻塞，可事后排查重放。

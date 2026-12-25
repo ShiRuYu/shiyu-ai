@@ -68,7 +68,7 @@ public final class ConfigService {
             new Field("shiyu.infrastructure.redis.url", "Redis 连接 URL", "text", "RESTART", false),
             new Field("shiyu.infrastructure.redis.password", "Redis 密码", "secret", "RESTART", true),
             new Field("shiyu.infrastructure.redis.key-prefix", "Redis Key 前缀", "text", "RESTART", false),
-            new Field("shiyu.infrastructure.event.provider", "事件 Provider", "select", "RESTART", false),
+            new Field("shiyu.infrastructure.event.outbox-enabled", "事件 Outbox", "boolean", "RESTART", false),
             new Field("shiyu.infrastructure.event.bootstrap-servers", "事件服务地址", "text", "RESTART", false),
             new Field("shiyu.infrastructure.event.topic", "事件主题", "text", "RESTART", false),
             new Field("shiyu.infrastructure.event.dead-letter-topic", "死信主题", "text", "RESTART", false),
@@ -150,13 +150,6 @@ public final class ConfigService {
                 issues.add(db + " 数据库用户名不能为空");
             }
         }
-        String eventProvider = candidateValue("shiyu.infrastructure.event.provider", values);
-        if ("kafka".equalsIgnoreCase(eventProvider) && !isProfileActive("external-infra")) {
-            issues.add("Kafka 未装配：请使用 external-infra 发行配置后再提交");
-        }
-        if ("postgres-outbox".equalsIgnoreCase(eventProvider) && !"postgresql".equalsIgnoreCase(db)) {
-            issues.add("postgres-outbox 必须与 PostgreSQL 数据库组合使用");
-        }
         String fileProvider = candidateValue("shiyu.infrastructure.file.provider", values);
         if (!Set.of("local", "s3", "minio", "aliyun-oss", "tencent-cos").contains(fileProvider.toLowerCase(java.util.Locale.ROOT))) {
             issues.add("不支持的文件存储 Provider：" + fileProvider);
@@ -180,15 +173,6 @@ public final class ConfigService {
         if ("redis".equalsIgnoreCase(candidateValue("shiyu.infrastructure.redis.provider", values))) {
             String redisUrl = candidateValue("shiyu.infrastructure.redis.url", values);
             validateValue("shiyu.infrastructure.redis.url", redisUrl, issues);
-        }
-        if ("kafka".equalsIgnoreCase(eventProvider)) {
-            if (candidateValue("shiyu.infrastructure.event.bootstrap-servers", values).isBlank()) {
-                issues.add("Kafka bootstrap-servers 不能为空");
-            }
-            if (candidateValue("shiyu.infrastructure.event.topic", values).isBlank()
-                    || candidateValue("shiyu.infrastructure.event.dead-letter-topic", values).isBlank()) {
-                issues.add("Kafka topic 和 dead-letter-topic 不能为空");
-            }
         }
         return List.copyOf(new LinkedHashSet<>(issues));
     }
@@ -296,8 +280,8 @@ public final class ConfigService {
                 case "shiyu.infrastructure.vector.provider" -> {
                     if (!Set.of("jvector", "pgvector", "inmemory").contains(value.toLowerCase(java.util.Locale.ROOT))) issues.add("不支持的向量 Provider");
                 }
-                case "shiyu.infrastructure.event.provider" -> {
-                    if (!Set.of("in-process", "postgres-outbox", "kafka").contains(value.toLowerCase(java.util.Locale.ROOT))) issues.add("不支持的事件 Provider");
+                case "shiyu.infrastructure.event.outbox-enabled" -> {
+                    if (!Set.of("true", "false").contains(value.toLowerCase(java.util.Locale.ROOT))) issues.add("事件 Outbox 开关必须为 true 或 false");
                 }
                 case "shiyu.infrastructure.redis.provider" -> {
                     if (!Set.of("disabled", "redis").contains(value.toLowerCase(java.util.Locale.ROOT))) issues.add("不支持的 Redis Provider");
@@ -407,11 +391,6 @@ public final class ConfigService {
     }
 
     private Support support(Field field, String currentValue) {
-        if (field.key().equals("shiyu.infrastructure.event.provider")
-                && "kafka".equalsIgnoreCase(currentValue)
-                && !isProfileActive("external-infra")) {
-            return new Support(false, "当前发行包未装配 Kafka");
-        }
         if ((field.key().equals("shiyu.infrastructure.file.provider") || field.key().startsWith("shiyu.storage.providers."))
                 && !"local".equalsIgnoreCase(candidateValue("shiyu.infrastructure.file.provider", Map.of()))
                 && !isS3Available()) {
@@ -440,8 +419,7 @@ public final class ConfigService {
 
     private static boolean isProviderSelector(String key) {
         return Set.of("shiyu.infrastructure.database.provider", "shiyu.infrastructure.file.provider",
-                "shiyu.infrastructure.vector.provider", "shiyu.infrastructure.redis.provider",
-                "shiyu.infrastructure.event.provider").contains(key);
+                "shiyu.infrastructure.vector.provider", "shiyu.infrastructure.redis.provider").contains(key);
     }
 
     private static String storageProviderPrefix(String provider) {

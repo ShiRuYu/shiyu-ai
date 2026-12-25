@@ -136,6 +136,8 @@
         <module>modules/domains/tooling/shiyu-tooling-implementation</module>
         <module>modules/infrastructure/shiyu-common-foundation</module>
         <module>modules/infrastructure/shiyu-common-event</module>
+        <module>modules/infrastructure/shiyu-common-event-spring</module>
+        <module>modules/infrastructure/shiyu-common-event-kafka</module>
         <module>modules/infrastructure/shiyu-common-mybatis</module>
         <module>modules/infrastructure/shiyu-common-storage</module>
         <module>modules/infrastructure/shiyu-common-thread</module>

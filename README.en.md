@@ -26,7 +26,7 @@ Conversation: sessions & generation    IAM: users·tenants·permissions    Gover
 
 ## Architecture
 
-The Maven reactor has **32 projects**: the root POM, 30 product modules, and 1 architecture-test module. **Nine domains** (agent, conversation, education, governance, iam, knowledge, memory, model, tooling) are each split into `-contract` (public interfaces and DTOs) and `-implementation`; domains depend only on contracts, never on implementations.
+The Maven reactor has **34 projects**: the root POM, 32 product modules, and 1 architecture-test module. **Nine domains** (agent, conversation, education, governance, iam, knowledge, memory, model, tooling) are each split into `-contract` (public interfaces and DTOs) and `-implementation`; domains depend only on contracts, never on implementations.
 
 | Layer | Module | Responsibility |
 |---|---|---|
@@ -48,7 +48,9 @@ The Maven reactor has **32 projects**: the root POM, 30 product modules, and 1 a
 | Infra | `shiyu-common-mybatis` | MyBatis-Flex setup, tenant-condition injection |
 | Infra | `shiyu-common-vector` | Vector-store abstraction (JVector / InMemory / pgvector) |
 | Infra | `shiyu-common-storage` | File storage (local / S3-compatible) |
-| Infra | `shiyu-common-event` | Domain events and outbox |
+| Infra | `shiyu-common-event` | Domain event contracts (publisher API, event model, outbox/dedup contracts) |
+| Infra | `shiyu-common-event-spring` | Default event implementation (in-process / JDBC outbox relay) |
+| Infra | `shiyu-common-event-kafka` | Kafka event implementation (outbox relay to Kafka, takes precedence) |
 | Infra | `shiyu-common-thread` | Thread pools and context propagation |
 | Shared | `shiyu-shared-kernel` | Cross-domain shared kernel types |
 | Test | `shiyu-architecture-tests` | ArchUnit architecture-boundary checks |

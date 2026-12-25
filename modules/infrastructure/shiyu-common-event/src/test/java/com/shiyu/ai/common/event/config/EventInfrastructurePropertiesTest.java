@@ -6,17 +6,28 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证事件基础设施配置：默认 in-process 且 provider 归一化、relay 抢占/退避/死信默认值合法、非正参数被拒。
+ * 验证事件基础设施配置：默认不启用 outbox、relay 抢占/退避/死信默认值合法、非正参数与租约不大于投递超时被拒。
  */
 class EventInfrastructurePropertiesTest {
 
     @Test
-    void defaultsToInProcessAndNormalizesProvider() {
+    void defaultsToInProcessWithoutOutbox() {
         EventInfrastructureProperties properties = new EventInfrastructureProperties();
 
-        assertThat(properties.normalizedProvider()).isEqualTo("in-process");
-        properties.setProvider(" KAFKA ");
-        assertThat(properties.normalizedProvider()).isEqualTo("kafka");
+        assertThat(properties.isOutboxEnabled()).isFalse();
+        properties.validate();
+    }
+
+    @Test
+    void rejectsLeaseNotGreaterThanDeliveryTimeout() {
+        EventInfrastructureProperties properties = new EventInfrastructureProperties();
+        properties.setRelayLeaseSeconds(30);
+        properties.setDeliveryTimeoutMs(30000);
+
+        assertThatThrownBy(properties::validate).isInstanceOf(IllegalArgumentException.class);
+
+        properties.setDeliveryTimeoutMs(29999);
+        properties.validate();
     }
 
     @Test

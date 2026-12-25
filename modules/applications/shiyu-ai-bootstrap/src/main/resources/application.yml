@@ -50,9 +50,10 @@ shiyu:
       password: ${SHIYU_REDIS_PASSWORD:}
       key-prefix: ${SHIYU_REDIS_KEY_PREFIX:shiyu}
     event:
-      # 默认 in-process：空值时 @ConditionalOnProperty 匹配不到任何 provider，
-      # DomainEventPublisher 会没有 bean，整个 ApplicationContext 起不来。
-      provider: ${SHIYU_INFRA_EVENT_PROVIDER:in-process}
+      # 投递方式由引入的实现模块决定（默认 event-spring 进程内直发；
+      # 引入 event-kafka 时 Kafka relay 优先）。outbox-enabled=true 时
+      # spring 实现改走 JDBC outbox relay。
+      outbox-enabled: ${SHIYU_EVENT_OUTBOX_ENABLED:false}
       topic: ${SHIYU_KAFKA_TOPIC:shiyu.domain-events.v1}
       bootstrap-servers: ${SHIYU_KAFKA_BOOTSTRAP_SERVERS:127.0.0.1:9092}
       dead-letter-topic: ${SHIYU_KAFKA_DEAD_LETTER_TOPIC:shiyu.domain-events.v1.dlq}

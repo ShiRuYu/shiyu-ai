@@ -6,6 +6,9 @@ import com.shiyu.ai.common.event.config.EventInfrastructureProperties;
 import com.shiyu.ai.kernel.context.TenantScope;
 import com.shiyu.ai.kernel.event.DomainEventEnvelope;
 
+import lombok.extern.slf4j.Slf4j;
+
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,9 +22,10 @@ import java.util.concurrent.ExecutionException;
 
 /**
  * outbox 发布基类：{@code publish} 把信封 JSON 写入 {@code shiyu_event_outbox} 表，
- * 并提供 Kafka 与 postgres-outbox 两路 relay 共用的取行、认领、退避与行状态更新；
+ * 并提供 Kafka 与 JDBC outbox 两路 relay 共用的取行、认领、退避与行状态更新；
  * 自身不投递，投递到哪由子类 relay 决定。
  */
+@Slf4j
 public class JdbcOutboxEventPublisher implements DomainEventPublisher {
 
     /**
@@ -84,7 +88,7 @@ public class JdbcOutboxEventPublisher implements DomainEventPublisher {
     }
 
     // ======================== relay 共享机制 ========================
-    // Kafka 与 postgres-outbox 两路 relay 共用同一套认领/退避/行状态逻辑：
+    // Kafka 与 JDBC outbox 两路 relay 共用同一套认领/退避/行状态逻辑：
     // 取行、认领、退避秒数、投递成功/重试/死信终态的更新语句都在这里，两路只差“投递到哪”。
 
     /**
@@ -109,18 +113,21 @@ public class JdbcOutboxEventPublisher implements DomainEventPublisher {
     }
 
     /**
-     * 原子认领一行：只有 claimed_until 为空或已过期的行才能被认领，认领时 attempts + 1；
+     * 原子认领一行：只有未发布、未进死信终态、已到重试时间且 claimed_until 为空或已过期的行才能被认领，认领时 attempts + 1；
      * 返回 false 说明该行已被其他实例抢先，调用方应跳过。
      */
     protected boolean tryClaim(String eventId, Timestamp leaseUntil, Timestamp nowTs) {
         int claimed =
                 jdbc.update(
                         "UPDATE shiyu_event_outbox SET attempts = attempts + 1, claimed_by = ?,"
-                                + " claimed_until = ? WHERE event_id = ? AND (claimed_until IS"
-                                + " NULL OR claimed_until <= ?)",
+                                + " claimed_until = ? WHERE event_id = ?"
+                                + " AND published_at IS NULL AND dead_lettered_at IS NULL"
+                                + " AND (next_attempt_at IS NULL OR next_attempt_at <= ?)"
+                                + " AND (claimed_until IS NULL OR claimed_until <= ?)",
                         instanceId,
                         leaseUntil,
                         eventId,
+                        nowTs,
                         nowTs);
         return claimed == 1;
     }
@@ -139,14 +146,17 @@ public class JdbcOutboxEventPublisher implements DomainEventPublisher {
     }
 
     /**
-     * 投递成功：置 published_at 并释放认领。
+     * 投递成功：置 published_at 并释放认领。带 claimed_by fencing：租约已易主或行已终态时不更新并返回 false。
      */
-    protected void markPublished(String eventId, Instant now) {
-        jdbc.update(
-                "UPDATE shiyu_event_outbox SET published_at = ?, claimed_by = NULL,"
-                        + " claimed_until = NULL WHERE event_id = ?",
-                Timestamp.from(now),
-                eventId);
+    protected boolean markPublished(String eventId, Instant now) {
+        return jdbc.update(
+                        "UPDATE shiyu_event_outbox SET published_at = ?, claimed_by = NULL,"
+                                + " claimed_until = NULL WHERE event_id = ? AND claimed_by = ?"
+                                + " AND published_at IS NULL AND dead_lettered_at IS NULL",
+                        Timestamp.from(now),
+                        eventId,
+                        instanceId)
+                == 1;
     }
 
     /**
@@ -156,13 +166,17 @@ public class JdbcOutboxEventPublisher implements DomainEventPublisher {
      * @param errorSummary 异常类名与截断消息组成的摘要，见 {@link #errorSummary(Throwable)}
      * @param nextAttemptAt 下次重试时间
      */
-    protected void markRetry(String eventId, String errorSummary, Instant nextAttemptAt) {
-        jdbc.update(
-                "UPDATE shiyu_event_outbox SET last_error = ?, next_attempt_at = ?,"
-                        + " claimed_by = NULL, claimed_until = NULL WHERE event_id = ?",
-                errorSummary,
-                Timestamp.from(nextAttemptAt),
-                eventId);
+    protected boolean markRetry(String eventId, String errorSummary, Instant nextAttemptAt) {
+        return jdbc.update(
+                        "UPDATE shiyu_event_outbox SET last_error = ?, next_attempt_at = ?,"
+                                + " claimed_by = NULL, claimed_until = NULL WHERE event_id = ?"
+                                + " AND claimed_by = ? AND published_at IS NULL"
+                                + " AND dead_lettered_at IS NULL",
+                        errorSummary,
+                        Timestamp.from(nextAttemptAt),
+                        eventId,
+                        instanceId)
+                == 1;
     }
 
     /**
@@ -173,13 +187,36 @@ public class JdbcOutboxEventPublisher implements DomainEventPublisher {
      *     传 null 则清空
      * @param now 死信终态时间
      */
-    protected void markDeadLettered(String eventId, String errorSummary, Instant now) {
-        jdbc.update(
-                "UPDATE shiyu_event_outbox SET last_error = ?, dead_lettered_at = ?,"
-                        + " claimed_by = NULL, claimed_until = NULL WHERE event_id = ?",
-                errorSummary,
-                Timestamp.from(now),
-                eventId);
+    protected boolean markDeadLettered(String eventId, String errorSummary, Instant now) {
+        return jdbc.update(
+                        "UPDATE shiyu_event_outbox SET last_error = ?, dead_lettered_at = ?,"
+                                + " claimed_by = NULL, claimed_until = NULL WHERE event_id = ?"
+                                + " AND claimed_by = ? AND published_at IS NULL"
+                                + " AND dead_lettered_at IS NULL",
+                        errorSummary,
+                        Timestamp.from(now),
+                        eventId,
+                        instanceId)
+                == 1;
+    }
+
+    /**
+     * 清理保留期外的已发布行，防止 outbox 表无限累积；死信终态行保留供人工恢复。
+     * relay 每轮调用，删除失败只记日志不打断投递。
+     */
+    protected void purgePublished() {
+        try {
+            jdbc.update(
+                    "DELETE FROM shiyu_event_outbox WHERE published_at IS NOT NULL"
+                            + " AND published_at < ?",
+                    Timestamp.from(
+                            Instant.now()
+                                    .minusSeconds(
+                                            Math.max(1, properties.getPublishedRetentionDays())
+                                                    * 86400L)));
+        } catch (DataAccessException purgeError) {
+            log.warn("outbox published-row purge failed", purgeError);
+        }
     }
 
     /**
@@ -254,5 +291,13 @@ public class JdbcOutboxEventPublisher implements DomainEventPublisher {
         jdbc.execute(
                 "ALTER TABLE shiyu_event_outbox ADD COLUMN IF NOT EXISTS next_attempt_at TIMESTAMP"
                         + " NULL");
+        try {
+            jdbc.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_shiyu_event_outbox_pending"
+                            + " ON shiyu_event_outbox (published_at, dead_lettered_at,"
+                            + " next_attempt_at, claimed_until, created_at)");
+        } catch (DataAccessException ignored) {
+            // 个别数据库不支持 CREATE INDEX IF NOT EXISTS；无索引只影响 relay 扫描性能。
+        }
     }
 }

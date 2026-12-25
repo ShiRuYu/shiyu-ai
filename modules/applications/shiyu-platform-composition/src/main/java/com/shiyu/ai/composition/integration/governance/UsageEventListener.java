@@ -28,7 +28,7 @@ import java.util.Map;
  * <p>用量事件不再直调 {@code usageGovernance.record()}，而是经 {@link DomainEventPublisher}
  * 投递：in-process 下由 governance 的 {@code UsageMeasurementEventListener} 在进程内接收并
  * 落库；kafka 下先写 outbox 行、relay 投递到 Kafka，再由 governance 的
- * {@code UsageMeasurementKafkaConsumer} 消费落库；postgres-outbox 下写 outbox 行、relay
+ * {@code UsageMeasurementKafkaConsumer} 消费落库；JDBC outbox 下写 outbox 行、relay
  * 投递到进程内事件总线，再由 governance 的 {@code UsageMeasurementOutboxRelayListener}
  * 消费落库。三条消费路径都调同一个 {@code record()}，幂等键（租户、sourceType、
  * sourceId 唯一约束）与租户隔离语义不变。
@@ -37,12 +37,12 @@ import java.util.Map;
 @Component
 public class UsageEventListener {
 
-    /** 领域事件发布器，用量信封的投递通道，provider 决定最终消费路径。 */
+    /** 领域事件发布器，用量信封的投递通道，实现模块决定最终消费路径。 */
     private final DomainEventPublisher eventPublisher;
 
     /**
      * 注入领域事件发布器；模型与向量化用量事件统一经它投递，
-     * 由 provider 决定进程内直达、postgres-outbox relay 或 Kafka 消费落库。
+     * 由引入的实现模块决定进程内直达、JDBC outbox relay 或 Kafka 消费落库。
      *
      * @param eventPublisher 领域事件发布器，用量信封的投递通道
      */
@@ -121,7 +121,7 @@ public class UsageEventListener {
     }
 
     /**
-     * 投递用量事件：统一走 {@link DomainEventPublisher}，由 provider 决定
+     * 投递用量事件：统一走 {@link DomainEventPublisher}，由引入的实现模块决定
      * 进程内直达、outbox relay 或 Kafka 投递（见类注释）。
      */
     private void deliver(ActorContext actor, DomainEventEnvelope<UsageMeasurement> envelope) {

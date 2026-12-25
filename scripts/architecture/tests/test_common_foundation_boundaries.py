@@ -119,7 +119,7 @@ class CommonFoundationBoundaryTest(unittest.TestCase):
         )
         self.assertTrue(event_pom.is_file())
         self.assertTrue(event_source.is_dir())
-        self.assertGreaterEqual(len(list(event_source.rglob("*.java"))), 8)
+        self.assertGreaterEqual(len(list(event_source.rglob("*.java"))), 4)
 
         event_imports = "\n".join(
             path.read_text(encoding="utf-8")
@@ -127,11 +127,17 @@ class CommonFoundationBoundaryTest(unittest.TestCase):
         )
         self.assertNotIn("BusinessModuleProperties", event_imports)
 
-        imports = EVENT_MODULE / "src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports"
-        for name in imports.read_text(encoding="utf-8").splitlines():
-            if name.strip() and not name.startswith("#"):
-                source = EVENT_MODULE / "src/main/java" / (name.replace(".", "/") + ".java")
-                self.assertTrue(source.is_file(), f"Auto configuration source missing: {name}")
+        # 契约模块无自动配置；实现模块各自登记且源文件存在。
+        for impl in ("shiyu-common-event-spring", "shiyu-common-event-kafka"):
+            module = ROOT / "modules" / "infrastructure" / impl
+            self.assertIn(
+                f"<module>modules/infrastructure/{impl}</module>", root_pom
+            )
+            imports = module / "src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports"
+            for name in imports.read_text(encoding="utf-8").splitlines():
+                if name.strip() and not name.startswith("#"):
+                    source = module / "src/main/java" / (name.replace(".", "/") + ".java")
+                    self.assertTrue(source.is_file(), f"Auto configuration source missing: {name}")
 
     def test_education_module_metadata_describes_toggle(self):
         metadata = (

@@ -88,6 +88,7 @@ public final class KafkaOutboxEventPublisher extends JdbcOutboxEventPublisher {
      */
     @Scheduled(fixedDelayString = "${shiyu.infrastructure.event.relay-interval-ms:5000}")
     public void relayPending() {
+        purgePublished();
         int batchSize = Math.max(1, properties.getRelayBatchSize());
         Instant now = Instant.now();
         Timestamp nowTs = Timestamp.from(now);
@@ -129,10 +130,21 @@ public final class KafkaOutboxEventPublisher extends JdbcOutboxEventPublisher {
         try {
             kafka.send(topic, key, payload)
                     .whenComplete(
-                            (result, error) ->
+                            (result, error) -> {
+                                try {
                                     handleSendOutcome(
                                             eventId, eventType, previousError, nextAttempt,
-                                            deadLetter, error));
+                                            deadLetter, error);
+                                } catch (RuntimeException callbackError) {
+                                    // 异步回调无人观察：mark 失败必须落日志，行靠租约过期重投。
+                                    log.error(
+                                            "outbox kafka callback failed: eventId={},"
+                                                    + " eventType={}",
+                                            eventId,
+                                            eventType,
+                                            callbackError);
+                                }
+                            });
         } catch (RuntimeException sendError) {
             // send() 同步抛错（如 producer 无法获取）与异步失败同等处理，避免一次抛错打断整批 relay。
             handleSendOutcome(
@@ -149,14 +161,20 @@ public final class KafkaOutboxEventPublisher extends JdbcOutboxEventPublisher {
             Throwable error) {
         Instant now = Instant.now();
         if (error == null) {
-            if (deadLetter) {
-                // 死信投递成功：行进死信终态，保留上一次的 last_error 根因摘要供排查。
-                markDeadLettered(
+            boolean marked =
+                    deadLetter
+                            ? markDeadLettered(
+                                    eventId,
+                                    previousError == null
+                                            ? null
+                                            : String.valueOf(previousError),
+                                    now)
+                            : markPublished(eventId, now);
+            if (!marked) {
+                log.warn(
+                        "outbox mark fenced out (lease lost): eventId={}, eventType={}",
                         eventId,
-                        previousError == null ? null : String.valueOf(previousError),
-                        now);
-            } else {
-                markPublished(eventId, now);
+                        eventType);
             }
             return;
         }

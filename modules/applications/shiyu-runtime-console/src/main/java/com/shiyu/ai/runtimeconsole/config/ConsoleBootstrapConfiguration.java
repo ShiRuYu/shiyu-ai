@@ -255,7 +255,7 @@ public final class ConsoleBootstrapConfiguration {
             case "shiyu.infrastructure.redis.url" -> "SHIYU_REDIS_URL".equals(envName);
             case "shiyu.infrastructure.redis.password" -> "SHIYU_REDIS_PASSWORD".equals(envName);
             case "shiyu.infrastructure.redis.key-prefix" -> "SHIYU_REDIS_KEY_PREFIX".equals(envName);
-            case "shiyu.infrastructure.event.provider" -> "SHIYU_INFRA_EVENT_PROVIDER".equals(envName);
+            case "shiyu.infrastructure.event.outbox-enabled" -> "SHIYU_EVENT_OUTBOX_ENABLED".equals(envName);
             case "shiyu.infrastructure.event.topic" -> "SHIYU_KAFKA_TOPIC".equals(envName);
             case "shiyu.infrastructure.event.bootstrap-servers" -> "SHIYU_KAFKA_BOOTSTRAP_SERVERS".equals(envName);
             case "shiyu.infrastructure.event.dead-letter-topic" -> "SHIYU_KAFKA_DEAD_LETTER_TOPIC".equals(envName);

@@ -12,11 +12,11 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 /**
- * 接收 in-process 模式下以 Spring 事件投递的用量信封并落库。
+ * 接收进程内直发模式下以 Spring 事件投递的用量信封并落库。
  *
  * <p>{@code UsageEventListener} 经
  * {@code DomainEventPublisher} 投递的信封以 Spring 事件到达这里，再调同一个
- * {@code UsageGovernance.record()} 落库。kafka provider 下不走这里（由
+ * {@code UsageGovernance.record()} 落库。引入 event-kafka 时不走这里（由
  * {@code UsageMeasurementKafkaConsumer} 从 Kafka 消费），outbox 行与 Kafka
  * 消息都不会再以 Spring 事件投递，不会重复记账。
  */

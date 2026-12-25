@@ -104,6 +104,8 @@ def _phase(module_path: Path, artifact: str) -> str:
         "shiyu-shared-kernel": "6A",
         "shiyu-common-foundation": "6A",
         "shiyu-common-event": "6A2",
+        "shiyu-common-event-spring": "6A2",
+        "shiyu-common-event-kafka": "6A2",
         "shiyu-common-mybatis": "6B",
         "shiyu-common-web": "6C",
         "shiyu-ai-web": "6C",

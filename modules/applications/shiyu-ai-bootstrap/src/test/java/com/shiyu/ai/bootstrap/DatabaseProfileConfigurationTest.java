@@ -90,13 +90,13 @@ class DatabaseProfileConfigurationTest {
                 "spring.main.banner-mode", "off"));
         application.addInitializers(context -> context.getEnvironment().getPropertySources().addFirst(
                 new SystemEnvironmentPropertySource("testEnvironment", Map.of(
-                        "SHIYU_INFRA_EVENT_PROVIDER", "kafka",
+                        "SHIYU_EVENT_OUTBOX_ENABLED", "true",
                         "SHIYU_KAFKA_TOPIC", "test.events",
                         "SHIYU_KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:19092"))));
 
         try (ConfigurableApplicationContext context = application.run()) {
-            assertEquals("kafka", context.getEnvironment()
-                    .getProperty("shiyu.infrastructure.event.provider"));
+            assertEquals("true", context.getEnvironment()
+                    .getProperty("shiyu.infrastructure.event.outbox-enabled"));
             assertEquals("test.events", context.getEnvironment()
                     .getProperty("shiyu.infrastructure.event.topic"));
             assertEquals("127.0.0.1:19092", context.getEnvironment()
