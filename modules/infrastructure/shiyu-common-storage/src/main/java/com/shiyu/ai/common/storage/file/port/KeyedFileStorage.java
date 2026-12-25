@@ -5,6 +5,7 @@ import com.shiyu.ai.common.storage.api.StoredFile;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -47,11 +48,34 @@ public interface KeyedFileStorage {
     StorageObject open(String key) throws IOException;
 
     /**
-     * 按存储键删除文件；键不存在时的行为由实现决定（通常静默）。
+     * 按存储键删除文件。删除语义两后端统一为幂等：键不存在视为已删除、静默成功
+     * （与 S3 deleteObject 一致），不抛 FileNotFoundException；非法键（穿越/根目录等）仍拒绝。
      *
      * @param key 存储键
      */
     void delete(String key) throws IOException;
+
+    /**
+     * 列举后端全部对象（不限 namespace），供无引用对象清理判定；
+     * 不含分片临时区与未完成的原子写临时文件。默认以空前缀列举，
+     * 本地后端覆盖为全根目录扫描。
+     *
+     * @return 全部已存文件列表
+     */
+    default List<StoredFile> listAll() throws IOException {
+        return list("");
+    }
+
+    /**
+     * 删除早于 cutoff 的过期临时文件（如原子写残留），返回删除数；
+     * 无临时文件概念的后端（如 S3）默认不做任何事。
+     *
+     * @param cutoff 修改时间上限（不含）
+     * @return 删除的临时文件数
+     */
+    default int deleteExpiredTempFiles(Instant cutoff) throws IOException {
+        return 0;
+    }
 
 
     /**

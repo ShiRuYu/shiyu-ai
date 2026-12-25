@@ -13,7 +13,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
-import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -23,7 +22,6 @@ import java.util.Locale;
 /**
  * 启动时存量文件迁移（shiyu.storage.migration.enabled 开启时）：把本地 sourcePath/namespace 下文件按原 key 复制到目标 s3/minio 后端，并把元数据 provider 改指新后端；不删源文件，可重复执行覆盖。
  */
-@Component
 @Slf4j
 public class FileStorageMigrationRunner implements ApplicationRunner {
 

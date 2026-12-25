@@ -52,8 +52,10 @@ shiyu:
     event:
       # 投递方式由引入的实现模块决定（默认 event-spring 进程内直发；
       # 引入 event-kafka 时 Kafka relay 优先）。outbox-enabled=true 时
-      # spring 实现改走 JDBC outbox relay。
+      # spring 实现改走 JDBC outbox relay。消费去重器仅 outbox/Kafka 或
+      # dedup-enabled=true 时装配，默认进程内模式不建 inbox 表。
       outbox-enabled: ${SHIYU_EVENT_OUTBOX_ENABLED:false}
+      dedup-enabled: ${SHIYU_EVENT_DEDUP_ENABLED:false}
       topic: ${SHIYU_KAFKA_TOPIC:shiyu.domain-events.v1}
       bootstrap-servers: ${SHIYU_KAFKA_BOOTSTRAP_SERVERS:127.0.0.1:9092}
       dead-letter-topic: ${SHIYU_KAFKA_DEAD_LETTER_TOPIC:shiyu.domain-events.v1.dlq}

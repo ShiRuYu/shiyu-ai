@@ -10,6 +10,7 @@ import com.shiyu.ai.common.storage.security.*;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * 存储元数据仓储契约：记录对象（文件）的归属、键、后端、大小、校验和与状态，以及分片上传会话与已传分片；内容本体不在此存。所有查询按 tenantId 隔离。
@@ -125,6 +126,55 @@ public interface StorageMetadataStore {
      */
     default List<UploadSessionRecord> findExpiredUploadSessions(Instant now) {
         return List.of();
+    }
+
+    /**
+     * 查终态（FAILED/CANCELLED/COMPLETED/EXPIRED）且最近更新早于 cutoff 的上传会话供保留期清理；
+     * 默认返回空（不落库实现无会话可清）。跨租户查询，调用方清理时须逐个切租户上下文。
+     *
+     * @param updatedBefore 终态更新时间上限（不含）
+     * @return 待清理终态会话列表
+     */
+    default List<UploadSessionRecord> findTerminalUploadSessions(Instant updatedBefore) {
+        return List.of();
+    }
+
+    /**
+     * 查全部仍被元数据引用的对象键（status 非 DELETED，跨租户），供无引用对象文件清理判定。
+     * 返回空 Optional 表示本实现无法给出完整引用集，清理必须跳过对象文件删除（保守，防误删在用文件）；
+     * 返回的集合为空集则表示确无任何引用。
+     *
+     * @return 引用键集合，或空 Optional 表示不可判定
+     */
+    default Optional<Set<String>> referencedObjectKeys() {
+        return Optional.empty();
+    }
+
+    /**
+     * 查 FAILED 且最近更新早于 cutoff 的对象记录供保留期清理（删文件后软删记录）；
+     * 默认返回空。跨租户查询，调用方须逐个切租户上下文软删。
+     *
+     * @param updatedBefore 失败更新时间上限（不含）
+     * @return 待清理失败对象列表
+     */
+    default List<StorageObjectRecord> findStaleFailedObjects(Instant updatedBefore) {
+        return List.of();
+    }
+
+    /**
+     * 原子状态迁移：仅当会话当前状态为 expectedStatus 时才改为 newStatus（CAS），
+     * 供多实例并发 complete 抢占。默认实现无法保证原子性，返回 false 表示未迁移，
+     * 调用方在落库实现上应依赖此返回值判定抢占成败；非落库实现由进程内锁保证互斥、不走此路径。
+     *
+     * @param sessionId 会话 id
+     * @param expectedStatus 期望的当前状态
+     * @param newStatus 目标状态
+     * @param errorMessage 失败原因，可为 null
+     * @return 迁移成功返回 true，当前状态不符返回 false
+     */
+    default boolean transitionUploadSessionStatus(
+            String sessionId, String expectedStatus, String newStatus, String errorMessage) {
+        return false;
     }
 
     /**

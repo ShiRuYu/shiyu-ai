@@ -11,15 +11,12 @@ import com.shiyu.ai.common.storage.security.*;
 
 import lombok.RequiredArgsConstructor;
 
-import org.springframework.stereotype.Component;
-
 import java.io.IOException;
 import java.io.InputStream;
 
 /**
  * ObjectStorage 适配器：把对象存储契约转发给 FileStorageManager，StoredFile/StorageObject 与 StoredObject/ReadableObject 字段一一映射。
  */
-@Component
 @RequiredArgsConstructor
 public class FileStorageObjectStorage implements ObjectStorage {
 

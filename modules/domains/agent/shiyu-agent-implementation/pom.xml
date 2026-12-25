@@ -31,6 +31,13 @@
             <artifactId>shiyu-common-event</artifactId>
             <version>${revision}</version>
         </dependency>
+        <!-- Kafka 消费端仅在组装引入 event-kafka 时生效；optional 保证默认组装不带 Kafka。 -->
+        <dependency>
+            <groupId>com.shiyu.ai</groupId>
+            <artifactId>shiyu-common-event-kafka</artifactId>
+            <version>${revision}</version>
+            <optional>true</optional>
+        </dependency>
         <dependency>
             <groupId>com.shiyu.ai</groupId>
             <artifactId>shiyu-common-web</artifactId>

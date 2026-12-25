@@ -1,5 +1,6 @@
 package com.shiyu.ai.common.thread.api;
 
+import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 
 /**
@@ -17,6 +18,18 @@ public interface ThreadPoolManager {
      * @return 该池的执行器，首次访问时创建并缓存
      */
     ExecutorService getExecutor(String name);
+
+    /**
+     * 按池名窥探已创建的执行器，不触发创建：池尚未被任何调用方取用时返回空。
+     * 供指标绑定等只读观察方使用，避免为观测而提前建池。默认实现无法窥探，
+     * 一律返回空；能区分已建/未建的实现应覆写。
+     *
+     * @param name 池名，与 {@link #getExecutor(String)} 的口径一致
+     * @return 已创建的执行器，未创建时为空
+     */
+    default Optional<ExecutorService> findExecutor(String name) {
+        return Optional.empty();
+    }
 
     /**
      * 获取指定类型的线程池执行器

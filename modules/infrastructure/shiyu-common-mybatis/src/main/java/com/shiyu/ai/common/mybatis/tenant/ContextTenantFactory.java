@@ -8,6 +8,9 @@ import org.springframework.stereotype.Component;
 /**
  * MyBatis-Flex 租户工厂：从当前线程的 TenantScope 取租户，供 Flex 拼租户条件；
  * 无作用域直接抛错，绝不返回 null 放行全表。确需跨租户时显式走 TenantQueryExecutor。
+ *
+ * <p>Bean 默认由 TenantFlexConfig 自动装配提供（容器无其它 TenantFactory 时）；
+ * {@code @Component} 保留供全包扫描的应用直接注册，此时默认 Bean 退让，不双注册。
  */
 @Component
 @SuppressWarnings("deprecation")

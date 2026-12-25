@@ -26,29 +26,46 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.io.*;
 import java.math.BigDecimal;
+import java.nio.channels.FileChannel;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.zip.CRC32C;
+import java.util.zip.CheckedInputStream;
+import java.util.zip.CheckedOutputStream;
 
 /**
  * 基于 JVector HNSW 图索引的本地向量存储：向量与元数据常驻内存，{@link #flush()} 时落盘到数据目录的
- * {@code hnsw.index}（维度、id-序号映射与向量）与 {@code metadata.dat}，构造时自动加载（维度不符则跳过）。
+ * {@code hnsw.index}（维度、id-序号映射与向量）与 {@code metadata.dat}，构造时自动加载。
+ * 已有索引维度与配置不符时构造抛 {@link VectorStoreException} 且不移动/不隔离原文件，
+ * 以免错误维度打开把可用索引移走；文件损坏（截断、校验失败）才隔离并以空库启动。
  *
- * <p>写入/删除只使图索引失效，下次检索或 flush 时懒重建；ANN 走图检索、EXACT 逐条算余弦，
- * 分数写入结果元数据 {@code _score}。写操作与检索均同步串行执行。检索/建图/落盘故障抛
- * {@link VectorStoreException}，不以空列表或静默成功伪装（构造期加载失败除外：记 error
- * 后以空库启动，见 loadFromDisk）。
+ * <p>写入/删除只使图索引失效，下次检索或 flush 时懒重建；ANN 走图检索（带过滤/最低分
+ * 导致候选不足 topK 时扩大候选补查、耗尽后精确补查，与 PgVectorStore 语义一致）、
+ * EXACT 逐条算余弦，分数写入结果元数据 {@code _score}。写操作与检索均同步串行执行。
+ * 检索/建图/落盘故障抛 {@link VectorStoreException}，不以空列表或静默成功伪装
+ * （构造期文件损坏除外：隔离坏文件后以空库启动，见 loadFromDisk）。
+ *
+ * <p>两文件成对落盘：同代际（generation UUID）+ 载荷 CRC32C 写入两文件尾部校验区，
+ * 先写唯一名临时文件并 fsync、fsync 目录，再顺序原子 rename（metadata 先、index 后），
+ * 每步后 fsync 目录。崩溃在两次 rename 之间时，加载期按代际发现不一致对，
+ * 用尚存的同代际 index 临时文件 roll-forward 补齐；无可恢复临时文件的不一致对
+ * 整体隔离，绝不把跨代 metadata 与 index 混用。无校验区的旧格式文件仍可加载
+ * （视为无代际的一对），下次 flush 即升级为带校验区格式。
  *
  * <p>同目录多实例协调：flush 使用每次唯一的临时文件名，且与构造期加载共用按数据目录
  * 哈希分片的进程内锁（条带锁），同 JVM 内多个实例指向同一目录时不会互相踩临时文件，
  * 也不会读到 metadata/index 跨代的半套文件。注意这只保证文件不损坏：各实例内存状态
  * 互不可见，后 flush 者覆盖先 flush 者（lost update），调用方仍应避免同目录多实例
- * 并发写；跨进程仅靠唯一临时名 + 原子替换防损坏，无跨进程锁。之所以不在 provider
+ * 并发写；跨进程无锁，仅靠唯一临时名 + 原子替换 + 代际校验防损坏，加载恢复可能
+ * 替另一进程补齐其 rename 一半的成对文件（该进程随后的 rename 会因临时文件已
+ * 被移走而报错，但落盘结果是完整的一对）。之所以不在 provider
  * 按命名空间缓存实例：知识库按版本目录打开、靠关闭句柄释放内存，缓存会把各版本向量
  * 常驻内存且与调用方的 close 语义冲突。
  */
@@ -68,6 +85,41 @@ public class JVectorStore implements VectorStore {
     private static final float ALPHA = 1.0f;
     /** 目录条带锁数量：固定分片避免按目录建锁的无界增长，代价是不同目录偶尔同片串行 flush/加载。 */
     private static final int DIRECTORY_LOCK_STRIPES = 64;
+    /** 文件尾部成对校验区魔数（"JVP1"）：旧格式无此区，旧代码读新格式会忽略尾部多余字节。 */
+    private static final int PAIR_TRAILER_MAGIC = 0x4A565031;
+    /** 尾部校验区字节数：魔数 + 代际 UUID（两 long）+ 载荷长度 + 载荷 CRC32C。 */
+    private static final int PAIR_TRAILER_BYTES = 4 + 8 + 8 + 8 + 8;
+
+    /** 一次 flush 的成对校验信息：两文件同代际，且各自载荷长度/CRC 与尾部记录一致才算完整一对。 */
+    private record PairTrailer(UUID generation, long payloadLength, long payloadCrc) {}
+
+    /** 已有索引维度与配置不符：不是文件损坏，构造须抛错且原文件保持原地不动。 */
+    private static final class DimensionMismatchException extends IOException {
+        private final int expected;
+        private final int actual;
+        private final Path path;
+
+        private DimensionMismatchException(int expected, int actual, Path path) {
+            super(
+                    "Vector dimension mismatch: expected="
+                            + expected
+                            + ", actual="
+                            + actual
+                            + ", path="
+                            + path);
+            this.expected = expected;
+            this.actual = actual;
+            this.path = path;
+        }
+    }
+
+    /** metadata/index 代际不一致且无同代际临时文件可 roll-forward 恢复。 */
+    private static final class PairMismatchException extends IOException {
+        private PairMismatchException(String message) {
+            super(message);
+        }
+    }
+
     /** 按数据目录哈希分片的进程内锁，协调同目录多实例的 flush 与构造期加载。 */
     private static final ReentrantLock[] DIRECTORY_LOCKS = createDirectoryLocks();
 
@@ -104,9 +156,11 @@ public class JVectorStore implements VectorStore {
 
     /**
      * 按配置创建存储：确保数据目录存在（创建失败记 error，后续 flush 会上抛），
-     * 并从目录加载已有向量与元数据（加载失败记 error 并以空库启动）。
+     * 并从目录加载已有向量与元数据（文件损坏隔离后以空库启动）。
      *
      * @param properties 提供向量维度与数据目录（已展开 {@code ${app.home}}）。
+     * @throws VectorStoreException 已有索引维度与配置不符时抛出，原文件不移动、不隔离，
+     *     以正确维度重新打开即可继续使用；成对恢复本身 IO 失败时亦抛出且不改动文件。
      */
     public JVectorStore(VectorStoreProperties properties) {
         this.dimension = properties.getDimension();
@@ -194,8 +248,9 @@ public class JVectorStore implements VectorStore {
     }
 
     /**
-     * 按请求检索：EXACT 逐条算余弦精确扫描，ANN 走 HNSW 图检索并以元数据过滤作为候选接受条件；
-     * 两者都按 minScore 过滤，数字型元数据按数值相等比较。
+     * 按请求检索：EXACT 逐条算余弦精确扫描，ANN 走 HNSW 图检索并以元数据过滤作为候选接受条件，
+     * 过滤/最低分后不足 topK 时扩大候选补查、耗尽后精确补查；两者都按 minScore 过滤，
+     * 数字型元数据按数值相等比较。
      *
      * @param request 检索请求，不可为 null。
      * @return 结果列表，分数写入元数据 {@code _score}；空列表表示无命中
@@ -262,31 +317,36 @@ public class JVectorStore implements VectorStore {
                                 String id = ordinalToId.get(node);
                                 return id != null && matchesFilter(metadataCache.get(id), filter);
                             };
-            int searchK = Math.min(topK, size());
-            SearchResult result =
-                    GraphSearcher.search(
-                            qv,
-                            searchK,
-                            rav,
-                            VectorSimilarityFunction.COSINE,
-                            graphIndex,
-                            acceptBits);
-
-            List<VectorRecord> results = new ArrayList<>();
-            int collected = 0;
-            for (SearchResult.NodeScore node : result.getNodes()) {
-                if (collected >= topK) break;
-                String id = ordinalToId.get(node.node);
-                if (id == null) continue;
-
-                Map<String, Object> meta = metadataCache.get(id);
-                if (filter != null && !matchesFilter(meta, filter)) continue;
-
-                double score = (double) node.score;
-                if (score < minScore) continue;
-
-                collected++;
-                results.add(toScoredRecord(id, node.node, score));
+            // 带过滤（或最低分）时图检索首轮候选可能不足 topK：acceptBits 只约束
+            // 接受哪些节点，不保证凑满。不足则把候选数翻倍补查直至满足或耗尽全库，
+            // 耗尽仍不足再精确补查（图遍历可能始终到不了某些被过滤节点），
+            // 与 PgVectorStore「ANN 不足 topK 自动 EXACT 补查」语义一致，不丢召回。
+            int total = size();
+            int matching = filter == null || filter.isEmpty() ? total : count(filter);
+            int wanted = Math.min(topK, matching);
+            int candidateK = Math.min(topK, total);
+            List<VectorRecord> results = List.of();
+            while (true) {
+                SearchResult result =
+                        GraphSearcher.search(
+                                qv,
+                                candidateK,
+                                rav,
+                                VectorSimilarityFunction.COSINE,
+                                graphIndex,
+                                acceptBits);
+                results = collectAnnResults(result, topK, filter, minScore);
+                if (results.size() >= wanted || candidateK >= total) {
+                    break;
+                }
+                candidateK =
+                        (int) Math.min(total, Math.max(candidateK + 1L, candidateK * 2L));
+            }
+            if (results.size() < wanted) {
+                List<VectorRecord> exact = exactSearch(queryVector, topK, filter, minScore);
+                if (exact.size() > results.size()) {
+                    return exact;
+                }
             }
             return results;
         } catch (VectorStoreException e) {
@@ -304,6 +364,38 @@ public class JVectorStore implements VectorStore {
             throw new VectorStoreException(
                     "向量搜索失败: namespace=" + indexPath.getParent(), e);
         }
+    }
+
+    /** 从一轮图检索候选中按过滤与最低分收集结果：按 id 去重（保留高分），分数降序取 topK。 */
+    private List<VectorRecord> collectAnnResults(
+            SearchResult result, int topK, Map<String, Object> filter, double minScore) {
+        Map<String, VectorRecord> byId = new LinkedHashMap<>();
+        for (SearchResult.NodeScore node : result.getNodes()) {
+            String id = ordinalToId.get(node.node);
+            if (id == null) continue;
+            if (filter != null && !matchesFilter(metadataCache.get(id), filter)) continue;
+            double score = (double) node.score;
+            if (score < minScore) continue;
+            VectorRecord record = toScoredRecord(id, node.node, score);
+            byId.merge(
+                    id,
+                    record,
+                    (existing, replacement) ->
+                            ((Number) replacement.metadata().get("_score")).doubleValue()
+                                            > ((Number) existing.metadata().get("_score"))
+                                                    .doubleValue()
+                                    ? replacement
+                                    : existing);
+        }
+        return byId.values().stream()
+                .sorted(
+                        Comparator.comparingDouble(
+                                        (VectorRecord record) ->
+                                                ((Number) record.metadata().get("_score"))
+                                                        .doubleValue())
+                                .reversed())
+                .limit(topK)
+                .toList();
     }
 
     /**
@@ -413,8 +505,12 @@ public class JVectorStore implements VectorStore {
     private void flushLocked() {
         if (size() == 0) {
             try {
+                // 先删 index 再删 metadata 并逐步 fsync 目录：崩溃在两步之间只剩
+                // 孤儿 metadata，加载为空库（与删除已提交一致），不会复活已删向量。
                 Files.deleteIfExists(indexPath);
+                fsyncDirectory(indexPath.getParent());
                 Files.deleteIfExists(metadataPath);
+                fsyncDirectory(metadataPath.getParent());
             } catch (IOException exception) {
                 log.error(
                         "清理空向量索引失败: namespace={}, indexPath={}, metadataPath={}",
@@ -438,21 +534,57 @@ public class JVectorStore implements VectorStore {
                     null);
         }
 
-        // 原子落盘：先写同目录临时文件并 fsync，再原子替换。进程被杀（容器超时/重部署）
-        // 只会留下临时文件，不会截断已提交的索引；两个临时文件都写完才开始替换，
-        // metadata 先换、hnsw.index 后换（index 为提交点，加载时元数据按 index 取交集）。
-        // 临时名每次唯一：同目录多实例（乃至多进程）并发 flush 不会互相踩临时文件，
-        // 最后完成原子替换者胜出；被杀进程遗留的唯一名临时文件不会被自动清理。
+        // 成对原子落盘：两临时文件同代际、各自带载荷 CRC 尾部校验区，先写完并
+        // fsync 文件与目录，才顺序原子 rename（metadata 先、index 后）且每步 fsync
+        // 目录。崩溃在两次 rename 之间留下「新 metadata + 旧 index + 同代际 index
+        // 临时文件」，加载期按代际 roll-forward 补齐为新的一对；崩溃在 rename 前
+        // 旧的一对完好。临时名每次唯一：同目录多实例（乃至多进程）并发 flush 不会
+        // 互相踩临时文件；被杀进程遗留的临时文件不自动清理（可能正被另一进程使用，
+        // 且是崩溃恢复的依据），只在本次 flush 未开始替换时清理自己的临时文件。
+        UUID generation = UUID.randomUUID();
         String uniqueSuffix = "." + Ids.hyphenated() + ".tmp";
         Path indexTmp = indexPath.resolveSibling(indexPath.getFileName() + uniqueSuffix);
         Path metadataTmp = metadataPath.resolveSibling(metadataPath.getFileName() + uniqueSuffix);
+        boolean metadataReplaced = false;
+        boolean indexReplaced = false;
         try {
-            writeIndexFile(indexTmp);
-            writeMetadataFile(metadataTmp);
+            writeIndexFile(indexTmp, generation);
+            writeMetadataFile(metadataTmp, generation);
+            fsyncDirectory(indexPath.getParent());
             moveAtomically(metadataTmp, metadataPath);
+            metadataReplaced = true;
+            fsyncDirectory(metadataPath.getParent());
             moveAtomically(indexTmp, indexPath);
+            indexReplaced = true;
+            fsyncDirectory(indexPath.getParent());
             log.info("JVector 索引已保存: {} 条记录", size());
         } catch (IOException e) {
+            if (metadataReplaced && !indexReplaced) {
+                // 已换一半：立即尝试 roll-forward 补齐新的一对；仍失败则保留
+                // index 临时文件供下次加载恢复，绝不删掉恢复依据留下不一致对。
+                try {
+                    moveAtomically(indexTmp, indexPath);
+                    indexReplaced = true;
+                    fsyncDirectory(indexPath.getParent());
+                    log.warn(
+                            "JVector 成对落盘中途失败后已 roll-forward 补齐: namespace={},"
+                                    + " generation={}",
+                            indexPath.getParent(),
+                            generation,
+                            e);
+                    log.info("JVector 索引已保存: {} 条记录", size());
+                    return;
+                } catch (IOException recoveryFailure) {
+                    e.addSuppressed(recoveryFailure);
+                    log.error(
+                            "JVector 成对落盘失败且 roll-forward 未成功，保留临时文件待加载恢复:"
+                                    + " namespace={}, indexTmp={}, generation={}",
+                            indexPath.getParent(),
+                            indexTmp,
+                            generation,
+                            e);
+                }
+            }
             log.error(
                     "保存 JVector 索引失败: namespace={}, indexPath={}, size={}",
                     indexPath.getParent(),
@@ -462,14 +594,18 @@ public class JVectorStore implements VectorStore {
             throw new VectorStoreException(
                     "保存 JVector 索引失败: namespace=" + indexPath.getParent(), e);
         } finally {
-            deleteQuietly(indexTmp);
             deleteQuietly(metadataTmp);
+            if (!metadataReplaced || indexReplaced) {
+                deleteQuietly(indexTmp);
+            }
         }
     }
 
-    private void writeIndexFile(Path target) throws IOException {
+    private void writeIndexFile(Path target, UUID generation) throws IOException {
         try (var fos = new FileOutputStream(target.toFile());
-                var dos = new DataOutputStream(new BufferedOutputStream(fos))) {
+                var checked =
+                        new CheckedOutputStream(new BufferedOutputStream(fos), new CRC32C());
+                var dos = new DataOutputStream(checked)) {
             List<Map.Entry<String, Integer>> entries = new ArrayList<>(ordinalMap.entrySet());
             entries.sort(Map.Entry.comparingByValue());
             dos.writeInt(dimension);
@@ -478,29 +614,67 @@ public class JVectorStore implements VectorStore {
                 dos.writeUTF(entry.getKey());
                 dos.writeInt(entry.getValue());
             }
-            for (VectorFloat<?> v : vectors) {
-                if (v == null) continue;
+            for (var entry : entries) {
+                VectorFloat<?> v = vectors.get(entry.getValue());
                 for (int i = 0; i < dimension; i++) dos.writeFloat(v.get(i));
             }
-            dos.flush();
-            fos.getChannel().force(true);
+            writePairTrailer(dos, checked, fos, generation);
         }
     }
 
-    private void writeMetadataFile(Path target) throws IOException {
+    private void writeMetadataFile(Path target, UUID generation) throws IOException {
         try (var fos = new FileOutputStream(target.toFile());
-                var dos = new DataOutputStream(new BufferedOutputStream(fos))) {
-            dos.writeInt(metadataCache.size());
-            for (var entry : metadataCache.entrySet()) {
+                var checked =
+                        new CheckedOutputStream(new BufferedOutputStream(fos), new CRC32C());
+                var dos = new DataOutputStream(checked)) {
+            // 与 index 同一 id 集合落盘（无元数据的记录写空 Map），使成对校验
+            // 能核对两文件记录集合一致；缓存中不属于当前索引的残留条目不写出。
+            List<Map.Entry<String, Integer>> entries = new ArrayList<>(ordinalMap.entrySet());
+            entries.sort(Map.Entry.comparingByValue());
+            dos.writeInt(entries.size());
+            for (var entry : entries) {
+                Map<String, Object> metadata =
+                        metadataCache.getOrDefault(entry.getKey(), Map.of());
                 dos.writeUTF(entry.getKey());
-                dos.writeInt(entry.getValue().size());
-                for (var me : entry.getValue().entrySet()) {
+                dos.writeInt(metadata.size());
+                for (var me : metadata.entrySet()) {
                     dos.writeUTF(me.getKey());
                     writeObject(dos, me.getValue());
                 }
             }
-            dos.flush();
-            fos.getChannel().force(true);
+            writePairTrailer(dos, checked, fos, generation);
+        }
+    }
+
+    /**
+     * 载荷写完后追加尾部校验区（代际 + 载荷长度 + 载荷 CRC32C）并 fsync 文件。
+     * 校验区本身不计入 CRC；旧格式文件无校验区，旧代码读新文件会忽略尾部字节。
+     */
+    private static void writePairTrailer(
+            DataOutputStream dos,
+            CheckedOutputStream checked,
+            FileOutputStream fos,
+            UUID generation)
+            throws IOException {
+        dos.flush();
+        long payloadLength = fos.getChannel().position();
+        long payloadCrc = checked.getChecksum().getValue();
+        dos.writeInt(PAIR_TRAILER_MAGIC);
+        dos.writeLong(generation.getMostSignificantBits());
+        dos.writeLong(generation.getLeastSignificantBits());
+        dos.writeLong(payloadLength);
+        dos.writeLong(payloadCrc);
+        dos.flush();
+        fos.getChannel().force(true);
+    }
+
+    /** fsync 目录使 rename/删除的目录项持久化；不支持目录 fsync 的文件系统上记 warn 降级。 */
+    private static void fsyncDirectory(Path directory) {
+        if (directory == null) return;
+        try (FileChannel channel = FileChannel.open(directory, StandardOpenOption.READ)) {
+            channel.force(true);
+        } catch (IOException | UnsupportedOperationException e) {
+            log.warn("fsync 向量数据目录失败，rename 持久化降级: directory={}", directory, e);
         }
     }
 
@@ -554,19 +728,44 @@ public class JVectorStore implements VectorStore {
     }
 
     private void loadFromDisk() {
-        // 严格校验后整体装入：任一不一致（截断、序号越界/重复、维度不符）都判定损坏，
+        // 先做维度检查与成对恢复：维度不符抛错且不移动任何文件（不是损坏，
+        // 不能 quarantine 把可用索引移走）；代际不一致先 roll-forward 补齐，
+        // 补不齐才整体隔离，绝不混用跨代 metadata/index。
+        try {
+            recoverPairIfNeeded();
+        } catch (DimensionMismatchException e) {
+            throw dimensionMismatch(e);
+        } catch (PairMismatchException e) {
+            log.error(
+                    "JVector metadata/index 代际不一致且无法恢复，隔离两文件并以空库启动:"
+                            + " namespace={}, indexPath={}, metadataPath={}",
+                    indexPath.getParent(),
+                    indexPath,
+                    metadataPath,
+                    e);
+            quarantine(indexPath);
+            quarantine(metadataPath);
+            return;
+        } catch (IOException e) {
+            log.error(
+                    "恢复 JVector 成对索引文件失败，原文件保持不动: namespace={}",
+                    indexPath.getParent(),
+                    e);
+            throw new VectorStoreException(
+                    "恢复 JVector 成对索引文件失败: namespace=" + indexPath.getParent(), e);
+        }
+        // 严格校验后整体装入：任一不一致（截断、序号越界/重复、CRC 不符）都判定损坏，
         // 隔离坏文件并以空库启动等待重建，绝不留下映射与向量条数不一致的半成品状态。
+        // 维度不符例外：抛错且不隔离（见上）。
         if (!Files.exists(indexPath)) return;
         Map<String, Integer> loadedOrdinals = new HashMap<>();
         Map<Integer, String> loadedIds = new HashMap<>();
         List<VectorFloat<?>> loadedVectors = new ArrayList<>();
-        try (var dis =
-                new DataInputStream(
-                        new BufferedInputStream(new FileInputStream(indexPath.toFile())))) {
+        try (PayloadStream payload = openPayload(indexPath)) {
+            DataInputStream dis = payload.input();
             int fileDim = dis.readInt();
             if (fileDim != dimension) {
-                throw new IOException(
-                        "维度不匹配: expected=" + dimension + ", actual=" + fileDim);
+                throw new DimensionMismatchException(dimension, fileDim, indexPath);
             }
             int count = dis.readInt();
             if (count < 0) throw new IOException("记录数非法: " + count);
@@ -588,6 +787,9 @@ public class JVectorStore implements VectorStore {
             if (loadedOrdinals.size() != count || loadedVectors.size() != count) {
                 throw new IOException("索引条数不一致: count=" + count);
             }
+            verifyPayloadFullyConsumed(payload, indexPath);
+        } catch (DimensionMismatchException e) {
+            throw dimensionMismatch(e);
         } catch (IOException | RuntimeException e) {
             log.error(
                     "加载 JVector 索引失败，隔离坏文件并以空库启动: namespace={}, indexPath={}",
@@ -607,9 +809,8 @@ public class JVectorStore implements VectorStore {
         // 加载 metadata（损坏只隔离 metadata，向量本身仍可用）
         if (!Files.exists(metadataPath)) return;
         Map<String, Map<String, Object>> loadedMetadata = new HashMap<>();
-        try (var dis =
-                new DataInputStream(
-                        new BufferedInputStream(new FileInputStream(metadataPath.toFile())))) {
+        try (PayloadStream payload = openPayload(metadataPath)) {
+            DataInputStream dis = payload.input();
             int count = dis.readInt();
             if (count < 0) throw new IOException("metadata 条数非法: " + count);
             for (int i = 0; i < count; i++) {
@@ -621,7 +822,20 @@ public class JVectorStore implements VectorStore {
                     String key = dis.readUTF();
                     meta.put(key, readObject(dis));
                 }
-                loadedMetadata.put(id, meta);
+                if (loadedMetadata.putIfAbsent(id, meta) != null) {
+                    throw new IOException("metadata id 重复: " + id);
+                }
+            }
+            verifyPayloadFullyConsumed(payload, metadataPath);
+            // 带校验区的新格式与 index 同代际落盘，记录集合必须完全一致；
+            // 旧格式无此保证，仍按交集加载（见下 retainAll）。
+            if (payload.trailer() != null
+                    && !loadedMetadata.keySet().equals(ordinalMap.keySet())) {
+                throw new IOException(
+                        "metadata 与 index 记录集合不一致: metadata="
+                                + loadedMetadata.size()
+                                + ", index="
+                                + ordinalMap.size());
             }
         } catch (IOException | RuntimeException e) {
             log.error(
@@ -635,6 +849,224 @@ public class JVectorStore implements VectorStore {
         loadedMetadata.keySet().retainAll(ordinalMap.keySet());
         metadataCache.putAll(loadedMetadata);
         log.info("JVector metadata 已加载: {} 条", loadedMetadata.size());
+    }
+
+    /** 维度不符的统一抛错：原文件不移动、不隔离，以正确维度重开即可用。 */
+    private VectorStoreException dimensionMismatch(DimensionMismatchException e) {
+        log.error(
+                "JVector 索引维度不匹配，拒绝打开且原文件保持不动: namespace={}, expected={},"
+                        + " actual={}, path={}",
+                indexPath.getParent(),
+                e.expected,
+                e.actual,
+                e.path);
+        return new VectorStoreException(
+                "Vector dimension mismatch（向量维度不匹配）: namespace="
+                        + indexPath.getParent()
+                        + ", expected="
+                        + e.expected
+                        + ", actual="
+                        + e.actual
+                        + ", path="
+                        + e.path
+                        + "；原索引未移动/未隔离，请以正确维度打开或手工迁移数据目录",
+                e);
+    }
+
+    /**
+     * 加载前成对校验与恢复（调用方持有目录条带锁）：
+     * 两文件同代际（或同为无校验区的旧格式）直接通过；代际不一致时优先用与
+     * metadata 同代际的 index 临时文件 roll-forward（崩溃在两次 rename 之间），
+     * 其次用与 index 同代际的 metadata 临时文件补齐；都无则抛
+     * {@link PairMismatchException} 由调用方整体隔离。仅 index 存在视为 metadata
+     * 缺失（向量可用），仅 metadata 存在且无可恢复临时文件视为空库的孤儿文件。
+     * 维度检查在任何移动之前：维度不符抛 {@link DimensionMismatchException}，
+     * 恢复动作一概不执行、文件保持原样。
+     */
+    private void recoverPairIfNeeded() throws IOException {
+        boolean indexExists = Files.exists(indexPath);
+        boolean metadataExists = Files.exists(metadataPath);
+        if (!indexExists && !metadataExists) return;
+        if (indexExists) {
+            Integer fileDimension = peekDimension(indexPath);
+            if (fileDimension != null && fileDimension != dimension) {
+                throw new DimensionMismatchException(dimension, fileDimension, indexPath);
+            }
+        }
+        UUID indexGeneration =
+                indexExists ? generationOf(readPairTrailerQuietly(indexPath)) : null;
+        UUID metadataGeneration =
+                metadataExists ? generationOf(readPairTrailerQuietly(metadataPath)) : null;
+        if (indexExists && metadataExists && Objects.equals(indexGeneration, metadataGeneration)) {
+            return;
+        }
+        if (metadataGeneration != null && !metadataGeneration.equals(indexGeneration)) {
+            Path indexTmp = findTmpWithGeneration(indexPath, metadataGeneration);
+            if (indexTmp != null) {
+                Integer tmpDimension = peekDimension(indexTmp);
+                if (tmpDimension != null && tmpDimension != dimension) {
+                    throw new DimensionMismatchException(dimension, tmpDimension, indexTmp);
+                }
+                moveAtomically(indexTmp, indexPath);
+                fsyncDirectory(indexPath.getParent());
+                log.warn(
+                        "JVector 成对文件崩溃恢复：已用同代际临时文件 roll-forward 补齐 index:"
+                                + " namespace={}, generation={}, tmp={}",
+                        indexPath.getParent(),
+                        metadataGeneration,
+                        indexTmp);
+                return;
+            }
+        }
+        if (indexExists && metadataExists && indexGeneration != null) {
+            Path metadataTmp = findTmpWithGeneration(metadataPath, indexGeneration);
+            if (metadataTmp != null) {
+                moveAtomically(metadataTmp, metadataPath);
+                fsyncDirectory(metadataPath.getParent());
+                log.warn(
+                        "JVector 成对文件崩溃恢复：已用同代际临时文件 roll-forward 补齐"
+                                + " metadata: namespace={}, generation={}, tmp={}",
+                        indexPath.getParent(),
+                        indexGeneration,
+                        metadataTmp);
+                return;
+            }
+        }
+        if (indexExists && metadataExists) {
+            throw new PairMismatchException(
+                    "metadata/index generation mismatch: indexGeneration="
+                            + indexGeneration
+                            + ", metadataGeneration="
+                            + metadataGeneration);
+        }
+    }
+
+    private static UUID generationOf(PairTrailer trailer) {
+        return trailer == null ? null : trailer.generation();
+    }
+
+    /** 在数据目录中找与目标文件同名模式、尾部代际匹配的遗留临时文件；无则返回 null。 */
+    private Path findTmpWithGeneration(Path target, UUID generation) throws IOException {
+        Path directory = target.toAbsolutePath().getParent();
+        String prefix = target.getFileName() + ".";
+        try (var files = Files.list(directory)) {
+            for (Path candidate : files.toList()) {
+                String name = candidate.getFileName().toString();
+                if (!name.startsWith(prefix) || !name.endsWith(".tmp")) continue;
+                PairTrailer trailer = readPairTrailerQuietly(candidate);
+                if (trailer != null && generation.equals(trailer.generation())) {
+                    return candidate;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** 读 index 文件头维度；文件过短/不可读返回 null，交由后续解析按损坏处理。 */
+    private static Integer peekDimension(Path path) {
+        try {
+            if (Files.size(path) < 4) return null;
+            try (var raf = new RandomAccessFile(path.toFile(), "r")) {
+                return raf.readInt();
+            }
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    /**
+     * 读尾部校验区；无校验区（旧格式）、魔数/载荷长度对不上或不可读时返回 null。
+     * 载荷长度必须恰为文件大小减校验区大小，避免把旧格式载荷尾部误认成校验区。
+     */
+    private static PairTrailer readPairTrailerQuietly(Path path) {
+        try {
+            long size = Files.size(path);
+            if (size < PAIR_TRAILER_BYTES) return null;
+            try (var raf = new RandomAccessFile(path.toFile(), "r")) {
+                raf.seek(size - PAIR_TRAILER_BYTES);
+                if (raf.readInt() != PAIR_TRAILER_MAGIC) return null;
+                UUID generation = new UUID(raf.readLong(), raf.readLong());
+                long payloadLength = raf.readLong();
+                long payloadCrc = raf.readLong();
+                if (payloadLength != size - PAIR_TRAILER_BYTES) return null;
+                return new PairTrailer(generation, payloadLength, payloadCrc);
+            }
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    /** 打开载荷流：新格式只读校验区之前的载荷并累计 CRC，旧格式读全文件。 */
+    private static PayloadStream openPayload(Path path) throws IOException {
+        PairTrailer trailer = readPairTrailerQuietly(path);
+        long payloadLength = trailer == null ? Files.size(path) : trailer.payloadLength();
+        CheckedInputStream checked =
+                new CheckedInputStream(
+                        new BoundedInputStream(
+                                new FileInputStream(path.toFile()), payloadLength),
+                        new CRC32C());
+        return new PayloadStream(
+                new DataInputStream(new BufferedInputStream(checked)), checked, trailer);
+    }
+
+    /** 载荷须被恰好消费完且（新格式）CRC 与尾部记录一致，否则判定损坏。 */
+    private static void verifyPayloadFullyConsumed(PayloadStream payload, Path path)
+            throws IOException {
+        if (payload.input().read() != -1) {
+            throw new IOException("载荷有多余字节: " + path);
+        }
+        if (payload.trailer() != null
+                && payload.checked().getChecksum().getValue() != payload.trailer().payloadCrc()) {
+            throw new IOException("载荷 CRC32C 校验失败: " + path);
+        }
+    }
+
+    /** 载荷读取流及其 CRC 累计器与尾部校验信息（旧格式 trailer 为 null）。 */
+    private record PayloadStream(
+            DataInputStream input, CheckedInputStream checked, PairTrailer trailer)
+            implements Closeable {
+        @Override
+        public void close() throws IOException {
+            input.close();
+        }
+    }
+
+    /** 只允许读前 {@code limit} 字节的输入流，把尾部校验区挡在载荷之外。 */
+    private static final class BoundedInputStream extends FilterInputStream {
+        private long remaining;
+
+        private BoundedInputStream(InputStream in, long limit) {
+            super(in);
+            this.remaining = limit;
+        }
+
+        @Override
+        public int read() throws IOException {
+            if (remaining == 0) return -1;
+            int value = super.read();
+            if (value != -1) remaining--;
+            return value;
+        }
+
+        @Override
+        public int read(byte[] buffer, int offset, int length) throws IOException {
+            if (remaining == 0) return -1;
+            int read = super.read(buffer, offset, (int) Math.min(length, remaining));
+            if (read > 0) remaining -= read;
+            return read;
+        }
+
+        @Override
+        public long skip(long count) throws IOException {
+            long skipped = super.skip(Math.min(count, remaining));
+            remaining -= skipped;
+            return skipped;
+        }
+
+        @Override
+        public int available() throws IOException {
+            return (int) Math.min(super.available(), remaining);
+        }
     }
 
     /** 将 Object 写入 DataOutputStream（支持 String/Number/Boolean） */
@@ -676,7 +1108,8 @@ public class JVectorStore implements VectorStore {
             case 4 -> dis.readFloat();
             case 5 -> dis.readDouble();
             case 6 -> dis.readBoolean();
-            default -> null;
+            // 未知类型按损坏处理（隔离 metadata），不静默读成 null 掩盖不一致。
+            default -> throw new IOException("metadata 值类型非法: " + type);
         };
     }
 

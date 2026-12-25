@@ -1,11 +1,14 @@
 package com.shiyu.ai.agent.implementation.event.model;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.shiyu.ai.kernel.event.DomainEvent;
 
 /**
  * 审计事件：一次需审计的操作结束后由 {@code AuditService} 经统一
  * {@code DomainEventPublisher} 以信封发布，事件类型 {@code AUDIT}，
- * {@code AuditEventListener} 异步将其落成审计日志记录。租户与用户归属由信封承载，
+ * {@code AuditEventListener} 将其落成审计日志记录；构造器带 {@code @JsonCreator}，
+ * outbox/Kafka 投递的信封 JSON 可反序列化回本事件。租户与用户归属由信封承载，
  * 本事件只带操作本身；详情为 JSON 字符串，结果如 {@code SUCCESS}、{@code FAILED}。
  */
 public class AuditEvent implements DomainEvent {
@@ -39,15 +42,16 @@ public class AuditEvent implements DomainEvent {
      * @param errorMsg 失败时的错误信息，成功时为空
      * @param durationMs 操作耗时，单位毫秒
      */
+    @JsonCreator
     public AuditEvent(
-            String action,
-            String targetType,
-            String targetId,
-            String detail,
-            String ip,
-            String result,
-            String errorMsg,
-            long durationMs) {
+            @JsonProperty("action") String action,
+            @JsonProperty("targetType") String targetType,
+            @JsonProperty("targetId") String targetId,
+            @JsonProperty("detail") String detail,
+            @JsonProperty("ip") String ip,
+            @JsonProperty("result") String result,
+            @JsonProperty("errorMsg") String errorMsg,
+            @JsonProperty("durationMs") long durationMs) {
         this.action = action;
         this.targetType = targetType;
         this.targetId = targetId;

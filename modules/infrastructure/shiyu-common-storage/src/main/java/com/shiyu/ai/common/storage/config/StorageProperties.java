@@ -11,6 +11,7 @@ import lombok.Data;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -29,6 +30,8 @@ public class StorageProperties {
     private Local local = new Local();
 
     private Map<String, S3Provider> providers = new LinkedHashMap<>();
+
+    private Cleanup cleanup = new Cleanup();
 
     /**
      * 本地磁盘后端配置。
@@ -54,6 +57,22 @@ public class StorageProperties {
             }
             return path.replace("${app.home}", System.getProperty("app.home", "."));
         }
+    }
+
+    /**
+     * 定时清理配置（shiyu.storage.cleanup）：清理失败/过期续传会话、孤儿分片、
+     * 过期临时文件与无元数据引用的对象文件。只删超过保留期且确认无引用的内容。
+     */
+    @Data
+    public static class Cleanup {
+        /** 是否启用定时清理，默认开启。 */
+        private boolean enabled = true;
+        /**
+         * 保留期，默认 7 天：会话过期/终态、临时文件与无引用对象文件超过保留期才删。
+         * 配为 0 或负数视为配置错误，清理服务跳过执行（宁可不删，不可误删）。
+         * 调度间隔另由 shiyu.storage.cleanup.interval-ms 控制（默认 1 小时）。
+         */
+        private Duration retention = Duration.ofDays(7);
     }
 
     /**

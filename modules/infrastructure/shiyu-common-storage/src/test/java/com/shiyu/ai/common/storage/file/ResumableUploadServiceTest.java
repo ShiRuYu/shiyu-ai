@@ -70,6 +70,7 @@ class ResumableUploadServiceTest {
         Files.writeString(configuredFile, "not a directory");
         properties.getLocal().setPath(configuredFile.toString());
         ResumableUploadHandler handler = mock(ResumableUploadHandler.class);
+        when(handler.namespace(any(), any())).thenReturn("tenant/1/knowledge/1");
         ResumableUploadService service =
                 new ResumableUploadService(
                         properties,
@@ -188,6 +189,9 @@ class ResumableUploadServiceTest {
                                             command.expiresAt()));
                         });
         when(metadataStore.uploadedChunks(any())).thenReturn(List.of(0));
+        when(metadataStore.transitionUploadSessionStatus(
+                        any(), eq("UPLOADING"), eq("COMPLETING"), eq(null)))
+                .thenReturn(true);
 
         ObjectStorage storage = mock(ObjectStorage.class);
         when(storage.put(any(), any(), any(), any(Long.class), any()))
@@ -268,6 +272,9 @@ class ResumableUploadServiceTest {
         ResumableUploadHandler uploadHandler = mock(ResumableUploadHandler.class);
         StorageMetadataStore metadataStore = mock(StorageMetadataStore.class);
         when(metadataStore.persistent()).thenReturn(true);
+        when(metadataStore.transitionUploadSessionStatus(
+                        any(), eq("UPLOADING"), eq("COMPLETING"), eq(null)))
+                .thenReturn(true);
         when(metadataStore.findUploadSession(1L, id))
                 .thenReturn(
                         java.util.Optional.of(
@@ -301,5 +308,95 @@ class ResumableUploadServiceTest {
 
         assertThrows(IllegalStateException.class, () -> service.complete(actor, id));
         verify(metadataStore).updateUploadSessionStatus(eq(id), eq("FAILED"), eq("上传文件失败"));
+    }
+
+    @Test
+    void nonPersistentSessionAllowsNullSpaceIdAndRejectsSecondComplete() throws Exception {
+        StorageProperties properties = new StorageProperties();
+        properties.setType("local");
+        properties.getLocal().setPath(tempDirectory.resolve("uploads").toString());
+
+        ObjectStorage storage = mock(ObjectStorage.class);
+        when(storage.put(any(), any(), any(), any(Long.class), any()))
+                .thenReturn(
+                        new ObjectStorage.StoredObject(
+                                "object-key", "example.txt", "text/plain", 4, "local"));
+        ResumableUploadHandler handler = mock(ResumableUploadHandler.class);
+        when(handler.namespace(any(), any())).thenReturn("tenant/1/files");
+        when(handler.register(any(), any()))
+                .thenReturn(new ResumableUploadHandler.RegistrationResult("ok", false));
+
+        ResumableUploadService service =
+                new ResumableUploadService(
+                        properties,
+                        storage,
+                        mock(ContentSecurityScanner.class),
+                        handler,
+                        NoopStorageMetadataStore.INSTANCE);
+        ResumableUploadHandler.UploadActor actor =
+                new ResumableUploadHandler.UploadActor(
+                        new TenantId(1L), new UserId(2L), null, false);
+
+        // spaceId 为 null 不能 NPE（非持久化模式曾在写 properties 时 toString 空指针）
+        ResumableUploadService.UploadSession session =
+                service.begin(
+                        actor,
+                        null,
+                        new ResumableUploadService.BeginRequest(
+                                "example.txt", "text/plain", 4L, null, null));
+        assertEquals(null, session.spaceId());
+        service.writeChunk(actor, session.sessionId(), 0, 1, "data".getBytes());
+        service.complete(actor, session.sessionId());
+        // 已完成会话不可二次 complete、不可再写分片
+        assertThrows(
+                ServiceException.class, () -> service.complete(actor, session.sessionId()));
+        assertThrows(
+                ServiceException.class,
+                () -> service.writeChunk(actor, session.sessionId(), 0, 1, "data".getBytes()));
+    }
+
+    @Test
+    void failedSessionCannotBeWrittenOrCompletedAgain() throws Exception {
+        StorageProperties properties = new StorageProperties();
+        properties.setType("local");
+        properties.getLocal().setPath(tempDirectory.resolve("uploads").toString());
+
+        ObjectStorage storage = mock(ObjectStorage.class);
+        when(storage.put(any(), any(), any(), any(Long.class), any()))
+                .thenReturn(
+                        new ObjectStorage.StoredObject(
+                                "object-key", "example.txt", "text/plain", 4, "local"));
+        ResumableUploadHandler handler = mock(ResumableUploadHandler.class);
+        when(handler.namespace(any(), any())).thenReturn("tenant/1/files");
+        doThrow(new IllegalStateException("register failed")).when(handler).register(any(), any());
+
+        ResumableUploadService service =
+                new ResumableUploadService(
+                        properties,
+                        storage,
+                        mock(ContentSecurityScanner.class),
+                        handler,
+                        NoopStorageMetadataStore.INSTANCE);
+        ResumableUploadHandler.UploadActor actor =
+                new ResumableUploadHandler.UploadActor(
+                        new TenantId(1L), new UserId(2L), null, false);
+
+        ResumableUploadService.UploadSession session =
+                service.begin(
+                        actor,
+                        null,
+                        new ResumableUploadService.BeginRequest(
+                                "example.txt", "text/plain", 4L, null, null));
+        service.writeChunk(actor, session.sessionId(), 0, 1, "data".getBytes());
+        assertThrows(
+                IllegalStateException.class, () -> service.complete(actor, session.sessionId()));
+        // FAILED 是终态：二次 complete 不能覆盖、不能再写分片
+        assertThrows(
+                ServiceException.class, () -> service.complete(actor, session.sessionId()));
+        assertThrows(
+                ServiceException.class,
+                () -> service.writeChunk(actor, session.sessionId(), 0, 1, "data".getBytes()));
+        // 登记失败时刚写入对象已被补偿删除
+        verify(storage).delete("object-key");
     }
 }

@@ -2,16 +2,17 @@ package com.shiyu.ai.tooling.implementation.plugin.sandbox;
 
 import lombok.extern.slf4j.Slf4j;
 
-import java.security.*;
 import java.time.Duration;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 为可信插件提供异常包装、显式包名检查与执行超时；不提供代码安全隔离。
@@ -19,21 +20,49 @@ import java.util.concurrent.TimeoutException;
  * <p>隔离模型：插件回调在守护线程上执行，超时未返回会中断并抛错，插件异常不会直接
  * 拖垮宿主线程；但回调仍与宿主同进程、能访问文件、网络与系统 API，本类不是
  * 安全边界——不可信插件不应启用 in-process 模式。
+ *
+ * <p>每个实例自有有界线程池，持有者须在生命周期结束时调用 {@link #close()}
+ * （Spring Bean 经 destroyMethod、插件注册表经 shutdown 关闭）；关闭后不可再用。
  */
 @Slf4j
-public class PluginSandbox {
+public class PluginSandbox implements AutoCloseable {
 
     /** 插件回调默认最长执行时间。 */
     public static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(30);
 
-    /** 执行插件回调的守护线程池：超时后中断工作线程，不阻塞宿主线程池。 */
-    private static final ExecutorService EXECUTOR =
-            Executors.newCachedThreadPool(
-                    runnable -> {
-                        Thread thread = new Thread(runnable, "plugin-sandbox");
-                        thread.setDaemon(true);
-                        return thread;
-                    });
+    /** 关闭时等待在途回调自然结束的最长时间，超时后中断。 */
+    private static final Duration CLOSE_GRACE = Duration.ofSeconds(5);
+
+    /**
+     * 执行插件回调的有界守护线程池：核心 4、最大 16、队列 64、空闲 60 秒回收
+     * （含核心线程，未关闭的实例闲置后也不常驻线程）。
+     * 插件生命周期调用低频且多为串行，4 并发足够；忽略中断的卡死插件至多占满
+     * 16 线程，饱和或关闭后新提交直接拒绝（不用 CallerRuns——调用线程直跑会
+     * 失去超时强制），拒绝以 {@link RuntimeException} 抛给调用方。
+     */
+    private final ThreadPoolExecutor executor = newExecutor();
+
+    private static ThreadPoolExecutor newExecutor() {
+        AtomicInteger sequence = new AtomicInteger();
+        ThreadPoolExecutor pool =
+                new ThreadPoolExecutor(
+                        4,
+                        16,
+                        60L,
+                        TimeUnit.SECONDS,
+                        new ArrayBlockingQueue<>(64),
+                        runnable -> {
+                            Thread thread =
+                                    new Thread(
+                                            runnable,
+                                            "plugin-sandbox-" + sequence.incrementAndGet());
+                            thread.setDaemon(true);
+                            return thread;
+                        },
+                        new ThreadPoolExecutor.AbortPolicy());
+        pool.allowCoreThreadTimeOut(true);
+        return pool;
+    }
 
     /**
      * 沙箱允许插件访问的包前缀白名单。
@@ -115,7 +144,13 @@ public class PluginSandbox {
                 timeout == null || timeout.isNegative() || timeout.isZero()
                         ? defaultTimeout
                         : timeout;
-        Future<T> future = EXECUTOR.submit(callable::call);
+        Future<T> future;
+        try {
+            future = executor.submit(callable::call);
+        } catch (RejectedExecutionException e) {
+            log.warn("插件执行被拒绝（沙箱已关闭或队列已满）: pluginId={}", pluginId, e);
+            throw new RuntimeException("插件沙箱已关闭或执行队列已满，请稍后重试", e);
+        }
         try {
             return future.get(effectiveTimeout.toMillis(), TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
@@ -146,6 +181,24 @@ public class PluginSandbox {
         }
     }
 
+
+    /**
+     * 关闭线程池：先停止接收新回调并等待在途回调至多 {@link #CLOSE_GRACE}，
+     * 仍未结束则中断。幂等，重复调用无操作；关闭后 {@link #executeInSandbox}
+     * 一律拒绝。
+     */
+    @Override
+    public void close() {
+        executor.shutdown();
+        try {
+            if (!executor.awaitTermination(CLOSE_GRACE.toMillis(), TimeUnit.MILLISECONDS)) {
+                executor.shutdownNow();
+            }
+        } catch (InterruptedException e) {
+            executor.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
+    }
 
     /**
      * 在沙箱守护线程中执行的插件回调。

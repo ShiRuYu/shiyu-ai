@@ -2,7 +2,7 @@
 
 ## 模块职责
 
-默认事件实现：进程内直发；`shiyu.infrastructure.event.outbox-enabled=true` 时改走 JDBC outbox relay（认领租约+fencing、指数退避、死信终态、已发布行保留期清理）。含 JDBC 消费去重实现。引入 event-kafka 时本模块发布器退让。
+默认事件实现：进程内直发；`shiyu.infrastructure.event.outbox-enabled=true` 时改走 JDBC outbox relay（认领租约+fencing、指数退避、死信终态、已发布行保留期清理），outbox 行 payload 顶层注入 `eventType` 供消费端分流。JDBC 消费去重器条件装配：仅 outbox 模式或显式 `dedup-enabled=true` 时提供，默认进程内模式不装配、不要求数据库、不建 inbox 表。引入 event-kafka 时本模块发布器退让。
 
 ## 依赖
 

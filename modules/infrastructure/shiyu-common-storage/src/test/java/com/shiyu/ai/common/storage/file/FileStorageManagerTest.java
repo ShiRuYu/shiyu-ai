@@ -72,4 +72,31 @@ class FileStorageManagerTest {
             }
         }
     }
+
+    @Test
+    void uploadCompensatesStoredFileWhenMetadataRegistrationThrows() throws Exception {
+        StorageProperties properties = new StorageProperties();
+        properties.getLocal().setPath(tempDirectory.toString());
+        StorageMetadataStore metadataStore =
+                org.mockito.Mockito.mock(StorageMetadataStore.class);
+        org.mockito.Mockito.when(metadataStore.persistent()).thenReturn(true);
+        org.mockito.Mockito.when(metadataStore.createObject(org.mockito.ArgumentMatchers.any()))
+                .thenThrow(new IllegalStateException("database unavailable"));
+
+        try (FileStorageManager manager = new FileStorageManager(properties, metadataStore)) {
+            assertThrows(
+                    IllegalStateException.class,
+                    () ->
+                            manager.upload(
+                                    "tenant/1",
+                                    "a.txt",
+                                    "text/plain",
+                                    1,
+                                    new java.io.ByteArrayInputStream(
+                                            "x".getBytes(
+                                                    java.nio.charset.StandardCharsets.UTF_8))));
+            // 登记抛异常（而非返回非正 id）也必须回删已落盘文件，不留孤儿
+            assertTrue(manager.listAll().isEmpty());
+        }
+    }
 }

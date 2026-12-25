@@ -9,7 +9,6 @@ import com.shiyu.ai.common.storage.metadata.*;
 import com.shiyu.ai.common.storage.rate.*;
 
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
 import org.springframework.util.unit.DataSize;
 
 import java.io.BufferedInputStream;
@@ -25,7 +24,6 @@ import java.util.zip.ZipInputStream;
 /**
  * 内嵌上传内容扫描：扩展名白名单（pdf/docx/md/txt/常见图片，危险扩展名显式拒绝）、大小上限、声明 contentType 与扩展名推断类型一致性、PDF/图片魔数、docx（zip）条目数与膨胀比检查；不通过抛 ServiceException。
  */
-@Component
 public class EmbeddedContentSecurityScanner implements ContentSecurityScanner {
 
     private static final Set<String> DANGEROUS =

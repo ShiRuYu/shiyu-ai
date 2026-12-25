@@ -25,6 +25,14 @@ public class EventInfrastructureProperties {
      */
     private boolean outboxEnabled = false;
     /**
+     * 是否显式启用 JDBC 消费去重器（inbox 表）：默认 false。去重器只在至少一次
+     * 投递的模式下有意义——outbox-enabled=true 或引入 kafka 实现时自动装配，
+     * 无需本开关；默认进程内直发模式不装配、不要求数据库、不建 inbox 表。
+     * 本开关供进程内模式下仍想手动使用去重器的场景显式开启（开启即要求
+     * JdbcTemplate 可用且启动时建表）。
+     */
+    private boolean dedupEnabled = false;
+    /**
      * Kafka 主主题，relay 把信封 JSON 投递到这里；仅 kafka 实现使用。
      */
     private String topic = "shiyu.domain-events.v1";

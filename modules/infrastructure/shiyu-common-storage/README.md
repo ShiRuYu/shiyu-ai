@@ -12,7 +12,17 @@
 
 ## 对外接口 / 关键类
 
-`FileController`、`ResumableUploadService`、`EmbeddedBackupService`
+`FileController`、`ResumableUploadService`、`EmbeddedBackupService`、`StorageCleanupService`
+
+组件经 `AutoConfiguration.imports` 自动装配（`FileStorageConfiguration` /
+`RedisInfrastructureConfiguration` / `RedisFallbackConfiguration`），不靠组合根扫描本包；
+Redis `provider=disabled` 时租约/幂等/限流回退进程内实现。
+
+定时清理（`StorageCleanupService`，默认每小时）：清理失败/过期续传会话与孤儿分片、
+过期临时文件、失败对象与无元数据引用的对象文件，只删超过保留期且确认无引用的内容。
+配置：`shiyu.storage.cleanup.enabled`（默认 true）、
+`shiyu.storage.cleanup.retention`（默认 `7d`）、
+`shiyu.storage.cleanup.interval-ms`（默认 3600000）。
 
 ## 相关文档
 

@@ -31,8 +31,10 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 
@@ -40,6 +42,13 @@ import java.util.Map;
  * S3 兼容对象存储后端（AWS S3/MinIO 等）：单 bucket、静态凭证、endpoint 可覆盖、支持 path-style；原始名存对象 metadata，服务端 S3Exception 与客户端 SdkClientException（连接失败、超时、凭证链等）统一转 IOException，不向调用方泄漏 SDK 运行时异常。须 close 释放客户端。
  */
 public class S3CompatibleFileStorage implements KeyedFileStorage, AutoCloseable {
+
+    /**
+     * metadata 中原始名的编码前缀：S3 user metadata 只能是 ASCII（经 HTTP 头传输），
+     * 中文名直写会被服务端拒绝或乱码，故以 Base64URL(UTF-8) 编码后存入，读取时解码；
+     * 无此前缀的值视为历史明文原样返回。
+     */
+    private static final String ENCODED_NAME_PREFIX = "b64:";
 
     /**
      * 后端标识（如 s3/minio），回填到 StoredFile.storageType。
@@ -108,7 +117,8 @@ public class S3CompatibleFileStorage implements KeyedFileStorage, AutoCloseable 
     }
 
     /**
-     * putObject 到指定 key（同键覆盖），原始名写入 metadata 的 original-name。
+     * putObject 到指定 key（同键覆盖），原始名 Base64URL 编码后写入 metadata 的
+     * original-name（metadata 只允许 ASCII，中文名不能直写）。
      *
      * @param key 目标对象键
      * @param originalName 原始文件名
@@ -129,7 +139,7 @@ public class S3CompatibleFileStorage implements KeyedFileStorage, AutoCloseable 
                             .bucket(properties.getBucket())
                             .key(key)
                             .contentType(normalizeContentType(contentType, originalName))
-                            .metadata(Map.of("original-name", StorageKeys.originalName(key)))
+                            .metadata(Map.of("original-name", encodeOriginalName(StorageKeys.originalName(key))))
                             .build(),
                     RequestBody.fromInputStream(inputStream, size));
             return new StoredFile(
@@ -198,21 +208,31 @@ public class S3CompatibleFileStorage implements KeyedFileStorage, AutoCloseable 
                                     .bucket(properties.getBucket())
                                     .key(key)
                                     .build());
-            GetObjectResponse metadata = response.response();
-            Map<String, String> objectMetadata = metadata.metadata();
-            String originalName =
-                    objectMetadata == null
-                            ? StorageKeys.originalName(key)
-                            : objectMetadata.getOrDefault(
-                                    "original-name", StorageKeys.originalName(key));
-            // contentLength 可为 null（部分 S3 兼容实现不返回），未知大小按契约记 -1，
-            // 不能拆箱 NPE 把已打开的流泄漏在异常路径上。
-            Long contentLength = metadata.contentLength();
-            return new StorageObject(
-                    response,
-                    originalName,
-                    normalizeContentType(metadata.contentType(), originalName),
-                    contentLength == null ? -1L : contentLength);
+            try {
+                GetObjectResponse metadata = response.response();
+                Map<String, String> objectMetadata = metadata.metadata();
+                String originalName =
+                        decodeOriginalName(
+                                objectMetadata == null
+                                        ? null
+                                        : objectMetadata.get("original-name"),
+                                key);
+                // contentLength 可为 null（部分 S3 兼容实现不返回），未知大小按契约记 -1，
+                // 不能拆箱 NPE 把已打开的流泄漏在异常路径上。
+                Long contentLength = metadata.contentLength();
+                return new StorageObject(
+                        response,
+                        originalName,
+                        normalizeContentType(metadata.contentType(), originalName),
+                        contentLength == null ? -1L : contentLength);
+            } catch (RuntimeException failure) {
+                // 组装返回值失败时关掉已打开的对象流，不泄漏连接
+                try {
+                    response.close();
+                } catch (IOException ignored) {
+                }
+                throw failure;
+            }
         } catch (NoSuchKeyException ex) {
             FileNotFoundException notFound = new FileNotFoundException("文件不存在");
             notFound.initCause(ex);
@@ -223,7 +243,7 @@ public class S3CompatibleFileStorage implements KeyedFileStorage, AutoCloseable 
     }
 
     /**
-     * deleteObject 删除对象；key 不存在时 S3 本身静默成功。
+     * deleteObject 删除对象；与本地后端统一为幂等删除，key 不存在时 S3 本身静默成功。
      *
      * @param key 对象键
      */
@@ -243,6 +263,31 @@ public class S3CompatibleFileStorage implements KeyedFileStorage, AutoCloseable 
     @Override
     public void close() {
         client.close();
+    }
+
+    private static String encodeOriginalName(String originalName) {
+        return ENCODED_NAME_PREFIX
+                + Base64.getUrlEncoder()
+                        .withoutPadding()
+                        .encodeToString(originalName.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String decodeOriginalName(String metadataValue, String key) {
+        if (metadataValue == null || metadataValue.isBlank()) {
+            return StorageKeys.originalName(key);
+        }
+        if (!metadataValue.startsWith(ENCODED_NAME_PREFIX)) {
+            // 历史明文值（纯 ASCII 名）原样返回
+            return metadataValue;
+        }
+        try {
+            byte[] decoded =
+                    Base64.getUrlDecoder()
+                            .decode(metadataValue.substring(ENCODED_NAME_PREFIX.length()));
+            return new String(decoded, StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException malformed) {
+            return StorageKeys.originalName(key);
+        }
     }
 
     private void validate() {

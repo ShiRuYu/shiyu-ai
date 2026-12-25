@@ -1,15 +1,14 @@
 package com.shiyu.ai.composition.config;
 
 import com.shiyu.ai.common.mybatis.config.AgentDataSourceConfiguration;
-import com.shiyu.ai.common.mybatis.tenant.ContextTenantFactory;
 import com.shiyu.ai.common.mybatis.config.DatabaseInfrastructureConfiguration;
-import com.shiyu.ai.common.mybatis.config.TenantFlexConfig;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Import;
 
 /**
- * 平台组合根：导入数据源与租户基础设施配置，并扫描 composition 及 IAM、Agent、Conversation、
+ * 平台组合根：导入数据源基础设施配置（租户过滤由 shiyu-common-mybatis 的
+ * TenantFlexConfig 自动装配，不在此重复导入），并扫描 composition 及 IAM、Agent、Conversation、
  * Model、Memory、Knowledge、Tooling、Governance 实现包与 common-web、common-storage、web 包，
  * 把各模块装配成单体应用；事件实现由引入的模块决定（默认 event-spring，
  * 引入 event-kafka 时 Kafka 优先）。
@@ -17,9 +16,7 @@ import org.springframework.context.annotation.Import;
 @AutoConfiguration
 @Import({
     AgentDataSourceConfiguration.class,
-    ContextTenantFactory.class,
-    DatabaseInfrastructureConfiguration.class,
-    TenantFlexConfig.class
+    DatabaseInfrastructureConfiguration.class
 })
 @ComponentScan(
         basePackages = {

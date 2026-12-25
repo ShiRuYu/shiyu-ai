@@ -13,19 +13,20 @@ import com.shiyu.ai.kernel.context.TenantScope;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
-import org.springframework.stereotype.Repository;
 
 import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * 元数据 JDBC 实现：storage_object / storage_upload_session / storage_upload_chunk 三表；每次操作校验 TenantScope 当前租户与目标行租户一致（防跨租户），对象软删（status=DELETED 且查询排除）。
+ * 不靠组件扫描装配，由 FileStorageConfiguration 在有 JdbcTemplate 时显式注册。
  */
-@Repository
 public class JdbcStorageMetadataStore implements StorageMetadataStore {
 
     /**
@@ -305,8 +306,8 @@ public class JdbcStorageMetadataStore implements StorageMetadataStore {
                 "SELECT session_id, tenant_id, space_id, namespace, file_name, content_type,"
                         + " expected_size, expected_checksum, total_chunks, status, temp_path,"
                         + " expires_at FROM storage_upload_session WHERE expires_at IS NOT NULL AND"
-                        + " expires_at < ? AND status IN ('UPLOADING', 'FAILED', 'CANCELLED',"
-                        + " 'COMPLETED')",
+                        + " expires_at < ? AND status IN ('UPLOADING', 'COMPLETING', 'FAILED',"
+                        + " 'CANCELLED', 'COMPLETED', 'EXPIRED')",
                 (rs, rowNum) ->
                         new UploadSessionRecord(
                                 rs.getString("session_id"),
@@ -325,7 +326,100 @@ public class JdbcStorageMetadataStore implements StorageMetadataStore {
     }
 
     /**
+     * 跨租户查终态且 update_time 早于 cutoff 的会话供保留期清理；不做租户校验，
+     * 调用方清理时须逐个切租户上下文。
+     *
+     * @param updatedBefore 终态更新时间上限（不含），null 用当前时间
+     * @return 待清理终态会话列表
+     */
+    @Override
+    public List<UploadSessionRecord> findTerminalUploadSessions(Instant updatedBefore) {
+        Timestamp cutoff = Timestamp.from(updatedBefore == null ? Instant.now() : updatedBefore);
+        return jdbcTemplate.query(
+                "SELECT session_id, tenant_id, space_id, namespace, file_name, content_type,"
+                        + " expected_size, expected_checksum, total_chunks, status, temp_path,"
+                        + " expires_at FROM storage_upload_session WHERE update_time < ? AND"
+                        + " status IN ('FAILED', 'CANCELLED', 'COMPLETED', 'EXPIRED')",
+                (rs, rowNum) ->
+                        new UploadSessionRecord(
+                                rs.getString("session_id"),
+                                rs.getLong("tenant_id"),
+                                rs.getObject("space_id", Long.class),
+                                rs.getString("namespace"),
+                                rs.getString("file_name"),
+                                rs.getString("content_type"),
+                                rs.getLong("expected_size"),
+                                rs.getString("expected_checksum"),
+                                rs.getInt("total_chunks"),
+                                rs.getString("status"),
+                                rs.getString("temp_path"),
+                                toInstant(rs.getTimestamp("expires_at"))),
+                cutoff);
+    }
+
+    /**
+     * 跨租户查全部未软删对象的键，作为无引用对象文件清理的引用集；
+     * FAILED/PENDING 对象仍算被引用（其文件由失败对象清理单独处理），不做租户校验。
+     *
+     * @return 引用键集合（可为空集，表示确无引用）
+     */
+    @Override
+    public Optional<Set<String>> referencedObjectKeys() {
+        List<String> keys =
+                jdbcTemplate.queryForList(
+                        "SELECT object_key FROM storage_object WHERE status <> 'DELETED'",
+                        String.class);
+        return Optional.of(new HashSet<>(keys));
+    }
+
+    /**
+     * 跨租户查 FAILED 且 update_time 早于 cutoff 的对象供保留期清理；不做租户校验，
+     * 调用方须逐个切租户上下文软删。
+     *
+     * @param updatedBefore 失败更新时间上限（不含），null 用当前时间
+     * @return 待清理失败对象列表
+     */
+    @Override
+    public List<StorageObjectRecord> findStaleFailedObjects(Instant updatedBefore) {
+        Timestamp cutoff = Timestamp.from(updatedBefore == null ? Instant.now() : updatedBefore);
+        return jdbcTemplate.query(
+                "SELECT id, tenant_id, space_id, namespace, object_key, storage_provider,"
+                        + " original_name, content_type, file_size, checksum, status,"
+                        + " create_time, update_time FROM storage_object WHERE status='FAILED'"
+                        + " AND update_time < ?",
+                this::mapObject,
+                cutoff);
+    }
+
+    /**
+     * CAS 状态迁移：UPDATE 带当前状态条件，影响行数为 1 才算抢占成功；
+     * 先校验会话属于当前租户。
+     *
+     * @param sessionId 会话 id
+     * @param expectedStatus 期望的当前状态
+     * @param newStatus 目标状态
+     * @param errorMessage 失败原因，可为 null
+     * @return 迁移成功返回 true
+     */
+    @Override
+    public boolean transitionUploadSessionStatus(
+            String sessionId, String expectedStatus, String newStatus, String errorMessage) {
+        long tenantId = requireSessionTenant(sessionId);
+        return jdbcTemplate.update(
+                        "UPDATE storage_upload_session SET status=?, error_message=?,"
+                                + " update_time=CURRENT_TIMESTAMP WHERE session_id=? AND"
+                                + " tenant_id=? AND status=?",
+                        newStatus,
+                        errorMessage,
+                        sessionId,
+                        tenantId,
+                        expectedStatus)
+                == 1;
+    }
+
+    /**
      * 按 (session_id, chunk_index) upsert 分片记录（status=UPLOADED），重复上报覆盖大小/校验和；同时刷新会话 update_time。
+     * 会话非 UPLOADING（已完成/失败/取消/过期/完成中）时拒绝登记分片，防终态会话被继续写入。
      *
      * @param sessionId 会话 id
      * @param chunkIndex 分片序号
@@ -335,7 +429,7 @@ public class JdbcStorageMetadataStore implements StorageMetadataStore {
      */
     @Override
     public void markChunkUploaded(String sessionId, int chunkIndex, long size, String checksum) {
-        long tenantId = requireSessionTenant(sessionId);
+        long tenantId = requireUploadingSessionTenant(sessionId);
         jdbcTemplate.update(
                 dialect.upsert(
                         "storage_upload_chunk",
@@ -387,9 +481,12 @@ public class JdbcStorageMetadataStore implements StorageMetadataStore {
     @Override
     public void updateUploadSessionStatus(String sessionId, String status, String errorMessage) {
         long tenantId = requireSessionTenant(sessionId);
+        // 终态不可覆盖：COMPLETED/CANCELLED/EXPIRED 之后的状态写入一律忽略，
+        // 防二次 complete 把已完成/已取消会话改回 FAILED 等状态。
         jdbcTemplate.update(
                 "UPDATE storage_upload_session SET status=?, error_message=?,"
-                        + " update_time=CURRENT_TIMESTAMP WHERE session_id=? AND tenant_id=?",
+                        + " update_time=CURRENT_TIMESTAMP WHERE session_id=? AND tenant_id=?"
+                        + " AND status NOT IN ('COMPLETED', 'CANCELLED', 'EXPIRED')",
                 status,
                 errorMessage,
                 sessionId,
@@ -446,6 +543,25 @@ public class JdbcStorageMetadataStore implements StorageMetadataStore {
                         objectId);
         if (tenantId == null) throw new IllegalArgumentException("storage object not found");
         requireTenant(tenantId);
+        return tenantId;
+    }
+
+    private long requireUploadingSessionTenant(String sessionId) {
+        TenantScope.require();
+        Object[] row =
+                jdbcTemplate.query(
+                        "SELECT tenant_id, status FROM storage_upload_session WHERE session_id=?",
+                        rs ->
+                                rs.next()
+                                        ? new Object[] {rs.getLong(1), rs.getString(2)}
+                                        : null,
+                        sessionId);
+        if (row == null) throw new IllegalArgumentException("upload session not found");
+        long tenantId = (Long) row[0];
+        requireTenant(tenantId);
+        if (!"UPLOADING".equals(row[1])) {
+            throw new IllegalStateException("upload session is not uploading: " + row[1]);
+        }
         return tenantId;
     }
 

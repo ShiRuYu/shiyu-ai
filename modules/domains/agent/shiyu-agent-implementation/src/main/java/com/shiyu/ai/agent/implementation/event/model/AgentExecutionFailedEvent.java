@@ -1,10 +1,13 @@
 package com.shiyu.ai.agent.implementation.event.model;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.shiyu.ai.kernel.event.DomainEvent;
 
 /**
  * Agent 执行失败事件：执行失败后由执行事件协调器发布，事件类型 {@code AGENT_EXECUTION_FAILED}；
- * 错误信息只携带稳定的公开失败代码，不暴露异常原文。当前由 {@code AgentEventListener} 异步记录告警日志。
+ * 错误信息只携带稳定的公开失败代码，不暴露异常原文。当前由 {@code AgentEventListener} 记录告警日志；构造器带 {@code @JsonCreator}，
+ * outbox/Kafka 投递的信封 JSON 可反序列化回本事件。
  */
 public class AgentExecutionFailedEvent implements DomainEvent {
 
@@ -22,7 +25,11 @@ public class AgentExecutionFailedEvent implements DomainEvent {
      * @param agentId 被执行的 Agent 标识
      * @param errorMessage 公开失败代码，非异常原文
      */
-    public AgentExecutionFailedEvent(String executionId, String agentId, String errorMessage) {
+    @JsonCreator
+    public AgentExecutionFailedEvent(
+            @JsonProperty("executionId") String executionId,
+            @JsonProperty("agentId") String agentId,
+            @JsonProperty("errorMessage") String errorMessage) {
         this.executionId = executionId;
         this.agentId = agentId;
         this.errorMessage = errorMessage;

@@ -1,3 +1,4 @@
 com.shiyu.ai.common.mybatis.config.MybatisConfig
 com.shiyu.ai.common.mybatis.config.AgentDataSourceConfiguration
 com.shiyu.ai.common.mybatis.config.DatabaseInfrastructureConfiguration
+com.shiyu.ai.common.mybatis.config.TenantFlexConfig

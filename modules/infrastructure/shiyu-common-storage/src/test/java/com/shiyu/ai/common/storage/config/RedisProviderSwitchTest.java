@@ -23,12 +23,13 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 @Tag("dev")
 class RedisProviderSwitchTest {
 
+    // LocalLeaseStore 不再靠扫描/手动注册：disabled 时由 RedisFallbackConfiguration 显式装配，
+    // 本测试只给两个自动配置类，验证租约 Store 在任何 provider 下都不漏装配。
     private final ApplicationContextRunner contextRunner =
             new ApplicationContextRunner()
                     .withUserConfiguration(
                             RedisInfrastructureConfiguration.class,
-                            RedisFallbackConfiguration.class,
-                            LocalLeaseStore.class);
+                            RedisFallbackConfiguration.class);
 
     @Test
     void enablesRedisStoresForLowercaseProvider() {

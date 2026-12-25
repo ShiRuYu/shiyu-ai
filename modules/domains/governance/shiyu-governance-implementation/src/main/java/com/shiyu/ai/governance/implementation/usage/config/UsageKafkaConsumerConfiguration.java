@@ -7,6 +7,7 @@ import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.StringSerializer;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.context.annotation.Bean;
@@ -32,6 +33,10 @@ import java.util.Map;
  * 主题的用量事件。确认模式为逐记录确认；落库或解析失败时固定退避重试 3 次，仍
  * 失败投递到死信主题（与 outbox relay 的死信主题一致），不静默丢弃。
  * 消费组默认从最早位点起消费，重复投递由 {@code record()} 的唯一约束去重。
+ *
+ * <p>bean 名带 usage 前缀且参数按名注入：同一上下文里还有 Agent/Audit 消费端
+ * 与 relay producer 的同类型 bean（ConsumerFactory / ProducerFactory /
+ * KafkaTemplate），按类型注入会歧义。
  */
 @Configuration
 @ConditionalOnClass(
@@ -84,12 +89,13 @@ public class UsageKafkaConsumerConfiguration {
      * 以死信生产工厂创建 {@code KafkaTemplate}，供监听容器的死信恢复器投递
      * 重试耗尽的失败消息。
      *
-     * @param factory 死信投递用的 Kafka 生产工厂。
+     * @param factory 死信投递用的 Kafka 生产工厂，按名注入避免同类型冲突。
      * @return 死信投递用的 Kafka 模板。
      */
     @Bean
     public KafkaTemplate<String, String> usageDeadLetterKafkaTemplate(
-            ProducerFactory<String, String> factory) {
+            @Qualifier("usageDeadLetterProducerFactory")
+                    ProducerFactory<String, String> factory) {
         return new KafkaTemplate<>(factory);
     }
 
@@ -97,16 +103,17 @@ public class UsageKafkaConsumerConfiguration {
      * 创建用量监听容器工厂：逐记录确认；消费失败按 1 秒固定间隔重试 3 次，
      * 仍失败则把原消息投递到死信主题的同分区。
      *
-     * @param consumerFactory 用量事件的 Kafka 消费工厂。
-     * @param deadLetterTemplate 死信投递用的 Kafka 模板。
+     * @param consumerFactory 用量事件的 Kafka 消费工厂，按名注入。
+     * @param deadLetterTemplate 死信投递用的 Kafka 模板，按名注入。
      * @param properties 事件基础设施配置，提供死信主题。
      * @param autoStartup 是否随容器启动监听。
      * @return 用量事件的监听容器工厂。
      */
     @Bean
     public ConcurrentKafkaListenerContainerFactory<String, String> usageListenerContainerFactory(
-            ConsumerFactory<String, String> consumerFactory,
-            KafkaTemplate<String, String> deadLetterTemplate,
+            @Qualifier("usageConsumerFactory") ConsumerFactory<String, String> consumerFactory,
+            @Qualifier("usageDeadLetterKafkaTemplate")
+                    KafkaTemplate<String, String> deadLetterTemplate,
             EventInfrastructureProperties properties,
             @Value("${spring.kafka.listener.auto-startup:true}") boolean autoStartup) {
         ConcurrentKafkaListenerContainerFactory<String, String> factory =

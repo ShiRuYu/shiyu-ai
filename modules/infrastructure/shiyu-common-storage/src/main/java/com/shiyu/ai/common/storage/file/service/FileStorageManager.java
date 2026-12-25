@@ -12,6 +12,8 @@ import com.shiyu.ai.common.storage.metadata.*;
 import com.shiyu.ai.common.storage.rate.*;
 import com.shiyu.ai.common.storage.security.*;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.util.StringUtils;
 
 import java.io.FileNotFoundException;
@@ -28,6 +30,8 @@ import java.util.Set;
  * 文件存储门面：按配置 type 选唯一后端（local 或 providers 中同名 S3 兼容后端），统一 namespace/key 合法性校验；元数据落库时上传同步写对象记录（SHA-256 校验和、状态 AVAILABLE），列举/打开以元数据为准。namespace 中第一个数字段为 tenantId、第二个为 spaceId。
  */
 public class FileStorageManager implements AutoCloseable {
+
+    private static final Logger log = LoggerFactory.getLogger(FileStorageManager.class);
 
     public static final Set<String> SUPPORTED_TYPES =
             Set.of("local", "s3", "minio", "aliyun-oss", "tencent-cos");
@@ -95,7 +99,7 @@ public class FileStorageManager implements AutoCloseable {
     }
 
     /**
-     * 校验并归一化 namespace（拒 .. 与前导斜杠、补尾 /）后流式上传并同步算 SHA-256；落库时写 AVAILABLE 对象记录，记录写入失败（id≤0）则回删已传文件并抛 IOException。
+     * 校验并归一化 namespace（拒 .. 与前导斜杠、补尾 /）后流式上传并同步算 SHA-256；落库时先解析租户段再写文件，写 AVAILABLE 对象记录失败（id≤0 或抛异常）则补偿回删已传文件，不留孤儿。
      *
      * @param namespace 命名空间，含租户数字段
      * @param originalName 原始文件名
@@ -114,33 +118,47 @@ public class FileStorageManager implements AutoCloseable {
             InputStream inputStream)
             throws IOException {
         String normalizedNamespace = normalizeNamespace(namespace);
+        // 落库时先解析租户/空间：解析失败要在写文件之前暴露，
+        // 不能文件已落盘才发现 namespace 无租户段、留无引用孤儿文件。
+        boolean persistent = metadataStore.persistent();
+        long tenantId = persistent ? tenantId(normalizedNamespace) : 0L;
+        Long spaceId = persistent ? spaceId(normalizedNamespace) : null;
         java.security.DigestInputStream digestInput =
                 new java.security.DigestInputStream(inputStream, digest());
         StoredFile stored =
                 storage.upload(normalizedNamespace, originalName, contentType, size, digestInput);
-        if (!metadataStore.persistent()) return stored;
-        long tenantId = tenantId(normalizedNamespace);
-        Long spaceId = spaceId(normalizedNamespace);
-        String checksum = HexFormat.of().formatHex(digestInput.getMessageDigest().digest());
-        long metadataId =
-                metadataStore.createObject(
-                        new StorageMetadataStore.CreateObject(
-                                tenantId,
-                                spaceId,
-                                normalizedNamespace,
-                                stored.name(),
-                                stored.key(),
-                                stored.storageType(),
-                                stored.contentType(),
-                                stored.size(),
-                                checksum,
-                                "AVAILABLE"));
-        if (metadataId <= 0) {
+        if (!persistent) return stored;
+        try {
+            String checksum = HexFormat.of().formatHex(digestInput.getMessageDigest().digest());
+            long metadataId =
+                    metadataStore.createObject(
+                            new StorageMetadataStore.CreateObject(
+                                    tenantId,
+                                    spaceId,
+                                    normalizedNamespace,
+                                    stored.name(),
+                                    stored.key(),
+                                    stored.storageType(),
+                                    stored.contentType(),
+                                    stored.size(),
+                                    checksum,
+                                    "AVAILABLE"));
+            if (metadataId <= 0) {
+                throw new IOException("文件记录写入数据库失败");
+            }
+        } catch (IOException | RuntimeException failure) {
+            // 补偿：元数据登记失败（返回非正 id 或抛异常）必须回删已落盘对象，
+            // 否则留下无元数据引用的孤儿文件；回删再失败只记日志，
+            // 由定时清理按保留期回收无引用对象。
             try {
                 storage.delete(stored.key());
-            } catch (IOException ignored) {
+            } catch (IOException | RuntimeException deleteFailure) {
+                log.warn(
+                        "上传登记失败后回删孤儿文件失败，等待定时清理: key={}",
+                        stored.key(),
+                        deleteFailure);
             }
-            throw new IOException("文件记录写入数据库失败");
+            throw failure;
         }
         return new StoredFile(
                 stored.key(),
@@ -219,15 +237,48 @@ public class FileStorageManager implements AutoCloseable {
     }
 
     /**
-     * 先删后端内容，成功后落库时把元数据标记已删除；后端删除失败则不标记。
+     * 删除文件：落库时先把元数据标记已删除、再删后端内容。标记失败则不删文件
+     * （记录与文件保持一致可重试）；后端删除失败时记录已软删、文件成无引用孤儿，
+     * 由定时清理按保留期回收，不会留下「记录 AVAILABLE 但文件已没」的幽灵。
+     * 删除幂等：文件/记录不存在均视为已删除（两后端语义统一）。
      *
      * @param key 存储键
      */
     public void delete(String key) throws IOException {
-        storage.delete(key);
         if (metadataStore.persistent()) {
             metadataStore.markObjectDeleted(tenantIdFromKey(key), key);
         }
+        storage.delete(key);
+    }
+
+    /**
+     * 列举后端全部对象（不限 namespace，不含分片临时区与临时文件），供定时清理判定无引用对象。
+     *
+     * @return 全部已存文件列表
+     */
+    public List<StoredFile> listAll() throws IOException {
+        return storage.listAll();
+    }
+
+    /**
+     * 删除早于 cutoff 的过期临时文件（本地原子写残留），返回删除数；S3 后端恒为 0。
+     *
+     * @param cutoff 修改时间上限（不含）
+     * @return 删除数
+     */
+    public int deleteExpiredTempFiles(java.time.Instant cutoff) throws IOException {
+        return storage.deleteExpiredTempFiles(cutoff);
+    }
+
+    /**
+     * 直接删后端对象文件、不动元数据：仅供定时清理删除已确认无元数据引用
+     * （或记录已软删/失败待清理）的对象，普通删除请走 {@link #delete(String)}。
+     *
+     * @param key 存储键
+     */
+    public void deleteUnreferencedObject(String key) throws IOException {
+        validateKey(key);
+        storage.delete(key);
     }
 
     /**

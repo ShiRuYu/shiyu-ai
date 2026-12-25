@@ -32,7 +32,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -48,7 +48,9 @@ import java.util.Map;
  */
 @Slf4j
 @Tag(name = "File", description = "文件管理")
-@RestController
+// 不用 @RestController：那是组件扫描型注解，本类由 FileStorageConfiguration 以 @Bean 显式注册；
+// @RequestMapping 使其仍被识别为 handler，@ResponseBody 保留原 @RestController 的响应体语义。
+@ResponseBody
 @RequestMapping("/api/iam/files")
 @RequiredArgsConstructor
 public class FileController {
@@ -179,15 +181,45 @@ public class FileController {
         } catch (FileNotFoundException ex) {
             throw new ResponseStatusException(NOT_FOUND, "文件不存在", ex);
         }
-        ContentDisposition disposition =
-                ContentDisposition.attachment()
-                        .filename(object.name(), StandardCharsets.UTF_8)
-                        .build();
-        return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType(object.contentType()))
-                .contentLength(object.size())
-                .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
-                .body(new InputStreamResource(object.inputStream()));
+        try {
+            ContentDisposition disposition =
+                    ContentDisposition.attachment()
+                            .filename(
+                                    object.name() == null || object.name().isBlank()
+                                            ? "download"
+                                            : object.name(),
+                                    StandardCharsets.UTF_8)
+                            .build();
+            ResponseEntity.BodyBuilder response =
+                    ResponseEntity.ok()
+                            .contentType(parseContentType(object.contentType()))
+                            .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString());
+            // size 未知（-1，部分 S3 兼容实现不返回长度）时不设 Content-Length，走分块传输
+            if (object.size() >= 0) {
+                response.contentLength(object.size());
+            }
+            return response.body(new InputStreamResource(object.inputStream()));
+        } catch (RuntimeException failure) {
+            // 组装响应失败（非法文件名/类型等）必须关掉已打开的流，否则连接/句柄泄漏；
+            // 成功路径由 Spring 的 Resource 消息转换器写完后关闭。
+            try {
+                object.inputStream().close();
+            } catch (IOException ignored) {
+            }
+            throw failure;
+        }
+    }
+
+    private MediaType parseContentType(String contentType) {
+        if (contentType == null || contentType.isBlank()) {
+            return MediaType.APPLICATION_OCTET_STREAM;
+        }
+        try {
+            return MediaType.parseMediaType(contentType);
+        } catch (org.springframework.http.InvalidMediaTypeException invalid) {
+            // 存储里记录了非法类型不能让下载 500 并泄漏流，退化为二进制附件
+            return MediaType.APPLICATION_OCTET_STREAM;
+        }
     }
 
     /**

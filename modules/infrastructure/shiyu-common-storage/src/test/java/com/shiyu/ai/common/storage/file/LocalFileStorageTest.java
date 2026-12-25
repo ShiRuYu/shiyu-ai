@@ -73,6 +73,24 @@ class LocalFileStorageTest {
         LocalFileStorage storage = new LocalFileStorage(tempDirectory, "local");
 
         assertThrows(FileNotFoundException.class, () -> storage.open("tenant/1/missing.txt"));
-        assertThrows(FileNotFoundException.class, () -> storage.delete("tenant/1/missing.txt"));
+    }
+
+    @Test
+    void deleteIsIdempotentAndCannotDeleteRootOrDirectories() throws Exception {
+        LocalFileStorage storage = new LocalFileStorage(tempDirectory, "local");
+
+        // 与 S3 后端统一：删不存在的键静默成功
+        storage.delete("tenant/1/missing.txt");
+        // key 指向根目录本身或目录时拒绝，不能把存储根删掉
+        assertThrows(Exception.class, () -> storage.delete("."));
+        assertThrows(Exception.class, () -> storage.delete("./"));
+        storage.upload(
+                "tenant/1/",
+                "a.txt",
+                "text/plain",
+                1,
+                new ByteArrayInputStream("x".getBytes(StandardCharsets.UTF_8)));
+        assertThrows(Exception.class, () -> storage.delete("tenant/1"));
+        assertEquals(1, storage.list("tenant/1/").size());
     }
 }

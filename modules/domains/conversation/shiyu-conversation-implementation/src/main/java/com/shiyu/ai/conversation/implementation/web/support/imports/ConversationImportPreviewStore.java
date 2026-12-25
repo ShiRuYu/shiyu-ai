@@ -1,5 +1,6 @@
 package com.shiyu.ai.conversation.implementation.web.support.imports;
 
+import com.shiyu.ai.common.foundation.cache.CacheFactory;
 import com.shiyu.ai.common.foundation.utils.HashUtils;
 import com.shiyu.ai.common.foundation.utils.Ids;
 
@@ -11,24 +12,40 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 会话导入的两阶段确认存储：预览时暂存解析出的消息并签发一次性令牌，确认导入时
  * 凭令牌取回，确保落库消息与用户预览时看到的一致。
  *
- * <p>条目绑定租户、所有者、归一化格式与内容 SHA-256 摘要，10 分钟过期，签发时
- * 顺带清理过期条目；令牌一经消费即失效，校验失败同样作废。
+ * <p>条目绑定租户、所有者、归一化格式与内容 SHA-256 摘要，10 分钟过期，缓存至多
+ * 1000 条；令牌一经消费即失效，校验失败同样作废。
  */
 @Component
-public class ConversationImportPreviewStore {
+public final class ConversationImportPreviewStore {
     private static final Duration TTL = Duration.ofMinutes(10);
-    private final Map<String, Pending> pending = new ConcurrentHashMap<>();
+    final com.github.benmanes.caffeine.cache.Cache<String, Pending> entries;
+
+    /** 创建有界、自动过期的会话预览缓存。 */
+    public ConversationImportPreviewStore() {
+        this(com.github.benmanes.caffeine.cache.Ticker.systemTicker());
+    }
+
+    ConversationImportPreviewStore(com.github.benmanes.caffeine.cache.Ticker ticker) {
+        entries =
+                CacheFactory.newCache(
+                        "conversation.conversation-import-preview",
+                        builder ->
+                                builder.maximumSize(1000)
+                                        .expireAfterWrite(TTL)
+                                        .ticker(ticker)
+                                        .scheduler(
+                                                com.github.benmanes.caffeine.cache.Scheduler
+                                                        .systemScheduler()));
+    }
 
     /**
-     * 暂存预览解析出的消息并签发一次性令牌，绑定租户、所有者、格式与内容摘要；
-     * 签发前先清理已过期条目。格式归一化：空按 jsonl、md 归一为 markdown。
+     * 暂存预览解析出的消息并签发一次性令牌，绑定租户、所有者、格式与内容摘要。
+     * 格式归一化：空按 jsonl、md 归一为 markdown。
      *
      * @param tenantId 预览所属租户
      * @param ownerUserId 发起预览的会话所有者
@@ -44,10 +61,9 @@ public class ConversationImportPreviewStore {
             String content,
             List<ConversationExchangeCodec.ImportedMessage> messages) {
         java.util.Objects.requireNonNull(tenantId, "tenantId");
-        cleanup();
         String token = Ids.hyphenated();
         Instant expiresAt = Instant.now().plus(TTL);
-        pending.put(
+        entries.put(
                 token,
                 new Pending(
                         tenantId,
@@ -76,7 +92,7 @@ public class ConversationImportPreviewStore {
         java.util.Objects.requireNonNull(tenantId, "tenantId");
         if (token == null || token.isBlank())
             throw new IllegalArgumentException("previewToken is required");
-        Pending value = pending.remove(token);
+        Pending value = entries.asMap().remove(token);
         if (value == null
                 || value.expiresAt().isBefore(Instant.now())
                 || !value.tenantId().equals(tenantId)
@@ -87,11 +103,6 @@ public class ConversationImportPreviewStore {
                     "import preview is missing, expired, or does not match the payload");
         }
         return value.messages();
-    }
-
-    private void cleanup() {
-        Instant now = Instant.now();
-        pending.entrySet().removeIf(entry -> entry.getValue().expiresAt().isBefore(now));
     }
 
     private static String normalize(String format) {

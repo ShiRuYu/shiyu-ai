@@ -31,7 +31,7 @@ import java.util.jar.Manifest;
  * {@code shiyu.plugin.trusted-publishers} 配置（公钥 Base64 或其 SHA-256 指纹，逗号分隔）。
  */
 @Slf4j
-public class PluginLoader {
+public class PluginLoader implements AutoCloseable {
 
     /** JAR 清单中承载签名清单的属性名前缀：各字段为 {@code Plugin-<Field>}。 */
     public static final String MANIFEST_ATTRIBUTE_PREFIX = "Plugin-";
@@ -326,4 +326,9 @@ public class PluginLoader {
         return manifest.toString();
     }
 
+    /** 关闭沙箱线程池；幂等，关闭后不可再经沙箱销毁插件。ClassLoader 关闭见 {@link #closeAll()}。 */
+    @Override
+    public void close() {
+        sandbox.close();
+    }
 }

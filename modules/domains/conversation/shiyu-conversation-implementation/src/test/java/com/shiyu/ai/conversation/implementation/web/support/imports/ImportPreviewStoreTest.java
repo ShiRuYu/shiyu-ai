@@ -1,8 +1,8 @@
 package com.shiyu.ai.conversation.implementation.web.support.imports;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.shiyu.ai.conversation.contract.api.*;
 import com.shiyu.ai.conversation.contract.model.*;
@@ -15,10 +15,10 @@ import com.shiyu.ai.kernel.context.TenantId;
 
 import org.junit.jupiter.api.Test;
 
-import java.lang.reflect.Field;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * 验证导入预览存储：会话/角色预览绑定租户与载荷且单次使用、空白 token 被拒、过期预览清理。
@@ -105,24 +105,19 @@ class ImportPreviewStoreTest {
     }
 
     @Test
-    void rejectsBlankTokensAndCleansExpiredPendingPreviews() throws Exception {
-        ConversationImportPreviewStore store = new ConversationImportPreviewStore();
+    void rejectsBlankTokensAndExpiresAndBoundsPendingPreviews() {
+        AtomicLong nanos = new AtomicLong();
+        ConversationImportPreviewStore store = new ConversationImportPreviewStore(nanos::get);
         assertThrows(
                 IllegalArgumentException.class,
                 () -> store.consume(tenant(9), 7, " ", "jsonl", "payload"));
-        Field field = ConversationImportPreviewStore.class.getDeclaredField("pending");
-        field.setAccessible(true);
-        @SuppressWarnings("unchecked")
-        Map<String, Object> pending = (Map<String, Object>) field.get(store);
-        Class<?> pendingType =
-                Class.forName(
-                        "com.shiyu.ai.conversation.implementation.web.support.imports.ConversationImportPreviewStore$Pending");
-        var constructor = pendingType.getDeclaredConstructors()[0];
-        constructor.setAccessible(true);
-        Object expired =
-                constructor.newInstance(tenant(9), 7L, "jsonl", "digest", Instant.MIN, List.of());
-        pending.put("expired", expired);
-        store.issue(tenant(9), 7, "jsonl", "payload", List.of());
-        assertFalse(pending.containsKey("expired"));
+        for (int i = 0; i < 1100; i++) {
+            store.issue(tenant(9), 7, "jsonl", "payload", List.of());
+        }
+        store.entries.cleanUp();
+        assertTrue(store.entries.estimatedSize() <= 1000);
+        nanos.set(TimeUnit.MINUTES.toNanos(11));
+        store.entries.cleanUp();
+        assertEquals(0, store.entries.estimatedSize());
     }
 }

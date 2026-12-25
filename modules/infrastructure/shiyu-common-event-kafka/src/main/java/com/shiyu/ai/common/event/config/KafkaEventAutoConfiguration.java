@@ -2,6 +2,8 @@ package com.shiyu.ai.common.event.config;
 
 import com.shiyu.ai.common.event.api.DomainEventPublisher;
 import com.shiyu.ai.common.event.outbox.KafkaOutboxEventPublisher;
+import com.shiyu.ai.common.event.support.EventConsumptionDeduplicator;
+import com.shiyu.ai.common.event.support.JdbcEventConsumptionDeduplicator;
 
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.serialization.StringSerializer;
@@ -28,6 +30,10 @@ import java.util.Map;
  * 发布器因 {@link ConditionalOnMissingBean} 退让——两个实现都引入时 Kafka
  * 优先，不再靠 provider 属性切换。{@link EnableKafka} 内聚在此，消费端的
  * {@code @KafkaListener} 随本模块引入而生效。
+ *
+ * <p>Kafka 是至少一次投递，消费去重器随本实现一并装配（spring 实现的去重器
+ * 条件装配只覆盖 outbox / 显式开启，覆盖不到 outbox-enabled=false 的 Kafka
+ * 模式）；默认进程内直发模式则不装配去重器、不建 inbox 表。
  */
 @AutoConfiguration(
         beforeName = "com.shiyu.ai.common.event.config.SpringEventAutoConfiguration")
@@ -96,5 +102,18 @@ public class KafkaEventAutoConfiguration {
             @Qualifier("eventKafkaTemplate") KafkaTemplate<String, String> eventKafkaTemplate) {
         properties.validateKafka();
         return new KafkaOutboxEventPublisher(jdbc, properties, eventKafkaTemplate);
+    }
+
+    /**
+     * JDBC 消费去重器：(consumer, eventId) 落 inbox 表判重。Kafka 模式至少
+     * 一次投递，去重器随实现装配供消费端幂等使用；构造时幂等建 inbox 表。
+     *
+     * @param jdbc inbox 表读写通道
+     * @return 事件消费去重器
+     */
+    @Bean
+    @ConditionalOnMissingBean(EventConsumptionDeduplicator.class)
+    public EventConsumptionDeduplicator eventConsumptionDeduplicator(JdbcTemplate jdbc) {
+        return new JdbcEventConsumptionDeduplicator(jdbc);
     }
 }

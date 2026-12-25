@@ -1,14 +1,17 @@
 package com.shiyu.ai.common.thread.config;
 
+import com.shiyu.ai.common.foundation.config.AsyncConfig;
 import com.shiyu.ai.common.foundation.utils.Threads;
 import com.shiyu.ai.common.thread.context.ContextAwareRunnable;
 import com.shiyu.ai.common.thread.context.ContextPropagatingScheduledExecutorService;
 import com.shiyu.ai.common.thread.executor.LoggingRejectedExecutionHandler;
 
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.task.TaskExecutionAutoConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.concurrent.CustomizableThreadFactory;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
@@ -29,8 +32,18 @@ import java.util.concurrent.ThreadPoolExecutor;
  *
  * <p>与 {@link ThreadingAutoConfiguration} 的托管线程池相互独立：本类服务于
  * Spring 的 {@code @Async}/调度注入，那边服务于按名取池的业务代码。
+ *
+ * <p>本类是自动配置（登记于 {@code AutoConfiguration.imports}），排在 Boot
+ * {@link TaskExecutionAutoConfiguration} 之后、foundation {@link AsyncConfig}
+ * 之前：不抢占 Boot 按 {@code spring.task.execution.*} 装配的执行器，显式
+ * 开启的 {@code threadPoolTaskExecutor} 则先于 AsyncConfig 的兜底池注册，
+ * 使其退让。两 Bean 都按名退让，应用自备同名 Bean 时不装配。调度执行器
+ * 默认注册（有业务按 {@code scheduledExecutorService} 名强制注入，不能用
+ * {@code thread-pool.enabled} 门控），但可被同名 Bean 整体替换。
  */
-@Configuration
+@AutoConfiguration(
+        after = TaskExecutionAutoConfiguration.class,
+        before = AsyncConfig.class)
 @EnableConfigurationProperties(ThreadPoolProperties.class)
 public class ThreadPoolConfig {
 
@@ -43,6 +56,7 @@ public class ThreadPoolConfig {
      */
     @Bean(name = "threadPoolTaskExecutor")
     @ConditionalOnProperty(prefix = "thread-pool", name = "enabled", havingValue = "true")
+    @ConditionalOnMissingBean(name = "threadPoolTaskExecutor")
     public ThreadPoolTaskExecutor threadPoolTaskExecutor(
             ThreadPoolProperties threadPoolProperties) {
         int cores = Math.max(1, Runtime.getRuntime().availableProcessors());
@@ -69,9 +83,11 @@ public class ThreadPoolConfig {
      * 名以 {@code schedule-pool-} 开头；任务异常经 {@code afterExecute} 打印日志，
      * 避免周期任务静默失败。拒绝策略为带 warn 日志的 Abort（见类注释）。
      * 容器关闭时经 {@code destroyMethod} 调 {@code shutdown} 优雅停机，不依赖
-     * Spring 对 {@code close}/{@code shutdown} 的销毁方法推断。
+     * Spring 对 {@code close}/{@code shutdown} 的销毁方法推断。应用已自备同名
+     * Bean 时退让（按名而非按类型：注入方以该名限定，异名调度器不能替代）。
      */
     @Bean(name = "scheduledExecutorService", destroyMethod = "shutdown")
+    @ConditionalOnMissingBean(name = "scheduledExecutorService")
     protected ScheduledExecutorService scheduledExecutorService(
             ThreadPoolProperties threadPoolProperties) {
         int cores = Math.max(1, Runtime.getRuntime().availableProcessors());

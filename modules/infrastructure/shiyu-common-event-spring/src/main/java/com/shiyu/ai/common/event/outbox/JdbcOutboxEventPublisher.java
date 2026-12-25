@@ -21,6 +21,10 @@ import java.util.Map;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
+
 /**
  * outbox 发布基类：{@code publish} 把信封 JSON 写入 {@code shiyu_event_outbox} 表，
  * 并提供 Kafka 与 JDBC outbox 两路 relay 共用的取行、认领、退避与行状态更新；
@@ -58,6 +62,12 @@ public class JdbcOutboxEventPublisher implements DomainEventPublisher {
      * 校验信封租户与当前租户作用域一致后，把信封全文 JSON 插入 outbox 行
      * （published_at 为空、attempts 为 0），等待子类 relay 投递。
      *
+     * <p>payload 顶层注入 {@code eventType}：信封的 eventType 是派生方法、不保证
+     * 出现在序列化结果里，而 Kafka 消费端只有消息体、没有 outbox 行的 event_type
+     * 列可对照，必须靠 payload 自带类型分流到对应消费端（用量 / Agent / 审计），
+     * 否则非用量事件会被用量消费端误判为残缺消息。消费端反序列化信封时忽略该
+     * 额外字段；存量无 eventType 的 payload 由消费端按形状推断兼容。
+     *
      * <p>写入参与调用方事务（REQUIRED）：调用方在事务内时 outbox 行随业务写一起提交或回滚；
      * 无调用方事务时本次写入自成一个事务。
      *
@@ -84,8 +94,26 @@ public class JdbcOutboxEventPublisher implements DomainEventPublisher {
                 event.userId().value(),
                 event.correlationId().value(),
                 Timestamp.from(event.occurredAt()),
-                JSONUtils.toJsonString(event),
+                payloadWithEventType(event),
                 Timestamp.from(Instant.now()));
+    }
+
+    /**
+     * 序列化信封并在 JSON 顶层注入 eventType，使 payload 自带类型供消费端分流；
+     * 序列化结果不是 JSON 对象时原样返回（信封恒为对象，此为防御分支）。
+     */
+    private static String payloadWithEventType(DomainEventEnvelope<?> event) {
+        String payload = JSONUtils.toJsonString(event);
+        try {
+            JsonNode root = JSONUtils.getObjectMapper().readTree(payload);
+            if (root instanceof ObjectNode objectNode) {
+                objectNode.put("eventType", event.eventType());
+                return JSONUtils.getObjectMapper().writeValueAsString(objectNode);
+            }
+            return payload;
+        } catch (JacksonException e) {
+            throw new RuntimeException(e);
+        }
     }
 
     // ======================== relay 共享机制 ========================

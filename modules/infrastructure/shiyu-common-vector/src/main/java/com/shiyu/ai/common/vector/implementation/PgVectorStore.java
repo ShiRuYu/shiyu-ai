@@ -9,6 +9,7 @@ import com.shiyu.ai.common.vector.model.VectorSearchType;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.sql.SQLException;
@@ -41,6 +42,11 @@ public final class PgVectorStore implements VectorStore {
     private final int dimension;
     /** 将 ANN 扫描设置限制在当前事务，避免污染连接池中的后续请求。 */
     private final TransactionTemplate transactions;
+    /**
+     * DDL 专用事务模板（REQUIRES_NEW）：挂起调用方外层事务，在独立连接/事务中执行并提交，
+     * 避免 DDL 加入外层事务后被其回滚、而静态登记却已标记完成，导致表永久不存在。
+     */
+    private final TransactionTemplate schemaTransactions;
     /** 本实例绑定的数据源，作为一次性 DDL 的静态登记键。 */
     private final DataSource dataSource;
     /** 本实例是否已完成初始化（一次性 DDL + 本命名空间维度校验）；失败时保持 false 以便重试。 */
@@ -75,16 +81,24 @@ public final class PgVectorStore implements VectorStore {
         this.dimension = dimension;
         this.dataSource =
                 Objects.requireNonNull(jdbc.getDataSource(), "DataSource must not be null");
-        this.transactions =
-                new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+        DataSourceTransactionManager transactionManager =
+                new DataSourceTransactionManager(dataSource);
+        this.transactions = new TransactionTemplate(transactionManager);
+        this.schemaTransactions = new TransactionTemplate(transactionManager);
+        // DDL 必须独立提交：若加入调用方外层事务，外层回滚会撤销建表/建索引，
+        // 而 initializeSchemaOnce 的静态登记已在外层提交前写入，之后永不重试。
+        this.schemaTransactions.setPropagationBehavior(
+                TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     /**
      * 显式初始化：校验 pgvector 扩展存在，建表（不存在时），维度不大于 2000 时
      * 建 HNSW 余弦索引，并检查该命名空间已有数据维度一致。DDL 部分同一
      * DataSource + 维度在 JVM 内只执行一次（静态登记），命名空间维度校验每实例执行一次；
-     * 重复调用无操作，初始化失败不登记、后续调用可重试。DDL 在事务内以 advisory lock
-     * 串行化，避免跨进程并发建表/建索引冲突。provider/factory 打开时调用本方法保持
+     * 重复调用无操作，初始化失败不登记、后续调用可重试。DDL 在独立事务（REQUIRES_NEW，
+     * 不加入调用方外层事务）内以 advisory lock 串行化，避免跨进程并发建表/建索引冲突，
+     * 且静态登记只在该独立事务提交后写入：外层事务回滚不会撤销已提交的 DDL，
+     * DDL 本身失败/回滚则不登记、后续 init 可重试。provider/factory 打开时调用本方法保持
      * fail-fast；直接构造的实例在首次读写时自动调用。
      */
     public void init() {
@@ -101,19 +115,29 @@ public final class PgVectorStore implements VectorStore {
         }
     }
 
-    /** 同一 DataSource + 维度只跑一次 DDL；失败不登记，下次 init 重试。 */
+    /**
+     * 同一 DataSource + 维度只跑一次 DDL；失败不登记，下次 init 重试。
+     *
+     * <p>DDL 经 {@link #schemaTransactions}（REQUIRES_NEW）在独立连接上执行，
+     * {@code executeWithoutResult} 返回即该独立事务已提交，此时才写入静态登记；
+     * 执行或提交失败都会抛异常且不登记（DDL 均为 IF NOT EXISTS，重试幂等）。
+     * 调用方外层事务之后的提交/回滚不影响已提交的 DDL 与登记的一致性。
+     * 注意独立事务需要连接池能再借出一条连接：外层事务已占满连接池时 init 会等待/超时，
+     * 失败后不登记、仍可重试。
+     */
     private void initializeSchemaOnce() {
         synchronized (SCHEMA_INIT_LOCK) {
             Set<Integer> dimensions = INITIALIZED_SCHEMAS.get(dataSource);
             if (dimensions != null && dimensions.contains(dimension)) {
                 return;
             }
-            transactions.executeWithoutResult(
+            schemaTransactions.executeWithoutResult(
                     status -> {
                         // IF NOT EXISTS 本身不能消除并发创建表或索引时的系统目录竞争。
                         jdbc.execute("SELECT pg_advisory_xact_lock(746821044, 5)");
                         initializeSchema();
                     });
+            // 仅在独立事务提交成功后登记，绝不在提交前预登记。
             INITIALIZED_SCHEMAS
                     .computeIfAbsent(dataSource, key -> new HashSet<>())
                     .add(dimension);

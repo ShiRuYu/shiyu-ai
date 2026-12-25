@@ -8,10 +8,12 @@ import java.time.LocalDateTime;
 import java.util.function.Supplier;
 
 /**
- * MyBatis-Flex insert/update 监听：为 BaseEntity 补齐为空的审计字段——insert 补
- * createBy/createTime/updateBy/updateTime，update 只补 updateBy/updateTime；
- * 已显式设置的值不覆盖（如系统任务预置的 "system"）。操作人由装配层注入的
- * 供应器提供（持久化监听不直接读 HTTP 线程上下文，架构规则禁止），
+ * MyBatis-Flex insert/update 监听：维护 BaseEntity 的审计字段——insert 只补齐
+ * 为空的 createBy/createTime/updateBy/updateTime，已显式设置的值不覆盖
+ * （如系统任务预置的 "system"）；update 无条件刷新 updateBy/updateTime 为当前
+ * 操作人与当前时间（实体自库中读出时二者非空，只填空会使审计永不刷新，
+ * 且旧值与调用方预置值无从区分），createBy/createTime 不动。操作人由装配层
+ * 注入的供应器提供（持久化监听不直接读 HTTP 线程上下文，架构规则禁止），
  * 供应器缺失或返回空时填 "unknown"。
  */
 @Slf4j
@@ -60,12 +62,10 @@ public class AuditFieldListener
     @Override
     public void onUpdate(Object entity) {
         if (entity instanceof BaseEntity baseEntity) {
-            if (baseEntity.getUpdateBy() == null) {
-                baseEntity.setUpdateBy(getCurrentUser());
-            }
-            if (baseEntity.getUpdateTime() == null) {
-                baseEntity.setUpdateTime(LocalDateTime.now());
-            }
+            // 无条件刷新：updateBy/updateTime 记录的是本次更新，保留旧值即审计失真；
+            // createBy/createTime 不覆盖。
+            baseEntity.setUpdateBy(getCurrentUser());
+            baseEntity.setUpdateTime(LocalDateTime.now());
         }
     }
 

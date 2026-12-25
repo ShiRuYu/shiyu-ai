@@ -78,6 +78,24 @@ class UsageEventPayloadTest {
     }
 
     @Test
+    void legacyAgentAuditPayloadWithoutEventTypeIsSkipped() {
+        String auditPayload =
+                """
+                {"eventId":"e-1","tenantId":{"value":7},"userId":{"value":11},
+                 "correlationId":{"value":"c-1"},"occurredAt":"2026-11-27T00:00:00Z",
+                 "event":{"action":"create","targetType":"agent","targetId":"a1",
+                 "result":"SUCCESS","durationMs":3}}""";
+        String executionPayload =
+                """
+                {"eventId":"e-2","tenantId":{"value":7},"userId":{"value":11},
+                 "correlationId":{"value":"c-2"},"occurredAt":"2026-11-27T00:00:00Z",
+                 "event":{"executionId":"run-1","agentId":"agent-1","input":{}}}""";
+
+        assertNull(UsageEventPayload.parse(auditPayload));
+        assertNull(UsageEventPayload.parse(executionPayload));
+    }
+
+    @Test
     void payloadWithoutEventTypeOrUsageShapeThrowsInsteadOfBeingSkipped() {
         String payload =
                 """

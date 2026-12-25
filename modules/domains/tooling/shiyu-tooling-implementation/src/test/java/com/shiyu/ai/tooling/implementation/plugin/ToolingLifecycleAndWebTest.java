@@ -170,6 +170,10 @@ class ToolingLifecycleAndWebTest {
                                     return "slow";
                                 },
                                 Duration.ofMillis(200)));
+        // 关闭后拒绝新回调，重复关闭无操作。
+        sandbox.close();
+        assertThrows(RuntimeException.class, () -> sandbox.executeInSandbox("demo", () -> "ok"));
+        assertDoesNotThrow(sandbox::close);
     }
 
     @Test

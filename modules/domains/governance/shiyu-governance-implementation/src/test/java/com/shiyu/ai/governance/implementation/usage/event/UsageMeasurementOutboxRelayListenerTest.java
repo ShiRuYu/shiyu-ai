@@ -35,8 +35,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 验证 JDBC outbox relay 用量事件消费端：relay 投递后消费者收到并落库，
- * 重复投递靠 {@code record()} 唯一约束只处理一次，无法消费的事件抛错
- * 交 relay 重试/死信而不是被标记已发布静默丢失。
+ * 重复投递靠 {@code record()} 唯一约束只处理一次，Agent/Audit 事件跳过
+ * （agent 域处理），未知类型抛错交 relay 重试/死信而不是被标记已发布
+ * 静默丢失。
  */
 class UsageMeasurementOutboxRelayListenerTest {
 
@@ -97,6 +98,29 @@ class UsageMeasurementOutboxRelayListenerTest {
 
         verify(usage, times(2)).record(any(), any());
         assertEquals(1, processed.get());
+    }
+
+    @Test
+    void skipsAgentAuditEventsHandledByAgentDomain() {
+        for (String eventType :
+                new String[] {
+                    "AUDIT",
+                    "AGENT_EXECUTION_STARTED",
+                    "AGENT_EXECUTION_COMPLETED",
+                    "AGENT_EXECUTION_FAILED"
+                }) {
+            listener.onOutboxRelayed(
+                    new OutboxRelayedEvent(
+                            "event-agent",
+                            eventType,
+                            new TenantId(7L),
+                            new UserId(11L),
+                            new CorrelationId("corr-agent"),
+                            Instant.parse("2026-11-27T00:00:00Z"),
+                            "{\"eventType\":\"" + eventType + "\",\"event\":{}}"));
+        }
+
+        verifyNoInteractions(usage);
     }
 
     @Test

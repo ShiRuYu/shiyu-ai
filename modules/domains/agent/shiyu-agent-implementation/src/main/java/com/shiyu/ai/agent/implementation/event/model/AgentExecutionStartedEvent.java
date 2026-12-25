@@ -1,12 +1,15 @@
 package com.shiyu.ai.agent.implementation.event.model;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.shiyu.ai.kernel.event.DomainEvent;
 
 import java.util.Map;
 
 /**
  * Agent 执行开始事件：执行进入运行状态后由执行事件协调器发布，事件类型 {@code AGENT_EXECUTION_STARTED}；
- * 当前由 {@code AgentEventListener} 异步记录日志。
+ * 当前由 {@code AgentEventListener} 记录日志；构造器带 {@code @JsonCreator}，
+ * outbox/Kafka 投递的信封 JSON 可反序列化回本事件。
  */
 public class AgentExecutionStartedEvent implements DomainEvent {
 
@@ -24,8 +27,11 @@ public class AgentExecutionStartedEvent implements DomainEvent {
      * @param agentId 被执行的 Agent 标识
      * @param input 已绑定操作者信息的执行输入
      */
+    @JsonCreator
     public AgentExecutionStartedEvent(
-            String executionId, String agentId, Map<String, Object> input) {
+            @JsonProperty("executionId") String executionId,
+            @JsonProperty("agentId") String agentId,
+            @JsonProperty("input") Map<String, Object> input) {
         this.executionId = executionId;
         this.agentId = agentId;
         this.input = input;

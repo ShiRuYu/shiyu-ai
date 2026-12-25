@@ -53,6 +53,9 @@ class JdbcOutboxEventPublisherTest {
                 .isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT EVENT_TYPE FROM shiyu_event_outbox", String.class))
                 .isEqualTo("TEST_EVENT");
+        // payload 顶层带 eventType：Kafka 消费端只有消息体，靠它分流到对应消费端。
+        assertThat(jdbc.queryForObject("SELECT PAYLOAD FROM shiyu_event_outbox", String.class))
+                .contains("\"eventType\":\"TEST_EVENT\"");
     }
 
     @Test

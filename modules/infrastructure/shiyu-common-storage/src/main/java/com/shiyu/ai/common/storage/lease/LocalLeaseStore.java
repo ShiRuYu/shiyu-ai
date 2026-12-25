@@ -7,17 +7,14 @@ import com.shiyu.ai.common.storage.metadata.*;
 import com.shiyu.ai.common.storage.rate.*;
 import com.shiyu.ai.common.storage.security.*;
 
-import com.shiyu.ai.common.storage.config.ConditionalOnRedisProvider;
-import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 进程内租约存储（Redis 未启用时）：ConcurrentHashMap 保存 owner 与 nanoTime 过期点，compute 原子判定；仅单实例互斥，重启即失效。
+ * 不靠组件扫描装配，由 RedisFallbackConfiguration 在 provider=disabled 时显式注册为 DistributedLeaseStore。
  */
-@Component
-@ConditionalOnRedisProvider("disabled")
 public class LocalLeaseStore implements DistributedLeaseStore {
     private final ConcurrentHashMap<String, Lease> leases = new ConcurrentHashMap<>();
 

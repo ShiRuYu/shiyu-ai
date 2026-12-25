@@ -2,7 +2,7 @@
 
 ## 模块职责
 
-Kafka 事件实现：事件随业务事务落 outbox 表，relay 投递到 Kafka 主题（失败退避、耗尽进死信主题）。引入本模块即生效并优先于 spring 实现；`@EnableKafka` 内聚在此，spring-kafka 只在本模块直接引入。
+Kafka 事件实现：事件随业务事务落 outbox 表，relay 投递到 Kafka 主题（失败退避、耗尽进死信主题），消息体 payload 顶层带 `eventType` 供各消费组分流（用量 / Agent 执行 / 审计各独立消费组）。引入本模块即生效并优先于 spring 实现；`@EnableKafka` 内聚在此，spring-kafka 只在本模块直接引入。消费去重器随本实现装配（至少一次投递）。
 
 ## 依赖
 

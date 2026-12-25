@@ -21,6 +21,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 
@@ -168,25 +169,81 @@ public class LocalFileStorage implements KeyedFileStorage {
         if (!Files.isRegularFile(path)) {
             throw new FileNotFoundException("文件不存在");
         }
-        return new StorageObject(
-                Files.newInputStream(path),
-                StorageKeys.originalName(key),
-                detectContentType(path, StorageKeys.originalName(key)),
-                Files.size(path));
+        // 先算元信息再开流：探测/取大小失败时不泄漏已打开的流
+        String originalName = StorageKeys.originalName(key);
+        String contentType = detectContentType(path, originalName);
+        long size = Files.size(path);
+        return new StorageObject(Files.newInputStream(path), originalName, contentType, size);
     }
 
     /**
-     * 删除文件并向上清理空父目录（止于 root）；文件不存在抛 FileNotFoundException。
+     * 删除文件并向上清理空父目录（止于 root）。与 S3 后端统一为幂等删除：
+     * 文件不存在静默成功；key 指向 root 本身或任一目录时拒绝，
+     * 防 {@code delete(".")} 把存储根目录删掉、或把命名空间目录当文件删。
      *
      * @param key 存储键
      */
     @Override
     public void delete(String key) throws IOException {
         Path path = resolve(key);
-        if (!Files.deleteIfExists(path)) {
-            throw new FileNotFoundException("文件不存在");
+        if (path.equals(root) || Files.isDirectory(path)) {
+            throw new IOException("非法文件标识");
         }
-        removeEmptyParents(path.getParent());
+        if (Files.deleteIfExists(path)) {
+            removeEmptyParents(path.getParent());
+        }
+    }
+
+    /**
+     * 递归列举 root 下全部普通文件（供无引用清理），排除 .chunks 分片临时区
+     * 与原子写临时文件；真实路径逃出 root 的符号链接不列。
+     *
+     * @return 全部已存文件列表，按修改时间倒序
+     */
+    @Override
+    public List<StoredFile> listAll() throws IOException {
+        Path chunkRoot = root.resolve(".chunks");
+        try (var paths = Files.walk(root)) {
+            return paths.filter(Files::isRegularFile)
+                    .filter(path -> !path.startsWith(chunkRoot))
+                    .filter(path -> !isTempFile(path))
+                    .filter(this::realPathWithinRoot)
+                    .map(
+                            path ->
+                                    toStoredFileUnchecked(
+                                            root.relativize(path).toString().replace('\\', '/'),
+                                            path))
+                    .sorted(Comparator.comparing(StoredFile::lastModified).reversed())
+                    .toList();
+        }
+    }
+
+    /**
+     * 删除修改时间早于 cutoff 的原子写临时文件（.upload-*.tmp，含 .chunks 内残留）；
+     * 只认临时文件命名，普通文件一律不碰。单文件删除失败跳过并继续。
+     *
+     * @param cutoff 修改时间上限（不含）
+     * @return 删除数
+     */
+    @Override
+    public int deleteExpiredTempFiles(Instant cutoff) throws IOException {
+        if (cutoff == null || !Files.isDirectory(root)) {
+            return 0;
+        }
+        int deleted = 0;
+        try (var paths = Files.walk(root)) {
+            for (Path path : paths.filter(Files::isRegularFile).filter(this::isTempFile).toList()) {
+                try {
+                    if (Files.getLastModifiedTime(path).toInstant().isBefore(cutoff)
+                            && Files.deleteIfExists(path)) {
+                        deleted++;
+                    }
+                } catch (IOException ignored) {
+                    // 单个临时文件清理失败不阻断整轮清理，下轮再试
+                }
+            }
+        }
+        return deleted;
     }
 
     private StoredFile toStoredFile(String key, Path path) throws IOException {

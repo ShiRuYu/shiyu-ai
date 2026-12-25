@@ -24,7 +24,7 @@ public class PluginAutoConfiguration {
      *
      * @return PluginSandbox 实例
      */
-    @Bean
+    @Bean(destroyMethod = "close")
     @ConditionalOnMissingBean
     public PluginSandbox pluginSandbox() {
         return new PluginSandbox();

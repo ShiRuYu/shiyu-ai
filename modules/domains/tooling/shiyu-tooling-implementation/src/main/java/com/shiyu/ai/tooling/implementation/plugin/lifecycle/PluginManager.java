@@ -19,7 +19,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 事先通过签名校验（见 {@code PluginLoader}）且显式启用 in-process 模式才会被加载。
  */
 @Slf4j
-public class PluginManager {
+public class PluginManager implements AutoCloseable {
 
     private final Map<String, PluginDescriptor> descriptors = new ConcurrentHashMap<>();
     private final Map<String, Plugin> instances = new ConcurrentHashMap<>();
@@ -43,7 +43,8 @@ public class PluginManager {
      * 以指定沙箱构造管理器；sandbox 为 null 时新建默认沙箱。
      *
      * @param pluginsDir 插件根目录；启动时拼 pluginsDir/pluginId 作为插件上下文目录
-     * @param sandbox 插件生命周期调用的超时与异常隔离
+     * @param sandbox 插件生命周期调用的超时与异常隔离；所有权移交本管理器，
+     *     {@link #close()} 时一并关闭，调用方不要再单独使用或关闭
      */
     public PluginManager(String pluginsDir, PluginSandbox sandbox) {
         this.pluginsDir = pluginsDir;
@@ -175,4 +176,9 @@ public class PluginManager {
         return descriptors.values().stream().filter(d -> d.getState() == state).toList();
     }
 
+    /** 关闭沙箱线程池；幂等，关闭后不可再启停插件。 */
+    @Override
+    public void close() {
+        sandbox.close();
+    }
 }

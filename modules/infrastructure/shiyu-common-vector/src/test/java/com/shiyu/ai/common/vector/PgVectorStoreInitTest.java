@@ -15,6 +15,8 @@ import com.shiyu.ai.common.vector.implementation.PgVectorStore;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.BadSqlGrammarException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -23,7 +25,8 @@ import javax.sql.DataSource;
 
 /**
  * 验证 PgVectorStore 初始化时机：构造只校验不访问数据库，DDL 同一 DataSource + 维度
- * 只跑一次，drop（rebuild）不先建表且表不存在视为已删除。
+ * 只跑一次且在独立事务提交后才登记（外层事务回滚不撤销 DDL），
+ * drop（rebuild）不先建表且表不存在视为已删除。
  */
 class PgVectorStoreInitTest {
 
@@ -67,6 +70,37 @@ class PgVectorStoreInitTest {
         // 扩展装好后重试同一实例可成功，失败的一次没有被登记为已初始化。
         store.init();
         store.init();
+    }
+
+    @Test
+    void ddlCommitsIndependentlyOfOuterTransactionRollback() throws Exception {
+        // 外层事务与 DDL 使用不同连接：DDL 须以 REQUIRES_NEW 独立提交，
+        // 外层回滚不得撤销建表，更不得留下「已登记但表不存在」的状态。
+        DataSource dataSource = mock(DataSource.class);
+        Connection outerConnection = mock(Connection.class);
+        Connection schemaConnection = mock(Connection.class);
+        when(dataSource.getConnection()).thenReturn(outerConnection, schemaConnection);
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        when(jdbc.getDataSource()).thenReturn(dataSource);
+        when(jdbc.queryForObject(anyString(), eq(Boolean.class))).thenReturn(Boolean.TRUE);
+        when(jdbc.queryForObject(anyString(), eq(Integer.class), any(), any(), any()))
+                .thenReturn(0);
+        PgVectorStore store = new PgVectorStore(jdbc, "tenant/1", 3);
+
+        TransactionTemplate outer =
+                new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+        outer.executeWithoutResult(
+                status -> {
+                    store.init();
+                    status.setRollbackOnly();
+                });
+
+        // DDL 连接已提交、外层连接已回滚；登记与已提交的 DDL 一致，
+        // 后续实例 init 不再重复跑 DDL（advisory lock + 建表 + 建索引共 3 次 execute）。
+        verify(schemaConnection, times(1)).commit();
+        verify(outerConnection, times(1)).rollback();
+        new PgVectorStore(jdbc, "tenant/2", 3).init();
+        verify(jdbc, times(3)).execute(anyString());
     }
 
     @Test

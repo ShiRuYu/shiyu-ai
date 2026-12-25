@@ -100,19 +100,25 @@ public class PluginRegistry {
     }
 
     /**
-     * Bean 销毁时卸载全部插件并关闭残留 ClassLoader；in-process 未启用时无操作，
-     * 重复调用不重复销毁。
+     * Bean 销毁时卸载全部插件、关闭残留 ClassLoader 与沙箱线程池；
+     * in-process 未启用时只关线程池。重复调用不重复销毁，关闭后不可再用。
      */
     @PreDestroy
     public void shutdown() {
-        if (!inProcessEnabled) return;
-        log.info("停止所有插件...");
-        // 与 uninstall 共用同一关闭逻辑（stop → destroy → 关闭 ClassLoader），
-        // 再兜底关闭未安装插件遗留的加载器；重复 shutdown 时注册表已空，无重复销毁/关闭。
-        for (PluginDescriptor desc : pluginManager.listPlugins()) {
-            uninstall(desc.getId());
+        try {
+            if (!inProcessEnabled) return;
+            log.info("停止所有插件...");
+            // 与 uninstall 共用同一关闭逻辑（stop → destroy → 关闭 ClassLoader），
+            // 再兜底关闭未安装插件遗留的加载器；重复 shutdown 时注册表已空，无重复销毁/关闭。
+            for (PluginDescriptor desc : pluginManager.listPlugins()) {
+                uninstall(desc.getId());
+            }
+            pluginLoader.closeAll();
+        } finally {
+            // 沙箱池与 in-process 开关无关（内置插件也经它执行），一律关闭。
+            pluginManager.close();
+            pluginLoader.close();
         }
-        pluginLoader.closeAll();
     }
 
     /**

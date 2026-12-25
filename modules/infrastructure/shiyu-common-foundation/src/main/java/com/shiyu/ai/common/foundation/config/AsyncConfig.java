@@ -10,7 +10,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.aop.interceptor.AsyncUncaughtExceptionHandler;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.AutoConfigureAfter;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.task.TaskExecutionAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.core.task.TaskDecorator;
@@ -27,23 +29,31 @@ import java.util.Map;
  * 异步日志可与触发请求串联；void {@code @Async} 方法失败由处理器记 error
  * 全堆栈（类名+方法名），不吞异常。
  *
- * <p>本类是自动配置（登记于 {@code AutoConfiguration.imports}）：应用已自备
- * {@link AsyncTaskExecutor} 时本执行器退让，不顶掉应用/Boot 的执行器；
- * 上下文装饰器另以 Bean 形式暴露，Boot 的执行器构建器会把它组合进其执行器，
- * 退让时 MDC/租户/用户透传语义不丢。
+ * <p>本类是自动配置（登记于 {@code AutoConfiguration.imports}），且排在 Boot
+ * {@link TaskExecutionAutoConfiguration} 之后：Boot 先按
+ * {@code spring.task.execution.*}（含虚拟线程开关）装配其
+ * {@code applicationTaskExecutor}，本执行器随即因已有
+ * {@link AsyncTaskExecutor} 退让，不抢占 Boot/应用的执行器；只有 Boot 任务
+ * 执行自动配置缺席且应用未自备执行器时，才装配下方的兜底池。上下文装饰器
+ * 另以 Bean 形式暴露，Boot 的执行器构建器会把全部 {@link TaskDecorator}
+ * Bean 组合进其执行器，退让时 MDC/租户/用户透传语义不丢。
  */
 @Slf4j
 @EnableAsync(proxyTargetClass = true)
 @EnableScheduling
 @AutoConfiguration
+@AutoConfigureAfter(TaskExecutionAutoConfiguration.class)
 public class AsyncConfig {
 
     /**
-     * 自定义 @Async 注解使用的线程池，带上下文透传装饰器；容器中已有
-     * {@link AsyncTaskExecutor}（应用自备或其它自动配置先行注册）时不装配。
+     * 兜底的 @Async 线程池，带上下文透传装饰器；容器中已有
+     * {@link AsyncTaskExecutor}（Boot 的 {@code applicationTaskExecutor}、
+     * 应用自备或其它自动配置先行注册）或同名 Bean 时不装配。
      */
     @Bean(name = {"taskExecutor", "shiyuAsyncExecutor"})
-    @ConditionalOnMissingBean(AsyncTaskExecutor.class)
+    @ConditionalOnMissingBean(
+            value = AsyncTaskExecutor.class,
+            name = {"taskExecutor", "shiyuAsyncExecutor"})
     public AsyncTaskExecutor shiyuAsyncExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
         executor.setCorePoolSize(2);

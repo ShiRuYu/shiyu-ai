@@ -1,6 +1,7 @@
 package com.shiyu.ai.common.storage.backup;
 
 import com.shiyu.ai.common.foundation.exception.ServiceException;
+import com.shiyu.ai.common.foundation.jdbc.JdbcDialect;
 import com.shiyu.ai.common.storage.api.*;
 import com.shiyu.ai.common.storage.config.*;
 import com.shiyu.ai.common.storage.lease.*;
@@ -14,7 +15,6 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
-import org.springframework.stereotype.Service;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -40,9 +40,11 @@ import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
 /**
- * {@code EmbeddedBackupService} 定义平台基础设施模块的应用服务能力，供上层用例调用。
+ * 嵌入式备份服务：用 H2 的 {@code BACKUP TO} 做数据库一致性快照并打包数据目录。
+ * 仅适用于 H2 部署；非 H2（MySQL/PostgreSQL 等）部署定时任务直接跳过（只警告一次，
+ * 不再每小时必失败刷 error 日志），手动备份明确报错，数据库备份应改走外部工具
+ * （mysqldump/pg_dump 等）。不靠组件扫描装配，由 FileStorageConfiguration 显式注册。
  */
-@Service
 public class EmbeddedBackupService {
 
     /** 备份调度与文件统计日志。 */
@@ -80,6 +82,10 @@ public class EmbeddedBackupService {
      * 备份清单贡献者，各域登记需纳入备份的数据。
      */
     private final List<BackupManifestContributor> manifestContributors;
+    /** 数据库种类缓存（懒探测）；null 表示尚未探测。 */
+    private volatile JdbcDialect.Kind databaseKind;
+    /** 非 H2 跳过警告是否已打过，避免定时任务每小时重复刷日志。 */
+    private volatile boolean nonH2WarningLogged;
 
     /**
      * {@code EmbeddedBackupService} 创建并初始化当前类型实例。
@@ -120,6 +126,17 @@ public class EmbeddedBackupService {
            initialDelayString = "${shiyu.storage.backup.initial-delay-ms:300000}")
    public void scheduledBackup() {
        if (!enabled) return;
+       if (!isH2Database()) {
+           // 非 H2 部署 BACKUP TO 必然失败：跳过并只警告一次，不刷 error 日志
+           if (!nonH2WarningLogged) {
+               nonH2WarningLogged = true;
+               log.warn(
+                       "嵌入式备份仅支持 H2，当前数据库为 {}，定时备份已跳过；"
+                               + "请用外部工具备份数据库，或配置 shiyu.storage.backup.enabled=false",
+                       databaseKind());
+           }
+           return;
+       }
         try {
             backup();
             cleanupBackups();
@@ -139,6 +156,13 @@ public class EmbeddedBackupService {
         // 不能绕过配置在已关闭备份的部署上写盘。
         if (!enabled) {
             throw new ServiceException("嵌入式备份未启用");
+        }
+        if (jdbcTemplate == null) {
+            throw new ServiceException("嵌入式备份不可用：未配置数据源");
+        }
+        if (!isH2Database()) {
+            throw new ServiceException(
+                    "嵌入式备份仅支持 H2 数据库，当前为 " + databaseKind() + "，请使用外部备份工具");
         }
         String timestamp =
                 DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").format(OffsetDateTime.now());
@@ -328,9 +352,40 @@ public class EmbeddedBackupService {
                     "usableBytes", store.getUsableSpace(),
                     "totalBytes", store.getTotalSpace(),
                     "singleWriter", true,
-                    "database", "H2 File/MVStore");
+                    "database", databaseKind().name(),
+                    "backupSupported", isH2Database());
         } catch (IOException exception) {
             throw new ServiceException("读取嵌入式运行状态失败", exception);
+        }
+    }
+
+    private boolean isH2Database() {
+        return databaseKind() == JdbcDialect.Kind.H2;
+    }
+
+    /**
+     * 探测数据库种类并缓存。无数据源/探测失败时按 H2 处理（嵌入式默认部署，
+     * 且保持原有行为：真失败会在执行 BACKUP 时以备份失败形式暴露）；
+     * 能探测到 MySQL/PostgreSQL/未知产品时如实返回，定时备份据此跳过。
+     */
+    private JdbcDialect.Kind databaseKind() {
+        JdbcDialect.Kind kind = databaseKind;
+        if (kind == null) {
+            kind = detectDatabaseKind();
+            databaseKind = kind;
+        }
+        return kind;
+    }
+
+    private JdbcDialect.Kind detectDatabaseKind() {
+        if (jdbcTemplate == null || jdbcTemplate.getDataSource() == null) {
+            return JdbcDialect.Kind.H2;
+        }
+        try {
+            return JdbcDialect.detect(jdbcTemplate).kind();
+        } catch (RuntimeException detectionFailure) {
+            log.warn("探测数据库种类失败，按 H2 处理嵌入式备份", detectionFailure);
+            return JdbcDialect.Kind.H2;
         }
     }
 

@@ -12,6 +12,7 @@ import org.slf4j.LoggerFactory;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.*;
 
 /**
@@ -92,6 +93,25 @@ public class DefaultThreadPoolManager implements ThreadPoolManager {
         PoolType poolType =
                 pool == null || pool.getType() == null ? PoolType.DEFAULT : pool.getType();
         return getExecutor(poolType, name);
+    }
+
+    /**
+     * 按池名窥探已创建的执行器，不触发创建：定位口径与 {@link #getPoolInfo}
+     * 相同（完整缓存键、配置口径键优先，其次「:池名」后缀匹配）；同名多类型
+     * 且配置口径未命中时不任选其一，返回空，避免观测方把指标记到错的池上。
+     *
+     * @param name 池名（裸池名，或完整的「类型编码:池名」缓存键）
+     * @return 已创建的执行器，未创建或同名多池无法唯一确定时为空
+     */
+    @Override
+    public Optional<ExecutorService> findExecutor(String name) {
+        if (name == null || name.isBlank()) {
+            return Optional.empty();
+        }
+        List<Map.Entry<String, ExecutorService>> matches = findPools(name);
+        return matches.size() == 1
+                ? Optional.of(matches.get(0).getValue())
+                : Optional.empty();
     }
 
     /**
