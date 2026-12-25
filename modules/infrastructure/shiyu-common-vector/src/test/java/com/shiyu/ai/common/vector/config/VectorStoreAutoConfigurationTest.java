@@ -18,6 +18,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
@@ -212,5 +213,19 @@ class VectorStoreAutoConfigurationTest {
                 (Logger) LoggerFactory.getLogger(VectorStoreAutoConfiguration.class);
         logger.detachAppender(appender);
         appender.stop();
+    }
+
+    @Test
+    void autoConfigurationImportsResourceShipsWithThisModule() throws Exception {
+        // VectorStoreAutoConfiguration 的注册文件在本模块 resources 下，
+        // 不再借 knowledge 模块的 imports 注册。
+        // 直接读本模块文件，避免 classpath 上其他模块同名 imports 资源干扰。
+        Path imports =
+                Path.of(
+                        "src/main/resources/META-INF/spring/"
+                                + "org.springframework.boot.autoconfigure"
+                                + ".AutoConfiguration.imports");
+        assertThat(Files.readString(imports))
+                .contains(VectorStoreAutoConfiguration.class.getName());
     }
 }

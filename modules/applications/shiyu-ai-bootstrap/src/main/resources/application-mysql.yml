@@ -16,4 +16,3 @@ mybatis-flex:
       url: ${SHIYU_DB_URL:}
       username: ${SHIYU_DB_USERNAME:}
       password: ${SHIYU_DB_PASSWORD:}
-      validation-query: SELECT 1

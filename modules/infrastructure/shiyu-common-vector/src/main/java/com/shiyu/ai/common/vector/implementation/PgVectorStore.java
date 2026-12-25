@@ -6,18 +6,30 @@ import com.shiyu.ai.common.vector.model.VectorRecord;
 import com.shiyu.ai.common.vector.model.VectorSearchRequest;
 import com.shiyu.ai.common.vector.model.VectorSearchType;
 
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.WeakHashMap;
+
+import javax.sql.DataSource;
 
 /**
  * 在 PostgreSQL 中持久化 namespace 隔离的向量，提供统一余弦分数和精确/近似检索。
+ *
+ * <p>构造只做参数校验、不访问数据库；表结构 DDL（扩展校验、建表、按维度建 HNSW 索引）
+ * 在 {@link #init()} 时一次性执行——同一 DataSource + 维度在 JVM 内只跑一次，
+ * 首次读写也会自动触发 init。{@link #rebuild()}（drop 路径）不触发 init：
+ * 表不存在视为已删除，不为删数据先建表。
  */
 public final class PgVectorStore implements VectorStore {
 
@@ -29,11 +41,23 @@ public final class PgVectorStore implements VectorStore {
     private final int dimension;
     /** 将 ANN 扫描设置限制在当前事务，避免污染连接池中的后续请求。 */
     private final TransactionTemplate transactions;
+    /** 本实例绑定的数据源，作为一次性 DDL 的静态登记键。 */
+    private final DataSource dataSource;
+    /** 本实例是否已完成初始化（一次性 DDL + 本命名空间维度校验）；失败时保持 false 以便重试。 */
+    private volatile boolean initialized;
+
+    /** 串行化静态一次性 DDL 登记与执行，避免同 JVM 内并发重复建表/建索引。 */
+    private static final Object SCHEMA_INIT_LOCK = new Object();
+    /**
+     * 已完成 DDL 的（DataSource → 维度集合）登记。弱键：DataSource 被回收后登记随之消失，
+     * 不泄漏连接池引用。注意外部手工 DROP 表后登记仍在，后续操作会以表不存在报错，
+     * 需重启或换 DataSource 才会重新建表（与原构造期每次 IF NOT EXISTS 的自愈行为不同）。
+     */
+    private static final Map<DataSource, Set<Integer>> INITIALIZED_SCHEMAS = new WeakHashMap<>();
 
     /**
-     * 绑定命名空间与维度并初始化表结构：校验 pgvector 扩展存在，建表（不存在时），
-     * 检查该命名空间已有数据维度一致，维度不大于 2000 时建 HNSW 余弦索引；
-     * 初始化在事务内以 advisory lock 串行化，避免并发建表/建索引冲突。
+     * 绑定命名空间与维度，只做参数校验，不访问数据库、不跑 DDL；
+     * 表结构初始化见 {@link #init()}（首次读写时自动触发）。
      *
      * @param jdbc PostgreSQL 的 JdbcTemplate，不可为 null 且须带 DataSource。
      * @param namespace 命名空间，不可为空。
@@ -49,13 +73,70 @@ public final class PgVectorStore implements VectorStore {
         }
         this.namespace = namespace;
         this.dimension = dimension;
-        this.transactions = new TransactionTemplate(
-                new DataSourceTransactionManager(Objects.requireNonNull(jdbc.getDataSource(), "DataSource must not be null")));
-        transactions.executeWithoutResult(status -> {
-            // IF NOT EXISTS 本身不能消除并发创建表或索引时的系统目录竞争。
-            jdbc.execute("SELECT pg_advisory_xact_lock(746821044, 5)");
-            initializeSchema();
-        });
+        this.dataSource =
+                Objects.requireNonNull(jdbc.getDataSource(), "DataSource must not be null");
+        this.transactions =
+                new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+    }
+
+    /**
+     * 显式初始化：校验 pgvector 扩展存在，建表（不存在时），维度不大于 2000 时
+     * 建 HNSW 余弦索引，并检查该命名空间已有数据维度一致。DDL 部分同一
+     * DataSource + 维度在 JVM 内只执行一次（静态登记），命名空间维度校验每实例执行一次；
+     * 重复调用无操作，初始化失败不登记、后续调用可重试。DDL 在事务内以 advisory lock
+     * 串行化，避免跨进程并发建表/建索引冲突。provider/factory 打开时调用本方法保持
+     * fail-fast；直接构造的实例在首次读写时自动调用。
+     */
+    public void init() {
+        if (initialized) {
+            return;
+        }
+        synchronized (this) {
+            if (initialized) {
+                return;
+            }
+            initializeSchemaOnce();
+            validateNamespaceDimension();
+            initialized = true;
+        }
+    }
+
+    /** 同一 DataSource + 维度只跑一次 DDL；失败不登记，下次 init 重试。 */
+    private void initializeSchemaOnce() {
+        synchronized (SCHEMA_INIT_LOCK) {
+            Set<Integer> dimensions = INITIALIZED_SCHEMAS.get(dataSource);
+            if (dimensions != null && dimensions.contains(dimension)) {
+                return;
+            }
+            transactions.executeWithoutResult(
+                    status -> {
+                        // IF NOT EXISTS 本身不能消除并发创建表或索引时的系统目录竞争。
+                        jdbc.execute("SELECT pg_advisory_xact_lock(746821044, 5)");
+                        initializeSchema();
+                    });
+            INITIALIZED_SCHEMAS
+                    .computeIfAbsent(dataSource, key -> new HashSet<>())
+                    .add(dimension);
+        }
+    }
+
+    /** 检查本命名空间已有数据的维度与本实例一致，不一致时拒绝打开以免串写。 */
+    private void validateNamespaceDimension() {
+        Integer mismatched =
+                jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM shiyu_vector_item WHERE vector_namespace = ? "
+                                + "AND (dimension <> ? OR vector_dims(embedding::vector) <> ?)",
+                        Integer.class,
+                        namespace,
+                        dimension,
+                        dimension);
+        if (mismatched != null && mismatched > 0) {
+            throw new IllegalStateException(
+                    "Vector dimension mismatch in namespace "
+                            + namespace
+                            + ": expected "
+                            + dimension);
+        }
     }
 
     /**
@@ -77,6 +158,7 @@ public final class PgVectorStore implements VectorStore {
     public void upsert(VectorRecord record) {
         Objects.requireNonNull(record, "Vector record must not be null");
         validateVector(record.vector());
+        init();
         String metadata =
                 JSONUtils.toJsonString(record.metadata() == null ? Map.of() : record.metadata());
         jdbc.update(
@@ -123,6 +205,7 @@ public final class PgVectorStore implements VectorStore {
         Objects.requireNonNull(request, "Vector search request must not be null");
         validateVector(request.getQueryVector());
         if (request.getTopK() <= 0) return List.of();
+        init();
 
         String vectorType = vectorType();
         String vectorColumn = "embedding::" + vectorType;
@@ -202,6 +285,7 @@ public final class PgVectorStore implements VectorStore {
      */
     @Override
     public void delete(String id) {
+        init();
         jdbc.update(
                 "DELETE FROM shiyu_vector_item WHERE vector_namespace = ? AND vector_id = ?",
                 namespace,
@@ -210,10 +294,30 @@ public final class PgVectorStore implements VectorStore {
 
     /**
      * 删除本命名空间的全部记录（不删表与索引，其他命名空间不受影响）。
+     * 本方法是 drop 路径：不触发 {@link #init()}、不先建表，表不存在
+     * （SQLState 42P01）视为已删除直接返回；其余数据库故障照常上抛。
+     * 不改变本实例的初始化状态，之后读写仍会按需 init。
      */
     @Override
     public void rebuild() {
-        jdbc.update("DELETE FROM shiyu_vector_item WHERE vector_namespace = ?", namespace);
+        try {
+            jdbc.update("DELETE FROM shiyu_vector_item WHERE vector_namespace = ?", namespace);
+        } catch (DataAccessException exception) {
+            if (!isUndefinedTable(exception)) {
+                throw exception;
+            }
+        }
+    }
+
+    /** 判断异常链中是否有 PostgreSQL 的 undefined_table（42P01）。 */
+    private static boolean isUndefinedTable(Throwable exception) {
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SQLException sqlException
+                    && "42P01".equals(sqlException.getSQLState())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -223,6 +327,7 @@ public final class PgVectorStore implements VectorStore {
      */
     @Override
     public int size() {
+        init();
         Integer count =
                 jdbc.queryForObject(
                         "SELECT COUNT(*) FROM shiyu_vector_item WHERE vector_namespace = ?",
@@ -233,6 +338,7 @@ public final class PgVectorStore implements VectorStore {
 
     @Override
     public int count(Map<String, Object> filter) {
+        init();
         StringBuilder sql =
                 new StringBuilder(
                         "SELECT COUNT(*) FROM shiyu_vector_item WHERE vector_namespace = ? AND dimension = ?");
@@ -282,21 +388,6 @@ public final class PgVectorStore implements VectorStore {
                     PRIMARY KEY (vector_namespace, vector_id)
                 )
                 """);
-        Integer mismatched =
-                jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM shiyu_vector_item WHERE vector_namespace = ? "
-                                + "AND (dimension <> ? OR vector_dims(embedding::vector) <> ?)",
-                        Integer.class,
-                        namespace,
-                        dimension,
-                        dimension);
-        if (mismatched != null && mismatched > 0) {
-            throw new IllegalStateException(
-                    "Vector dimension mismatch in namespace "
-                            + namespace
-                            + ": expected "
-                            + dimension);
-        }
         // vector 的 HNSW 索引最多支持 2000 维；更高维度保留原始精度并使用精确扫描。
         if (dimension > 2000) return;
         String indexName = "shiyu_vector_item_embedding_d" + dimension;

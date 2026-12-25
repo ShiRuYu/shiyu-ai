@@ -9,16 +9,19 @@ import com.shiyu.ai.common.storage.rate.*;
 import com.shiyu.ai.common.storage.security.*;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 
 import java.io.IOException;
 
 /**
- * 文件存储装配：绑定 shiyu.storage 等配置，创建 FileStorageManager 单例，容器关闭时调用其 close 释放后端资源。
+ * 文件存储自动装配：绑定 shiyu.storage 等配置，创建 FileStorageManager 单例，容器关闭时调用其 close 释放后端资源。
+ * 经 AutoConfiguration.imports 登记；组合根仍全包扫描本模块时同一配置类只解析一次（见 RedisInfrastructureConfiguration 说明），
+ * Bean 上的 {@link ConditionalOnMissingBean} 允许使用方以自有 FileStorageManager 覆盖。
  */
-@Configuration
+@AutoConfiguration
 @EnableConfigurationProperties({
     StorageProperties.class,
     FileInfrastructureProperties.class,
@@ -38,6 +41,7 @@ public class FileStorageConfiguration {
      * @throws IOException 初始化本地目录等失败时抛出
      */
     @Bean(destroyMethod = "close")
+    @ConditionalOnMissingBean(FileStorageManager.class)
     public FileStorageManager fileStorageManager(
             StorageProperties properties,
             FileInfrastructureProperties infrastructureProperties,

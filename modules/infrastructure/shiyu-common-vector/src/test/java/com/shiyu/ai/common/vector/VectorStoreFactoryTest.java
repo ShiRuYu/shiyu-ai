@@ -112,7 +112,7 @@ class VectorStoreFactoryTest {
     }
 
     /**
-     * 桩一个能让 PgVectorStore 构造通过的 JdbcTemplate：数据源与连接只走
+     * 桩一个能让 PgVectorStore 初始化通过的 JdbcTemplate：数据源与连接只走
      * TransactionTemplate 的提交路径，扩展检查返回已安装、命名空间内无维度冲突行。
      */
     private JdbcTemplate mockJdbcTemplate() {

@@ -21,10 +21,12 @@ public class RedisInfrastructureProperties {
     private String provider = "disabled";
     /**
      * Redis 连接 URL，如 redis://127.0.0.1:6379/0；provider=redis 时必填。
+     * 支持 userInfo 带 username/password（redis://user:pass@host:6379/0）、
+     * rediss:// 启用 TLS、?timeout=5s 设置命令超时。
      */
     private String url = "redis://127.0.0.1:6379/0";
     /**
-     * Redis 密码，无密码时留空。
+     * Redis 密码，无密码时留空；非空时优先于 URL userInfo 中的密码，留空则用 URL 密码。
      */
     private String password;
     /**

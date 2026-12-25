@@ -102,6 +102,8 @@ class PgVectorStorePostgresqlTest {
     @Test
     void annSearchContinuesScanningPastOtherNamespaces() {
         PgVectorStore store = new PgVectorStore(jdbc, "minority", 3);
+        // 构造不建表；直接写表前显式 init（首次 store 读写也会自动 init）。
+        store.init();
         jdbc.execute("INSERT INTO shiyu_vector_item (vector_namespace, vector_id, dimension, embedding) "
                 + "SELECT 'majority', id::text, 3, '[1,0,0]'::vector FROM generate_series(1, 1000) id");
         jdbc.execute("INSERT INTO shiyu_vector_item (vector_namespace, vector_id, dimension, embedding) "

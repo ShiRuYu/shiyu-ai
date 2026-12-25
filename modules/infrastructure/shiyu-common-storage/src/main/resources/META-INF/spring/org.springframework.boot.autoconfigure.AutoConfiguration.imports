@@ -1,0 +1,3 @@
+com.shiyu.ai.common.storage.config.FileStorageConfiguration
+com.shiyu.ai.common.storage.config.RedisInfrastructureConfiguration
+com.shiyu.ai.common.storage.config.RedisFallbackConfiguration

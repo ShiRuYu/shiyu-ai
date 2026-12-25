@@ -31,6 +31,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * 基于 JVector HNSW 图索引的本地向量存储：向量与元数据常驻内存，{@link #flush()} 时落盘到数据目录的
@@ -40,6 +41,14 @@ import java.util.concurrent.atomic.AtomicInteger;
  * 分数写入结果元数据 {@code _score}。写操作与检索均同步串行执行。检索/建图/落盘故障抛
  * {@link VectorStoreException}，不以空列表或静默成功伪装（构造期加载失败除外：记 error
  * 后以空库启动，见 loadFromDisk）。
+ *
+ * <p>同目录多实例协调：flush 使用每次唯一的临时文件名，且与构造期加载共用按数据目录
+ * 哈希分片的进程内锁（条带锁），同 JVM 内多个实例指向同一目录时不会互相踩临时文件，
+ * 也不会读到 metadata/index 跨代的半套文件。注意这只保证文件不损坏：各实例内存状态
+ * 互不可见，后 flush 者覆盖先 flush 者（lost update），调用方仍应避免同目录多实例
+ * 并发写；跨进程仅靠唯一临时名 + 原子替换防损坏，无跨进程锁。之所以不在 provider
+ * 按命名空间缓存实例：知识库按版本目录打开、靠关闭句柄释放内存，缓存会把各版本向量
+ * 常驻内存且与调用方的 close 语义冲突。
  */
 @Slf4j
 public class JVectorStore implements VectorStore {
@@ -55,8 +64,15 @@ public class JVectorStore implements VectorStore {
     private static final float NEIGHBOR_OVERFLOW = 1.5f;
     /** 建图时距离缩放系数。 */
     private static final float ALPHA = 1.0f;
+    /** 目录条带锁数量：固定分片避免按目录建锁的无界增长，代价是不同目录偶尔同片串行 flush/加载。 */
+    private static final int DIRECTORY_LOCK_STRIPES = 64;
+    /** 按数据目录哈希分片的进程内锁，协调同目录多实例的 flush 与构造期加载。 */
+    private static final ReentrantLock[] DIRECTORY_LOCKS = createDirectoryLocks();
+
     /** 向量维度，写入与检索均严格校验。 */
     private final int dimension;
+    /** 本实例数据目录对应的条带锁（同目录实例共享同一把，符号链接别名目录不保证同片）。 */
+    private final ReentrantLock directoryLock;
     /** 向量与 id-序号映射的落盘文件（hnsw.index）。 */
     private final Path indexPath;
     /** 元数据落盘文件（metadata.dat）。 */
@@ -100,7 +116,30 @@ public class JVectorStore implements VectorStore {
         }
         this.indexPath = Path.of(resolvedDir, "hnsw.index");
         this.metadataPath = Path.of(resolvedDir, "metadata.dat");
-        loadFromDisk();
+        this.directoryLock = directoryLockFor(indexPath);
+        // 与同目录其他实例的 flush 互斥，保证 index/metadata 读到同一代文件
+        // （含损坏隔离的改名动作），不读到替换一半的半套状态。
+        directoryLock.lock();
+        try {
+            loadFromDisk();
+        } finally {
+            directoryLock.unlock();
+        }
+    }
+
+    private static ReentrantLock[] createDirectoryLocks() {
+        ReentrantLock[] locks = new ReentrantLock[DIRECTORY_LOCK_STRIPES];
+        for (int i = 0; i < locks.length; i++) {
+            locks[i] = new ReentrantLock();
+        }
+        return locks;
+    }
+
+    /** 按数据目录的规范化绝对路径选条带锁；相对/绝对写法指向同一目录时同片。 */
+    private static ReentrantLock directoryLockFor(Path indexPath) {
+        Path directory = indexPath.toAbsolutePath().normalize().getParent();
+        int stripe = Math.floorMod(directory.hashCode(), DIRECTORY_LOCKS.length);
+        return DIRECTORY_LOCKS[stripe];
     }
 
     /**
@@ -356,9 +395,20 @@ public class JVectorStore implements VectorStore {
     /**
      * 把向量、id-序号映射与元数据落盘到数据目录；库为空时删除两个数据文件。
      * 图索引构建或写文件失败抛 {@link VectorStoreException}，调用方不得以为已持久化。
+     * 全程持有数据目录条带锁，与同目录其他实例的 flush/加载互斥。
      */
     @Override
     public synchronized void flush() {
+        directoryLock.lock();
+        try {
+            flushLocked();
+        } finally {
+            directoryLock.unlock();
+        }
+    }
+
+    /** flush 主体，调用方须已持有本实例锁与目录条带锁。 */
+    private void flushLocked() {
         if (size() == 0) {
             try {
                 Files.deleteIfExists(indexPath);
@@ -389,8 +439,11 @@ public class JVectorStore implements VectorStore {
         // 原子落盘：先写同目录临时文件并 fsync，再原子替换。进程被杀（容器超时/重部署）
         // 只会留下临时文件，不会截断已提交的索引；两个临时文件都写完才开始替换，
         // metadata 先换、hnsw.index 后换（index 为提交点，加载时元数据按 index 取交集）。
-        Path indexTmp = indexPath.resolveSibling(indexPath.getFileName() + ".tmp");
-        Path metadataTmp = metadataPath.resolveSibling(metadataPath.getFileName() + ".tmp");
+        // 临时名每次唯一：同目录多实例（乃至多进程）并发 flush 不会互相踩临时文件，
+        // 最后完成原子替换者胜出；被杀进程遗留的唯一名临时文件不会被自动清理。
+        String uniqueSuffix = "." + UUID.randomUUID() + ".tmp";
+        Path indexTmp = indexPath.resolveSibling(indexPath.getFileName() + uniqueSuffix);
+        Path metadataTmp = metadataPath.resolveSibling(metadataPath.getFileName() + uniqueSuffix);
         try {
             writeIndexFile(indexTmp);
             writeMetadataFile(metadataTmp);

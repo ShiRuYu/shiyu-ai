@@ -6,16 +6,16 @@ import jakarta.annotation.PreDestroy;
 
 import lombok.extern.slf4j.Slf4j;
 
-import org.springframework.stereotype.Component;
-
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 
 /**
  * 应用关闭时统一停掉容器内全部 {@link ExecutorService} 线程池的生命周期组件。
+ *
+ * <p>本类所在包不在组合根的组件扫描清单内，不靠 {@code @Component} 注册；
+ * 由 {@code ShiYuConfig.shutdownManager(...)} 以 {@code @Bean} 显式装配。
  */
 @Slf4j
-@Component
 public class ShutdownManager {
 
     /** 容器内全部线程池，应用关闭时逐个停掉。 */

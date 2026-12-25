@@ -1,6 +1,6 @@
 package com.shiyu.ai.common.storage.file.service;
 import com.shiyu.ai.common.storage.file.adapter.LocalFileStorage;
-import com.shiyu.ai.common.storage.file.adapter.S3CompatibleFileStorage;
+import com.shiyu.ai.common.storage.file.adapter.S3CompatibleFileStorageFactory;
 import com.shiyu.ai.common.storage.file.port.KeyedFileStorage;
 
 import com.shiyu.ai.common.storage.api.*;
@@ -79,7 +79,9 @@ public class FileStorageManager implements AutoCloseable {
             if (provider == null) {
                 throw new IllegalStateException("未配置文件存储提供商: shiyu.storage.providers." + type);
             }
-            this.storage = new S3CompatibleFileStorage(type, provider);
+            // 经条件工厂创建：AWS S3 SDK 是 optional 依赖，缺失时抛清晰的
+            // IllegalStateException 而非 NoClassDefFoundError。
+            this.storage = S3CompatibleFileStorageFactory.create(type, provider);
         }
     }
 

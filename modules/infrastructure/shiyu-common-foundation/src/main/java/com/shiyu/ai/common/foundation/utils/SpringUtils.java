@@ -6,12 +6,15 @@ import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 import org.springframework.boot.thread.Threading;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.env.Environment;
-import org.springframework.stereotype.Component;
 
 /**
  * Spring 容器静态访问工具（继承 Hutool SpringUtil）：按名查 Bean 定义、取代理与上下文。
+ *
+ * <p>本类所在包不在组合根的组件扫描清单内，不靠 {@code @Component} 注册；
+ * 由 {@code ShiYuConfig.springUtils()} 以 {@code @Bean} 显式装配，注册后 Hutool
+ * {@code SpringUtil} 的 {@code BeanFactoryPostProcessor} /
+ * {@code ApplicationContextAware} 回调才会把容器写进静态字段，静态方法才可用。
  */
-@Component
 public final class SpringUtils extends SpringUtil {
 
     /** 如果BeanFactory包含一个与所给名称匹配的bean定义，则返回true */

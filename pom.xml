@@ -48,7 +48,6 @@
 
         <mysql.version>26.10.0</mysql.version>
         <postgresql.version>42.7.15</postgresql.version>
-        <p6spy.version>3.9.1</p6spy.version>
         <mybatis.version>3.5.20</mybatis.version>
         <mybatis-flex.version>1.11.8</mybatis-flex.version>
 
@@ -356,12 +355,6 @@
                 <version>${mybatis.version}</version>
             </dependency>
 
-            <!-- sql性能分析插件 -->
-            <dependency>
-                <groupId>p6spy</groupId>
-                <artifactId>p6spy</artifactId>
-                <version>${p6spy.version}</version>
-            </dependency>
 
             <dependency>
                 <groupId>software.amazon.awssdk</groupId>

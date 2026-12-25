@@ -25,7 +25,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 向量存储 provider 集成测试：数值过滤精度、持久化过滤删除重开、无索引向量的计数、命名空间隔离与维度校验、内存存储保留到命名空间被丢弃。
+ * 向量存储 provider 集成测试：数值过滤精度、持久化过滤删除重开、无索引向量的计数、命名空间隔离与维度校验、内存存储保留到命名空间被丢弃、命名空间穿越拒绝与目录防碰撞/旧目录兼容。
  */
 class VectorStoreProviderIntegrationTest {
 
@@ -213,7 +213,7 @@ class VectorStoreProviderIntegrationTest {
     }
 
     @Test
-    void droppingJVectorNamespaceDeletesOnlyItsDataFiles() {
+    void droppingJVectorNamespaceDeletesOnlyItsDataFiles() throws Exception {
         VectorStoreProvider provider =
                 new ConfiguredVectorStoreProvider(
                         properties("jvector", 2, tempDir.resolve("drop-root")));
@@ -228,8 +228,11 @@ class VectorStoreProviderIntegrationTest {
             store.upsert(new VectorRecord("b", new float[] {0F, 1F}, Map.of()));
             store.flush();
         }
-        Path firstDir = tempDir.resolve("drop-root").resolve("tenant_1");
-        Path secondDir = tempDir.resolve("drop-root").resolve("tenant_2");
+        // 新命名空间走哈希后缀目录（tenant_1-<hash>），不再用可碰撞的旧清洗名。
+        Path firstDir = namespaceDir(tempDir.resolve("drop-root"), "tenant/1");
+        Path secondDir = namespaceDir(tempDir.resolve("drop-root"), "tenant/2");
+        assertThat(firstDir.getFileName().toString()).startsWith("tenant_1-");
+        assertThat(firstDir).isNotEqualTo(secondDir);
         assertThat(firstDir.resolve("hnsw.index")).exists();
         assertThat(firstDir.resolve("metadata.dat")).exists();
 
@@ -246,6 +249,115 @@ class VectorStoreProviderIntegrationTest {
         }
         // 重复 drop 不报错
         provider.drop(first);
+    }
+
+
+    @Test
+    void rejectsTraversalAndAmbiguousNamespaces() {
+        VectorStoreProvider provider =
+                new ConfiguredVectorStoreProvider(
+                        properties("jvector", 2, tempDir.resolve("traversal-root")));
+        for (String namespace :
+                List.of(
+                        ".",
+                        "..",
+                        "...",
+                        "tenant/../other",
+                        "tenant/./other",
+                        "/tenant/1",
+                        "tenant/1/",
+                        "tenant//1",
+                        "tenant\\1")) {
+            assertThatThrownBy(() -> provider.open(VectorStoreOptions.of(namespace, 2, null)))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> provider.drop(VectorStoreOptions.of(namespace, 2, null)))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
+    void collidingNamespacesUseDifferentDirectories() throws Exception {
+        Path root = tempDir.resolve("collision-root");
+        VectorStoreProvider provider =
+                new ConfiguredVectorStoreProvider(properties("jvector", 2, root));
+        // tenant/a 与 tenant_a 旧清洗结果同为 tenant_a，必须落到不同目录、互不串数据。
+        try (VectorStore store = provider.open(VectorStoreOptions.of("tenant/a", 2, null))) {
+            store.upsert(new VectorRecord("from-slash", new float[] {1F, 0F}, Map.of()));
+            store.flush();
+        }
+        try (VectorStore store = provider.open(VectorStoreOptions.of("tenant_a", 2, null))) {
+            assertThat(store.size()).isZero();
+            store.upsert(new VectorRecord("from-underscore", new float[] {0F, 1F}, Map.of()));
+            store.flush();
+        }
+        assertThat(namespaceDir(root, "tenant/a"))
+                .isNotEqualTo(namespaceDir(root, "tenant_a"));
+        try (VectorStore reopened = provider.open(VectorStoreOptions.of("tenant/a", 2, null))) {
+            assertThat(reopened.size()).isEqualTo(1);
+            assertThat(reopened.search(new float[] {1F, 0F}, 5))
+                    .extracting(VectorRecord::id)
+                    .containsExactly("from-slash");
+        }
+        try (VectorStore reopened = provider.open(VectorStoreOptions.of("tenant_a", 2, null))) {
+            assertThat(reopened.size()).isEqualTo(1);
+            assertThat(reopened.search(new float[] {0F, 1F}, 5))
+                    .extracting(VectorRecord::id)
+                    .containsExactly("from-underscore");
+        }
+    }
+
+    @Test
+    void legacyDirectoryIsPreservedClaimedAndNotSharedWithCollidingNamespace()
+            throws Exception {
+        Path root = tempDir.resolve("legacy-root");
+        Path legacyDir = root.resolve("tenant_1");
+        // 模拟升级前数据：旧版清洗目录 tenant_1 中已有 tenant/1 的索引。
+        try (JVectorStore legacy = new JVectorStore(properties("jvector", 2, legacyDir))) {
+            legacy.upsert(new VectorRecord("legacy", new float[] {1F, 0F}, Map.of()));
+            legacy.flush();
+        }
+        VectorStoreProvider provider =
+                new ConfiguredVectorStoreProvider(properties("jvector", 2, root));
+        // 旧索引原地继续使用，不因改名失效。
+        try (VectorStore store = provider.open(VectorStoreOptions.of("tenant/1", 2, null))) {
+            assertThat(store.size()).isEqualTo(1);
+            assertThat(store.search(new float[] {1F, 0F}, 5))
+                    .extracting(VectorRecord::id)
+                    .containsExactly("legacy");
+        }
+        assertThat(Files.readString(legacyDir.resolve(".shiyu-namespace")).trim())
+                .isEqualTo("tenant/1");
+        // 清洗结果相同的 tenant_1 此后改走哈希目录，看不到旧数据，drop 也不删旧目录。
+        VectorStoreOptions colliding = VectorStoreOptions.of("tenant_1", 2, null);
+        try (VectorStore store = provider.open(colliding)) {
+            assertThat(store.size()).isZero();
+            store.upsert(new VectorRecord("other", new float[] {0F, 1F}, Map.of()));
+            store.flush();
+        }
+        provider.drop(colliding);
+        assertThat(legacyDir.resolve("hnsw.index")).exists();
+        try (VectorStore reopened = provider.open(VectorStoreOptions.of("tenant/1", 2, null))) {
+            assertThat(reopened.size()).isEqualTo(1);
+        }
+    }
+
+    /** 按归属标记在推导根目录下定位某命名空间的实际目录。 */
+    private Path namespaceDir(Path root, String namespace) throws Exception {
+        try (var dirs = Files.list(root)) {
+            return dirs.filter(Files::isDirectory)
+                    .filter(
+                            dir -> {
+                                try {
+                                    return namespace.equals(
+                                            Files.readString(dir.resolve(".shiyu-namespace"))
+                                                    .trim());
+                                } catch (Exception unreadable) {
+                                    return false;
+                                }
+                            })
+                    .findFirst()
+                    .orElseThrow();
+        }
     }
 
     private VectorStoreProperties properties(String type, int dimension, Path dataDir) {

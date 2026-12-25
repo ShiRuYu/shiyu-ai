@@ -14,9 +14,13 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 /**
- * 验证 JVector 失败语义：无命中返回空列表，落盘故障抛 {@link VectorStoreException}
+ * 验证 JVector 失败语义与同目录多实例协调：无命中返回空列表，落盘故障抛 {@link VectorStoreException}
  * 且带 cause，不以静默成功伪装；close 路径不抛异常。
  */
 class JVectorStoreFailureTest {
@@ -94,6 +98,54 @@ class JVectorStoreFailureTest {
         JVectorStore reloaded = new JVectorStore(properties(dir));
         assertThat(reloaded.size()).isEqualTo(2);
         assertThat(reloaded.search(new float[] {0F, 1F, 0F}, 1).get(0).id()).isEqualTo("b");
+    }
+
+
+    @Test
+    void concurrentFlushFromTwoInstancesOnSameDirectoryDoesNotCorruptFiles() throws Exception {
+        Path dir = tempDir.resolve("shared");
+        JVectorStore first = new JVectorStore(properties(dir));
+        JVectorStore second = new JVectorStore(properties(dir));
+        first.upsert(new VectorRecord("a", new float[] {1F, 0F, 0F}, Map.of()));
+        second.upsert(new VectorRecord("b", new float[] {0F, 1F, 0F}, Map.of()));
+
+        // 同目录两实例并发 flush：唯一临时名 + 目录锁保证文件不损坏、不残留临时文件；
+        // 内存状态互不可见，后落盘者胜出，重载后恰好是其中一个实例的数据。
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            CountDownLatch start = new CountDownLatch(1);
+            Future<?> firstFlush =
+                    workers.submit(
+                            () -> {
+                                start.await();
+                                for (int i = 0; i < 10; i++) {
+                                    first.flush();
+                                }
+                                return null;
+                            });
+            Future<?> secondFlush =
+                    workers.submit(
+                            () -> {
+                                start.await();
+                                for (int i = 0; i < 10; i++) {
+                                    second.flush();
+                                }
+                                return null;
+                            });
+            start.countDown();
+            firstFlush.get(30, TimeUnit.SECONDS);
+            secondFlush.get(30, TimeUnit.SECONDS);
+        }
+
+        try (var files = Files.list(dir)) {
+            assertThat(files.map(f -> f.getFileName().toString()))
+                    .containsExactlyInAnyOrder("hnsw.index", "metadata.dat");
+        }
+        JVectorStore reloaded = new JVectorStore(properties(dir));
+        assertThat(reloaded.size()).isEqualTo(1);
+        assertThat(reloaded.search(new float[] {1F, 0F, 0F}, 5))
+                .extracting(VectorRecord::id)
+                .hasSize(1)
+                .allMatch(id -> id.equals("a") || id.equals("b"));
     }
 
     private VectorStoreProperties properties(Path dataDir) {

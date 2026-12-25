@@ -4,6 +4,7 @@ import com.shiyu.ai.common.vector.api.VectorStore;
 import com.shiyu.ai.common.vector.config.VectorStoreProperties;
 import com.shiyu.ai.common.vector.implementation.InMemoryVectorStore;
 import com.shiyu.ai.common.vector.implementation.JVectorStore;
+import com.shiyu.ai.common.vector.implementation.PgVectorStore;
 import com.shiyu.ai.kernel.context.TenantScope;
 
 import lombok.extern.slf4j.Slf4j;
@@ -30,7 +31,8 @@ public class VectorStoreFactory {
 
     /**
      * 按类型创建向量存储：inmemory 只用维度，jvector 用维度与数据目录，
-     * pgvector 要求 JdbcTemplate 非空且命名空间取当前租户 {@code tenant/<tenantId>}（未绑定租户时失败）。
+     * pgvector 要求 JdbcTemplate 非空且命名空间取当前租户 {@code tenant/<tenantId>}（未绑定租户时失败），
+     * 创建时即初始化表结构。
      *
      * @param type 后端类型：inmemory、jvector 或 pgvector（大小写不敏感）。
      * @param properties 维度与数据目录。
@@ -48,8 +50,15 @@ public class VectorStoreFactory {
                             throw new IllegalStateException(
                                     "pgvector requires JdbcTemplate and a PostgreSQL DataSource");
                         }
-                        yield new com.shiyu.ai.common.vector.implementation.PgVectorStore(
-                                jdbcTemplate, resolveTenantNamespace(), properties.getDimension());
+                        PgVectorStore pgStore =
+                                new PgVectorStore(
+                                        jdbcTemplate,
+                                        resolveTenantNamespace(),
+                                        properties.getDimension());
+                        // 构造只校验；工厂创建即显式初始化，保持原构造期 fail-fast 语义
+                        // （DDL 同一 DataSource + 维度只跑一次，见 PgVectorStore.init）。
+                        pgStore.init();
+                        yield pgStore;
                     }
                     default ->
                             throw new IllegalArgumentException(

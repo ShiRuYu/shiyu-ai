@@ -9,8 +9,9 @@ import lombok.extern.slf4j.Slf4j;
 
 import org.slf4j.MDC;
 import org.springframework.aop.interceptor.AsyncUncaughtExceptionHandler;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.core.task.TaskDecorator;
 import org.springframework.scheduling.annotation.EnableAsync;
@@ -25,15 +26,24 @@ import java.util.Map;
  * MDC（含 traceId）、租户与用户上下文，工作线程执行时安装、结束后还原，
  * 异步日志可与触发请求串联；void {@code @Async} 方法失败由处理器记 error
  * 全堆栈（类名+方法名），不吞异常。
+ *
+ * <p>本类是自动配置（登记于 {@code AutoConfiguration.imports}）：应用已自备
+ * {@link AsyncTaskExecutor} 时本执行器退让，不顶掉应用/Boot 的执行器；
+ * 上下文装饰器另以 Bean 形式暴露，Boot 的执行器构建器会把它组合进其执行器，
+ * 退让时 MDC/租户/用户透传语义不丢。
  */
 @Slf4j
 @EnableAsync(proxyTargetClass = true)
 @EnableScheduling
-@Configuration
+@AutoConfiguration
 public class AsyncConfig {
 
-    /** 自定义 @Async 注解使用的线程池，带上下文透传装饰器。 */
+    /**
+     * 自定义 @Async 注解使用的线程池，带上下文透传装饰器；容器中已有
+     * {@link AsyncTaskExecutor}（应用自备或其它自动配置先行注册）时不装配。
+     */
     @Bean(name = {"taskExecutor", "shiyuAsyncExecutor"})
+    @ConditionalOnMissingBean(AsyncTaskExecutor.class)
     public AsyncTaskExecutor shiyuAsyncExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
         executor.setCorePoolSize(2);
@@ -47,8 +57,23 @@ public class AsyncConfig {
         return executor;
     }
 
-    /** 异步执行异常处理：void 方法失败记类名、方法名与全堆栈。 */
+    /**
+     * 上下文装饰器 Bean：本类执行器直接内嵌同一装饰逻辑，此 Bean 供 Boot
+     * 执行器构建器（组合全部 {@link TaskDecorator} Bean）等外部执行器复用，
+     * 使本执行器退让时透传语义仍在。按名退让：应用同名 Bean 可整体替换，
+     * 其它装饰器则与之组合而非互相顶掉。
+     *
+     * @return Spring 任务装饰器
+     */
+    @Bean(name = "shiyuContextTaskDecorator")
+    @ConditionalOnMissingBean(name = "shiyuContextTaskDecorator")
+    public TaskDecorator shiyuContextTaskDecorator() {
+        return contextTaskDecorator();
+    }
+
+    /** 异步执行异常处理：void 方法失败记类名、方法名与全堆栈；已有处理器时退让。 */
     @Bean
+    @ConditionalOnMissingBean(AsyncUncaughtExceptionHandler.class)
     public AsyncUncaughtExceptionHandler asyncUncaughtExceptionHandler() {
         return (throwable, method, objects) ->
                 log.error(

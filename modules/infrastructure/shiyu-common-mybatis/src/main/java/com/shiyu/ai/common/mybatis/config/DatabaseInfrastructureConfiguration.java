@@ -5,7 +5,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.AutoConfigureAfter;
+import org.springframework.boot.autoconfigure.AutoConfigureBefore;
 import org.springframework.context.annotation.Primary;
 import org.springframework.transaction.PlatformTransactionManager;
 
@@ -18,7 +20,12 @@ import javax.sql.DataSource;
  * 返回，全仓没有任何注入方——属于“看起来被消费、实际只校验”的假开关，已经删掉。校验现在由 properties
  * 自身的 {@code @PostConstruct} 在 Bean 创建时完成。
  */
-@Configuration(proxyBeanMethods = false)
+@AutoConfiguration
+@AutoConfigureAfter(AgentDataSourceConfiguration.class)
+@AutoConfigureBefore(name = {
+        "com.mybatisflex.spring.boot.v4.FlexTransactionAutoConfiguration",
+        "org.springframework.boot.jdbc.autoconfigure.DataSourceTransactionManagerAutoConfiguration"
+})
 @EnableConfigurationProperties(DatabaseInfrastructureProperties.class)
 public class DatabaseInfrastructureConfiguration {
 
