@@ -52,7 +52,7 @@ public final class CacheFactory {
         Objects.requireNonNull(customizer, "customizer");
         Caffeine<K, V> builder =
                 Caffeine.newBuilder()
-                        .recordStats()
+                        .recordStats();
         customizer.accept(builder);
         Cache<K, V> cache = builder.build();
         REGISTRY.put(name, cache);
