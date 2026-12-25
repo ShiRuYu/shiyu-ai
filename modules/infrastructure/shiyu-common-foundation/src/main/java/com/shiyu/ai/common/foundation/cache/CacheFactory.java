@@ -50,9 +50,9 @@ public final class CacheFactory {
     public static <K, V> Cache<K, V> newCache(String name, Consumer<Caffeine<K, V>> customizer) {
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(customizer, "customizer");
-        Caffeine<K, V> builder =
-                Caffeine.newBuilder()
-                        .recordStats();
+        @SuppressWarnings("unchecked")
+        Caffeine<K, V> builder = (Caffeine<K, V>) (Caffeine<?, ?>) Caffeine.newBuilder();
+        builder.recordStats();
         customizer.accept(builder);
         Cache<K, V> cache = builder.build();
         REGISTRY.put(name, cache);
