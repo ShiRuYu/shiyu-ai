@@ -37,9 +37,10 @@ fi
 docker exec "$container" psql -U shiyu_verify -d shiyu_verify \
   -v ON_ERROR_STOP=1 -c 'CREATE EXTENSION vector' >/dev/null
 
+# 仓库只保留 H2 一份脚本，PostgreSQL 基线由应用启动时运行时转换；这里只验证事务回滚语义。
 if docker exec "$container" psql -U shiyu_verify -d shiyu_verify \
     -v ON_ERROR_STOP=1 --single-transaction \
-    -f /migration/baseline-schema.sql -c 'SELECT 1/0' \
+    -c 'CREATE TABLE public.auth_tenant (id bigint PRIMARY KEY)' -c 'SELECT 1/0' \
     >"$log_dir/shiyu-postgresql-rollback.log" 2>&1; then
   echo 'PostgreSQL migration unexpectedly accepted an invalid seed.'
   exit 1

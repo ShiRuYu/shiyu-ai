@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('baseline', 'upgrade-quota', 'upgrade-conversation-idempotency', 'upgrade-generation-postprocessing', 'upgrade-agent-version-delete-flag', 'dump', 'restore')]
-    [string]$Action = 'baseline',
+    [ValidateSet('upgrade-quota', 'upgrade-conversation-idempotency', 'upgrade-generation-postprocessing', 'upgrade-agent-version-delete-flag', 'dump', 'restore')]
+    [string]$Action = 'dump',
     [ValidateSet('postgresql', 'mysql')]
     [string]$Provider = 'postgresql',
     [string]$File = '.\shiyu-db.dump'
@@ -21,7 +21,7 @@ function Invoke-Postgres {
     if ([string]::IsNullOrWhiteSpace($env:PGDATABASE)) {
         throw 'PGDATABASE must be provided by the deployment environment.'
     }
-    if ($Operation -in @('baseline', 'upgrade-quota', 'upgrade-conversation-idempotency', 'upgrade-generation-postprocessing', 'upgrade-agent-version-delete-flag')) {
+    if ($Operation -in @('upgrade-quota', 'upgrade-conversation-idempotency', 'upgrade-generation-postprocessing', 'upgrade-agent-version-delete-flag')) {
         Require-Command 'psql'
     } elseif ($Operation -eq 'dump') {
         Require-Command 'pg_dump'
@@ -29,11 +29,7 @@ function Invoke-Postgres {
         Require-Command 'pg_restore'
     }
 
-    if ($Operation -eq 'baseline') {
-        & psql --set ON_ERROR_STOP=1 --single-transaction `
-            --file (Join-Path $repoRoot 'scripts/database/postgresql/baseline-schema.sql') `
-            --file (Join-Path $repoRoot 'scripts/database/postgresql/baseline-seed.sql')
-    } elseif ($Operation -eq 'upgrade-quota') {
+    if ($Operation -eq 'upgrade-quota') {
         & psql --set ON_ERROR_STOP=1 --single-transaction `
             --file (Join-Path $repoRoot 'scripts/database/postgresql/20261024_quota_state.sql')
     } elseif ($Operation -eq 'upgrade-conversation-idempotency') {
@@ -116,8 +112,5 @@ function Invoke-MySql {
     if ($exitCode -ne 0) { throw "MySQL $Action failed with exit code $exitCode." }
 }
 
-if ($Action -eq 'baseline' -and $Provider -ne 'postgresql') {
-    throw 'The checked-in baseline is PostgreSQL. Provision MySQL from an approved MySQL dump, then set the baseline marker before switching the application provider.'
-}
 
 if ($Provider -eq 'postgresql') { Invoke-Postgres $Action } else { Invoke-MySql }

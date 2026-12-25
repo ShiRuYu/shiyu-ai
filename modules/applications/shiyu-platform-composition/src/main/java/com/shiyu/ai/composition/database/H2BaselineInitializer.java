@@ -37,7 +37,7 @@ final class H2BaselineInitializer {
                                 connection, context.seedResources().get(), "seed");
                         lockDefaultTenant(connection);
                         context.executeResources(
-                                connection, context.updateResources(false), "update");
+                                connection, context.updateResources(), "update");
                     });
             log.info("Database initialization completed; existing data reused");
         } finally {

@@ -19,7 +19,7 @@ PostgreSQL 是开源关系数据库：完整事务（MVCC）、强类型与约�
 - 配置：`application-postgresql.yml`（profile `postgresql` 激活，`shiyu.infrastructure.database.provider=postgresql`，数据源 `SHIYU_DB_URL` 默认 `jdbc:postgresql://localhost:5433/postgres`，账号 `SHIYU_DB_USERNAME`、密码必须由 `SHIYU_DB_PASSWORD` 注入无默认值）；`application-external-infra.yml` 亦以 postgresql 为默认外部库。默认 profile 仍是 H2（`application-h2.yml` 在 `h2 & !mysql & !postgresql` 时激活）。
 - 向量后端：`modules/infrastructure/shiyu-common-vector` 的 `implementation/PgVectorStore.java`（JdbcTemplate 访问，`vector_namespace` 列做租户/空间隔离），由 `config/VectorStoreAutoConfiguration.java`、`factory/VectorStoreFactory.java` 按 `shiyu.vector-store.type=pgvector`（环境变量 `SHIYU_VECTOR_STORE_TYPE`，默认 `jvector`）装配；维度默认 512。
 - 事件：`shiyu-common-event-spring` 的 JDBC outbox（`shiyu.infrastructure.event.outbox-enabled=true`）以数据库表作事务发件箱。
-- 种子/基线：启动时幂等执行 schema+seed 脚本复用已有数据；PostgreSQL 基线脚本由 `scripts/database/generate-postgresql-baseline.py` 生成。
+- 种子/基线：启动时幂等执行 schema+seed 脚本复用已有数据；仓库只保留 H2 一份脚本，PostgreSQL 启动时由 `H2ToPostgresqlConverter` 运行时转换同一批脚本后执行。
 
 ## 起到的功能
 

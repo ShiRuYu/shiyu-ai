@@ -83,9 +83,20 @@ class AgentVersionPostgresqlTest {
             properties.put("currentSchema", schema);
             scoped.setConnectionProperties(properties);
             JdbcTemplate jdbc = new JdbcTemplate(scoped);
+            // 仓库只保留 H2 一份脚本：读 H2 基线并做与运行时转换器等价的最小方言转换。
             String baseline = Files.readString(Path.of(
-                    "../../../applications/shiyu-platform-composition/src/main/resources/db/baseline/postgresql/schema.sql"));
-            var table = Pattern.compile("CREATE TABLE \\\"agent_version\\\"\\s*\\(.*?\\);", Pattern.DOTALL)
+                            "src/main/resources/db/baseline/h2/schema/agent/04_agent.sql"))
+                    .replaceAll("(?i)CREATE\\s+CACHED\\s+TABLE", "CREATE TABLE")
+                    .replace("\"PUBLIC\".", "")
+                    .replaceAll("(?i)\\s+COMMENT\\s+'(?:''|[^'])*'", "")
+                    .replaceAll("(?i)\\bTINYINT\\b", "SMALLINT")
+                    .replaceAll("(?i)\\bDEFAULT\\s+ON\\s+NULL\\b", "")
+                    .replaceAll("(?i)\\bCHARACTER\\s+LARGE\\s+OBJECT\\b", "TEXT")
+                    .replaceAll("(?i)\\s+NULLS\\s+(FIRST|LAST)\\b", "");
+            baseline = Pattern.compile("\"([A-Za-z_][A-Za-z0-9_]*)\"")
+                    .matcher(baseline)
+                    .replaceAll(match -> "\"" + match.group(1).toLowerCase() + "\"");
+            var table = Pattern.compile("CREATE TABLE IF NOT EXISTS \\\"agent_version\\\"\\s*\\(.*?\\);", Pattern.DOTALL)
                     .matcher(baseline);
             assertTrue(table.find());
             String tableSql = table.group();
@@ -96,7 +107,7 @@ class AgentVersionPostgresqlTest {
             jdbc.update("INSERT INTO agent_version (id,tenant_id,agent_id,version_number,del_flag) VALUES (4,7,'test','nullable',NULL)");
             if (legacy) {
                 var migration = new ResourceDatabasePopulator(new FileSystemResource(Path.of(
-                        "../../../applications/shiyu-platform-composition/src/main/resources/db/updates/postgresql/agent/20261027_version_numeric_delete_flag.sql")));
+                        "../../../scripts/database/postgresql/20261027_version_numeric_delete_flag.sql")));
                 migration.execute(scoped);
                 migration.execute(scoped);
                 assertEquals(Arrays.asList(0, 1, 0, null), jdbc.query(

@@ -41,7 +41,7 @@ class QuotaGovernancePostgresqlTest {
             scoped.setPassword(admin.getPassword());
             scoped.setConnectionProperties(properties);
             new ResourceDatabasePopulator(new FileSystemResource(Path.of(
-                    "../../../applications/shiyu-platform-composition/src/main/resources/db/updates/postgresql/governance/20261024_quota_state.sql")))
+                    "../../../scripts/database/postgresql/20261024_quota_state.sql")))
                     .execute(scoped);
             JdbcTemplate jdbc = new JdbcTemplate(scoped);
             ActorContext actor = new ActorContext(new TenantId(7), new UserId(11), false);

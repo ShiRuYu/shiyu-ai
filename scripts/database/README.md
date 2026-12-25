@@ -6,9 +6,9 @@
 
 JDBC 方言在连接数据库后检测；连接失败或缺少 DataSource 时直接报错，避免将 PostgreSQL/MySQL 错判为 H2 并缓存错误的 SQL 方言。
 
-`postgresql/baseline-schema.sql` 和 `postgresql/baseline-seed.sql` 按应用启动器的 schema、seed、增补资源顺序生成。转换器保留 seed 字符串原文，将 H2 的表、类型和更新时间语法转换为 PostgreSQL 可执行 SQL，并为 `ON UPDATE CURRENT_TIMESTAMP` 生成触发器；完整初始化脚本在写入种子后同步 identity 序列，再运行幂等增补；建表带 `IF NOT EXISTS`，可对已有库重复执行。源资源变更后，运行 `python scripts/database/generate-postgresql-baseline.py` 重新生成，并在全新 PostgreSQL 测试库验证基线和应用冒烟。仓库 CI 使用 `scripts/database/verify_postgresql_ci.sh` 做该检查。
+仓库只保留 H2 一份脚本（各域模块 `db/baseline/h2/` 与 `db/updates/`）。PostgreSQL 启动时由应用内的 `H2ToPostgresqlConverter` 把同一批脚本运行时转换为 PostgreSQL 方言：保留 seed 字符串原文，转换表、类型和更新时间语法，并为 `ON UPDATE CURRENT_TIMESTAMP` 生成触发器；初始化顺序为 schema、seed、增补，最后同步 identity 序列；建表带 `IF NOT EXISTS`，可对已有库重复执行。不再有离线生成文件，改脚本只改 H2 源。仓库 CI 使用 `scripts/database/verify_postgresql_ci.sh` 在一次性 PostgreSQL 上验证启动初始化。
 
-`migrate.ps1 -Action baseline` 在一个 PostgreSQL 事务中执行两份脚本；任一语句失败都会回滚。脚本幂等，可对已有库重复执行补齐缺失项；种子 INSERT 撞已存在行时需由应用启动器逐句跳过，直接用 psql 重放种子会因主键冲突回滚。
+基线初始化由应用启动完成，不再提供 `migrate.ps1 -Action baseline`；`migrate.ps1` 只保留存量库升级、备份与恢复动作。
 
 现有外部数据库在升级 Agent 检查点恢复逻辑前，需先增加 `agent_execution.last_checkpoint_id`：PostgreSQL 执行 `postgresql/20261012_checkpoint_pointer.sql`；MySQL 执行一次 `mysql/20261012_checkpoint_pointer.sql`。新建 PostgreSQL 库的基线已包含该列；H2 启动增补脚本会为现有本地库添加该列。迁移前先备份数据库。
 
@@ -24,7 +24,7 @@ JDBC 方言在连接数据库后检测；连接失败或缺少 DataSource 时直
 
 `GOVERNANCE_QUOTA_TENANT` 和 `GOVERNANCE_QUOTA_RESERVATION` 保存跨实例共享的令牌、分钟请求、活动并发和 reservation 状态。新建 H2 库由治理模块基线创建这些表；现有 H2 库在应用启动时执行资源 `classpath:db/updates/governance/20261024_quota_state.sql`。启动器需将该资源注册到增补脚本列表。该升级不删除或重建现有用量记录。
 
-现有 PostgreSQL 数据库在升级应用前执行 `postgresql/20261024_quota_state.sql`；现有 MySQL 数据库执行 `mysql/20261024_quota_state.sql`。可使用 `pwsh ./scripts/database/migrate.ps1 -Action upgrade-quota -Provider postgresql` 或 `pwsh ./scripts/database/migrate.ps1 -Action upgrade-quota -Provider mysql` 执行对应脚本。先备份并确认应用账号有建表、索引和外键权限。新建 PostgreSQL 基线会由 `generate-postgresql-baseline.py` 将同一治理更新并入生成的 baseline schema。
+现有 PostgreSQL 数据库在升级应用前执行 `postgresql/20261024_quota_state.sql`；现有 MySQL 数据库执行 `mysql/20261024_quota_state.sql`。可使用 `pwsh ./scripts/database/migrate.ps1 -Action upgrade-quota -Provider postgresql` 或 `pwsh ./scripts/database/migrate.ps1 -Action upgrade-quota -Provider mysql` 执行对应脚本。先备份并确认应用账号有建表、索引和外键权限。新建 PostgreSQL 库启动时运行时转换同一治理更新并执行。
 
 Conversation 终态用量与配额后处理升级：现有 PostgreSQL 数据库执行 `postgresql/20261024_generation_postprocessing.sql`，现有 MySQL 数据库执行 `mysql/20261024_generation_postprocessing.sql`，也可运行 `pwsh ./scripts/database/migrate.ps1 -Action upgrade-generation-postprocessing -Provider postgresql` 或 `-Provider mysql`。H2 在应用启动时自动创建该队列表。完成 generation 的事务会同时写入待处理项，后台调度器按过期 claim token 协调多实例处理配额结算或释放及用量记录；失败时按指数退避重试，直到各步骤都成功。新建 PostgreSQL 基线包含此表。
 
@@ -42,7 +42,7 @@ $env:PGPORT = '5432'
 $env:PGDATABASE = 'shiyu'
 $env:PGUSER = 'shiyu_app'
 $env:PGPASSWORD = '<secret-from-secret-manager>'
-pwsh ./scripts/database/migrate.ps1 -Action baseline -Provider postgresql
+# 基线初始化由应用启动完成（运行时转换 H2 脚本），无需手动执行基线脚本。
 ```
 
 备份和恢复使用同一个脚本。`pg_dump` 使用 custom 格式，恢复前先停写并在目标库执行完整性核对：

@@ -14,12 +14,12 @@ function psql {
 try {
     $failed = $false
     try {
-        & (Join-Path $PSScriptRoot '..\migrate.ps1') -Action baseline -Provider postgresql
+        & (Join-Path $PSScriptRoot '..\migrate.ps1') -Action upgrade-quota -Provider postgresql
     } catch {
         $failed = $true
     }
     if (-not $failed) {
-        throw 'Migration must stop when the schema statement fails, even if seed would succeed.'
+        throw 'Migration must stop when the upgrade statement fails.'
     }
     if ($global:testPsqlCalls -ne 1) {
         throw "Migration continued after schema failure: $global:testPsqlCalls psql calls."
@@ -27,16 +27,16 @@ try {
 
     $global:testPsqlCalls = 0
     $global:testPsqlFailFirst = $false
-    & (Join-Path $PSScriptRoot '..\migrate.ps1') -Action baseline -Provider postgresql
+    & (Join-Path $PSScriptRoot '..\migrate.ps1') -Action upgrade-quota -Provider postgresql
     if ($global:testPsqlCalls -ne 1) {
         throw "Successful migration must use one transaction: $global:testPsqlCalls psql calls."
     }
     if ('--single-transaction' -notin $global:testPsqlArguments) {
-        throw 'Baseline migration must use a PostgreSQL transaction.'
+        throw 'Upgrade migration must use a PostgreSQL transaction.'
     }
-    $files = $global:testPsqlArguments | Where-Object { $_ -like '*baseline-*.sql' }
-    if ($files.Count -ne 2) {
-        throw 'Baseline migration must include schema and seed scripts.'
+    $files = $global:testPsqlArguments | Where-Object { $_ -like '*20261024_quota_state.sql' }
+    if ($files.Count -ne 1) {
+        throw 'Upgrade migration must include the quota upgrade script.'
     }
     $global:testPsqlCalls = 0
     & (Join-Path $PSScriptRoot '..\migrate.ps1') -Action upgrade-agent-version-delete-flag -Provider postgresql
