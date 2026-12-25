@@ -20,9 +20,8 @@ import java.util.function.Consumer;
  * 不再各调用点自建 builder、有的记统计有的不记。
  *
  * <p>容量、过期策略、ticker/scheduler、移除/淘汰监听等差异仍由调用方
- * 在 customizer 里声明（工厂不替业务定策略）；工厂预置的默认移除监听
- * 只在 debug 级别记淘汰，customizer 里再设 {@code removalListener}
- * 即覆盖默认（需要同步关闭资源的缓存必须自备监听，见索引句柄缓存）。
+ * 在 customizer 里声明（工厂不替业务定策略）；工厂不预置移除监听（Caffeine 只允许设置一次），需要同步关闭资源的缓存
+ * 在 customizer 里自备 {@code removalListener}（见索引句柄缓存）。
  *
  * <p>注册表以缓存名为键强引用持有：同名重复创建（如测试反复构造）
  * 后者覆盖前者，注册表大小以调用点个数为界，不随请求增长。
@@ -54,12 +53,6 @@ public final class CacheFactory {
         Caffeine<K, V> builder =
                 Caffeine.newBuilder()
                         .recordStats()
-                        .removalListener(
-                                (K key, V value, RemovalCause cause) -> {
-                                    if (cause.wasEvicted() && log.isDebugEnabled()) {
-                                        log.debug("缓存淘汰: cache={}, cause={}", name, cause);
-                                    }
-                                });
         customizer.accept(builder);
         Cache<K, V> cache = builder.build();
         REGISTRY.put(name, cache);
