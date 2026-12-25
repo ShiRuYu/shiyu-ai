@@ -1,383 +1,150 @@
 # ShiYu AI · 拾羽 AI
 
-> **多平台可接入的 AI 智能体平台** — 以自定义 Agent 编排引擎为基石，快速构建业务智能体。
-> 当前业务扩展：**Education（智能教育）**；Record 已退出当前构建。
+> **多平台可接入的 AI 智能体平台** — 以 Agent 图编排为核心，接入多个 LLM 平台，快速构建业务智能体。
+> 当前业务扩展：**Education（智能教育 / K12）**。前端仓库：[ShiRuYu/shiyu-ui](https://github.com/ShiRuYu/shiyu-ui)（Vue 3 + Naive UI）。
+
+[English](README.en.md)
 
 ---
 
 ## 项目定位
 
-拾羽 AI（ShiYu AI）不是一个单一功能的 AI 应用，而是一个**可接入多 LLM 平台、以自定义 Agent 为核心、向多个业务方向扩展**的 AI 智能体平台。
+拾羽 AI 不是单一功能的 AI 应用，而是一个**可接入多 LLM 平台、以自定义 Agent 为核心、向多个业务方向扩展**的智能体平台：
 
-当前 Maven reactor 包含 32 个项目（根 POM、30 个产品模块和 1 个架构测试模块），其中 9 个业务域分别拆分为 Contract 和 Implementation。版本统一由根 POM 管理。
+- **模型层**统一接入 OpenAI 兼容接口、Ollama 等平台，业务只认「默认平台 / 指定模型」，不绑定厂商。
+- **Agent 层**用可视化图编排（节点 + 边 JSON）定义智能体，改图不改代码，支持版本发布、暂停/恢复、工具人工审批。
+- **能力层**提供知识库 RAG、MAGMA 长期记忆、工具与插件、会话与生成生命周期、用量治理。
+- **业务层**当前为 Education（学习、练习、考试、AI 辅学），新业务以独立域接入，不侵入平台核心。
+- **租户层**共享库共享表多租户，`tenant_id` 全链路隔离，失败关闭（fail-closed）。
 
 ```text
-模型平台 -> Model -> Agent 编排 -> Education
-                       | Knowledge / Memory / Tooling
-Conversation：消息与生成生命周期
-IAM：用户、租户与权限
-Governance：用量与配额
+模型平台 ──> Model ──> Agent 编排 ──> Education（业务层）
+                          │
+                          ├─ Knowledge（RAG） / Memory（MAGMA） / Tooling（工具·插件）
+Conversation：会话与生成生命周期    IAM：用户·租户·权限    Governance：用量与配额
 ```
 
----
+## 架构
 
-## 平台基础设施
+Maven reactor 共 **32 个项目**：根 POM + 30 个产品模块 + 1 个架构测试模块。**9 个域**（agent、conversation、education、governance、iam、knowledge、memory、model、tooling）各自拆分为 `-contract`（对外接口与 DTO）与 `-implementation`（实现），域间只依赖 contract，不依赖实现。
 
-平台在 Agent 引擎之下，提供了一整套基础设施能力，为 Agent 节点和业务扩展赋能。
+| 层 | 模块 | 职责 |
+|---|---|---|
+| 应用 | `shiyu-ai-bootstrap` | 启动入口（`ShiyuBootstrapApplication`）、profile 与数据初始化 |
+| 应用 | `shiyu-ai-web` | Web 装配、全局异常与接口聚合 |
+| 应用 | `shiyu-platform-composition` | 平台模块组合装配 |
+| 应用 | `shiyu-runtime-console` | 运行时控制台（默认关闭，`SHIYU_CONSOLE_ENABLED=true` 开启） |
+| 域 | `shiyu-agent-*` | Agent 图编排、执行引擎、检查点、暂停/恢复、工具审批 |
+| 域 | `shiyu-conversation-*` | 会话、消息树、生成运行（GenerationRun）、SSE 事件 |
+| 域 | `shiyu-knowledge-*` | 知识空间、文档摄取、混合检索 RAG、知识图谱关系 |
+| 域 | `shiyu-memory-*` | MAGMA 长期记忆（Temporal/Semantic/Causal/Entity 四图） |
+| 域 | `shiyu-model-*` | 模型平台接入、路由、流式调用、本地 embedding |
+| 域 | `shiyu-tooling-*` | 内置工具、MCP、插件市场与插件加载 |
+| 域 | `shiyu-iam-*` | 用户、租户、角色、菜单、权限、注册登录 |
+| 域 | `shiyu-governance-*` | 用量记录、配额预留/结算、限流 |
+| 业务 | `shiyu-education-*` | 学习、练习、考试、AI 辅学、学情统计 |
+| 基础设施 | `shiyu-common-foundation` | 基础类型、异常、工具 |
+| 基础设施 | `shiyu-common-web` | Web 通用层、统一响应、错误码 |
+| 基础设施 | `shiyu-common-mybatis` | MyBatis-Flex 配置、租户条件注入 |
+| 基础设施 | `shiyu-common-vector` | 向量存储统一接口（JVector / InMemory / pgvector） |
+| 基础设施 | `shiyu-common-storage` | 文件存储（本地 / S3 兼容） |
+| 基础设施 | `shiyu-common-event` | 领域事件与 outbox |
+| 基础设施 | `shiyu-common-thread` | 线程池与上下文传播 |
+| 共享 | `shiyu-shared-kernel` | 跨域共享内核类型 |
+| 测试 | `shiyu-architecture-tests` | ArchUnit 架构边界校验 |
 
-### 知识引擎 — Knowledge Engine (`shiyu-knowledge-implementation`)
+每个模块根目录有自己的 `README.md`，说明职责、依赖与关键类。
 
-涵盖文档管理、RAG 检索、知识图谱的一站式知识服务：
+## 核心能力
 
-- **文档管理** — 知识点的 CRUD + 关系管理（前置/后续/包含/相关/相似/归属）
-- **向量检索** — 通过 vector 模块统一接口完成空间隔离的 HNSW 检索
-- **知识图谱** — 图结构存储知识点关系，支持父子/前后/相关查询
-- **RAG 编排** — 向量检索 → 图谱上下文增强 → 拼接上下文 → LLM 生成
-- **中文分块** — 针对中文优化的文档分块策略
-- **索引重建** — 支持异步全量重建向量索引
+### Agent 编排、暂停/恢复与工具审批
+- 前端拖拽定义的图（LLM、工具、检索、意图、条件等节点 + 边）运行时编译执行，支持版本快照发布与回滚。
+- **暂停/恢复**：只改状态、不杀线程——节点边界协作停止，检查点（状态快照 + 下一节点）持久化到 DB，内存 TTL 保留热状态，可跨请求恢复。
+- **工具审批**：高风险工具节点执行前拦截，人工批准后从检查点续跑，拒绝取消整轮；批准内容与执行内容以哈希信封绑定。
+- 流式执行逐节点推送事件（Trace），同步执行直接返回最终 `content`，供 App 调用。
 
-### 向量存储 — Vector Store (`shiyu-common-vector`)
+### 知识库 RAG（混合检索）
+- 知识空间成员授权、文档上传/URL 导入、异步摄取（解析 → 中文分块 → embedding → 索引发布）、版本与去重。
+- 检索模式：`KEYWORD` / `VECTOR` / `HYBRID`（默认）；混合检索 = 向量 + Lucene BM25（SmartChineseAnalyzer）+ RRF 融合，可选 rerank，结果带引用片段。
+- 本地 BGE-small-zh-v1.5 ONNX embedding，开箱可用；索引缺失时降级检索不中断 Agent 链。
 
-提供与具体后端解耦的 `VectorStore` / `VectorStoreProvider` 公共接口，默认使用 **JVector（纯 Java HNSW）**，测试和轻量场景可使用 InMemory，生产可切换到 PostgreSQL pgvector：
+### MAGMA 记忆
+- 原始交互（Conversation）与派生记忆（Memory）分离：记忆只引用来源消息，不复制完整聊天。
+- 统一事件节点承载 Temporal、Semantic、Causal、Entity 四类关系，支持向量/关键词/时间联合锚点与带来源路径的上下文召回。
 
-- **HNSW 索引** — 高效的近似最近邻搜索算法
-- **磁盘持久化** — 向量索引持久化到磁盘，搜索重启不丢失
-- **维度配置** — 支持动态配置向量维度（默认 512 维）
-- **多种搜索策略** — 精确搜索 + 近似搜索
-- **CRUD 操作** — 向量的增删改查完全覆盖
-- **空间隔离** — 按租户、知识空间和索引版本打开独立命名空间
-- **统一边界** — Knowledge 与 Memory 仅依赖公共接口，不直接实例化 JVector
-- **可替换后端** — 通过 provider 配置切换 InMemory、JVector、pgvector；新增后端只需增加适配器
+### 模型平台
+- 多平台接入（OpenAI 兼容、Ollama 等），平台凭据 AES-GCM 加密存储；唯一默认平台 + 默认模型，Agent 未指定时自动走默认。
+- 真流式输出（含 reasoning delta 区分），用量事件统一记录。
+- 平台 `baseUrl` 与 URL 导入有 SSRF 防护（私网地址默认拒绝，Ollama 例外）。
 
-### Conversation 与 MAGMA Memory (`shiyu-conversation-implementation` / `shiyu-memory-implementation`)
+### 教育（Education）
+- 学习路径、练习、考试（组卷/发布/作答/判分）、AI 辅学（意图 → RAG → LLM）、学情统计；公式 Markdown + LaTeX 渲染在前端完成。
 
-平台将原始交互和派生记忆明确分离：
+### IAM 与多租户
+- 用户、租户、角色、菜单、权限码；共享表 `tenant_id` 隔离，租户上下文失败关闭，跨租户读取走显式路径。
+- 注册：配置邮箱通道时严格邮箱验证码；未配置时用户名 + 密码 + 图形验证码即可注册。找回密码在无发送器时失败关闭。
 
-- **Conversation** — 保存原始会话、结构化消息树、编辑/重试/分支、GenerationRun 和 SSE 事件事实。
-- **MAGMA Memory** — 以统一事件节点承载 Temporal、Semantic、Causal、Entity 四类关系图，支持向量/关键词/时间联合锚点、受限遍历和带来源路径的上下文召回。
-- **单一事实源** — Memory 不复制完整聊天，只引用来源消息；流式草稿、取消和生成状态只属于 Conversation/Runtime。
-- **本地基线** — 默认使用 H2、JVector、本地关键词索引和本地 consolidation job；数据库、对象存储、Redis、pgvector 和事件总线均可独立切换。
+### 治理配额
+- 租户级配额预留/结算（默认每日 1,000,000 tokens、并发 8、RPM 120），用量 WebSocket 实时推送且按租户隔离广播。
 
-### 工具体系 — Tool & MCP (`shiyu-tooling-implementation`)
-
-基于 **Spring AI MCP 协议**的标准化工具调用服务：
-
-- **MCP 协议集成** — 标准化的工具描述与调用协议
-- **工具注册** — 运行时注册/注销/更新工具定义
-- **工具调用执行** — 受控的工具执行环境
-- **动态发现** — 自动发现并注册 MCP 服务器提供的工具
-- **与 Agent 打通** — Agent 的 `TOOL_CALL` 节点直接调用注册的工具
-
-### 模型管理 — Model Management (`shiyu-model-implementation`)
-
-统一的多平台 LLM 模型适配与管理：
-
-- **多平台适配** — OpenAI / DeepSeek / Ollama / SiliconFlow / OpenRouter 等
-- **热更新** — 运行中动态切换模型平台，零停机
-- **模型路由** — 支持按场景/租户路由到不同模型
-- **弹性容错** — 熔断降级、退避重试，保障服务可用性
-- **嵌入模型** — 内置 BGE-small-zh ONNX 本地嵌入模型，无外部依赖
-
-### 治理与用量计量 — Governance & Usage (`shiyu-governance-implementation`)
-
-全链路用量与计费跟踪：
-
-- **Token 计量** — 输入/输出 Token 精确统计
-- **请求记录** — 每次 Agent / LLM / 工具调用的完整记录
-- **实时推送** — WebSocket 实时推送用量数据
-- **多维统计** — 按用户、租户、模型、时间段聚合
-
-### 插件体系 — Plugin System (`shiyu-tooling-implementation`)
-
-轻量级插件扩展框架：
-
-- **插件生命周期** — 加载 → 启用 → 停用 → 卸载 全生命周期管理
-- **可信插件执行边界** — 进程内插件默认关闭；显式启用后仅允许可信代码，类加载器不提供安全隔离
-- **SPI 注册** — 基于 SPI 的插件发现与注册
-- **动态热插拔** — 运行时安装/卸载插件，无需重启
-
----
-
-## 核心架构
-
-### 平台接入层 — 连接多 LLM 平台
-
-通过统一的 ModelManager 适配器机制，一套 API 对接主流 LLM 平台：
-
-| 平台 | 接入方式 |
-|------|---------|
-| **OpenAI** | 标准 OpenAI API |
-| **DeepSeek** | DeepSeek API |
-| **Ollama** | 本地私有化部署 |
-| **硅基流动 (SiliconFlow)** | 国内加速访问 |
-| **OpenRouter** | 多模型路由 |
-| **更多...** | 可扩展适配器 |
-
-平台配置支持**启动时加载**和**运行时热更新**，零停机切换模型。
-
-### Agent 引擎 — 图编排自定义智能体
-
-基于 `langgraph4j` 的状态图引擎，支持 13 种可编排节点，像搭积木一样构建 Agent：
-
-| 节点类型 | 用途 |
-|----------|------|
-| `INTENT` | 用户意图识别，自动路由 |
-| `LLM_CALL` | LLM 模型调用 |
-| `TOOL_CALL` | MCP 工具函数调用 |
-| `RAG_RETRIEVAL` | 知识库检索 |
-| `RAG_ENHANCEMENT` | 检索结果增强 |
-| `SHORT_TERM_MEMORY` | 短期记忆读写 |
-| `LONG_TERM_MEMORY` | 长期记忆读写 |
-| `MEMORY_RETRIEVAL` | 跨会话记忆检索 |
-| `CONDITION` | 条件分支路由 |
-| `AGENT_CALL` | 子 Agent 调用（Agent 嵌套） |
-| `TRANSFORM` | 数据转换 |
-| `OUTPUT_FORMAT` | 输出格式化 |
-| `DEFAULT` | 默认处理节点 |
-
-引擎核心能力：
-
-- **动态注册** — 运行时注册/注销/更新 Agent，无需重启
-- **版本管理** — DRAFT / PUBLISHED / ARCHIVED 多版本共存
-- **同步/流式执行** — REST 同步调用 + SSE 流式输出
-- **节点级重试与超时** — 每个节点独立配置
-- **嵌套 Agent** — Agent 内调 Agent，实现复杂任务分解
-- **执行生命周期** — PENDING → RUNNING → PAUSED → ... → COMPLETED / FAILED
-- **检查点机制** — 节点级执行快照，支持断点暂停恢复
-
----
-
-## 业务扩展
-
-### Education（智能教育）
-
-面向 K12 教育场景的 **AI 智能辅导**系统，覆盖"学、练、测、评、荐"全链路。
-
-- **知识体系** — 教材 → 章节 → 知识点三级结构，支持多版本教材
-- **能力评估** — 基于布鲁姆认知分类（记忆/理解/应用/分析/评价/创造）
-- **智能组卷** — AI 根据薄弱知识点自动生成试卷
-- **复习规划** — 艾宾浩斯遗忘曲线驱动的 6 轮间隔复习
-- **学情分析** — 能力雷达图、学习趋势、薄弱点分析
-- **学习路径** — 基于知识图谱的个性化路径推荐
-
----
-
-## 模块全景
-
-全部 30 个产品模块的职责、关键组件与调用链见[模块功能索引](docs/模块功能索引.md)，各模块可从索引进入对应 README。
-
-### 🎯 业务层（面向场景的产品能力）
-
-| 模块 | 职责 | 类型 |
-|------|------|------|
-| `shiyu-education-implementation` | **智能教育业务**：学练测评荐全链路 + 教育专用 Agent（组卷/复习/学情报告/教学节点） | **业务扩展** |
-
-### ⚙️ 平台层（可复用的 AI 能力）
-
-| 模块 | 职责 | 类型 |
-|------|------|------|
-| `shiyu-agent-implementation` | **Agent 引擎**：图编排、节点系统、执行生命周期、检查点、重试/超时 | **平台核心** |
-| `shiyu-iam-implementation` | 认证授权：Sa-Token、多租户 RBAC | 平台基础 |
-| `shiyu-model-implementation` | 模型管理：多平台适配器、热更新、熔断降级、嵌入模型 | 平台基础设施 |
-| `shiyu-knowledge-implementation` | 知识引擎：文档管理、RAG 检索、知识图谱、中文分块、检索/审计/评测 | 平台基础设施 |
-| `shiyu-common-vector` | 向量存储：JVector HNSW 索引、磁盘持久化、统一 Provider API | 平台基础设施 |
-| `shiyu-conversation-implementation` | 原始会话、消息树、生成生命周期、SSE 续传和 Prompt Preview | Conversation 领域实现 |
-| `shiyu-memory-implementation` | MAGMA-based 事件、实体、多图关系、治理和可解释检索 | 平台基础设施 |
-| `shiyu-tooling-implementation` | 工具与插件体系：MCP 协议、工具注册/调用、生命周期、可信插件执行边界和动态热插拔 | 平台基础设施 |
-| `shiyu-governance-implementation` | 治理与用量计量：配额、Token 统计、实时推送、多维聚合 | 领域实现 |
-
-### 🧱 基础设施层（纯技术底座）
-
-| 模块 | 职责 | 类型 |
-|------|------|------|
-| `shiyu-common-foundation` | 平台基础：Result、异常、事务、JDBC 方言和模块条件 | 基础设施 |
-| `shiyu-common-event` | 可选的进程内事件、JDBC outbox 和 Kafka relay | 基础设施 |
-| `shiyu-common-storage` | 文件/对象存储、元数据、备份、Redis 租约/限流/幂等适配 | 基础设施 |
-| `shiyu-common-vector` | InMemory、JVector、pgvector 的统一向量端口 | 基础设施 |
-| `shiyu-common-thread` / `shiyu-common-web` | 线程池、HTTP 过滤器、异常与校验支持 | 基础设施 |
-| `shiyu-common-mybatis` | MyBatis 技术支持：租户数据源、拦截器与通用 Mapper 基础设施 | 基础设施 |
-| `shiyu-ai-web` | 应用 Web 组合：认证上下文、拦截器、OpenAPI 与异常处理 | 应用模块 |
-| `shiyu-ai-bootstrap` | 应用启动入口：日志/可观测/数据保留装配 | 基础设施 |
+### 工具与插件
+- 内置工具（计算器等）+ MCP 接入；插件市场支持内置插件一键安装运行，外部 JAR 插件需签名校验。
 
 ## 技术栈
 
-| 领域 | 技术 |
-|------|------|
-| 语言 | Java 21（虚拟线程） |
-| 框架 | Spring Boot 4.2.1（以根 POM 为准） |
-| AI 框架 | Spring AI 2.0 + LangChain4j |
-| Agent 引擎 | LangGraph4j |
-| Agent 流程图 | LangGraph4j + BaseNode |
-| 认证授权 | Sa-Token |
-| ORM | MyBatis-Flex |
-| 数据库 | H2（默认）/ MySQL / PostgreSQL |
-| 文件存储 | 本地目录（默认）/ S3 / MinIO |
-| 向量检索 | JVector（默认）/ InMemory / PostgreSQL pgvector |
-| Redis 状态 | disabled（默认，进程内）/ Redis |
-| 事件总线 | in-process（默认）/ PostgreSQL outbox / Kafka |
-| 嵌入模型 | BGE-small-zh（ONNX 本地部署） |
-| MCP 协议 | Spring AI MCP |
-| 缓存 | Caffeine |
-| API 文档 | SpringDoc OpenAPI（UI 为可选 profile） |
-| 可观测性 | OpenTelemetry + Micrometer + Prometheus |
-| 日志 | Log4j2 |
-| 调度 | XXL-Job |
+| 技术 | 版本 | 作用 | 详细文档 |
+|---|---|---|---|
+| Java | 21 | 运行语言与基础平台 | — |
+| Spring Boot | 4.2.1 | 应用框架、自动配置、Web/校验/事务 | [docs/spring-boot/README.md](docs/spring-boot/README.md) |
+| LangGraph4j | 1.9.15 | Agent 状态图编排、检查点、暂停/恢复 | [docs/langgraph4j/README.md](docs/langgraph4j/README.md) |
+| LangChain4j | 1.25.0 | LLM 平台接入、流式调用、本地 embedding | [docs/langchain4j/README.md](docs/langchain4j/README.md) |
+| Sa-Token | 1.46.0 | 登录认证、权限校验、会话管理 | [docs/sa-token/README.md](docs/sa-token/README.md) |
+| MyBatis-Flex | 1.11.8 | ORM、租户条件注入（底层 MyBatis 3.5.20） | [docs/mybatis-flex/README.md](docs/mybatis-flex/README.md) |
+| Lucene | 10.6.1 | BM25 关键词检索（中文分词） | [docs/lucene/README.md](docs/lucene/README.md) |
+| JVector | 4.0.1 | 纯 Java HNSW 向量索引（默认向量后端） | [docs/jvector/README.md](docs/jvector/README.md) |
+| H2 | 2.6.260 | 默认嵌入式数据库，零依赖启动 | [docs/database/README.md](docs/database/README.md) |
+| PostgreSQL | 驱动 42.7.15 | 生产可选外部库（含 pgvector 向量后端） | [docs/postgresql/README.md](docs/postgresql/README.md) |
+| MySQL | 驱动 26.10.0 | 生产可选外部库（要求 MySQL Server 8.4+） | [docs/database/README.md](docs/database/README.md) |
+| Caffeine | 3.3.1 | 本地缓存（暂停热状态、模型路由等） | [docs/caffeine/README.md](docs/caffeine/README.md) |
+| springdoc-openapi | 3.3.0 | OpenAPI 文档生成（Swagger UI 默认关闭） | [docs/spring-boot/README.md](docs/spring-boot/README.md) |
+| Redis | Boot BOM | 可选分布式状态：幂等/租约/限流（默认关闭） | [docs/redis/README.md](docs/redis/README.md) |
+| Kafka | Boot BOM | 可选事件总线：outbox 可靠投递、用量异步计量 | [docs/kafka/README.md](docs/kafka/README.md) |
+| S3 对象存储 | SDK 2.61.4 | 可选文件存储：S3/MinIO/OSS/COS 兼容 | [docs/s3/README.md](docs/s3/README.md) |
+| Reactor | Boot BOM | 流式管道：LLM 增量输出、Agent 事件 SSE | [docs/reactor/README.md](docs/reactor/README.md) |
+| 可观测性 | Boot BOM | Micrometer/Prometheus/OpenTelemetry/Actuator（profile 开启） | [docs/observability/README.md](docs/observability/README.md) |
 
----
+> 注：根 POM 引入了 Spring AI 2.1.1 BOM 仅作版本管理，**当前无模块实际使用 Spring AI**；模型层实际实现是 LangChain4j + LangGraph4j。
 
-## 快速开始
+## 快速启动
 
-### 环境要求
-
-- JDK 21+
-- Maven 3.8+
-
-### 克隆 & 构建
+环境：JDK 21、Maven 3.9+。默认 profile 为 `dev`（含 `ai,h2`），使用嵌入式 H2，零外部依赖即可启动：
 
 ```bash
-git clone https://github.com/ShiRuYu/shiyu-ai.git
-cd shiyu-ai
-mvn clean install -DskipTests
+mvn -Dmaven.test.skip=true package
+java -jar modules/applications/shiyu-ai-bootstrap/target/*.jar
+# 服务端口 9000；OpenAPI: http://localhost:9000/v3/api-docs
 ```
 
-### 配置 AI 平台
+- 首次启动自动执行 schema + 种子数据初始化；每次启动幂等重跑种子脚本，已有数据不覆盖。
+- 种子管理员首次登录强制改密。
+- 切换外部数据库：`SPRING_PROFILES_ACTIVE=prod,postgresql`（或 `mysql`），连接信息走环境变量。
+- Swagger UI / H2 控制台默认关闭，需要时以环境开关显式开启。
 
-编辑 `modules/applications/shiyu-ai-bootstrap/src/main/resources/application.yml`，配置至少一个 LLM 平台。基础设施 provider 通过环境变量或 Spring 配置选择：
+## 部署概要
 
-```yaml
-shiyu:
-  infrastructure:
-    database:
-      provider: h2 # h2 / mysql / postgresql
-    file:
-      provider: local # local / s3 / minio
-    vector:
-      provider: jvector # inmemory / jvector / pgvector
-    redis:
-      provider: disabled # disabled / redis
-    event:
-      provider: in-process # in-process / postgres-outbox / kafka
-  ai:
-    tenant-id: ${SHIYU_AI_TENANT_ID:1} # 内置模型配置所属租户；部署时按实际租户覆盖
-    platform-key-encryption-key: ${SHIYU_AI_PLATFORM_KEY_ENCRYPTION_KEY:} # Base64 编码的 32 字节主密钥
-    ollama:
-      base-url: http://localhost:11434
-      model: gemma3:4b
-    deepseek:
-      base-url: https://api.deepseek.com
-      api-key: ${AI_DEEPSEEK_API_KEY:}
-      model: deepseek-flash
-```
+- **单机最小部署**：前端静态文件 + 后端 jar + H2/PostgreSQL；Redis 默认关闭，Kafka 可选。邮箱/短信发送器未配置时，找回密码与验证码登录失败关闭，注册走放宽路径。
+- **容器部署**：单容器内 nginx 托管前端并反代 `/api/`、`/ws/` 到后端 9000，数据目录挂持久卷；SSE 需关闭代理缓冲以保证流式增量渲染。
+- 模型平台凭据加密密钥、平台 API Key 等敏感配置一律走环境变量 / Secrets，不进仓库。
 
-平台管理页面保存的 API Key 使用该主密钥进行 AES-GCM 加密，密文绑定租户；已有明文凭证在应用启动时迁移。只要数据库中存在非空平台凭证，启动时就必须提供相同的 `SHIYU_AI_PLATFORM_KEY_ENCRYPTION_KEY`，否则启动失败。各实例应使用同一主密钥；请在部署平台的秘密变量中保存并备份，不能随意更换。单个配置租户也可通过 `AI_DEEPSEEK_API_KEY` 或运行控制台的加密启动配置提供 DeepSeek 密钥，无须在平台表单中重复填写。
+详细使用与部署见 [docs/usage.md](docs/usage.md)。
 
-### 启动
+## 文档索引
 
-```bash
-cd shiyu-ai
-mvn -pl modules/applications/shiyu-ai-bootstrap -am -DskipTests package
-java -jar modules/applications/shiyu-ai-bootstrap/target/shiyu-ai-bootstrap-1.0.0.jar --spring.profiles.active=dev
-```
-
-从 bootstrap 子目录直接执行 `spring-boot:run` 可能加载本机 Maven 仓库中的旧模块包；开发环境应先从根目录构建 reactor，确保运行的是当前源码。
-
-#### Maven Profile（可选能力开关）
-
-`modules/applications/shiyu-ai-bootstrap/pom.xml` 定义了 3 个可选 Maven profile，用于按需加载依赖（生产包默认不启用）：
-
-| Profile | 添加的依赖 | 用途 |
-|---------|------------|------|
-| `observability` | `spring-boot-starter-actuator`、`spring-boot-starter-opentelemetry`、`micrometer-registry-prometheus` | 可观测性：健康/指标端点、链路追踪、Prometheus 指标 |
-| `api-docs-ui` | `springdoc-openapi-starter-webmvc-ui` | 提供 Swagger UI 页面（`/swagger-ui.html`）；不启用时仍可通过 `/v3/api-docs` 访问 JSON 文档 |
-| `s3` | `software.amazon.awssdk:s3` | 对象存储 S3 SDK，存储类型切换为 `s3` / `minio` / `aliyun-oss` / `tencent-cos` 时需要 |
-
-激活示例：
-
-```bash
-# 打包时启用观测
-mvn -Pobservability -pl modules/applications/shiyu-ai-bootstrap -am -DskipTests package
-# 运行时可同时启用多个
-mvn -Pobservability,api-docs-ui,s3 spring-boot:run
-```
-
-注意事项：
-
-1. **`api-docs-ui` 在默认开发构建中激活（`activeByDefault=true`）**：直接 `mvn spring-boot:run` 即可访问 Swagger UI；显式启用 Bootstrap 的其他 profile（如 `-Pobservability`、`-Ps3` 或 `-Pprod`）会关闭默认激活，需要时须显式加回 `-Papi-docs-ui`。`prod` 在 Bootstrap 中有同名 profile，以确保生产构建不会意外包含 UI。
-2. **Maven profile ≠ Spring profile**：`observability` 只负责把依赖加进 classpath；对应配置 `application-observability.yml` 通过 `spring.config.activate.on-profile: observability` 加载，运行时需同时指定 Spring profile：
-   ```bash
-   mvn -Pobservability spring-boot:run \
-     -Dspring-boot.run.arguments="--spring.profiles.active=dev,observability"
-   ```
-3. **与 `dev` / `prod` 的关系**：根 pom 的 `dev` / `prod` profile 决定环境标识（`spring.profiles.active`，对应 `application-dev.yml` / `application-prod.yml`）；Bootstrap 的同名 `prod` profile 还会关闭默认激活的 Swagger UI。需要生产环境启用某项可选能力时可显式组合，例如 `-Pprod,observability,api-docs-ui`。
-
-### 发行包
-
-```powershell
-# Windows 云端基础包
-./scripts/package-cloud-windows.ps1
-# Windows 离线模型包（包含可选 BGE/ONNX 模型依赖）
-./scripts/package-offline-windows.ps1
-```
-
-Linux 使用对应的 `scripts/package-cloud-linux.sh` 和
-`scripts/package-offline-linux.sh`。生产包默认不包含观测、API 文档 UI 和 S3 适配器；需要时分别启用 `observability`、`api-docs-ui`、`s3` profile。PostgreSQL/MySQL 驱动由 bootstrap 模块提供，外部数据库仍需通过环境变量注入连接信息并提前完成基线迁移。
-
-启动后访问：
-- 应用端口：`http://localhost:9000`
-- API 文档 JSON：`http://localhost:9000/v3/api-docs`
-- API 文档 UI：仅在启用 `api-docs-ui` profile 时提供
-
----
-
-## 项目文档
-
-完整的项目介绍、技术说明、使用说明、开发规范、API、数据字典、权限矩阵、错误码、安全审计、部署运维和联调报告统一从 [后端文档导航](./docs/文档导航.md) 进入。前端页面手册与发布说明见 [ShiYu UI 文档导航](../shiyu-ui/docs/文档导航.md)。
-
-## API 文档
-
-后端 Controller 原生保留 `/api/{domain}` 前缀；ShiYu UI 在开发和同源生产部署时直接代理该路径，不能移除或重复添加 `/api`。
-
-| 分组 | 路径前缀 | 所属 |
-|------|----------|------|
-| Agent | `/api/agent/agents/**`、`/api/agent/versions/**`、`/api/agent/executions/**` | Agent 定义、版本与执行 |
-| Conversation | `/api/conversation/conversations/**`、`/api/conversation/generations/**` | 原始消息、生成生命周期和 SSE 事件 |
-| Runtime | `/api/agent/runs/**` | 统一运行轨迹、Trace、usage 和审批 |
-| 知识库 | `/api/knowledge/**` | 空间、文档、检索、图谱与任务 |
-| 教育 | `/api/education/**` | 课程、题库、考试、学习与分析 |
-| 认证授权 | `/api/iam/auth/**`、`/api/iam/users/**`、`/api/iam/roles/**`、`/api/iam/menus/**`、`/api/iam/tenants/**` | 登录、租户、角色与菜单 |
-| 平台治理 | `/api/iam/files/**`、`/api/governance/usage/**`、`/api/tooling/plugins/**`、`/api/tooling/tools/**` | 文件、用量、插件与工具 |
-
-完整的 323 条路径、421 个 operation 见 [API 接口参考](./docs/参考/API接口参考.md)；菜单、角色和权限见 [菜单角色权限矩阵](./docs/参考/菜单角色权限矩阵.md)。基础设施切换、迁移与回滚见 [外部基础设施切换](./docs/外部基础设施切换.md)。
-
----
-
-## 开发路线
-
-```
-第一阶段（已完成）  平台底座搭建
-  ├── 多 LLM 平台接入     ✅
-  ├── Agent 图编排引擎    ✅
-  ├── 知识库与 RAG 引擎   ✅
-  ├── 向量存储             ✅
-  ├── 记忆系统             ✅
-  ├── MCP 工具体系         ✅
-  ├── 插件体系             ✅
-  ├── 用量计量             ✅
-  └── 多租户 RBAC 权限     ✅
-
-第二阶段（当前）    业务方向扩展
-  ├── Education 智能教育  ✅ 已上线
-  └── 更多业务方向...     🔜 待扩展
-
-第三阶段（规划中）  平台能力增强
-  ├── Agent 市场/模板
-  ├── 可视化编排界面
-  ├── 更丰富的 MCP 工具生态
-  └── 性能与可观测性深化
-```
-
----
-
-## License
-
-本项目采用 MIT 许可证。详见 [LICENSE](./LICENSE)。
+- [docs/architecture.md](docs/architecture.md) — 架构总览：模块依赖、租户隔离、事件与上下文
+- [docs/usage.md](docs/usage.md) — 使用与部署手册
+- [docs/api.md](docs/api.md) — API 参考入口
+- 技术文档（作用 / 使用方式 / 项目引用 / 起到的功能），每项技术一个目录：
+  - [Spring Boot](docs/spring-boot/README.md) · [LangGraph4j](docs/langgraph4j/README.md) · [LangChain4j](docs/langchain4j/README.md)
+  - [Sa-Token](docs/sa-token/README.md) · [MyBatis-Flex](docs/mybatis-flex/README.md) · [Lucene](docs/lucene/README.md) · [JVector](docs/jvector/README.md)
+  - [数据库 H2/PostgreSQL/MySQL](docs/database/README.md) · [Caffeine](docs/caffeine/README.md) · [Redis](docs/redis/README.md) · [PostgreSQL](docs/postgresql/README.md)
+  - [Kafka](docs/kafka/README.md) · [S3](docs/s3/README.md) · [Reactor](docs/reactor/README.md) · [Observability](docs/observability/README.md)

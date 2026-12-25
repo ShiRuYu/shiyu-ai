@@ -2,7 +2,7 @@
 
 应用启动器每次启动都会对 H2 或 PostgreSQL 幂等执行建表（`IF NOT EXISTS`）、种子（已存在行跳过、不覆盖用户改动）与增补脚本，不做数据版本检测，也没有版本标记表。PostgreSQL 初始化使用事务级 advisory lock，依次执行 schema、seed、增补，最后把 identity 序列向前推进。空库完整建好，已有库复用数据只补缺失项；脚本与旧数据不兼容时启动失败，由用户手动删除旧数据后重启，不自动迁移或修复。MySQL 没有内置脚本，由部署方预置数据，启动时直接复用。切换 provider 前应先核对目标库和数据量，应用不会跨库复制数据。
 
-应用通过 `shiyu.infrastructure.database.provider`（`h2`、`mysql`、`postgresql`）选择数据库；连接地址、账号和密码只从环境变量或密钥管理系统注入。向量、文件、Redis 和事件 provider 的切换规则见[外部基础设施切换](../../docs/外部基础设施切换.md)。
+应用通过 `shiyu.infrastructure.database.provider`（`h2`、`mysql`、`postgresql`）选择数据库；连接地址、账号和密码只从环境变量或密钥管理系统注入。向量、文件、Redis 和事件 provider 的切换规则见[外部基础设施切换](../../docs/usage.md)。
 
 JDBC 方言在连接数据库后检测；连接失败或缺少 DataSource 时直接报错，避免将 PostgreSQL/MySQL 错判为 H2 并缓存错误的 SQL 方言。
 

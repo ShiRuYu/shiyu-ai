@@ -1,383 +1,150 @@
-# ShiYu AI Platform
+# ShiYu AI
 
-> **A multi-platform AI agent platform** — Built on a custom Agent orchestration engine, empowering rapid business agent development.
-> Current business extension: **Education (Intelligent Tutoring)**. Record is no longer part of the current build.
+> **A multi-platform AI agent platform** — graph-orchestrated agents on top of multiple LLM providers, built for rapid business-agent development.
+> Current business extension: **Education (K12 intelligent tutoring)**. Frontend: [ShiRuYu/shiyu-ui](https://github.com/ShiRuYu/shiyu-ui) (Vue 3 + Naive UI).
+
+[中文](README.md)
 
 ---
 
 ## Positioning
 
-ShiYu AI is not a single-purpose AI application. It is an **AI agent platform that connects to multiple LLM providers, centers on a customizable Agent engine, and extends into various business directions**.
+ShiYu AI is not a single-purpose AI app. It is an **agent platform that connects to multiple LLM providers, centers on user-defined agents, and extends into multiple business domains**:
 
-The Maven reactor contains 30 projects: the root POM and 29 leaf modules. Each of the nine domains has separate Contract and Implementation modules. Versions are managed in the root POM.
+- **Model layer** — unified access to OpenAI-compatible APIs, Ollama, and more; business code only knows "default provider / chosen model", never a vendor.
+- **Agent layer** — agents are defined as visual graphs (nodes + edges JSON); change the graph, not the code. Versioned publishing, pause/resume, and human approval for tool calls are built in.
+- **Capability layer** — knowledge-base RAG, MAGMA long-term memory, tools and plugins, conversation/generation lifecycle, and usage governance.
+- **Business layer** — currently Education (learning, practice, exams, AI tutoring); new domains plug in without touching the platform core.
+- **Tenancy** — shared-database/shared-table multi-tenancy with `tenant_id` isolation end to end, fail-closed.
 
 ```text
-LLM providers -> Model -> Agent orchestration -> Education
-                           | Knowledge / Memory / Tooling
-Conversation: messages and generation lifecycle
-IAM: users, tenants and permissions
-Governance: usage and quotas
+LLM providers ──> Model ──> Agent orchestration ──> Education (business)
+                               │
+                               ├─ Knowledge (RAG) / Memory (MAGMA) / Tooling (tools·plugins)
+Conversation: sessions & generation    IAM: users·tenants·permissions    Governance: usage & quotas
 ```
 
----
+## Architecture
 
-## Platform Infrastructure
+The Maven reactor has **32 projects**: the root POM, 30 product modules, and 1 architecture-test module. **Nine domains** (agent, conversation, education, governance, iam, knowledge, memory, model, tooling) are each split into `-contract` (public interfaces and DTOs) and `-implementation`; domains depend only on contracts, never on implementations.
 
-Beneath the Agent engine, the platform provides a full suite of infrastructure capabilities that power Agent nodes and business extensions.
+| Layer | Module | Responsibility |
+|---|---|---|
+| App | `shiyu-ai-bootstrap` | Entry point (`ShiyuBootstrapApplication`), profiles, data initialization |
+| App | `shiyu-ai-web` | Web assembly, global error handling, API aggregation |
+| App | `shiyu-platform-composition` | Platform module composition |
+| App | `shiyu-runtime-console` | Runtime console (off by default; `SHIYU_CONSOLE_ENABLED=true`) |
+| Domain | `shiyu-agent-*` | Agent graph orchestration, execution engine, checkpoints, pause/resume, tool approval |
+| Domain | `shiyu-conversation-*` | Conversations, message trees, generation runs, SSE events |
+| Domain | `shiyu-knowledge-*` | Knowledge spaces, document ingestion, hybrid-retrieval RAG, knowledge-graph relations |
+| Domain | `shiyu-memory-*` | MAGMA long-term memory (Temporal/Semantic/Causal/Entity graphs) |
+| Domain | `shiyu-model-*` | Provider access, routing, streaming calls, local embeddings |
+| Domain | `shiyu-tooling-*` | Built-in tools, MCP, plugin market and loading |
+| Domain | `shiyu-iam-*` | Users, tenants, roles, menus, permissions, registration/login |
+| Domain | `shiyu-governance-*` | Usage records, quota reserve/settle, rate limiting |
+| Business | `shiyu-education-*` | Learning, practice, exams, AI tutoring, learning analytics |
+| Infra | `shiyu-common-foundation` | Base types, exceptions, utilities |
+| Infra | `shiyu-common-web` | Web commons, unified responses, error codes |
+| Infra | `shiyu-common-mybatis` | MyBatis-Flex setup, tenant-condition injection |
+| Infra | `shiyu-common-vector` | Vector-store abstraction (JVector / InMemory / pgvector) |
+| Infra | `shiyu-common-storage` | File storage (local / S3-compatible) |
+| Infra | `shiyu-common-event` | Domain events and outbox |
+| Infra | `shiyu-common-thread` | Thread pools and context propagation |
+| Shared | `shiyu-shared-kernel` | Cross-domain shared kernel types |
+| Test | `shiyu-architecture-tests` | ArchUnit architecture-boundary checks |
 
-### Knowledge Engine (`shiyu-knowledge-implementation`)
+Each module carries its own `README.md` describing its responsibility, dependencies, and key classes.
 
-All-in-one knowledge service covering document management, RAG retrieval, and knowledge graphs:
+## Core capabilities
 
-- **Document Management** — Knowledge point CRUD + relationship management (prerequisite/subsequent/includes/related/similar/belongs)
-- **Vector Retrieval** — Uses the vector module's isolated public API for HNSW retrieval
-- **Knowledge Graph** — Graph-structured storage of knowledge point relationships
-- **RAG Orchestration** — Vector retrieval → graph context enhancement → context assembly → LLM generation
-- **Chinese Chunking** — Document splitting strategy optimized for Chinese text
-- **Index Rebuild** — Asynchronous full vector index rebuild support
+### Agent orchestration, pause/resume, tool approval
+- Graphs defined in the visual editor (LLM, tool, retrieval, intent, condition nodes + edges) are compiled and executed at runtime, with versioned snapshots and rollback.
+- **Pause/resume**: state change only, no thread killing — cooperative stop at node boundaries, checkpoints (state snapshot + next node) persisted to DB, hot state kept in memory with TTL, resumable across requests.
+- **Tool approval**: high-risk tool nodes are intercepted before execution; approval resumes from the checkpoint, rejection cancels the run; approved and executed payloads are bound by a hash envelope.
+- Streaming execution pushes per-node trace events; synchronous execution returns the final `content` for app calls.
 
-### Vector Store (`shiyu-common-vector`)
+### Knowledge-base RAG (hybrid retrieval)
+- Space membership authorization, file upload / URL import, async ingestion (parse → Chinese chunking → embedding → index publish), versioning and dedup.
+- Modes: `KEYWORD` / `VECTOR` / `HYBRID` (default). Hybrid = vector + Lucene BM25 (SmartChineseAnalyzer) fused with RRF, optional rerank, results carry cited chunks.
+- Local BGE-small-zh-v1.5 ONNX embeddings out of the box; missing index files degrade retrieval instead of breaking the agent chain.
 
-Backend-neutral `VectorStore` and `VectorStoreProvider` APIs, backed by **JVector (pure Java HNSW)** by default, InMemory for tests, and PostgreSQL pgvector for production deployments:
+### MAGMA memory
+- Raw interaction (Conversation) and derived memory (Memory) are separate: memory references source messages instead of copying chats.
+- One event-node model carries Temporal, Semantic, Causal, and Entity relations, with vector/keyword/time anchor recall and provenance paths.
 
-- **HNSW Index** — Efficient approximate nearest neighbor search
-- **Disk Persistence** — Vector indexes persisted to disk, survivable across restarts
-- **Configurable Dimensions** — Dynamic vector dimension configuration (default 512)
-- **Multiple Search Strategies** — Exact search + approximate search
-- **Full CRUD** — Complete create/read/update/delete for vectors
-- **Namespace Isolation** — Opens independent stores per tenant, knowledge space, and index version
-- **Stable Module Boundary** — Knowledge and Memory depend only on public vector APIs
-- **Pluggable Backends** — Select InMemory, JVector, or pgvector with provider configuration; add other backends as adapters
+### Model providers
+- Multiple providers (OpenAI-compatible, Ollama, …), credentials encrypted at rest with AES-GCM; a single default provider + model is used whenever an agent does not specify one.
+- True incremental streaming (reasoning deltas distinguished), unified usage events.
+- SSRF guards on provider `baseUrl` and URL import (private addresses rejected by default, Ollama excepted).
 
-### Conversation and MAGMA Memory (`shiyu-conversation-implementation` / `shiyu-memory-implementation`)
+### Education
+- Learning paths, practice, exams (compose/publish/take/grade), AI tutoring (intent → RAG → LLM), learning analytics; Markdown + LaTeX rendering happens in the frontend.
 
-The platform separates raw interaction facts from derived long-term cognition:
+### IAM and multi-tenancy
+- Users, tenants, roles, menus, permission codes; shared-table `tenant_id` isolation, fail-closed tenant context, explicit cross-tenant read path.
+- Registration: strict email verification when an email channel is configured; otherwise username + password + graphic captcha. Password recovery fails closed without a sender.
 
-- **Conversation** — Structured message trees, edits, retries, branches, GenerationRun and resumable SSE events.
-- **MAGMA-based Memory** — One event model participating in Temporal, Semantic, Causal and Entity graphs with explainable retrieval paths.
-- **Single source of truth** — Memory stores extracted events and source references, never a second copy of complete chat messages.
-- **Local baseline** — H2, JVector, local keyword indexes and consolidation jobs by default; database, object storage, Redis, pgvector and event transport can be switched independently.
+### Governance quotas
+- Per-tenant quota reserve/settle (defaults: 1,000,000 tokens/day, concurrency 8, 120 RPM); usage updates pushed over WebSocket, broadcast scoped per tenant.
 
-### Tool System — Tool & MCP (`shiyu-tooling-implementation`)
+### Tools and plugins
+- Built-in tools (calculator, …) plus MCP; the plugin market installs built-in plugins in one click, external JAR plugins require signature verification.
 
-Standardized tool invocation service based on the **Spring AI MCP protocol**:
+## Tech stack
 
-- **MCP Protocol Integration** — Standardized tool description and invocation protocol
-- **Tool Registration** — Runtime register/deregister/update tool definitions
-- **Tool Execution** — Secure sandboxed tool execution environment
-- **Dynamic Discovery** — Auto-discover and register tools from MCP servers
-- **Agent Integration** — Agent `TOOL_CALL` nodes directly invoke registered tools
+| Technology | Version | Role | Docs |
+|---|---|---|---|
+| Java | 21 | Language and runtime platform | — |
+| Spring Boot | 4.2.1 | Application framework, auto-configuration, web/validation/transactions | [docs/spring-boot/README.md](docs/spring-boot/README.md) |
+| LangGraph4j | 1.9.15 | Agent state-graph orchestration, checkpoints, pause/resume | [docs/langgraph4j/README.md](docs/langgraph4j/README.md) |
+| LangChain4j | 1.25.0 | LLM provider access, streaming calls, local embeddings | [docs/langchain4j/README.md](docs/langchain4j/README.md) |
+| Sa-Token | 1.46.0 | Authentication, permission checks, sessions | [docs/sa-token/README.md](docs/sa-token/README.md) |
+| MyBatis-Flex | 1.11.8 | ORM, tenant-condition injection (MyBatis 3.5.20 underneath) | [docs/mybatis-flex/README.md](docs/mybatis-flex/README.md) |
+| Lucene | 10.6.1 | BM25 keyword retrieval (Chinese analysis) | [docs/lucene/README.md](docs/lucene/README.md) |
+| JVector | 4.0.1 | Pure-Java HNSW vector index (default vector backend) | [docs/jvector/README.md](docs/jvector/README.md) |
+| H2 | 2.6.260 | Default embedded database, zero-dependency startup | [docs/database/README.md](docs/database/README.md) |
+| PostgreSQL | driver 42.7.15 | Optional production database (incl. pgvector backend) | [docs/postgresql/README.md](docs/postgresql/README.md) |
+| MySQL | driver 26.10.0 | Optional production database (requires MySQL Server 8.4+) | [docs/database/README.md](docs/database/README.md) |
+| Caffeine | 3.3.1 | Local cache (paused hot state, model routing, …) | [docs/caffeine/README.md](docs/caffeine/README.md) |
+| springdoc-openapi | 3.3.0 | OpenAPI generation (Swagger UI off by default) | [docs/spring-boot/README.md](docs/spring-boot/README.md) |
+| Redis | Boot BOM | Optional distributed state: idempotency/leases/rate limits (off by default) | [docs/redis/README.md](docs/redis/README.md) |
+| Kafka | Boot BOM | Optional event bus: reliable outbox delivery, async usage metering | [docs/kafka/README.md](docs/kafka/README.md) |
+| S3 object storage | SDK 2.61.4 | Optional file storage: S3/MinIO/OSS/COS compatible | [docs/s3/README.md](docs/s3/README.md) |
+| Reactor | Boot BOM | Streaming pipelines: LLM deltas, Agent event SSE | [docs/reactor/README.md](docs/reactor/README.md) |
+| Observability | Boot BOM | Micrometer/Prometheus/OpenTelemetry/Actuator (profile-gated) | [docs/observability/README.md](docs/observability/README.md) |
 
-### Model Management (`shiyu-model-implementation`)
+> Note: the root POM imports the Spring AI 2.1.1 BOM for version management only — **no module actually uses Spring AI**. The model layer is implemented with LangChain4j + LangGraph4j.
 
-Unified multi-platform LLM model adaptation and management:
+## Quick start
 
-- **Multi-platform Adaptation** — OpenAI / DeepSeek / Ollama / SiliconFlow / OpenRouter
-- **Hot Reload** — Dynamic platform switching at runtime, zero downtime
-- **Model Routing** — Route to different models by scenario or tenant
-- **Resilience** — Circuit breaking, backoff retry, graceful degradation
-- **Embedding Model** — Built-in BGE-small-zh ONNX local embedding, zero external dependencies
-
-### Governance & Usage (`shiyu-governance-implementation`)
-
-Full-stack usage metering and billing:
-
-- **Token Metering** — Precise input/output token counting
-- **Request Logging** — Complete records for every Agent / LLM / tool invocation
-- **Real-time Push** — WebSocket-based live usage data streaming
-- **Multi-dimensional Statistics** — Aggregated by user, tenant, model, time period
-
-### Plugin System (`shiyu-tooling-implementation`)
-
-Lightweight plugin extension framework:
-
-- **Plugin Lifecycle** — Full lifecycle management: load → enable → disable → unload
-- **Sandbox Isolation** — Plugin execution in sandbox for platform security
-- **SPI Registration** — SPI-based plugin discovery and registration
-- **Dynamic Hot-Plug** — Install/uninstall plugins at runtime, no restart required
-
----
-
-## Core Architecture
-
-### Platform Access Layer — Multi-LLM Connectivity
-
-A unified ModelManager adapter mechanism connects to all major LLM platforms through a single API:
-
-| Platform | Access Method |
-|----------|---------------|
-| **OpenAI** | Standard OpenAI API |
-| **DeepSeek** | DeepSeek API |
-| **Ollama** | Local private deployment |
-| **SiliconFlow** | China-accelerated access |
-| **OpenRouter** | Multi-model routing |
-| **More...** | Extensible adapters |
-
-Platform configurations support **startup loading** and **runtime hot-reload** — switch models with zero downtime.
-
-### Agent Engine — Graph-Based Custom Agent Building
-
-Powered by a `langgraph4j` state graph engine with 13 pluggable node types — build Agents like assembling building blocks:
-
-| Node Type | Purpose |
-|-----------|---------|
-| `INTENT` | User intent recognition & routing |
-| `LLM_CALL` | LLM model invocation |
-| `TOOL_CALL` | MCP tool invocation |
-| `RAG_RETRIEVAL` | Knowledge base retrieval |
-| `RAG_ENHANCEMENT` | Post-retrieval enhancement |
-| `SHORT_TERM_MEMORY` | Short-term memory read/write |
-| `LONG_TERM_MEMORY` | Long-term memory read/write |
-| `MEMORY_RETRIEVAL` | Cross-session memory retrieval |
-| `CONDITION` | Conditional branch routing |
-| `AGENT_CALL` | Sub-Agent invocation (Agent nesting) |
-| `TRANSFORM` | Data transformation |
-| `OUTPUT_FORMAT` | Output formatting |
-| `DEFAULT` | Default handler |
-
-Engine capabilities:
-
-- **Dynamic Registration** — Register/deregister/update Agents at runtime, no restart required
-- **Version Management** — DRAFT / PUBLISHED / ARCHIVED multi-version coexistence
-- **Sync/Stream Execution** — REST sync calls + SSE streaming output
-- **Node-level Retry & Timeout** — Independent configuration per node
-- **Nested Agents** — Agent within Agent for complex task decomposition
-- **Execution Lifecycle** — PENDING → RUNNING → PAUSED → ... → COMPLETED / FAILED
-- **Checkpoint Mechanism** — Node-level execution snapshots supporting pause/resume
-
----
-
-## Business Extensions
-
-### Education — Intelligent K-12 Tutoring
-
-An **AI-powered tutoring system** for K-12 education, covering the full "learn → practice → test → evaluate → recommend" loop.
-
-- **Knowledge System** — Textbook → Chapter → Knowledge Point hierarchy, multi-version textbooks
-- **Ability Assessment** — Bloom's Taxonomy (remember/understand/apply/analyze/evaluate/create)
-- **Intelligent Exam Generation** — AI generates exams targeting weak knowledge points
-- **Review Planning** — Ebbinghaus Forgetting Curve driven 6-round spaced repetition
-- **Learning Analytics** — Radar charts, learning trends, weak-point analysis
-- **Learning Path** — Personalized path recommendation via knowledge graph
-
----
-
-## Module Overview
-
-### 🎯 Business Layer (scenario-facing capabilities)
-
-| Module | Responsibility | Category |
-|--------|---------------|----------|
-| `shiyu-education-implementation` | **Education Business**: Learn/Practice/Exam/Evaluate/Recommend + education-specific Agents (exam generation / review / report / teaching nodes) | **Business Extension** |
-
-### ⚙️ Platform Layer (reusable AI capabilities)
-
-| Module | Responsibility | Category |
-|--------|---------------|----------|
-| `shiyu-agent-implementation` | **Agent Engine**: Graph orchestration, Node system, Execution lifecycle, Checkpoint, Retry/Timeout | **Platform Core** |
-| `shiyu-iam-implementation` | Auth & RBAC: Sa-Token, Multi-tenant | Platform Foundation |
-| `shiyu-model-implementation` | Model Management: Multi-platform adapters, Hot reload, Resilience, Embedding | Platform Infrastructure |
-| `shiyu-knowledge-implementation` | Knowledge Engine: Document management, RAG retrieval, Knowledge graph, Chunking, Retrieval/Audit/Evaluation | Platform Infrastructure |
-| `shiyu-common-vector` | Vector Store: JVector HNSW index, Disk persistence, Unified Provider API | Platform Infrastructure |
-| `shiyu-conversation-implementation` | Conversation, structured messages, generation lifecycle, SSE resume and Prompt Preview | Conversation domain implementation |
-| `shiyu-memory-implementation` | MAGMA-based events, entities, multi-graph relations, governance and explainable retrieval | Platform Infrastructure |
-| `shiyu-tooling-implementation` | Tool and Plugin System: MCP, registration/invocation, lifecycle, sandbox isolation and hot-plug | Platform Infrastructure |
-| `shiyu-governance-implementation` | Governance and usage: quotas, token metering, real-time push, multi-dimensional aggregation | Domain implementation |
-
-### 🧱 Infrastructure Layer (technology foundation)
-
-| Module | Responsibility | Category |
-|--------|---------------|----------|
-| `shiyu-common-foundation` | Common core: Result, exceptions, SQL dialects, module conditions and shared utilities | Infrastructure |
-| `shiyu-common-event` | Optional in-process, JDBC outbox and Kafka event providers | Infrastructure |
-| `shiyu-common-storage` | File/object storage, metadata, backups, Redis lease/rate-limit/idempotency adapters | Infrastructure |
-| `shiyu-common-vector` | Unified vector port for InMemory, JVector and pgvector | Infrastructure |
-| `shiyu-common-thread` / `shiyu-common-web` | Thread pools, HTTP filters, exceptions and validation | Infrastructure |
-| `shiyu-common-mybatis` | MyBatis technical support: tenant datasource, interceptors, and common mapper infrastructure | Infrastructure |
-| `shiyu-ai-web` | REST adapters: Controllers, DTOs, WebSocket, OpenAPI | Infrastructure |
-| `shiyu-ai-bootstrap` | Application boot entry: logging/observability/data retention | Infrastructure |
-
-## Technology Stack
-
-| Domain | Technology |
-|--------|------------|
-| Language | Java 21 (Virtual Threads) |
-| Framework | Spring Boot 4.1 |
-| AI Framework | Spring AI 2.0 + LangChain4j |
-| Agent Engine | LangGraph4j |
-| Agent Flow Graph | LangGraph4j + BaseNode |
-| Authentication | Sa-Token |
-| ORM | MyBatis-Flex |
-| Database | H2 (default) / MySQL / PostgreSQL |
-| File Storage | Local directory (default) / S3 / MinIO |
-| Vector Search | JVector (default) / InMemory / PostgreSQL pgvector |
-| Redis State | disabled (default, in-process) / Redis |
-| Event Bus | in-process (default) / PostgreSQL outbox / Kafka |
-| Embedding Model | BGE-small-zh (ONNX local) |
-| MCP Protocol | Spring AI MCP |
-| Cache | Caffeine |
-| API Docs | SpringDoc OpenAPI (UI is an optional profile) |
-| Observability | OpenTelemetry + Micrometer + Prometheus |
-| Logging | Log4j2 |
-| Scheduling | XXL-Job |
-
----
-
-## Quick Start
-
-### Prerequisites
-
-- JDK 21+
-- Maven 3.8+
-
-### Clone & Build
+Requires JDK 21 and Maven 3.9+. The default profile is `dev` (includes `ai,h2`) on embedded H2 — zero external dependencies:
 
 ```bash
-git clone https://github.com/ShiRuYu/shiyu-ai.git
-cd shiyu-ai
-mvn clean install -DskipTests
+mvn -Dmaven.test.skip=true package
+java -jar modules/applications/shiyu-ai-bootstrap/target/*.jar
+# Port 9000; OpenAPI: http://localhost:9000/v3/api-docs
 ```
 
-### Configure an LLM Platform
+- First startup runs schema + seed initialization; seed scripts re-run idempotently on every startup without overwriting existing data.
+- The seeded admin must change password on first login.
+- External database: `SPRING_PROFILES_ACTIVE=prod,postgresql` (or `mysql`), connection settings via environment variables.
+- Swagger UI / H2 console are off by default and enabled only via explicit environment switches.
 
-Edit `modules/applications/shiyu-ai-bootstrap/src/main/resources/application.yml` and configure at least one platform. Infrastructure providers can be selected with environment variables or Spring configuration:
+## Deployment outline
 
-```yaml
-shiyu:
-  infrastructure:
-    database:
-      provider: h2 # h2 / mysql / postgresql
-    file:
-      provider: local # local / s3 / minio
-    vector:
-      provider: jvector # inmemory / jvector / pgvector
-    redis:
-      provider: disabled # disabled / redis
-    event:
-      provider: in-process # in-process / postgres-outbox / kafka
-  ai:
-    ollama:
-      base-url: http://localhost:11434
-      model: gemma3:4b
-    deepseek:
-      base-url: https://api.deepseek.com
-      api-key: ${AI_DEEPSEEK_API_KEY:}
-      model: deepseek-v4-flash
-```
+- **Single-node minimum**: frontend static files + backend jar + H2/PostgreSQL; Redis off by default, Kafka optional. Without an email/SMS sender, password recovery and code login fail closed while registration uses the relaxed path.
+- **Container**: one container where nginx serves the frontend and proxies `/api/` and `/ws/` to the backend on 9000, data directory on a persistent volume; disable proxy buffering for SSE so streaming renders incrementally.
+- Secrets (credential-encryption key, provider API keys) come from environment variables / secret stores, never from the repository.
 
-### Start
+See [docs/usage.md](docs/usage.md) for detailed usage and deployment.
 
-```bash
-cd modules/applications/shiyu-ai-bootstrap
-mvn spring-boot:run -Dspring-boot.run.profiles=dev
-```
+## Documentation index
 
-#### Maven profiles (optional capability switches)
-
-`modules/applications/shiyu-ai-bootstrap/pom.xml` defines three optional Maven profiles
-that load dependencies on demand (excluded from production packages by default):
-
-| Profile | Dependencies added | Purpose |
-|---------|--------------------|---------|
-| `observability` | `spring-boot-starter-actuator`, `spring-boot-starter-opentelemetry`, `micrometer-registry-prometheus` | Health/metrics endpoints, distributed tracing, Prometheus metrics |
-| `api-docs-ui` | `springdoc-openapi-starter-webmvc-ui` | Swagger UI at `/swagger-ui.html`; without it the JSON docs at `/v3/api-docs` still work |
-| `s3` | `software.amazon.awssdk:s3` | Object storage S3 SDK; needed when the storage type is `s3` / `minio` / `aliyun-oss` / `tencent-cos` |
-
-Activation examples:
-
-```bash
-# Package with observability enabled
-mvn -Pobservability -pl modules/applications/shiyu-ai-bootstrap -am -DskipTests package
-# Run with several profiles at once
-mvn -Pobservability,api-docs-ui,s3 spring-boot:run
-```
-
-Notes:
-
-1. **`api-docs-ui` is active by default (`activeByDefault=true`)** — a plain
-   `mvn spring-boot:run` gives you the Swagger UI. However, once any `-P` flag
-   is given explicitly (e.g. `-Pobservability` or the root `-Pprod`), it is
-   automatically disabled and must be listed explicitly again.
-2. **Maven profile ≠ Spring profile** — `observability` only adds dependencies
-   to the classpath; the matching `application-observability.yml` is loaded via
-   `spring.config.activate.on-profile: observability`, so pass the Spring
-   profile at runtime too:
-   ```bash
-   mvn -Pobservability spring-boot:run \
-     -Dspring-boot.run.arguments="--spring.profiles.active=dev,observability"
-   ```
-3. **Relation to `dev` / `prod`** — the root POM's `dev` / `prod` profiles only
-   set the environment id (`spring.profiles.active`, mapped to
-   `application-dev.yml` / `application-prod.yml`) and are independent of the
-   three switches above, so they can be combined freely (e.g.
-   `-Pprod,observability,api-docs-ui`).
-
-### Release packages
-
-```powershell
-# Windows cloud/base package
-./scripts/package-cloud-windows.ps1
-# Windows offline-model package (includes optional BGE/ONNX dependencies)
-./scripts/package-offline-windows.ps1
-```
-
-On Linux, use the corresponding `scripts/package-cloud-linux.sh` and
-`scripts/package-offline-linux.sh`. Production packages exclude observability, the API documentation UI, and the S3 adapter by default; enable the `observability`, `api-docs-ui`, or `s3` profiles explicitly when needed. PostgreSQL/MySQL drivers are supplied by the bootstrap module; external database credentials and baseline migration remain deployment responsibilities.
-
-After startup:
-- Application: `http://localhost:9000`
-- API docs JSON: `http://localhost:9000/v3/api-docs`
-- API docs UI: available only with the `api-docs-ui` profile
-
----
-
-## API Documentation
-
-| Group | Path Prefix | Category |
-|-------|-------------|----------|
-| Agent | `/api/agent/agents/**`, `/api/agent/versions/**`, `/api/agent/executions/**` | Platform Core |
-| Model | `/api/model/models/**`, `/api/model/providers/**` | Platform Infrastructure |
-| Knowledge | `/api/knowledge/**` | Platform Infrastructure |
-| Conversation | `/api/conversation/conversations/**`, `/api/conversation/generations/**` | Platform Infrastructure |
-| Runtime | `/api/agent/runs/**` | Platform Infrastructure |
-| Memory | `/api/memory/**` | Platform Infrastructure |
-| Auth | `/api/iam/auth/**`, `/api/iam/users/**`, `/api/iam/roles/**`, `/api/iam/menus/**`, `/api/iam/tenants/**` | Platform Foundation |
-| Usage | `/api/governance/usage/**` | Platform Infrastructure |
-| Plugin | `/api/tooling/plugins/**` | Platform Infrastructure |
-| Education | `/api/education/**` | Business Extension |
-| System | `/api/iam/**` | Infrastructure |
-
----
-
-Provider switching, migration boundaries, and rollback procedures are documented in [External Infrastructure Switching](./docs/外部基础设施切换.md).
-
-## Roadmap
-
-```
-Phase 1 (Complete)    Platform Foundation
-  ├── Multi-LLM Access            ✅
-  ├── Agent Graph Engine          ✅
-  ├── Knowledge & RAG Engine      ✅
-  ├── Vector Store                ✅
-  ├── Memory System               ✅
-  ├── MCP Tool System             ✅
-  ├── Plugin System               ✅
-  ├── Usage Tracking              ✅
-  └── Multi-tenant RBAC           ✅
-
-Phase 2 (Current)      Business Extensions
-  ├── Education Tutoring          ✅ Launched
-  └── More directions...          🔜 Upcoming
-
-Phase 3 (Planned)      Platform Enhancement
-  ├── Agent Marketplace / Templates
-  ├── Visual Orchestration UI
-  ├── Richer MCP Tool Ecosystem
-  └── Performance & Observability Deepening
-```
-
----
-
-## License
-
-This project is licensed under the MIT License. See [LICENSE](./LICENSE) for details.
+- [docs/architecture.md](docs/architecture.md) — architecture overview: module dependencies, tenant isolation, events and context
+- [docs/usage.md](docs/usage.md) — usage and deployment guide
+- [docs/api.md](docs/api.md) — API reference entry point
+- Technology docs (role / how to use / where referenced / what it enables), one directory per technology:
+  - [Spring Boot](docs/spring-boot/README.md) · [LangGraph4j](docs/langgraph4j/README.md) · [LangChain4j](docs/langchain4j/README.md)
+  - [Sa-Token](docs/sa-token/README.md) · [MyBatis-Flex](docs/mybatis-flex/README.md) · [Lucene](docs/lucene/README.md) · [JVector](docs/jvector/README.md)
+  - [数据库 H2/PostgreSQL/MySQL](docs/database/README.md) · [Caffeine](docs/caffeine/README.md) · [Redis](docs/redis/README.md) · [PostgreSQL](docs/postgresql/README.md)
+  - [Kafka](docs/kafka/README.md) · [S3](docs/s3/README.md) · [Reactor](docs/reactor/README.md) · [Observability](docs/observability/README.md)
