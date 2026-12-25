@@ -32,7 +32,8 @@ public class ThreadingProperties {
     /**
      * 单个线程池的参数：类型决定工厂的建池档位，其余字段为覆盖项——
      * 核心/最大线程数为 -1（默认）或队列容量非正数时视为未配置，改用类型档位推导值；
-     * 最大线程数最终不会小于核心线程数。
+     * 最大线程数最终不会小于核心线程数。虚拟并发上限非正数时视为未配置，
+     * 回落默认池配置，仍未配置时用虚拟执行器的默认上限。
      */
     @Data
     public static class PoolProperties {
@@ -60,6 +61,15 @@ public class ThreadingProperties {
 
         /** 线程名称前缀 */
         private String threadNamePrefix;
+
+        /**
+         * 虚拟线程执行器并发上限（信号量 bulkhead），仅虚拟类型池生效：
+         * 同时执行任务体的并发不超过此值，超限任务在虚拟线程上等待。
+         * 非正数（默认 0）表示未配置，回落默认池的此项，仍未配置时用
+         * {@code VirtualExecutorFactory.DEFAULT_MAX_CONCURRENCY}（256）；
+         * 非正数不表示不限流。
+         */
+        private int virtualConcurrencyLimit;
     }
 
     /** 队列满且线程达上限时的拒绝策略，建池时映射为 JDK 对应的拒绝处理器。 */

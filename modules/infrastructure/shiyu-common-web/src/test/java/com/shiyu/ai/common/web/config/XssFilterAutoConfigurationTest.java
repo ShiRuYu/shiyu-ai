@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.shiyu.ai.common.web.filter.XssFilter;
 
+import jakarta.servlet.DispatcherType;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
@@ -31,7 +33,27 @@ class XssFilterAutoConfigurationTest {
                     assertThat(registration.getUrlPatterns()).contains("/*");
                     assertThat(registration.getOrder())
                             .isEqualTo(FilterRegistrationBean.HIGHEST_PRECEDENCE);
+                    // ERROR dispatch 拿到原始请求需同样过滤；ASYNC 沿用初次包装不注册。
+                    assertThat(registration.getDispatcherTypes())
+                            .containsExactlyInAnyOrder(
+                                    DispatcherType.REQUEST, DispatcherType.ERROR);
+                    assertThat(((XssFilter) registration.getFilter()).getMaxBodyBytes())
+                            .isEqualTo(10L * 1024 * 1024);
                 });
+    }
+
+    @Test
+    void respectsConfiguredMaxBodyBytes() {
+        contextRunner
+                .withPropertyValues("xss.max-body-bytes=123")
+                .run(
+                        context -> {
+                            XssFilter filter =
+                                    (XssFilter)
+                                            context.getBean(FilterRegistrationBean.class)
+                                                    .getFilter();
+                            assertThat(filter.getMaxBodyBytes()).isEqualTo(123L);
+                        });
     }
 
     @Test

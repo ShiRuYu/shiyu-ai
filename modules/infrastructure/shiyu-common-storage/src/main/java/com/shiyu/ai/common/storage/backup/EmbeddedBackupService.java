@@ -20,8 +20,10 @@ import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -32,6 +34,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
@@ -132,16 +135,25 @@ public class EmbeddedBackupService {
      * @return 返回当前操作产生的结果。
      */
     public BackupResult backup() {
+        // 手动触发与定时调度同一开关：enabled=false 时手动备份也拒绝，
+        // 不能绕过配置在已关闭备份的部署上写盘。
+        if (!enabled) {
+            throw new ServiceException("嵌入式备份未启用");
+        }
         String timestamp =
                 DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").format(OffsetDateTime.now());
+        // 临时名带 UUID：同秒并发（手动+定时）不互相截断；且不匹配
+        // shiyu-backup-*.zip 保留清理口径，未完成快照不会被当成可用备份。
+        String unique = timestamp + "-" + UUID.randomUUID();
+        Path h2Backup = backupRoot.resolve(".h2-" + unique + ".zip");
+        Path tempSnapshot = backupRoot.resolve(".shiyu-backup-" + unique + ".tmp");
+        Path snapshot = backupRoot.resolve("shiyu-backup-" + timestamp + ".zip");
         try {
             Files.createDirectories(backupRoot);
-            Path h2Backup = backupRoot.resolve(".h2-" + timestamp + ".zip");
-            Path snapshot = backupRoot.resolve("shiyu-backup-" + timestamp + ".zip");
             jdbcTemplate.execute("BACKUP TO '" + sqlPath(h2Backup) + "'");
             try (ZipOutputStream output =
                     new ZipOutputStream(
-                            new BufferedOutputStream(Files.newOutputStream(snapshot)))) {
+                            new BufferedOutputStream(Files.newOutputStream(tempSnapshot)))) {
                 addFile(output, h2Backup, "database/h2-backup.zip");
                 addTree(output, dataRoot.resolve("files"), "files");
                 addTree(output, dataRoot.resolve("models"), "models");
@@ -158,12 +170,37 @@ public class EmbeddedBackupService {
             } finally {
                 Files.deleteIfExists(h2Backup);
             }
+            // 原子落名：写一半崩溃只留 .tmp 残留，不会出现同名截断 zip
+            // 被 restoreCheck/保留清理当成完整备份；同秒重跑覆盖旧快照。
+            moveAtomically(tempSnapshot, snapshot);
             return new BackupResult(
                     snapshot.getFileName().toString(),
                     Files.size(snapshot),
                     OffsetDateTime.now().toString());
         } catch (Exception exception) {
+            deleteQuietly(tempSnapshot);
+            deleteQuietly(h2Backup);
             throw new ServiceException("创建嵌入式备份失败", exception);
+        }
+    }
+
+    private void moveAtomically(Path source, Path target) throws IOException {
+        try {
+            Files.move(
+                    source,
+                    target,
+                    StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException unsupported) {
+            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    private void deleteQuietly(Path path) {
+        try {
+            Files.deleteIfExists(path);
+        } catch (IOException ignored) {
+            // 清理失败的残留为 .tmp/.h2- 临时名，不影响可用备份口径
         }
     }
 
@@ -241,6 +278,11 @@ public class EmbeddedBackupService {
                 LocalDate day = lastModified(backup).atZone(ZoneId.systemDefault()).toLocalDate();
                 if (dailyDays.size() < dailyRetention && dailyDays.add(day)) keep.add(backup);
             }
+            // 保留数配 0（或小时/日均为 0）的保护：至少留最新一份，
+            // 清理不能把备份删光——0 应理解为不额外保留，而非不要备份。
+            if (keep.isEmpty() && !backups.isEmpty()) {
+                keep.add(backups.get(0));
+            }
             for (Path backup : backups) {
                 if (!keep.contains(backup)) Files.deleteIfExists(backup);
             }
@@ -259,8 +301,11 @@ public class EmbeddedBackupService {
                                 .toList();
             }
             long total = remaining.stream().mapToLong(this::size).sum();
-            for (Path backup : remaining) {
+            // remaining 按修改时间升序，最后一项为最新：容量清理同样不删光，
+            // 单份备份本身超上限时保留它（超限可观测，删光不可恢复）。
+            for (int index = 0; index < remaining.size() - 1; index++) {
                 if (total <= maxTotalBytes) break;
+                Path backup = remaining.get(index);
                 long size = size(backup);
                 if (Files.deleteIfExists(backup)) total -= size;
             }

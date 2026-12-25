@@ -2,6 +2,7 @@ package com.shiyu.ai.common.thread.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.shiyu.ai.common.foundation.context.UserContextHolder;
@@ -12,9 +13,11 @@ import com.shiyu.ai.kernel.context.TenantScope;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.Bean;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -22,7 +25,8 @@ import java.util.concurrent.atomic.AtomicReference;
 /**
  * 验证 ThreadPoolConfig 的调度池与任务执行器都传播提交者身份并在任务后
  * 还原/清除：调度任务能看到调度者的用户/租户，无身份提交的任务看不到
- * 上一个任务残留的用户。
+ * 上一个任务残留的用户；调度池拒绝时抛异常（Abort）而非 CallerRuns，
+ * 且 Bean 显式声明了销毁方法。
  */
 class ThreadPoolConfigContextPropagationTest {
 
@@ -101,6 +105,28 @@ class ThreadPoolConfigContextPropagationTest {
         } finally {
             scheduler.shutdownNow();
         }
+    }
+
+    @Test
+    void scheduledExecutorRejectsWithAbortAfterShutdown() {
+        ThreadPoolProperties properties = new ThreadPoolProperties();
+        properties.setScheduledCorePoolSize(1);
+        ScheduledExecutorService scheduler =
+                new ThreadPoolConfig().scheduledExecutorService(properties);
+        scheduler.shutdown();
+        // Abort：拒绝显式抛给提交者；CallerRuns 在已关闭时只会静默丢弃。
+        assertThrows(
+                RejectedExecutionException.class,
+                () -> scheduler.schedule(() -> {}, 0, TimeUnit.MILLISECONDS));
+    }
+
+    @Test
+    void scheduledExecutorBeanDeclaresDestroyMethod() throws Exception {
+        Bean bean =
+                ThreadPoolConfig.class
+                        .getDeclaredMethod("scheduledExecutorService", ThreadPoolProperties.class)
+                        .getAnnotation(Bean.class);
+        assertEquals("shutdown", bean.destroyMethod());
     }
 
     @Test

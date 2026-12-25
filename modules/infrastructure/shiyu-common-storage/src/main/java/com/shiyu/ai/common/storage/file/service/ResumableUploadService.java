@@ -23,16 +23,19 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
-import java.io.ByteArrayInputStream;
+import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.security.DigestOutputStream;
+import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Properties;
 import java.util.UUID;
@@ -246,36 +249,42 @@ public class ResumableUploadService {
                 }
             }
             Path merged = directory(id).resolve("merged");
+            // 流式合并：分片逐个拷贝的同时算 SHA-256 并计字节，整文件（上限 200MB）
+            // 不再 readAllBytes 进内存；扫描与落盘再各开一次 merged 文件流。
+            MessageDigest digest = HashUtils.newSha256Digest();
+            long mergedSize = 0;
             try (OutputStream output =
-                    Files.newOutputStream(
-                            merged,
-                            StandardOpenOption.CREATE,
-                            StandardOpenOption.TRUNCATE_EXISTING)) {
+                    new DigestOutputStream(
+                            new BufferedOutputStream(
+                                    Files.newOutputStream(
+                                            merged,
+                                            StandardOpenOption.CREATE,
+                                            StandardOpenOption.TRUNCATE_EXISTING)),
+                            digest)) {
                 for (int index = 0; index < totalChunks; index++) {
-                    Files.copy(part(id, index), output);
+                    mergedSize += Files.copy(part(id, index), output);
                 }
             }
-            if (Files.size(merged) != expectedSize) {
+            if (mergedSize != expectedSize) {
                 throw new ServiceException("合并后的文件大小不匹配");
             }
-            byte[] content = Files.readAllBytes(merged);
-            String checksum = sha256(content);
+            String checksum = HexFormat.of().formatHex(digest.digest());
             String expectedChecksum = state.checksum();
             if (!expectedChecksum.isBlank() && !expectedChecksum.equalsIgnoreCase(checksum)) {
                 throw new ServiceException("文件校验值不匹配，请重新上传");
             }
             String fileName = state.fileName();
             String contentType = state.contentType();
-            securityScanner.validate(fileName, contentType, content);
+            try (InputStream input = Files.newInputStream(merged)) {
+                securityScanner.validate(fileName, contentType, input, mergedSize);
+            }
             TenantId sessionTenantId = new TenantId(state.tenantId());
             Long spaceId = state.spaceId();
-            stored =
-                    objectStorage.put(
-                            state.namespace(),
-                            fileName,
-                            contentType,
-                            content.length,
-                            new ByteArrayInputStream(content));
+            try (InputStream input = Files.newInputStream(merged)) {
+                stored =
+                        objectStorage.put(
+                                state.namespace(), fileName, contentType, mergedSize, input);
+            }
             try {
                 ResumableUploadHandler.RegistrationResult result =
                         uploadHandler.register(

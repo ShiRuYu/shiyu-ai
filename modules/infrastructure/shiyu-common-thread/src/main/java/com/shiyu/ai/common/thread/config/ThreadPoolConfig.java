@@ -20,7 +20,10 @@ import java.util.concurrent.ThreadPoolExecutor;
  * Spring 任务执行器装配：按 {@code thread-pool.*} 配置注册名为
  * {@code threadPoolTaskExecutor} 的 {@link ThreadPoolTaskExecutor}（仅
  * {@code thread-pool.enabled=true} 时）与名为 {@code scheduledExecutorService}
- * 的调度执行器。两者队列满时都由提交线程自己执行（CallerRuns），不丢任务。
+ * 的调度执行器。任务执行器队列满时由提交线程自己执行（CallerRuns），不丢任务；
+ * 调度执行器拒绝时记 warn 并抛 {@code RejectedExecutionException}（Abort）——
+ * 调度池队列无界，拒绝只发生在已关闭时，CallerRuns/Discard 在此都只会静默
+ * 丢弃任务（周期任务无声消失、Future 永不完成），Abort 让提交者显式感知。
  * 两者都带身份传播：提交时捕获租户/用户/MDC 快照，池线程执行时安装、
  * 结束后还原，避免池线程滞留首个请求用户串话、或完全拿不到提交者身份。
  *
@@ -64,9 +67,11 @@ public class ThreadPoolConfig {
     /**
      * 注册调度执行器：核心线程数未配置时取 CPU 核数+1，线程为守护线程、
      * 名以 {@code schedule-pool-} 开头；任务异常经 {@code afterExecute} 打印日志，
-     * 避免周期任务静默失败。
+     * 避免周期任务静默失败。拒绝策略为带 warn 日志的 Abort（见类注释）。
+     * 容器关闭时经 {@code destroyMethod} 调 {@code shutdown} 优雅停机，不依赖
+     * Spring 对 {@code close}/{@code shutdown} 的销毁方法推断。
      */
-    @Bean(name = "scheduledExecutorService")
+    @Bean(name = "scheduledExecutorService", destroyMethod = "shutdown")
     protected ScheduledExecutorService scheduledExecutorService(
             ThreadPoolProperties threadPoolProperties) {
         int cores = Math.max(1, Runtime.getRuntime().availableProcessors());
@@ -82,7 +87,7 @@ public class ThreadPoolConfig {
                         threadFactory,
                         new LoggingRejectedExecutionHandler(
                                 "scheduledExecutorService",
-                                new ThreadPoolExecutor.CallerRunsPolicy())) {
+                                new ThreadPoolExecutor.AbortPolicy())) {
                     /**
                      * 任务执行后钩子：把任务抛出的异常（或 Future 中包装的异常）打印到日志，
                      * 否则提交后无人取结果的调度任务失败了也无迹可查。

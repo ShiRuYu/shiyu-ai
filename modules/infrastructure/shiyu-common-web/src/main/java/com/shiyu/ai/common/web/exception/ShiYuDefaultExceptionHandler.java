@@ -4,6 +4,7 @@ import com.shiyu.ai.common.foundation.api.Result;
 import com.shiyu.ai.common.foundation.enums.BizResultCode;
 import com.shiyu.ai.common.foundation.exception.BaseBizException;
 import com.shiyu.ai.common.foundation.exception.base.BaseException;
+import com.shiyu.ai.common.web.filter.RequestBodyTooLargeException;
 import com.shiyu.ai.kernel.error.ControlFlowSignalException;
 import com.shiyu.ai.kernel.error.DomainAccessDeniedException;
 import com.shiyu.ai.kernel.error.DomainException;
@@ -106,11 +107,19 @@ public class ShiYuDefaultExceptionHandler {
     /**
      * 请求体无法解析（如 JSON 语法错误、字段类型不符）。
      *
+     * <p>根因是请求体超过内存缓冲上限时改映射 413：MVC 读体时包装器抛出的
+     * {@link RequestBodyTooLargeException} 会被 Spring 包进本异常，按格式错误
+     * 回 400 会误导调用方改格式而非减体积。
+     *
      * @param e 请求体不可读异常
-     * @return 业务码 {@code BAD_REQUEST}（400）的失败响应
+     * @return 业务码 {@code BAD_REQUEST}（400）的失败响应；超限时为 413
      */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<Result<String>> exception(HttpMessageNotReadableException e) {
+        RequestBodyTooLargeException tooLarge = findCause(e, RequestBodyTooLargeException.class);
+        if (tooLarge != null) {
+            return requestBodyTooLarge(tooLarge);
+        }
         log.warn(
                 "请求体格式不正确: code={}, message={}, causeType={}",
                 BizResultCode.BAD_REQUEST.getCode(),
@@ -118,6 +127,34 @@ public class ShiYuDefaultExceptionHandler {
                 causeType(e));
         return respond(HttpStatus.BAD_REQUEST, Result.fail(BizResultCode.BAD_REQUEST, "请求体格式不正确"));
    }
+
+    /**
+     * 请求体超过内存缓冲上限（未被 Spring 包装、直接逃逸到 MVC 边界时）。
+     *
+     * @param e 请求体超限异常
+     * @return 业务码与 HTTP 状态均为 413 的失败响应
+     */
+    @ExceptionHandler(RequestBodyTooLargeException.class)
+    public ResponseEntity<Result<String>> exception(RequestBodyTooLargeException e) {
+        return requestBodyTooLarge(e);
+    }
+
+    /** 413 统一响应：业务码与 HTTP 状态均为 413，文案固定不回显上限细节。 */
+    private ResponseEntity<Result<String>> requestBodyTooLarge(RequestBodyTooLargeException e) {
+        log.warn("请求体超过上限: code=413, maxBodyBytes={}", e.getMaxBodyBytes());
+        return respond(
+                HttpStatus.CONTENT_TOO_LARGE, Result.common(null, 413, "请求体过大", false));
+    }
+
+    /** 沿 cause 链查找指定类型异常，找到返回该异常，否则返回 null。 */
+    private <T extends Throwable> T findCause(Throwable e, Class<T> type) {
+        for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+            if (type.isInstance(cause)) {
+                return type.cast(cause);
+            }
+        }
+        return null;
+    }
 
    /**
     * 必填请求参数或 multipart 请求部件缺失。

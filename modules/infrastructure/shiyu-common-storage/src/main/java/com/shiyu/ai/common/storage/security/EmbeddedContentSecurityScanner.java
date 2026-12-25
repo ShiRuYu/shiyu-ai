@@ -12,8 +12,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.util.unit.DataSize;
 
+import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -68,6 +70,8 @@ public class EmbeddedContentSecurityScanner implements ContentSecurityScanner {
                     Map.entry("webp", Set.of("image/webp")));
     private static final Set<String> UNDECLARED =
             Set.of("application/octet-stream", "binary/octet-stream", "*/*");
+    /** 魔数检查需读的文件头长度：webp 的 RIFF....WEBP 最长，为 12 字节。 */
+    private static final int HEAD_BYTES = 12;
 
     /**
      * 单文件大小上限，配置 shiyu.storage.security.max-file-size，默认 200MB；也作 docx 膨胀上限的下限。
@@ -87,21 +91,53 @@ public class EmbeddedContentSecurityScanner implements ContentSecurityScanner {
      */
     @Override
     public void validate(String fileName, String contentType, byte[] content) {
+        try {
+            validate(
+                    fileName,
+                    contentType,
+                    content == null ? null : new ByteArrayInputStream(content),
+                    content == null ? 0 : content.length);
+        } catch (IOException impossible) {
+            // ByteArrayInputStream 不抛 IOException
+            throw new ServiceException("文件读取失败", impossible);
+        }
+    }
+
+    /**
+     * 流式校验：只读文件头 12 字节查魔数（webp 最长），docx 另流式扫 zip 条目与膨胀；
+     * 不把整文件读入内存。size 为调用方声明的实际字节数，大小上限与膨胀比以此为准。
+     *
+     * @param fileName 原始文件名，取扩展名判定
+     * @param contentType 客户端声明的 MIME 类型，可带 charset 参数，可为空
+     * @param input 内容流，调用方负责关闭；非 docx 只消费文件头
+     * @param size 内容实际字节数
+     * @throws IOException 读取文件头失败
+     */
+    @Override
+    public void validate(String fileName, String contentType, InputStream input, long size)
+            throws IOException {
         String extension = extension(fileName);
         if (DANGEROUS.contains(extension) || !ALLOWED.contains(extension)) {
             throw new ServiceException("不支持或存在风险的文件类型: " + extension);
         }
-        if (content == null || content.length == 0 || content.length > maxFileSize.toBytes()) {
+        if (input == null || size <= 0 || size > maxFileSize.toBytes()) {
             throw new ServiceException("文件为空或超过大小限制");
         }
         validateDeclaredType(extension, contentType);
-        if ("pdf".equals(extension) && !startsWith(content, "%PDF-".getBytes())) {
+        BufferedInputStream buffered =
+                input instanceof BufferedInputStream already
+                        ? already
+                        : new BufferedInputStream(input);
+        buffered.mark(HEAD_BYTES);
+        byte[] head = buffered.readNBytes(HEAD_BYTES);
+        if ("pdf".equals(extension) && !startsWith(head, "%PDF-".getBytes())) {
             throw new ServiceException("PDF 文件签名不正确");
         }
         if ("docx".equals(extension)) {
-            validateZip(content);
+            buffered.reset();
+            validateZip(buffered, size);
         }
-        validateImageSignature(extension, content);
+        validateImageSignature(extension, head);
     }
 
     private void validateDeclaredType(String extension, String contentType) {
@@ -152,10 +188,10 @@ public class EmbeddedContentSecurityScanner implements ContentSecurityScanner {
         }
     }
 
-    private void validateZip(byte[] content) {
+    private void validateZip(InputStream content, long contentLength) {
         long expanded = 0;
         int entries = 0;
-        try (ZipInputStream input = new ZipInputStream(new ByteArrayInputStream(content))) {
+        try (ZipInputStream input = new ZipInputStream(content)) {
             ZipEntry entry;
             byte[] buffer = new byte[8192];
             while ((entry = input.getNextEntry()) != null) {
@@ -165,7 +201,7 @@ public class EmbeddedContentSecurityScanner implements ContentSecurityScanner {
                 int read;
                 while ((read = input.read(buffer)) >= 0) {
                     expanded += read;
-                    if (expanded > Math.max(maxFileSize.toBytes(), content.length * 100L)) {
+                    if (expanded > Math.max(maxFileSize.toBytes(), contentLength * 100L)) {
                         throw new ServiceException("压缩文档膨胀比例异常");
                     }
                 }

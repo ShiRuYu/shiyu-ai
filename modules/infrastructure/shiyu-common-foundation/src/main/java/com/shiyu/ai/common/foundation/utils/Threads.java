@@ -10,12 +10,16 @@ import java.util.concurrent.*;
 @Slf4j
 public class Threads {
 
-    /** sleep等待,单位为毫秒 */
+    /**
+     * sleep等待,单位为毫秒。被中断时提前返回并恢复中断标志（{@code Thread.sleep}
+     * 抛异常时会清除标志），调用方可用 {@code Thread.currentThread().isInterrupted()}
+     * 感知中断并退出循环，避免吞掉中断后忙等或无法停机。
+     */
     public static void sleep(long milliseconds) {
         try {
             Thread.sleep(milliseconds);
         } catch (InterruptedException e) {
-            return;
+            Thread.currentThread().interrupt();
         }
     }
 

@@ -14,6 +14,7 @@ import com.shiyu.ai.common.storage.security.*;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.ResponseInputStream;
+import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -36,7 +37,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * S3 兼容对象存储后端（AWS S3/MinIO 等）：单 bucket、静态凭证、endpoint 可覆盖、支持 path-style；原始名存对象 metadata，S3Exception 统一转 IOException。须 close 释放客户端。
+ * S3 兼容对象存储后端（AWS S3/MinIO 等）：单 bucket、静态凭证、endpoint 可覆盖、支持 path-style；原始名存对象 metadata，服务端 S3Exception 与客户端 SdkClientException（连接失败、超时、凭证链等）统一转 IOException，不向调用方泄漏 SDK 运行时异常。须 close 释放客户端。
  */
 public class S3CompatibleFileStorage implements KeyedFileStorage, AutoCloseable {
 
@@ -139,7 +140,7 @@ public class S3CompatibleFileStorage implements KeyedFileStorage, AutoCloseable 
                     java.time.Instant.now(),
                     publicUrl(key),
                     storageType);
-        } catch (S3Exception ex) {
+        } catch (S3Exception | SdkClientException ex) {
             throw new IOException("外部存储上传失败", ex);
         }
     }
@@ -167,15 +168,17 @@ public class S3CompatibleFileStorage implements KeyedFileStorage, AutoCloseable 
                                 return new StoredFile(
                                         item.key(),
                                         originalName,
-                                        item.size(),
+                                        item.size() == null ? 0L : item.size(),
                                         normalizeContentType(null, originalName),
-                                        item.lastModified(),
+                                        item.lastModified() == null
+                                                ? java.time.Instant.EPOCH
+                                                : item.lastModified(),
                                         publicUrl(item.key()),
                                         storageType);
                             })
                     .sorted(java.util.Comparator.comparing(StoredFile::lastModified).reversed())
                     .toList();
-        } catch (S3Exception ex) {
+        } catch (S3Exception | SdkClientException ex) {
             throw new IOException("读取外部存储文件列表失败", ex);
         }
     }
@@ -196,19 +199,25 @@ public class S3CompatibleFileStorage implements KeyedFileStorage, AutoCloseable 
                                     .key(key)
                                     .build());
             GetObjectResponse metadata = response.response();
+            Map<String, String> objectMetadata = metadata.metadata();
             String originalName =
-                    metadata.metadata()
-                            .getOrDefault("original-name", StorageKeys.originalName(key));
+                    objectMetadata == null
+                            ? StorageKeys.originalName(key)
+                            : objectMetadata.getOrDefault(
+                                    "original-name", StorageKeys.originalName(key));
+            // contentLength 可为 null（部分 S3 兼容实现不返回），未知大小按契约记 -1，
+            // 不能拆箱 NPE 把已打开的流泄漏在异常路径上。
+            Long contentLength = metadata.contentLength();
             return new StorageObject(
                     response,
                     originalName,
                     normalizeContentType(metadata.contentType(), originalName),
-                    metadata.contentLength());
+                    contentLength == null ? -1L : contentLength);
         } catch (NoSuchKeyException ex) {
             FileNotFoundException notFound = new FileNotFoundException("文件不存在");
             notFound.initCause(ex);
             throw notFound;
-        } catch (S3Exception ex) {
+        } catch (S3Exception | SdkClientException ex) {
             throw new IOException("读取外部存储文件失败", ex);
         }
     }
@@ -223,7 +232,7 @@ public class S3CompatibleFileStorage implements KeyedFileStorage, AutoCloseable 
         try {
             client.deleteObject(
                     DeleteObjectRequest.builder().bucket(properties.getBucket()).key(key).build());
-        } catch (S3Exception ex) {
+        } catch (S3Exception | SdkClientException ex) {
             throw new IOException("删除外部存储文件失败", ex);
         }
     }

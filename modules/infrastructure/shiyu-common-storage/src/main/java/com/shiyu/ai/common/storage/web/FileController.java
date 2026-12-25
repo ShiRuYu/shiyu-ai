@@ -101,7 +101,7 @@ public class FileController {
     }
 
     /**
-     * POST /upload：空文件直接失败；内容读入内存先过安全扫描（拒绝时返回扫描原因、不落盘），再存入当前租户 namespace。需 file:upload 权限。
+     * POST /upload：空文件直接失败；先流式过安全扫描（拒绝时返回扫描原因、不落盘），再流式存入当前租户 namespace，全程不把整文件读入内存。需 file:upload 权限。
      *
      * @param file 上传的 multipart 文件
      * @return 已存文件视图
@@ -114,17 +114,23 @@ public class FileController {
             return Result.fail("上传文件不能为空");
         }
         try {
-            // 先读入内存再扫描：扫描器按字节数组校验签名，且应用层 multipart
-            // 上限为 200MB，与扫描器上限一致，不会无界吃内存。
-            byte[] content = file.getBytes();
-            securityScanner.validate(file.getOriginalFilename(), file.getContentType(), content);
-            StoredFile storedFile =
-                    storageManager.upload(
-                            tenantNamespace(),
-                            file.getOriginalFilename(),
-                            file.getContentType(),
-                            file.getSize(),
-                            new java.io.ByteArrayInputStream(content));
+            // 流式扫描（只读文件头，docx 流式扫 zip）后重新打开流落盘：
+            // MultipartFile.getInputStream() 每次返回新流（磁盘暂存文件可重读），
+            // 不再 getBytes() 把上限 200MB 的整文件读入内存。
+            try (java.io.InputStream input = file.getInputStream()) {
+                securityScanner.validate(
+                        file.getOriginalFilename(), file.getContentType(), input, file.getSize());
+            }
+            StoredFile storedFile;
+            try (java.io.InputStream input = file.getInputStream()) {
+                storedFile =
+                        storageManager.upload(
+                                tenantNamespace(),
+                                file.getOriginalFilename(),
+                                file.getContentType(),
+                                file.getSize(),
+                                input);
+            }
             log.info(
                     "文件上传成功: keyLength={}, size={}, contentType={}",
                     storedFile.key() == null ? 0 : storedFile.key().length(),

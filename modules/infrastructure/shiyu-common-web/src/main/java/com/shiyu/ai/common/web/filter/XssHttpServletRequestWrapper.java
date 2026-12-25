@@ -1,10 +1,7 @@
 package com.shiyu.ai.common.web.filter;
 
-import cn.hutool.core.io.IoUtil;
-import cn.hutool.core.util.StrUtil;
 import cn.hutool.http.HtmlUtil;
 
-import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
@@ -13,9 +10,10 @@ import org.apache.commons.lang3.Strings;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 
-import java.io.ByteArrayInputStream;
+import java.io.BufferedReader;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
+import java.io.InputStreamReader;
+import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -32,15 +30,43 @@ import java.util.Map;
  * 只重写 {@code getParameterValues} 会被绕过——{@code HttpServletRequestWrapper} 的
  * {@code getParameter}/{@code getParameterMap}/{@code getHeader}/{@code getHeaders}
  * 默认实现直接委托给被包装的原始请求，不经过本类的 {@code getParameterValues}。
+ * {@code getReader} 同理必须重写，否则经字符流读到的 JSON 体绕过净化。
+ *
+ * <p>JSON 请求体首次读取时限额读入内存并净化、缓存结果，之后每次取流都返回
+ * 同一份净化后字节的新流（可重复读）；原始体超过上限（默认 10 MiB）抛
+ * {@link RequestBodyTooLargeException}（413 语义），且失败被缓存、重试仍抛同一异常，
+ * 不会因原流已被消费而静默返回空体。非 JSON 请求体不缓冲、不净化，原样透传。
  */
 public class XssHttpServletRequestWrapper extends HttpServletRequestWrapper {
+
+    /** JSON 原始请求体字节上限，净化前计量。 */
+    private final long maxBodyBytes;
+
+    /** 净化后的 JSON 请求体缓存；null 表示尚未读取。 */
+    private volatile byte[] cleanedBody;
+
+    /** 首次读取 JSON 请求体的失败缓存；非 null 时后续取流重抛同一异常。 */
+    private volatile IOException bodyReadFailure;
+
     /**
-     * 包装原始请求；净化发生在各读方法被调用时，构造时不预读请求体。
+     * 以默认上限包装原始请求；净化发生在各读方法被调用时，构造时不预读请求体。
      *
      * @param request 被包装的原始请求
      */
     public XssHttpServletRequestWrapper(HttpServletRequest request) {
+        this(request, RequestBodySupport.DEFAULT_MAX_BODY_BYTES);
+    }
+
+    /**
+     * 包装原始请求并指定 JSON 请求体上限；净化发生在各读方法被调用时，构造时不预读请求体。
+     *
+     * @param request 被包装的原始请求
+     * @param maxBodyBytes JSON 原始请求体字节上限，必须为正
+     * @throws IllegalArgumentException 上限非正或过大时抛出
+     */
+    public XssHttpServletRequestWrapper(HttpServletRequest request, long maxBodyBytes) {
         super(request);
+        this.maxBodyBytes = RequestBodySupport.validateMaxBodyBytes(maxBodyBytes);
     }
 
     /** 用模块现有的过滤实现净化单个值：去 HTML 标签并过滤前后空格。 */
@@ -133,10 +159,12 @@ public class XssHttpServletRequestWrapper extends HttpServletRequestWrapper {
     }
 
     /**
-     * JSON 请求时读完整请求体、去除其中的 HTML 标签后以新流返回（原流被消费，
-     * 只能读一次）；非 JSON 或请求体为空时直接返回原始流、不做净化。
+     * JSON 请求时返回净化后请求体的新流（首次调用限额读完原始体并净化缓存，
+     * 后续调用基于缓存重读）；非 JSON 请求直接返回原始流、不做净化不缓冲。
      *
      * @return 净化后 JSON 请求体的流，或原始请求流
+     * @throws RequestBodyTooLargeException JSON 原始请求体超过上限时抛出（413 语义）
+     * @throws IOException 读取原始请求体失败时抛出
      */
     @Override
     public ServletInputStream getInputStream() throws IOException {
@@ -144,68 +172,65 @@ public class XssHttpServletRequestWrapper extends HttpServletRequestWrapper {
         if (!isJsonRequest()) {
             return super.getInputStream();
         }
+        return RequestBodySupport.byteArrayStream(cleanedJsonBody());
+    }
 
-        // 为空，直接返回
-        String json =
-                StrUtil.str(
-                        IoUtil.readBytes(super.getInputStream(), false), StandardCharsets.UTF_8);
-        if (json == null || json.isEmpty()) {
-            return super.getInputStream();
+    /**
+     * 基于 {@link #getInputStream()} 新建字符流，JSON 体同样先净化；
+     * 字符集取请求 encoding，为空或不支持时回退 UTF-8，不用平台默认字符集。
+     *
+     * @return 读取请求体的新 {@link BufferedReader}
+     * @throws RequestBodyTooLargeException JSON 原始请求体超过上限时抛出（413 语义）
+     * @throws IOException 读取原始请求体失败时抛出
+     */
+    @Override
+    public BufferedReader getReader() throws IOException {
+        return new BufferedReader(
+                new InputStreamReader(
+                        getInputStream(),
+                        RequestBodySupport.resolveCharset(getCharacterEncoding())));
+    }
+
+    /**
+     * 读净化后的 JSON 请求体：首次调用按声明长度预检、限额读取、按请求字符集
+     * 解码净化后以同一字符集编码缓存；空体缓存为空字节（不再二次取原始流）。
+     */
+    private byte[] cleanedJsonBody() throws IOException {
+        byte[] cached = cleanedBody;
+        if (cached != null) {
+            return cached;
         }
-
-        // xss过滤
-        json = HtmlUtil.cleanHtmlTag(json).trim();
-        byte[] jsonBytes = json.getBytes(StandardCharsets.UTF_8);
-        final ByteArrayInputStream bis = IoUtil.toStream(jsonBytes);
-        return new ServletInputStream() {
-            /**
-             * 净化后请求体全部读完（无剩余字节）时返回 {@code true}。
-             *
-             * @return 已读完时为 {@code true}
-             */
-            @Override
-            public boolean isFinished() {
-                return bis.available() == 0;
+        IOException failure = bodyReadFailure;
+        if (failure != null) {
+            throw failure;
+        }
+        synchronized (this) {
+            if (cleanedBody != null) {
+                return cleanedBody;
             }
-
-            /**
-             * 固定返回 {@code true}：请求体已在内存中，可立即同步读取。
-             *
-             * @return 恒为 {@code true}
-             */
-            @Override
-            public boolean isReady() {
-                return true;
+            if (bodyReadFailure != null) {
+                throw bodyReadFailure;
             }
-
-            /**
-             * 返回净化后请求体的剩余未读字节数，随读取进度递减。
-             *
-             * @return 剩余未读字节数
-             */
-            @Override
-            public int available() throws IOException {
-                return bis.available();
+            try {
+                // 声明长度已超限时不必再读网络流；无声明（chunked）靠流式累计限额兜底。
+                if (getContentLengthLong() > maxBodyBytes) {
+                    throw new RequestBodyTooLargeException(maxBodyBytes);
+                }
+                byte[] raw = RequestBodySupport.readLimited(super.getInputStream(), maxBodyBytes);
+                if (raw.length == 0) {
+                    cleanedBody = raw;
+                    return raw;
+                }
+                Charset charset = RequestBodySupport.resolveCharset(getCharacterEncoding());
+                String json = HtmlUtil.cleanHtmlTag(new String(raw, charset)).trim();
+                cleanedBody = json.getBytes(charset);
+                return cleanedBody;
+            } catch (IOException e) {
+                // 原流可能已被部分消费，缓存失败避免重试时静默读到空体/残体。
+                bodyReadFailure = e;
+                throw e;
             }
-
-            /**
-             * 空实现：不支持异步读取，监听器不会被回调。
-             *
-             * @param readListener 异步读监听器，被忽略
-             */
-            @Override
-            public void setReadListener(ReadListener readListener) {}
-
-            /**
-             * 读净化后请求体的下一个字节。
-             *
-             * @return 字节值（0-255）；读完时返回 -1
-             */
-            @Override
-            public int read() throws IOException {
-                return bis.read();
-            }
-        };
+        }
     }
 
     /** 是否是Json请求 */

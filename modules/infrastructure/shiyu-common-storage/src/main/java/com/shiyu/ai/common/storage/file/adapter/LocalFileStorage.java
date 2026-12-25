@@ -14,20 +14,31 @@ import com.shiyu.ai.common.storage.security.*;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Comparator;
 import java.util.List;
 
 /**
- * 本地磁盘文件后端：key 即 root 下相对路径，所有 key 先 normalize 并校验不逃出 root（防目录穿越）；原始名从 key 内嵌段还原，类型靠文件探测。
+ * 本地磁盘文件后端：key 即 root 下相对路径，所有 key 先 normalize 并校验不逃出 root（防目录穿越），
+ * 已存在路径再以 toRealPath 校验真实位置仍在 root 内（防符号链接逃逸）；写入走同目录临时文件 +
+ * ATOMIC_MOVE，读者只见旧文件或完整新文件；原始名从 key 内嵌段还原，类型靠文件探测。
  */
 public class LocalFileStorage implements KeyedFileStorage {
 
+    /** 原子写临时文件名前缀，list 时据此跳过未完成的写入。 */
+    private static final String TEMP_PREFIX = ".upload-";
+    /** 原子写临时文件名后缀。 */
+    private static final String TEMP_SUFFIX = ".tmp";
+
     /**
-     * 存储根目录（绝对、已 normalize），所有文件落在其下。
+     * 存储根目录的真实路径（toRealPath，已解析符号链接），所有文件落在其下，
+     * 符号链接逃逸校验以此为界。
      */
     private final Path root;
     /**
@@ -44,9 +55,11 @@ public class LocalFileStorage implements KeyedFileStorage {
      * @throws IOException 创建根目录失败
      */
     public LocalFileStorage(Path root, String storageType) throws IOException {
-        this.root = root.toAbsolutePath().normalize();
+        Path absolute = root.toAbsolutePath().normalize();
+        Files.createDirectories(absolute);
+        // root 本身可为配置的符号链接，解析为真实路径后作为逃逸校验的界
+        this.root = absolute.toRealPath();
         this.storageType = storageType;
-        Files.createDirectories(this.root);
     }
 
     /**
@@ -74,7 +87,10 @@ public class LocalFileStorage implements KeyedFileStorage {
     }
 
     /**
-     * 把内容写到 root/key，父目录自动创建，同键覆盖。
+     * 把内容写到 root/key，父目录自动创建，同键覆盖。先写同目录临时文件再 ATOMIC_MOVE
+     * 到目标（文件系统不支持原子移动时退回普通移动）：写一半崩溃/并发读只见旧文件或
+     * 完整新文件，不见截断内容；失败时临时文件被清理。目标原为符号链接时移动替换
+     * 链接本身，不写穿到链接指向处。
      *
      * @param key 目标存储键，须在 root 内
      * @param originalName 原始文件名
@@ -90,8 +106,26 @@ public class LocalFileStorage implements KeyedFileStorage {
             String key, String originalName, String contentType, long size, InputStream inputStream)
             throws IOException {
         Path target = resolve(key);
-        Files.createDirectories(target.getParent());
-        Files.copy(inputStream, target, StandardCopyOption.REPLACE_EXISTING);
+        Path parent = target.getParent();
+        Files.createDirectories(parent);
+        // 建目录后复检：父链中若有指向 root 外的符号链接，不能在其下写文件
+        verifyRealPathWithinRoot(parent);
+        Path temp = Files.createTempFile(parent, TEMP_PREFIX, TEMP_SUFFIX);
+        try {
+            relaxTempPermissions(temp);
+            Files.copy(inputStream, temp, StandardCopyOption.REPLACE_EXISTING);
+            try {
+                Files.move(
+                        temp,
+                        target,
+                        StandardCopyOption.ATOMIC_MOVE,
+                        StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException unsupported) {
+                Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(temp);
+        }
         return toStoredFile(key, target);
     }
 
@@ -109,6 +143,9 @@ public class LocalFileStorage implements KeyedFileStorage {
         }
         try (var paths = Files.walk(namespaceRoot)) {
             return paths.filter(Files::isRegularFile)
+                    // 跳过原子写进行中的临时文件，以及真实路径逃出 root 的符号链接
+                    .filter(path -> !isTempFile(path))
+                    .filter(this::realPathWithinRoot)
                     .map(
                             path ->
                                     toStoredFileUnchecked(
@@ -184,7 +221,47 @@ public class LocalFileStorage implements KeyedFileStorage {
         if (!path.startsWith(root)) {
             throw new IOException("非法文件标识");
         }
+        // 符号链接防护：词法在 root 内不等于真实位置在 root 内。取最深的已存在
+        // 祖先（含目标本身）解析真实路径校验；目标尚不存在时其父链决定落点。
+        // 校验与随后打开/写入之间仍有 TOCTOU 窗口（Java 无 openat2 类 API），
+        // 本地目录可被外部进程改链接时需靠目录权限兜底。
+        Path existing = path;
+        while (existing != null && !Files.exists(existing, LinkOption.NOFOLLOW_LINKS)) {
+            existing = existing.getParent();
+        }
+        if (existing != null) {
+            verifyRealPathWithinRoot(existing);
+        }
         return path;
+    }
+
+    private void verifyRealPathWithinRoot(Path path) throws IOException {
+        if (!realPathWithinRoot(path)) {
+            throw new IOException("非法文件标识");
+        }
+    }
+
+    private boolean realPathWithinRoot(Path path) {
+        try {
+            return path.toRealPath().startsWith(root);
+        } catch (IOException exception) {
+            // 悬空符号链接等无法解析真实路径的，一律视为逃逸拒绝
+            return false;
+        }
+    }
+
+    private boolean isTempFile(Path path) {
+        String name = path.getFileName().toString();
+        return name.startsWith(TEMP_PREFIX) && name.endsWith(TEMP_SUFFIX);
+    }
+
+    /** createTempFile 默认 600 权限，移动后文件过紧；放宽到常规 644，失败不阻断写入。 */
+    private void relaxTempPermissions(Path temp) {
+        try {
+            Files.setPosixFilePermissions(temp, PosixFilePermissions.fromString("rw-r--r--"));
+        } catch (IOException | UnsupportedOperationException ignored) {
+            // 非 POSIX 文件系统或权限受限时保持临时文件默认权限
+        }
     }
 
     private String detectContentType(Path path, String originalName) throws IOException {
@@ -197,7 +274,8 @@ public class LocalFileStorage implements KeyedFileStorage {
 
     private void removeEmptyParents(Path directory) throws IOException {
         Path current = directory;
-        while (current != null && !current.equals(root)) {
+        // 不穿符号链接向上清理：链接指向的目录不属于本 key 的父链
+        while (current != null && !current.equals(root) && !Files.isSymbolicLink(current)) {
             try (var children = Files.list(current)) {
                 if (children.findAny().isPresent()) {
                     return;

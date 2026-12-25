@@ -30,6 +30,8 @@ shiyu:
       allow-core-thread-time-out: true
       # 线程名称前缀
       thread-name-prefix: shiyu-default
+      # 虚拟线程执行器并发上限（信号量 bulkhead），命名池未配置时回落此值
+      virtual-concurrency-limit: 256
 
     # 命名线程池配置
     pools:

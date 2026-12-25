@@ -7,12 +7,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.shiyu.ai.common.foundation.api.Result;
 import com.shiyu.ai.common.foundation.enums.BizResultCode;
 import com.shiyu.ai.common.foundation.exception.base.BaseException;
+import com.shiyu.ai.common.web.filter.RequestBodyTooLargeException;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
+import org.springframework.mock.http.MockHttpInputMessage;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -150,6 +153,24 @@ class ShiYuDefaultExceptionHandlerTest {
     }
 
     @Test
+    void requestBodyTooLargeMapsTo413() throws Exception {
+        mockMvc.perform(get("/too-large"))
+                .andExpect(status().is(413))
+                .andExpect(jsonPath("$.code").value(413))
+                .andExpect(jsonPath("$.message").value("请求体过大"))
+                .andExpect(jsonPath("$.success").value(false));
+    }
+
+    @Test
+    void notReadableCausedByTooLargeMapsTo413Not400() throws Exception {
+        mockMvc.perform(get("/not-readable-too-large"))
+                .andExpect(status().is(413))
+                .andExpect(jsonPath("$.code").value(413))
+                .andExpect(jsonPath("$.message").value("请求体过大"))
+                .andExpect(jsonPath("$.success").value(false));
+    }
+
+    @Test
     void controlFlowSignalEscapingToHttpMapsToGeneric500() throws Exception {
         mockMvc.perform(get("/control-flow"))
                 .andExpect(status().isInternalServerError())
@@ -187,6 +208,19 @@ class ShiYuDefaultExceptionHandlerTest {
         public Result<Void> service500() {
             throw new com.shiyu.ai.common.foundation.exception.ServiceException(
                     "upstream internal detail", 500);
+        }
+
+        @GetMapping("/too-large")
+        public Result<Void> tooLarge() throws Exception {
+            throw new RequestBodyTooLargeException(1024);
+        }
+
+        @GetMapping("/not-readable-too-large")
+        public Result<Void> notReadableTooLarge() {
+            throw new HttpMessageNotReadableException(
+                    "Failed to read request",
+                    new RequestBodyTooLargeException(1024),
+                    new MockHttpInputMessage(new byte[0]));
         }
 
         @GetMapping("/control-flow")

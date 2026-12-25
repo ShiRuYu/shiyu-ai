@@ -37,8 +37,23 @@ public class StorageProperties {
     public static class Local {
         /**
          * 本地存储根目录，文件按 namespace/key 落在其下；默认 ${app.home}/data/uploads。
+         * 注意 Binder 只解析配置源中值的占位符，字段默认值里的 ${app.home} 不会被解析，
+         * 故在 {@link #getPath()} 中手工替换，避免无 yml 配置时落到字面量目录。
          */
         private String path = "${app.home}/data/uploads";
+
+        /**
+         * 本地存储根目录，${app.home} 占位符按系统属性 app.home 解析（缺失时为当前目录），
+         * 与 EmbeddedBackupService 的口径一致；已解析的配置值不含占位符、原样返回。
+         *
+         * @return 解析后的本地存储根目录，可为 null（显式配空时由调用方校验）
+         */
+        public String getPath() {
+            if (path == null) {
+                return null;
+            }
+            return path.replace("${app.home}", System.getProperty("app.home", "."));
+        }
     }
 
     /**
