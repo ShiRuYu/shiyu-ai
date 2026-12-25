@@ -1,4 +1,5 @@
 package com.shiyu.ai.common.storage.file.service;
+import com.shiyu.ai.common.foundation.utils.HashUtils;
 import com.shiyu.ai.common.storage.file.adapter.LocalFileStorage;
 import com.shiyu.ai.common.storage.file.adapter.S3CompatibleFileStorageFactory;
 import com.shiyu.ai.common.storage.file.port.KeyedFileStorage;
@@ -18,7 +19,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Path;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
@@ -301,10 +301,6 @@ public class FileStorageManager implements AutoCloseable {
     }
 
     private MessageDigest digest() {
-        try {
-            return MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException ex) {
-            throw new IllegalStateException(ex);
-        }
+        return HashUtils.newSha256Digest();
     }
 }

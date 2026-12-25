@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.TenantId;
@@ -20,7 +21,6 @@ import com.shiyu.ai.model.implementation.web.request.AiPlatformRequest;
 import com.shiyu.ai.model.implementation.web.response.AiModelResponse;
 import com.shiyu.ai.model.implementation.web.response.AiPlatformResponse;
 
-import org.apache.commons.lang3.tuple.Pair;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
@@ -72,7 +72,7 @@ class ModelCatalogServiceTest {
                                             any(AiPlatformRequest.class), eq(AiPlatformBO.class)))
                     .thenReturn(platform);
             when(repository.selectPage(ACTOR.tenantId(), 1, 10, "deep", "deepseek"))
-                    .thenReturn(Pair.of(1L, List.of(platform)));
+                    .thenReturn(new PageData<>(List.of(platform), 1L));
             when(repository.selectAllEnabled(ACTOR.tenantId())).thenReturn(List.of(platform));
             when(repository.selectById(ACTOR.tenantId(), 1L)).thenReturn(platform);
             when(repository.selectByCode(ACTOR.tenantId(), "DEEPSEEK")).thenReturn(platform);
@@ -83,7 +83,7 @@ class ModelCatalogServiceTest {
             assertEquals(
                     "DEEPSEEK",
                     service.pageResponse(ACTOR, 1, 10, "deep", "deepseek")
-                            .getRight()
+                            .getItems()
                             .get(0)
                             .getCode());
             assertEquals(1, service.enabledResponse(ACTOR).size());
@@ -223,7 +223,7 @@ class ModelCatalogServiceTest {
                     .thenReturn(model);
             when(platforms.selectById(ACTOR.tenantId(), 2L)).thenReturn(platform);
             when(repository.selectPage(ACTOR.tenantId(), 2L, 1, 10))
-                    .thenReturn(Pair.of(1L, List.of(model)));
+                    .thenReturn(new PageData<>(List.of(model), 1L));
             when(repository.selectByPlatformId(ACTOR.tenantId(), 2L)).thenReturn(List.of(model));
             when(platforms.selectByCode(ACTOR.tenantId(), "OPENAI")).thenReturn(platform);
             when(repository.selectById(ACTOR.tenantId(), 3L)).thenReturn(model);
@@ -233,7 +233,7 @@ class ModelCatalogServiceTest {
 
             assertEquals(
                     "OpenAI",
-                    service.pageResponse(ACTOR, 2L, 1, 10).getRight().get(0).getPlatformName());
+                    service.pageResponse(ACTOR, 2L, 1, 10).getItems().get(0).getPlatformName());
             assertEquals(1, service.byPlatformResponse(ACTOR, 2L).size());
             assertEquals(1, service.byPlatformCodeResponse(ACTOR, "OPENAI").size());
             assertNotNull(service.detailResponse(ACTOR, 3L));

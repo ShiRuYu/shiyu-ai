@@ -1,6 +1,7 @@
 package com.shiyu.ai.runtimeconsole.launcher;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.shiyu.ai.common.foundation.http.HttpClientFactory;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import javax.swing.BorderFactory;
@@ -81,7 +82,7 @@ public final class RuntimeConsoleLauncher {
     private final AtomicBoolean closed = new AtomicBoolean();
     private final SecureRandom secureRandom = new SecureRandom();
     private final String controlToken = randomToken();
-    private final HttpClient httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
+    private final HttpClient httpClient = HttpClientFactory.newClient(Duration.ofSeconds(2));
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     private LauncherCommandServer commandServer;

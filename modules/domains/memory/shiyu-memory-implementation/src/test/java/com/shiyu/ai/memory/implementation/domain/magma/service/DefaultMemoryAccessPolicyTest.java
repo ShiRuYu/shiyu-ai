@@ -10,6 +10,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.memory.contract.model.ConfirmationPolicy;
 import com.shiyu.ai.memory.contract.model.GraphType;
@@ -150,7 +151,7 @@ class DefaultMemoryAccessPolicyTest {
 
         assertEquals(trace, service.trace(TENANT, "trace-1", "USER", "7"));
         assertThrows(
-                IllegalArgumentException.class, () -> service.trace(TENANT, "trace-1", "GROUP", "9"));
+                ServiceException.class, () -> service.trace(TENANT, "trace-1", "GROUP", "9"));
     }
 
     @Test

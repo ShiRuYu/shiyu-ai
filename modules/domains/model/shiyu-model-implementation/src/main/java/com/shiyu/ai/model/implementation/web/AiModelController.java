@@ -76,8 +76,8 @@ public class AiModelController {
                         PageQuery.normalizePageSize(pageSize));
         var vos =
                 com.shiyu.ai.common.foundation.utils.MapstructUtils.convert(
-                        result.getRight(), AiModelVO.class);
-        return Result.success(new PageData<>(vos, result.getLeft()));
+                        result.getItems(), AiModelVO.class);
+        return Result.success(new PageData<>(vos, result.getTotal()));
     }
 
     /**

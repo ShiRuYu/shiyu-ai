@@ -111,7 +111,6 @@ class IamAdapterCoverageTest {
             assertNull(helper.refreshToken(tokenB));
         } finally {
             context.clearContext();
-            dao.destroy();
             SaManager.setConfig(previousConfig);
             SaManager.setSaTokenDao(previousDao);
             SaManager.setSaTokenContext(previousContext);

@@ -1,6 +1,7 @@
 package com.shiyu.ai.conversation.implementation.web.controller;
 
 import com.shiyu.ai.common.foundation.api.Result;
+import com.shiyu.ai.common.foundation.utils.TokenEstimator;
 import com.shiyu.ai.conversation.implementation.domain.chat.model.PromptTemplateVersion;
 import com.shiyu.ai.conversation.implementation.domain.port.ChatProductRepository;
 
@@ -162,7 +163,7 @@ public class ChatProductPromptController extends ChatProductControllerSupport {
                         request.variables == null
                                 ? List.of()
                                 : request.variables.keySet().stream().sorted().toList(),
-                        Math.max(1, rendered.length() / 4)));
+                        Math.max(1, TokenEstimator.estimateTokens(rendered))));
     }
 
     /**
@@ -190,7 +191,11 @@ public class ChatProductPromptController extends ChatProductControllerSupport {
                         templateId,
                         version.version(),
                         rendered,
-                        Math.max(1, rendered.stream().mapToInt(String::length).sum() / 4)));
+                        Math.max(
+                                1,
+                                rendered.stream()
+                                        .mapToInt(TokenEstimator::estimateTokens)
+                                        .sum())));
     }
 
     /**

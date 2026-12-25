@@ -47,6 +47,12 @@
             <artifactId>shiyu-common-mybatis</artifactId>
             <version>${revision}</version>
         </dependency>
+        <!-- 登录限流计数底座 RateLimitStore（本地/Redis 由 provider 切换）。 -->
+        <dependency>
+            <groupId>com.shiyu.ai</groupId>
+            <artifactId>shiyu-common-storage</artifactId>
+            <version>${revision}</version>
+        </dependency>
         <dependency>
             <groupId>cn.dev33</groupId>
             <artifactId>sa-token-spring-boot4-starter</artifactId>

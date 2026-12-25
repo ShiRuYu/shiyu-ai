@@ -12,7 +12,7 @@
 
 ## 对外接口 / 关键类
 
-`TenantScope`、`ActorContext`、`DomainEvent`、`DomainException`、`PageRequest`、`ThreadContextPropagation`
+`TenantScope`、`ActorContext`、`DomainEvent`、`DomainException`（全仓异常树根）、`ControlFlowSignalException`、`PageRequest`、`ThreadContextPropagation`
 
 ## 相关文档
 

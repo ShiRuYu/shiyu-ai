@@ -1,10 +1,9 @@
 package com.shiyu.ai.model.implementation.domain.port.repository;
 
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.vo.IdNameOptionVO;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.model.implementation.domain.model.AiModelBO;
-
-import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 
@@ -19,9 +18,9 @@ public interface AiModelRepository {
      * @param platformId 平台 ID，null 表示不限平台
      * @param pageNo 页码，从 1 开始
      * @param pageSize 每页条数
-     * @return 左值为总数，右值为当前页模型
+     * @return total 为总数，items 为当前页模型
      */
-    Pair<Long, List<AiModelBO>> selectPage(
+    PageData<AiModelBO> selectPage(
             TenantId tenantId, Long platformId, Number pageNo, Number pageSize);
 
     /**

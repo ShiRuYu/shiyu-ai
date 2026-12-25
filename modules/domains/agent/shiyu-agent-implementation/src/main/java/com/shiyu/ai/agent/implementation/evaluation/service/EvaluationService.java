@@ -1,4 +1,6 @@
 package com.shiyu.ai.agent.implementation.evaluation.service;
+
+import com.shiyu.ai.common.foundation.utils.Ids;
 import com.shiyu.ai.agent.implementation.evaluation.adapter.InMemoryEvaluationRepository;
 import com.shiyu.ai.agent.implementation.evaluation.model.EvalCase;
 import com.shiyu.ai.agent.implementation.evaluation.model.EvalDataset;
@@ -56,7 +58,7 @@ public class EvaluationService {
         tenantId = requireTenant(tenantId);
         EvalDataset dataset =
                 new EvalDataset(
-                        UUID.randomUUID().toString(),
+                        Ids.hyphenated(),
                         tenantId.value(),
                         ownerUserId,
                         name,
@@ -103,7 +105,7 @@ public class EvaluationService {
         requireDataset(datasetId, tenantId, ownerUserId);
         EvalCase value =
                 new EvalCase(
-                        UUID.randomUUID().toString(),
+                        Ids.hyphenated(),
                         datasetId,
                         tenantId.value(),
                         input,
@@ -165,7 +167,7 @@ public class EvaluationService {
                         : results.stream().filter(EvalResult::passed).count() / (double) scored;
         EvalRun value =
                 new EvalRun(
-                        UUID.randomUUID().toString(),
+                        Ids.hyphenated(),
                         datasetId,
                         tenantId.value(),
                         ownerUserId,

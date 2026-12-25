@@ -14,6 +14,7 @@ import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.TenantScope;
 import com.shiyu.ai.kernel.context.UserId;
+import com.shiyu.ai.kernel.error.ControlFlowSignalException;
 import com.shiyu.ai.knowledge.implementation.application.port.document.DocumentParser;
 import com.shiyu.ai.knowledge.implementation.application.port.document.DocumentParserRegistry;
 import com.shiyu.ai.knowledge.implementation.domain.DocumentParseStatus;
@@ -464,11 +465,12 @@ public class EmbeddedIngestionWorker {
 
     /** 标识导入任务的领取权已失效，阻止旧工作线程继续发布索引结果。 */
 
-    private static final class StaleIngestionClaimException extends RuntimeException {
+    private static final class StaleIngestionClaimException
+            extends ControlFlowSignalException {
         private static final long serialVersionUID = 1L;
 
         private StaleIngestionClaimException() {
-            super("Ingestion claim is no longer current");
+            super("INGESTION_CLAIM_STALE", "Ingestion claim is no longer current");
         }
     }
 

@@ -1,15 +1,18 @@
 package com.shiyu.ai.conversation.implementation.web.controller;
 
+import com.shiyu.ai.common.foundation.utils.Ids;
+
 import com.shiyu.ai.conversation.implementation.domain.chat.codec.ConversationExchangeCodec;
 
 import com.shiyu.ai.agent.contract.runtime.ContextItem;
 import com.shiyu.ai.common.foundation.api.Result;
+import com.shiyu.ai.common.foundation.exception.ServiceException;
+import com.shiyu.ai.common.foundation.utils.HashUtils;
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.common.web.auth.ActorContextHttpAdapter;
 import com.shiyu.ai.conversation.contract.model.GenerationRun;
 import com.shiyu.ai.conversation.implementation.application.ConversationMessageService;
 import com.shiyu.ai.conversation.implementation.application.ConversationPromptService;
-import com.shiyu.ai.conversation.implementation.application.ConversationRequestException;
 import com.shiyu.ai.conversation.implementation.application.ConversationService;
 import com.shiyu.ai.conversation.implementation.application.PromptSafety;
 import com.shiyu.ai.conversation.implementation.domain.model.*;
@@ -126,7 +129,7 @@ public class ConversationController {
                     conversations.createIdempotent(
                             currentTenant(), userId, request.sceneType, request.title,
                             request.platform, request.model, request.systemPrompt, operation,
-                            idempotencyKey, fingerprint, java.util.UUID.randomUUID().toString()));
+                            idempotencyKey, fingerprint, Ids.hyphenated()));
         } catch (IllegalStateException conflict) {
             return replayOrConflict(operation, idempotencyKey, fingerprint);
         }
@@ -259,10 +262,16 @@ public class ConversationController {
                             request == null ? null : request.content,
                             request == null ? null : request.platform,
                             request == null ? null : request.model));
-        } catch (ConversationRequestException rejected) {
+        } catch (ServiceException rejected) {
+            // 应用层以整型业务码表达建议的 HTTP 状态（409/422/429），消息即拒绝
+            // 原因；只翻译这三种码，其余业务异常原样上抛走全局处理器，映射不变。
+            Integer status = rejected.getCode();
+            if (status == null || (status != 409 && status != 422 && status != 429)) {
+                throw rejected;
+            }
             throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.valueOf(rejected.status()),
-                    rejected.reason(),
+                    org.springframework.http.HttpStatus.valueOf(status),
+                    rejected.getMessage(),
                     rejected.getCause());
         }
     }
@@ -716,15 +725,6 @@ public class ConversationController {
     }
 
     private String sha256(String value) {
-        try {
-            return java.util.HexFormat.of()
-                    .formatHex(
-                            java.security.MessageDigest.getInstance("SHA-256")
-                                    .digest(
-                                            value.getBytes(
-                                                    java.nio.charset.StandardCharsets.UTF_8)));
-        } catch (java.security.GeneralSecurityException ex) {
-            throw new IllegalStateException("unable to hash prompt", ex);
-        }
+        return HashUtils.sha256Hex(value);
     }
 }

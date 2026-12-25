@@ -1,5 +1,7 @@
 package com.shiyu.ai.conversation.implementation.application;
 
+import com.shiyu.ai.common.foundation.utils.TokenEstimator;
+
 import java.util.regex.Pattern;
 
 /**
@@ -26,7 +28,7 @@ public final class PromptSafety {
     }
 
     /**
-     * 按每 4 个码点约 1 个 token 粗估文本长度，仅用于预览与配额预留，不作精确计量。
+     * 按 TokenEstimator 中文感知口径粗估文本长度，仅用于预览与配额预留，不作精确计量。
      *
      * @param value 待估算文本，可为空
      * @return 估算 token 数；空或空白文本为 0，非空至少为 1
@@ -34,6 +36,6 @@ public final class PromptSafety {
     public static long estimateTokens(String value) {
         return value == null || value.isBlank()
                 ? 0
-                : Math.max(1, value.codePointCount(0, value.length()) / 4);
+                : Math.max(1, TokenEstimator.estimateTokens(value));
     }
 }

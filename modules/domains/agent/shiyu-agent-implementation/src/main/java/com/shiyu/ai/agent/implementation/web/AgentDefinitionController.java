@@ -23,7 +23,6 @@ import jakarta.validation.Valid;
 
 import lombok.extern.slf4j.Slf4j;
 
-import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -78,14 +77,14 @@ public class AgentDefinitionController {
             @RequestParam(required = false, defaultValue = "10") Integer pageSize,
             @RequestParam(required = false) String name,
             @RequestParam(required = false) Integer status) {
-        Pair<Long, List<AgentVO>> result =
+        PageData<AgentVO> result =
                 agentAdminService.getPage(
                         actor(),
                         PageQuery.normalizePageNum(pageNo),
                         PageQuery.normalizePageSize(pageSize),
                         name,
                         status);
-        return Result.success(new PageData<>(result.getRight(), result.getLeft()));
+        return Result.success(result);
     }
 
     /**

@@ -7,12 +7,12 @@ import com.shiyu.ai.agent.implementation.persistence.dataobject.AgentDefDO;
 import com.shiyu.ai.agent.implementation.persistence.dataobject.AgentVersionDO;
 import com.shiyu.ai.agent.implementation.persistence.mapper.AgentDefMapper;
 import com.shiyu.ai.agent.implementation.persistence.mapper.AgentVersionMapper;
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.kernel.context.TenantId;
 
 import jakarta.annotation.Resource;
 
-import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
@@ -38,7 +38,7 @@ public class AgentAdminRepositoryImpl
     @Resource private AgentVersionMapper agentVersionMapper;
 
     @Override
-    public Pair<Long, List<AgentDefBO>> selectPage(
+    public PageData<AgentDefBO> selectPage(
             TenantId tenantId, Number pageNo, Number pageSize, String name, Integer status) {
         QueryWrapper count =
                 QueryWrapper.create()
@@ -57,9 +57,9 @@ public class AgentAdminRepositoryImpl
         if (status != null) query.eq(AgentDefDO::getStatus, status);
         if (pageNo != null && pageSize != null)
             query.limit((pageNo.longValue() - 1) * pageSize.longValue(), pageSize.longValue());
-        return Pair.of(
-                total,
-                MapstructUtils.convert(agentDefMapper.selectListByQuery(query), AgentDefBO.class));
+        return new PageData<>(
+                MapstructUtils.convert(agentDefMapper.selectListByQuery(query), AgentDefBO.class),
+                total);
     }
 
     @Override

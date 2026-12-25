@@ -1,5 +1,7 @@
 package com.shiyu.ai.common.event.outbox;
 
+import com.shiyu.ai.common.foundation.utils.Ids;
+
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.common.event.api.DomainEventPublisher;
 import com.shiyu.ai.common.event.config.EventInfrastructureProperties;
@@ -16,7 +18,6 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 
@@ -39,7 +40,7 @@ public class JdbcOutboxEventPublisher implements DomainEventPublisher {
     /**
      * 实例标识，用于 relay 认领行的 claimed_by，便于排查哪台实例持有租约。
      */
-    protected final String instanceId = UUID.randomUUID().toString();
+    protected final String instanceId = Ids.hyphenated();
 
     /**
      * 保存依赖并幂等建表/补列（initializeSchema），使首次 publish 前 outbox 表结构就绪。

@@ -1,5 +1,6 @@
 package com.shiyu.ai.model.implementation.application.service.impl;
 
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.api.PageQuery;
 import com.shiyu.ai.common.foundation.vo.IdNameOptionVO;
 import com.shiyu.ai.kernel.context.ActorContext;
@@ -16,7 +17,6 @@ import jakarta.annotation.Resource;
 
 import lombok.extern.slf4j.Slf4j;
 
-import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -36,15 +36,15 @@ public class AiModelServiceImpl implements AiModelService {
      * @param pageNo 页码，从 1 开始。
      * @param pageSize 每页返回的模型数量。
      *
-     * @return 左值为模型总数，右值为当前页的模型响应列表。
+     * @return total 为模型总数，items 为当前页的模型响应列表。
      */
     @Override
-    public Pair<Long, List<AiModelResponse>> pageResponse(
+    public PageData<AiModelResponse> pageResponse(
             ActorContext actor, Long platformId, Number pageNo, Number pageSize) {
-        Pair<Long, List<AiModelBO>> result = getPageBO(actor, platformId, pageNo, pageSize);
-        return Pair.of(
-                result.getLeft(),
-                result.getRight().stream().map(AiModelAssembler::toResponse).toList());
+        PageData<AiModelBO> result = getPageBO(actor, platformId, pageNo, pageSize);
+        return new PageData<>(
+                result.getItems().stream().map(AiModelAssembler::toResponse).toList(),
+                result.getTotal());
     }
 
     /**
@@ -152,15 +152,15 @@ public class AiModelServiceImpl implements AiModelService {
      */
     @Resource private AiPlatformRepository aiPlatformRepository;
 
-    private Pair<Long, List<AiModelBO>> getPageBO(
+    private PageData<AiModelBO> getPageBO(
             ActorContext actor, Long platformId, Number pageNo, Number pageSize) {
-        Pair<Long, List<AiModelBO>> result =
+        PageData<AiModelBO> result =
                 aiModelRepository.selectPage(
                         actor.tenantId(),
                         platformId,
                         PageQuery.normalizePageNumOrNull(pageNo),
                         PageQuery.normalizePageSizeOrNull(pageSize));
-        fillPlatformName(actor, result.getRight());
+        fillPlatformName(actor, result.getItems());
         return result;
     }
 

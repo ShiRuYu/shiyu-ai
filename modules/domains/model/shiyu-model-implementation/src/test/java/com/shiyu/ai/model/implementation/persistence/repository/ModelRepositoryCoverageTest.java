@@ -64,8 +64,8 @@ class ModelRepositoryCoverageTest {
                                 return result;
                             });
 
-            assertEquals(1L, models.selectPage(TENANT, null, null, null).getLeft());
-            assertEquals(1L, models.selectPage(TENANT, 2L, 1, 10).getLeft());
+            assertEquals(1L, models.selectPage(TENANT, null, null, null).getTotal());
+            assertEquals(1L, models.selectPage(TENANT, 2L, 1, 10).getTotal());
             assertNotNull(models.selectById(TENANT, 1L));
             assertNotNull(models.selectDefaultByPlatformId(TENANT, 2L));
             AiModelBO model = new AiModelBO();
@@ -77,8 +77,8 @@ class ModelRepositoryCoverageTest {
             models.clearDefaultExcept(TENANT, 2L, null);
             models.clearDefaultExcept(TENANT, 2L, 1L);
 
-            assertEquals(1L, platforms.selectPage(TENANT, null, null, null, null).getLeft());
-            assertEquals(1L, platforms.selectPage(TENANT, 1, 10, "name", "code").getLeft());
+            assertEquals(1L, platforms.selectPage(TENANT, null, null, null, null).getTotal());
+            assertEquals(1L, platforms.selectPage(TENANT, 1, 10, "name", "code").getTotal());
             assertEquals(1, platforms.selectAllEnabled(TENANT).size());
             assertNotNull(platforms.selectById(TENANT, 1L));
             assertNotNull(platforms.selectByCode(TENANT, "code"));

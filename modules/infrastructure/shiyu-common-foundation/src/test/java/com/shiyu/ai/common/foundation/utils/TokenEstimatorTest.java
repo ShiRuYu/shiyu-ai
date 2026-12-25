@@ -6,8 +6,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * 验证 TokenEstimator：中文约 1 token/1.5 字，其他字符约 1 token/4 字符；与 model 模块
- * LangChain4jEmbeddingService 原有的中文感知口径一致。本测试由 memory 与 model 两模块各自的
- * TokenEstimatorTest 合并而来（两份断言完全相同），随实现下沉至 foundation。
+ * LangChain4jEmbeddingService 原有的中文感知口径一致。实现已下沉 shared-kernel（contract 不能
+ * 依赖 foundation），本类验证 foundation 门面委托后口径不变。
  */
 class TokenEstimatorTest {
 
@@ -37,5 +37,11 @@ class TokenEstimatorTest {
         assertEquals(3, TokenEstimator.estimateTokens("你好world"));
         // 4 个汉字 + 11 个其他字符：ceil(4/1.5 + 11/4) = ceil(5.417) = 6。
         assertEquals(6, TokenEstimator.estimateTokens("你好世界Hello world"));
+    }
+
+    @Test
+    void truncateDelegatesWithSameRate() {
+        assertEquals("1234", TokenEstimator.truncateToTokenBudget("1234567890", 1));
+        assertEquals("你", TokenEstimator.truncateToTokenBudget("你好世界你好世界", 1));
     }
 }

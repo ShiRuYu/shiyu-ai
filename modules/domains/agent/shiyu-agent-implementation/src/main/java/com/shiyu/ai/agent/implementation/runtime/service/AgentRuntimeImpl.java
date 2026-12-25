@@ -10,11 +10,11 @@ import com.shiyu.ai.agent.implementation.cache.AgentLoader;
 import com.shiyu.ai.agent.implementation.checkpoint.CheckpointStore;
 import com.shiyu.ai.agent.implementation.checkpoint.DbCheckpointStore;
 import com.shiyu.ai.agent.implementation.domain.model.AgentExecutionBO;
-import com.shiyu.ai.agent.implementation.event.publisher.EventPublisher;
 import com.shiyu.ai.agent.implementation.execution.Execution;
 import com.shiyu.ai.agent.implementation.execution.ExecutionStatus;
 import com.shiyu.ai.agent.implementation.port.repository.AgentCheckpointRepository;
 import com.shiyu.ai.agent.implementation.port.repository.AgentExecutionRepository;
+import com.shiyu.ai.common.event.api.DomainEventPublisher;
 import com.shiyu.ai.kernel.context.ActorContext;
 
 import reactor.core.publisher.Flux;
@@ -50,7 +50,7 @@ public class AgentRuntimeImpl implements AgentRuntime {
             AgentLoader agentLoader,
             AgentExecutionRepository executionRepository,
             AgentCheckpointRepository checkpointRepository,
-            EventPublisher eventPublisher) {
+            DomainEventPublisher eventPublisher) {
         this(
                 cacheManager,
                 agentLoader,
@@ -75,7 +75,7 @@ public class AgentRuntimeImpl implements AgentRuntime {
             AgentLoader agentLoader,
             AgentExecutionRepository executionRepository,
             AgentCheckpointRepository checkpointRepository,
-            EventPublisher eventPublisher,
+            DomainEventPublisher eventPublisher,
             AiRuntimeService runtime) {
         this(cacheManager, agentLoader, executionRepository, checkpointRepository,
                 eventPublisher, runtime, null);
@@ -86,7 +86,7 @@ public class AgentRuntimeImpl implements AgentRuntime {
             AgentLoader agentLoader,
             AgentExecutionRepository executionRepository,
             AgentCheckpointRepository checkpointRepository,
-            EventPublisher eventPublisher,
+            DomainEventPublisher eventPublisher,
             AiRuntimeService runtime,
             ToolApprovalService approvals) {
         this(cacheManager, agentLoader, executionRepository, checkpointRepository,
@@ -110,7 +110,7 @@ public class AgentRuntimeImpl implements AgentRuntime {
             AgentLoader agentLoader,
             AgentExecutionRepository executionRepository,
             AgentCheckpointRepository checkpointRepository,
-            EventPublisher eventPublisher,
+            DomainEventPublisher eventPublisher,
             AiRuntimeService runtime,
             ToolApprovalService approvals,
             NodeExecutionPolicy executionPolicy) {
@@ -138,7 +138,7 @@ public class AgentRuntimeImpl implements AgentRuntime {
             AgentLoader agentLoader,
             AgentExecutionRepository executionRepository,
             AgentCheckpointRepository checkpointRepository,
-            EventPublisher eventPublisher,
+            DomainEventPublisher eventPublisher,
             AiRuntimeService runtime,
             ToolApprovalService approvals,
             NodeExecutionPolicy executionPolicy,

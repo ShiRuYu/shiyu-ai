@@ -1,4 +1,6 @@
 package com.shiyu.ai.memory.implementation.domain.magma.service;
+
+import com.shiyu.ai.common.foundation.utils.Ids;
 import com.shiyu.ai.memory.implementation.domain.magma.model.MemoryRetrievalResult;
 import com.shiyu.ai.memory.implementation.domain.magma.model.MemoryRetrievalTrace;
 import com.shiyu.ai.memory.implementation.domain.magma.port.MagmaMemoryRepository;
@@ -7,6 +9,7 @@ import com.shiyu.ai.memory.implementation.domain.magma.port.MemoryAccessRequest;
 import com.shiyu.ai.memory.implementation.domain.magma.port.MemoryGovernancePort;
 import com.shiyu.ai.memory.implementation.domain.magma.port.MemorySemanticIndex;
 import com.shiyu.ai.memory.implementation.domain.magma.port.MemorySemanticIndexUnavailableException;
+import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.common.foundation.tx.TransactionHook;
 import com.shiyu.ai.common.foundation.tx.TransactionHookExecutor;
 import com.shiyu.ai.common.foundation.utils.TokenEstimator;
@@ -27,7 +30,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 
 /**
  * MAGMA 记忆的领域服务，同时实现写入、检索与治理三个端口。写入在同一事务内
@@ -93,7 +95,7 @@ public class MagmaMemoryService
         Instant now = Instant.now();
         MemoryEvent event =
                 new MemoryEvent(
-                        UUID.randomUUID().toString(),
+                        Ids.hyphenated(),
                         tenantId,
                         command.namespace(),
                         command.subjectType(),
@@ -178,7 +180,7 @@ public class MagmaMemoryService
         if (!exists)
             repository.insertEdge(
                     new MemoryEdge(
-                            UUID.randomUUID().toString(),
+                            Ids.hyphenated(),
                             tenantId,
                             sourceId,
                             targetId,
@@ -303,7 +305,7 @@ public class MagmaMemoryService
 
     /**
      * 按标识取检索追踪，并逐一校验追踪涉及的锚点与结果事件对请求方可读，
-     * 任一不可读抛 MemoryAccessDeniedException；subjectType、subjectId 非空时还须
+     * 任一不可读抛业务异常（消息固定为 memory access denied、码 422，不暴露事件细节）；subjectType、subjectId 非空时还须
      * 与每个事件的主体一致。追踪不存在抛 IllegalArgumentException；
      * 追踪中已不存在的事件跳过校验。
      *
@@ -340,7 +342,7 @@ public class MagmaMemoryService
                                                                     event.subjectId(),
                                                                     event.sourceType(),
                                                                     event.sourceId()))) {
-                                                        throw new MemoryAccessDeniedException();
+                                                        throw new ServiceException("memory access denied", 422);
                                                     }
                                                     if (subjectType != null
                                                             && subjectId != null
@@ -348,7 +350,7 @@ public class MagmaMemoryService
                                                                             event.subjectType())
                                                                     || !subjectId.equals(
                                                                             event.subjectId()))) {
-                                                        throw new MemoryAccessDeniedException();
+                                                        throw new ServiceException("memory access denied", 422);
                                                     }
                                                 }));
         return trace;
@@ -419,7 +421,7 @@ public class MagmaMemoryService
         List<MemoryPath> anchors =
                 withinTokenBudget(rankedAnchors, query.maxNodes(), query.maxTokens());
         List<MemoryPath> result = beam(anchors, query);
-        String traceId = UUID.randomUUID().toString();
+        String traceId = Ids.hyphenated();
         Map<GraphType, Double> weights =
                 query.graphTypes().stream()
                         .collect(
@@ -687,18 +689,4 @@ public class MagmaMemoryService
         return event;
     }
 
-    /**
-     * 请求方无权查看某条检索追踪涉及的事件时抛出。消息固定为
-     * memory access denied，不暴露事件细节。
-     */
-    private static final class MemoryAccessDeniedException extends IllegalArgumentException {
-        /**
-         * 序列化版本标识，用于保持异常对象的序列化兼容性。
-         */
-        private static final long serialVersionUID = 1L;
-
-        private MemoryAccessDeniedException() {
-            super("memory access denied");
-        }
-    }
 }

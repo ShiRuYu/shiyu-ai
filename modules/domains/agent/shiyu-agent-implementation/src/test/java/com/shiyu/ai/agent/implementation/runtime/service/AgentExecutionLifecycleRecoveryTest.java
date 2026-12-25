@@ -15,7 +15,7 @@ import com.shiyu.ai.agent.implementation.checkpoint.CheckpointStore;
 import com.shiyu.ai.agent.implementation.domain.model.AgentExecutionBO;
 import com.shiyu.ai.agent.implementation.event.model.AgentExecutionCompletedEvent;
 import com.shiyu.ai.agent.implementation.event.model.AgentExecutionFailedEvent;
-import com.shiyu.ai.agent.implementation.event.publisher.EventPublisher;
+import com.shiyu.ai.common.event.api.DomainEventPublisher;
 import com.shiyu.ai.agent.implementation.execution.Execution;
 import com.shiyu.ai.agent.implementation.execution.ExecutionStatus;
 import com.shiyu.ai.agent.implementation.graph.Graph;
@@ -55,7 +55,7 @@ class AgentExecutionLifecycleRecoveryTest {
         assertEquals(ExecutionStatus.COMPLETED, result.getStatus());
         assertEquals(Map.of("answer", "saved"), result.getOutput());
         verify(f.executor).executeAgent(any(), any(), any(), anyMap(), any(), any(), any());
-        verify(f.publisher).publish(any(AgentExecutionCompletedEvent.class));
+        verify(f.publisher).publish(argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionCompletedEvent));
         verify(f.store).cleanup(ACTOR, result);
     }
 
@@ -76,7 +76,7 @@ class AgentExecutionLifecycleRecoveryTest {
                 () -> f.lifecycle.execute(ACTOR, "agent", null, Map.of())));
         assertArrayEquals(new Throwable[] {retry}, first.getSuppressed());
         verify(f.store).cleanup(eq(ACTOR), any());
-        verify(f.publisher, never()).publish(any(AgentExecutionCompletedEvent.class));
+        verify(f.publisher, never()).publish(argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionCompletedEvent));
     }
 
     @Test
@@ -95,7 +95,7 @@ class AgentExecutionLifecycleRecoveryTest {
             Execution result = f.lifecycle.execute(ACTOR, "agent", null, Map.of());
 
             assertEquals(winner, result.getStatus());
-            verify(f.publisher, never()).publish(any(AgentExecutionFailedEvent.class));
+            verify(f.publisher, never()).publish(argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionFailedEvent));
             verify(f.store).cleanup(ACTOR, result);
         }
     }
@@ -115,7 +115,7 @@ class AgentExecutionLifecycleRecoveryTest {
             return current;
         });
         when(f.bridge.finish(any(), any())).thenThrow(runtime);
-        doThrow(publishing).when(f.publisher).publish(any(AgentExecutionFailedEvent.class));
+        doThrow(publishing).when(f.publisher).publish(argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionFailedEvent));
         doThrow(cleanup).when(f.store).cleanup(eq(ACTOR), any());
 
         assertSame(provider, assertThrows(IllegalStateException.class,
@@ -143,7 +143,7 @@ class AgentExecutionLifecycleRecoveryTest {
                 assertThrows(IllegalStateException.class,
                         () -> f.lifecycle.execute(ACTOR, "agent", null, Map.of()));
             }
-            verify(f.publisher, never()).publish(any(AgentExecutionCompletedEvent.class));
+            verify(f.publisher, never()).publish(argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionCompletedEvent));
             verify(f.store).cleanup(eq(ACTOR), any());
         }
     }
@@ -201,10 +201,10 @@ class AgentExecutionLifecycleRecoveryTest {
 
             assertEquals(terminal, f.lifecycle.resume(ACTOR, paused.getExecutionId()).getStatus());
 
-            if (terminal == ExecutionStatus.COMPLETED) verify(f.publisher).publish(any(AgentExecutionCompletedEvent.class));
-            else verify(f.publisher, never()).publish(any(AgentExecutionCompletedEvent.class));
-            if (terminal == ExecutionStatus.FAILED) verify(f.publisher).publish(any(AgentExecutionFailedEvent.class));
-            else verify(f.publisher, never()).publish(any(AgentExecutionFailedEvent.class));
+            if (terminal == ExecutionStatus.COMPLETED) verify(f.publisher).publish(argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionCompletedEvent));
+            else verify(f.publisher, never()).publish(argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionCompletedEvent));
+            if (terminal == ExecutionStatus.FAILED) verify(f.publisher).publish(argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionFailedEvent));
+            else verify(f.publisher, never()).publish(argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionFailedEvent));
             verify(f.store).cleanup(ACTOR, paused);
         }
     }
@@ -284,7 +284,7 @@ class AgentExecutionLifecycleRecoveryTest {
             var events = f.lifecycle.executeStream(ACTOR, "agent", null, Map.of()).collectList().block();
 
             assertEquals(won.name(), events.getLast().get("status"));
-            verify(f.publisher, never()).publish(any(AgentExecutionFailedEvent.class));
+            verify(f.publisher, never()).publish(argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionFailedEvent));
             verify(f.store, timeout(3000)).cleanup(eq(ACTOR), any());
         }
     }
@@ -294,7 +294,7 @@ class AgentExecutionLifecycleRecoveryTest {
         Fixture f = new Fixture();
         assertThrows(RuntimeException.class,
                 () -> f.lifecycle.executeStream(ACTOR, "agent", null, Map.of()).collectList().block());
-        verify(f.publisher).publish(any(AgentExecutionFailedEvent.class));
+        verify(f.publisher).publish(argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionFailedEvent));
         // 流的终止通知可先唤醒 block；等待工作线程随后执行 finally 清理。
         verify(f.store, timeout(3000)).cleanup(eq(ACTOR), any());
         verifyNoInteractions(f.executor);
@@ -323,7 +323,7 @@ class AgentExecutionLifecycleRecoveryTest {
             if (consistent) assertEquals(ExecutionStatus.CANCELLED,
                     f.lifecycle.resume(ACTOR, paused.getExecutionId()).getStatus());
             else assertThrows(IllegalStateException.class, () -> f.lifecycle.resume(ACTOR, paused.getExecutionId()));
-            verify(f.publisher, never()).publish(any(AgentExecutionCompletedEvent.class));
+            verify(f.publisher, never()).publish(argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionCompletedEvent));
         }
     }
 
@@ -338,9 +338,9 @@ class AgentExecutionLifecycleRecoveryTest {
                 return current;
             }).when(f.executor).executeAgent(any(), any(), any(), anyMap(), any(), any(), any());
             assertEquals(outcome, f.lifecycle.execute(ACTOR, "agent", null, Map.of()).getStatus());
-            verify(f.publisher, never()).publish(any(AgentExecutionCompletedEvent.class));
+            verify(f.publisher, never()).publish(argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionCompletedEvent));
             if (outcome == ExecutionStatus.PAUSED) verify(f.bridge, never()).finish(any(), any());
-            else verify(f.publisher).publish(any(AgentExecutionFailedEvent.class));
+            else verify(f.publisher).publish(argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionFailedEvent));
         }
     }
 
@@ -362,7 +362,7 @@ class AgentExecutionLifecycleRecoveryTest {
 
         assertEquals(ExecutionStatus.CANCELLED, f.lifecycle.execute(ACTOR, "agent", null, Map.of()).getStatus());
         assertFalse(continued.get());
-        verify(f.publisher, never()).publish(any(AgentExecutionFailedEvent.class));
+        verify(f.publisher, never()).publish(argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionFailedEvent));
     }
 
     @Test
@@ -376,7 +376,7 @@ class AgentExecutionLifecycleRecoveryTest {
 
         assertSame(failure, assertThrows(IllegalStateException.class,
                 () -> f.lifecycle.execute(ACTOR, "agent", null, Map.of())));
-        verify(f.publisher, never()).publish(any(AgentExecutionFailedEvent.class));
+        verify(f.publisher, never()).publish(argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionFailedEvent));
         verify(f.store).cleanup(eq(ACTOR), any());
     }
 
@@ -393,7 +393,7 @@ class AgentExecutionLifecycleRecoveryTest {
 
         assertSame(failure, assertThrows(IllegalStateException.class,
                 () -> f.lifecycle.execute(ACTOR, "agent", null, Map.of())));
-        verify(f.publisher, never()).publish(any(AgentExecutionFailedEvent.class));
+        verify(f.publisher, never()).publish(argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionFailedEvent));
     }
 
     @Test
@@ -415,7 +415,7 @@ class AgentExecutionLifecycleRecoveryTest {
         private final AgentCacheManager cache = mock(AgentCacheManager.class);
         private final AgentExecutor executor = mock(AgentExecutor.class);
         private final CheckpointStore checkpoints = mock(CheckpointStore.class);
-        private final EventPublisher publisher = mock(EventPublisher.class);
+        private final DomainEventPublisher publisher = mock(DomainEventPublisher.class);
         private final AgentRuntimeStateStore store = mock(AgentRuntimeStateStore.class);
         private final AgentRuntimeEventBridge bridge = mock(AgentRuntimeEventBridge.class);
         private final ToolApprovalService approvals = mock(ToolApprovalService.class);

@@ -6,7 +6,7 @@
 
 ## 依赖
 
-- 内部模块：shiyu-common-web
+- 内部模块：shiyu-common-web、shiyu-common-foundation（HashUtils/AesGcmCipher/异常基类；launcher 独立进程不依赖 foundation，只用 JDK）
 - 外部关键依赖：Spring Boot Web、Micrometer、Log4j2、JNA
 - 版本统一由根 POM 管理，详见本目录 `pom.xml`。
 

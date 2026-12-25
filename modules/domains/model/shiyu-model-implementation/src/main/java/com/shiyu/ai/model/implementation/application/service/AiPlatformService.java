@@ -1,11 +1,10 @@
 package com.shiyu.ai.model.implementation.application.service;
 
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.vo.IdNameOptionVO;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.model.implementation.web.request.AiPlatformRequest;
 import com.shiyu.ai.model.implementation.web.response.AiPlatformResponse;
-
-import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 
@@ -22,9 +21,9 @@ public interface AiPlatformService {
      * @param name 可选的平台名称关键字。
      * @param code 可选的平台唯一编码。
      *
-     * @return 左值为平台总数，右值为当前页的平台响应列表。
+     * @return total 为平台总数，items 为当前页的平台响应列表。
      */
-    Pair<Long, List<AiPlatformResponse>> pageResponse(
+    PageData<AiPlatformResponse> pageResponse(
             ActorContext actor, Number pageNo, Number pageSize, String name, String code);
 
     /**

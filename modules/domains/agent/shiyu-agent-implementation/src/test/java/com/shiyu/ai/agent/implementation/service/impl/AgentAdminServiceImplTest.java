@@ -9,11 +9,11 @@ import com.shiyu.ai.agent.implementation.domain.model.AgentVersionBO;
 import com.shiyu.ai.agent.implementation.port.repository.AgentAdminRepository;
 import com.shiyu.ai.agent.implementation.request.AgentRequest;
 import com.shiyu.ai.agent.implementation.service.AgentService;
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.UserId;
 
-import org.apache.commons.lang3.tuple.Pair;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -40,7 +40,7 @@ class AgentAdminServiceImplTest {
         version.setAgentId("math");
         version.setVersionNumber("v1");
         when(repository.selectPage(ACTOR.tenantId(), 1, 10, "", 1))
-                .thenReturn(Pair.of(1L, List.of(def)));
+                .thenReturn(new PageData<>(List.of(def), 1L));
         when(repository.selectById(ACTOR.tenantId(), 1L))
                 .thenReturn(def)
                 .thenReturn(def)
@@ -53,7 +53,7 @@ class AgentAdminServiceImplTest {
                 .thenAnswer(invocation -> invocation.getArgument(1));
         when(repository.update(eq(ACTOR.tenantId()), any(AgentDefBO.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
-        assertEquals(1, service.getPage(ACTOR, 1, 10, "", 1).getRight().size());
+        assertEquals(1, service.getPage(ACTOR, 1, 10, "", 1).getItems().size());
         assertNotNull(service.getById(ACTOR, 1L));
         AgentRequest request = new AgentRequest();
         request.setAgentId("new-agent");

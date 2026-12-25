@@ -1,5 +1,7 @@
 package com.shiyu.ai.runtimeconsole.logs;
 
+import com.shiyu.ai.common.foundation.utils.HashUtils;
+
 import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
@@ -8,7 +10,6 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -174,17 +175,13 @@ public final class LogTailService {
                 ? "none"
                 : Base64.getUrlEncoder().withoutPadding().encodeToString(
                         attributes.fileKey().toString().getBytes(StandardCharsets.UTF_8));
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            try (var stream = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
-                byte[] head = stream.readNBytes(sampleLength);
-                digest.update(head);
-            }
-            return "file:" + identity + ":" + attributes.creationTime().toMillis() + ":" + sampleLength + ":"
-                    + Base64.getUrlEncoder().withoutPadding().encodeToString(digest.digest());
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException("SHA-256 is unavailable", impossible);
+        MessageDigest digest = HashUtils.newSha256Digest();
+        try (var stream = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+            byte[] head = stream.readNBytes(sampleLength);
+            digest.update(head);
         }
+        return "file:" + identity + ":" + attributes.creationTime().toMillis() + ":" + sampleLength + ":"
+                + Base64.getUrlEncoder().withoutPadding().encodeToString(digest.digest());
     }
 
     private static int previousHeadLength(String previousKey, long currentSize) {

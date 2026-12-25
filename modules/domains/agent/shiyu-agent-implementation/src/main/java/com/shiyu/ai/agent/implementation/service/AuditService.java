@@ -1,22 +1,27 @@
 package com.shiyu.ai.agent.implementation.service;
 
-import com.shiyu.ai.agent.implementation.event.model.AuditEvent;
-import com.shiyu.ai.agent.implementation.event.publisher.EventPublisher;
 import com.shiyu.ai.agent.implementation.domain.model.AuditLogBO;
+import com.shiyu.ai.agent.implementation.event.model.AuditEvent;
 import com.shiyu.ai.agent.implementation.port.repository.AuditLogRepository;
+import com.shiyu.ai.common.event.api.DomainEventPublisher;
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
+import com.shiyu.ai.kernel.context.CorrelationId;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.TenantScope;
+import com.shiyu.ai.kernel.context.UserId;
+import com.shiyu.ai.kernel.event.DomainEventEnvelope;
 
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 
 /**
- * 审计记录入口：普通记录经事件发布器尽力投递，失败只记警告不影响业务；
+ * 审计记录入口：普通记录经统一领域事件发布器以信封尽力投递（默认进程内直发，
+ * {@code AuditEventListener} 异步落库），失败只记警告不影响业务；
  * recordSuccessRequired 则同步写入审计仓储，与业务变更同事务提交，写失败直接抛错。
  */
 @Slf4j
@@ -26,7 +31,7 @@ public class AuditService {
     /**
      * 普通审计事件发布器，record 系列经它投递。
      */
-    private final EventPublisher eventPublisher;
+    private final DomainEventPublisher eventPublisher;
     /** 用于在业务事务中持久化审计记录的仓储。 */
     private final AuditLogRepository auditLogRepository;
 
@@ -35,7 +40,7 @@ public class AuditService {
      *
      * @param eventPublisher 普通审计事件发布器
      */
-    public AuditService(EventPublisher eventPublisher) {
+    public AuditService(DomainEventPublisher eventPublisher) {
         this(eventPublisher, null);
     }
 
@@ -46,13 +51,16 @@ public class AuditService {
      * @param auditLogRepository 必须同步写入时使用的审计仓储。
      */
     @Autowired
-    public AuditService(EventPublisher eventPublisher, AuditLogRepository auditLogRepository) {
+    public AuditService(
+            DomainEventPublisher eventPublisher, AuditLogRepository auditLogRepository) {
         this.eventPublisher = eventPublisher;
         this.auditLogRepository = auditLogRepository;
     }
 
     /**
-     * 组装审计事件并经发布器投递，detail 序列化为 JSON；投递异常被吞并记警告，不向调用方抛出。
+     * 组装审计事件信封并经统一发布器投递，detail 序列化为 JSON，租户与用户进信封；
+     * 投递异常被吞并记警告，不向调用方抛出。租户或用户缺失时信封无法组装，
+     * 该条审计丢弃并记警告（与用量事件无归属时丢弃一致），不伪造归属。
      */
     public void record(
             TenantId tenantId,
@@ -70,8 +78,6 @@ public class AuditService {
 
             AuditEvent event =
                     new AuditEvent(
-                            tenantId,
-                            userId,
                             action,
                             targetType,
                             targetId,
@@ -80,8 +86,20 @@ public class AuditService {
                             result,
                             errorMsg,
                             durationMs);
-
-            eventPublisher.publish(event);
+            DomainEventEnvelope<AuditEvent> envelope =
+                    new DomainEventEnvelope<>(
+                            tenantId,
+                            new UserId(userId),
+                            CorrelationId.random(),
+                            Instant.now(),
+                            event);
+            // outbox 实现要求信封租户与当前作用域一致，进程内直发不校验，统一在租户作用域内发布。
+            TenantScope.withTenant(
+                    tenantId,
+                    () -> {
+                        eventPublisher.publish(envelope);
+                        return null;
+                    });
         } catch (Exception e) {
             log.warn("记录审计日志失败: action={}", action, e);
         }

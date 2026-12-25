@@ -1,5 +1,6 @@
 package com.shiyu.ai.model.implementation.application.service.impl;
 
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.api.PageQuery;
 import com.shiyu.ai.common.foundation.vo.IdNameOptionVO;
 import com.shiyu.ai.kernel.context.ActorContext;
@@ -18,7 +19,6 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -39,15 +39,15 @@ public class AiPlatformServiceImpl implements AiPlatformService {
      * @param name 可选的平台名称关键字。
      * @param code 可选的平台唯一编码。
      *
-     * @return 左值为平台总数，右值为当前页的平台响应列表。
+     * @return total 为平台总数，items 为当前页的平台响应列表。
      */
     @Override
-    public Pair<Long, List<AiPlatformResponse>> pageResponse(
+    public PageData<AiPlatformResponse> pageResponse(
             ActorContext actor, Number pageNo, Number pageSize, String name, String code) {
-        Pair<Long, List<AiPlatformBO>> result = getPageBO(actor, pageNo, pageSize, name, code);
-        return Pair.of(
-                result.getLeft(),
-                result.getRight().stream().map(AiPlatformAssembler::toResponse).toList());
+        PageData<AiPlatformBO> result = getPageBO(actor, pageNo, pageSize, name, code);
+        return new PageData<>(
+                result.getItems().stream().map(AiPlatformAssembler::toResponse).toList(),
+                result.getTotal());
     }
 
     /**
@@ -154,16 +154,16 @@ public class AiPlatformServiceImpl implements AiPlatformService {
      */
     @Resource private PlatformProperties platformProperties;
 
-    private Pair<Long, List<AiPlatformBO>> getPageBO(
+    private PageData<AiPlatformBO> getPageBO(
             ActorContext actor, Number pageNo, Number pageSize, String name, String code) {
-        Pair<Long, List<AiPlatformBO>> result =
+        PageData<AiPlatformBO> result =
                 aiPlatformRepository.selectPage(
                         actor.tenantId(),
                         PageQuery.normalizePageNumOrNull(pageNo),
                         PageQuery.normalizePageSizeOrNull(pageSize),
                         name,
                         code);
-        result.getRight().forEach(this::fillApiKey);
+        result.getItems().forEach(this::fillApiKey);
         return result;
     }
 

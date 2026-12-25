@@ -5,6 +5,7 @@ import com.shiyu.ai.agent.implementation.evaluation.model.EvalResult;
 import com.shiyu.ai.agent.implementation.evaluation.port.Evaluator;
 
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
+import com.shiyu.ai.common.foundation.utils.TokenEstimator;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -280,7 +281,7 @@ public class DeterministicEvaluator implements Evaluator {
     }
 
     private long estimate(String value) {
-        return Math.max(1, value.codePointCount(0, value.length()) / 4);
+        return Math.max(1, TokenEstimator.estimateTokens(value));
     }
 
     private long budget(EvalCase testCase, long fallback) {

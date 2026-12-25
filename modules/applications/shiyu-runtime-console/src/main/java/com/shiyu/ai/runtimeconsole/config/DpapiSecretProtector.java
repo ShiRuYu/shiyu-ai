@@ -1,5 +1,7 @@
 package com.shiyu.ai.runtimeconsole.config;
 
+import com.shiyu.ai.common.foundation.exception.BaseBizException;
+
 import com.sun.jna.platform.win32.Crypt32Util;
 
 import java.nio.charset.StandardCharsets;
@@ -47,16 +49,20 @@ public final class DpapiSecretProtector implements ConfigSecretProtector {
         }
     }
 
-    /** 表示配置密钥加解密失败。 */
-    public static final class SecretProtectionException extends RuntimeException {
+    /**
+     * 表示配置密钥加解密失败。整型码取 500 保持逃逸映射不变：控制台控制器
+     * 捕获时映射 500 并回显消息，逃逸到全局处理器时 5xx 业务码只回通用文案，
+     * 与收敛前落入兜底分支一致。
+     */
+    public static final class SecretProtectionException extends BaseBizException {
         private static final long serialVersionUID = 1L;
 
         public SecretProtectionException(String message) {
-            super(message);
+            super(message, 500);
         }
 
         public SecretProtectionException(String message, Throwable cause) {
-            super(message, cause);
+            super(message, 500, cause);
         }
     }
 }

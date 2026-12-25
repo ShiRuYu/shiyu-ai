@@ -1,6 +1,7 @@
 package com.shiyu.ai.model.implementation.persistence.repository;
 
 import com.mybatisflex.core.query.QueryWrapper;
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.common.foundation.vo.IdNameOptionVO;
 import com.shiyu.ai.kernel.context.TenantId;
@@ -10,7 +11,6 @@ import com.shiyu.ai.model.implementation.persistence.mapper.AiPlatformMapper;
 
 import jakarta.annotation.Resource;
 
-import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -40,7 +40,7 @@ public class AiPlatformRepositoryImpl
      */
     @Resource private AiPlatformMapper aiPlatformMapper;
 
-    public Pair<Long, List<AiPlatformBO>> selectPage(
+    public PageData<AiPlatformBO> selectPage(
             TenantId tenantId, Number pageNo, Number pageSize, String name, String code) {
         QueryWrapper countWrapper = new QueryWrapper();
         countWrapper
@@ -64,7 +64,7 @@ public class AiPlatformRepositoryImpl
         }
 
         List<AiPlatformDO> list = aiPlatformMapper.selectListByQuery(queryWrapper);
-        return Pair.of(count, list.stream().map(item -> hydrate(tenantId, item)).toList());
+        return new PageData<>(list.stream().map(item -> hydrate(tenantId, item)).toList(), count);
     }
 
     public List<AiPlatformBO> selectAllEnabled(TenantId tenantId) {

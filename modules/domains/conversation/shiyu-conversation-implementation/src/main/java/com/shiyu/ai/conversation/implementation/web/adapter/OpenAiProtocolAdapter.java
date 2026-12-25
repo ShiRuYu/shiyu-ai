@@ -1,7 +1,10 @@
 package com.shiyu.ai.conversation.implementation.web.adapter;
 
+import com.shiyu.ai.common.foundation.utils.Ids;
+
 import com.fasterxml.jackson.annotation.JsonAlias;
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
+import com.shiyu.ai.common.foundation.utils.TokenEstimator;
 import com.shiyu.ai.model.contract.api.ModelRoutingPort;
 import com.shiyu.ai.model.contract.model.ChatMessage;
 import com.shiyu.ai.model.contract.model.ChatRequest;
@@ -172,7 +175,7 @@ public class OpenAiProtocolAdapter {
         }
         return Map.of(
                 "id",
-                "chatcmpl_" + UUID.randomUUID(),
+                Ids.prefixed("chatcmpl_"),
                 "object",
                 "chat.completion",
                 "created",
@@ -229,7 +232,7 @@ public class OpenAiProtocolAdapter {
         }
         return Map.of(
                 "id",
-                "resp_" + UUID.randomUUID(),
+                Ids.prefixed("resp_"),
                 "object",
                 "response",
                 "created",
@@ -315,7 +318,7 @@ public class OpenAiProtocolAdapter {
         private final String model;
 
         /** 本次流式响应在协议载荷中使用的标识。 */
-        private final String id = "chatcmpl_" + UUID.randomUUID();
+        private final String id = Ids.prefixed("chatcmpl_");
 
         /** 是否按 Responses 事件格式组装载荷。 */
         private final boolean responses;
@@ -596,10 +599,10 @@ public class OpenAiProtocolAdapter {
     }
 
     /**
-     * 按四字符约一个 token 的规则估算文本 token 数，结果至少为一。
+     * 按 TokenEstimator 中文感知口径估算文本 token 数，结果至少为一。
      */
     private static int estimateValue(String value) {
-        return Math.max(1, Optional.ofNullable(value).orElse("").length() / 4);
+        return Math.max(1, TokenEstimator.estimateTokens(value));
     }
 
     /**

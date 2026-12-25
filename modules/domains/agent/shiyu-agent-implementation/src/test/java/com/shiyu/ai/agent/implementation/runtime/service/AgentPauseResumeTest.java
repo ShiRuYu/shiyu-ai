@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -26,7 +27,7 @@ import com.shiyu.ai.agent.implementation.cache.AgentLoader;
 import com.shiyu.ai.agent.implementation.domain.model.AgentCheckpointBO;
 import com.shiyu.ai.agent.implementation.domain.model.AgentExecutionBO;
 import com.shiyu.ai.agent.implementation.event.model.AgentExecutionStartedEvent;
-import com.shiyu.ai.agent.implementation.event.publisher.EventPublisher;
+import com.shiyu.ai.common.event.api.DomainEventPublisher;
 import com.shiyu.ai.agent.implementation.execution.Execution;
 import com.shiyu.ai.agent.implementation.execution.ExecutionStatus;
 import com.shiyu.ai.agent.implementation.graph.Graph;
@@ -63,7 +64,7 @@ class AgentPauseResumeTest {
         CountingNode first = new CountingNode("a", true);
         CountingNode second = new CountingNode("b", false);
         Harness harness = new Harness(twoNodeGraph(first, second));
-        AgentRuntimeImpl runtime = harness.runtime(mock(EventPublisher.class));
+        AgentRuntimeImpl runtime = harness.runtime(mock(DomainEventPublisher.class));
 
         var executor = Executors.newSingleThreadExecutor();
         try {
@@ -105,14 +106,18 @@ class AgentPauseResumeTest {
         CountDownLatch startedEntered = new CountDownLatch(1);
         CountDownLatch releaseStarted = new CountDownLatch(1);
         AtomicReference<String> executionId = new AtomicReference<>();
-        EventPublisher publisher = mock(EventPublisher.class);
+        DomainEventPublisher publisher = mock(DomainEventPublisher.class);
         doAnswer(invocation -> {
-            AgentExecutionStartedEvent event = invocation.getArgument(0);
+            AgentExecutionStartedEvent event =
+                    (AgentExecutionStartedEvent)
+                            ((com.shiyu.ai.kernel.event.DomainEventEnvelope<?>)
+                                            invocation.getArgument(0))
+                                    .event();
             executionId.set(event.getExecutionId());
             startedEntered.countDown();
             releaseStarted.await(5, TimeUnit.SECONDS);
             return null;
-        }).when(publisher).publish(any(AgentExecutionStartedEvent.class));
+        }).when(publisher).publish(argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionStartedEvent));
         AgentRuntimeImpl runtime = harness.runtime(publisher);
 
         var executor = Executors.newSingleThreadExecutor();
@@ -143,7 +148,7 @@ class AgentPauseResumeTest {
         CountingNode first = new CountingNode("a", true);
         CountingNode second = new CountingNode("b", false);
         Harness harness = new Harness(twoNodeGraph(first, second));
-        AgentRuntimeImpl runtime = harness.runtime(mock(EventPublisher.class));
+        AgentRuntimeImpl runtime = harness.runtime(mock(DomainEventPublisher.class));
         CountDownLatch terminal = new CountDownLatch(1);
         List<Map<String, Object>> events = new CopyOnWriteArrayList<>();
 
@@ -180,7 +185,7 @@ class AgentPauseResumeTest {
                 .nodes(Map.of("a", node)).edges(Map.of()).conditionalEdges(Map.of())
                 .build();
         Harness harness = new Harness(graph);
-        AgentRuntimeImpl runtime = harness.runtime(mock(EventPublisher.class));
+        AgentRuntimeImpl runtime = harness.runtime(mock(DomainEventPublisher.class));
 
         var executor = Executors.newSingleThreadExecutor();
         try {
@@ -209,7 +214,7 @@ class AgentPauseResumeTest {
         CountingNode first = new CountingNode("a", true);
         CountingNode second = new CountingNode("b", false);
         Harness harness = new Harness(twoNodeGraph(first, second));
-        AgentRuntimeImpl runtime = harness.runtime(mock(EventPublisher.class));
+        AgentRuntimeImpl runtime = harness.runtime(mock(DomainEventPublisher.class));
 
         var executor = Executors.newSingleThreadExecutor();
         try {
@@ -227,7 +232,7 @@ class AgentPauseResumeTest {
         }
 
         // 新 runtime 实例没有内存中的活跃执行，只能从库里重建并按检查点续跑
-        AgentRuntimeImpl restarted = harness.runtime(mock(EventPublisher.class));
+        AgentRuntimeImpl restarted = harness.runtime(mock(DomainEventPublisher.class));
         Execution resumed = restarted.resume(ACTOR, harness.storedExecution().getExecutionId());
         assertEquals(ExecutionStatus.COMPLETED, resumed.getStatus());
         assertEquals(1, first.calls.get(), "completed node must not replay after restart");
@@ -239,7 +244,7 @@ class AgentPauseResumeTest {
         CountingNode first = new CountingNode("a", true);
         CountingNode second = new CountingNode("b", true);
         Harness harness = new Harness(twoNodeGraph(first, second));
-        AgentRuntimeImpl runtime = harness.runtime(mock(EventPublisher.class));
+        AgentRuntimeImpl runtime = harness.runtime(mock(DomainEventPublisher.class));
 
         var executor = Executors.newFixedThreadPool(3);
         try {
@@ -303,7 +308,7 @@ class AgentPauseResumeTest {
         CountingNode first = new CountingNode("a", true);
         CountingNode second = new CountingNode("b", false);
         Harness harness = new Harness(twoNodeGraph(first, second));
-        AgentRuntimeImpl runtime = harness.runtime(mock(EventPublisher.class));
+        AgentRuntimeImpl runtime = harness.runtime(mock(DomainEventPublisher.class));
 
         var executor = Executors.newSingleThreadExecutor();
         try {
@@ -335,7 +340,7 @@ class AgentPauseResumeTest {
         CountingNode second = new CountingNode("b", false);
         Harness harness = new Harness(twoNodeGraph(first, second));
         AgentRuntimeImpl runtime = harness.runtime(
-                mock(EventPublisher.class), Duration.ofMillis(50), 1000);
+                mock(DomainEventPublisher.class), Duration.ofMillis(50), 1000);
 
         var executor = Executors.newSingleThreadExecutor();
         try {
@@ -370,7 +375,7 @@ class AgentPauseResumeTest {
         CountingNode first = new CountingNode("a", true);
         CountingNode second = new CountingNode("b", false);
         Harness harness = new Harness(twoNodeGraph(first, second));
-        AgentRuntimeImpl runtime = harness.runtime(mock(EventPublisher.class));
+        AgentRuntimeImpl runtime = harness.runtime(mock(DomainEventPublisher.class));
 
         var executor = Executors.newSingleThreadExecutor();
         try {
@@ -401,7 +406,7 @@ class AgentPauseResumeTest {
         CountingNode first = new CountingNode("a", true);
         CountingNode second = new CountingNode("b", false);
         Harness harness = new Harness(twoNodeGraph(first, second));
-        AgentRuntimeImpl runtime = harness.runtime(mock(EventPublisher.class));
+        AgentRuntimeImpl runtime = harness.runtime(mock(DomainEventPublisher.class));
 
         var executor = Executors.newSingleThreadExecutor();
         try {
@@ -557,12 +562,12 @@ class AgentPauseResumeTest {
             }).when(checkpoints).deleteByExecutionId(any(TenantId.class), anyString());
         }
 
-        private AgentRuntimeImpl runtime(EventPublisher publisher) {
+        private AgentRuntimeImpl runtime(DomainEventPublisher publisher) {
             return runtime(publisher, null, 1000);
         }
 
         private AgentRuntimeImpl runtime(
-                EventPublisher publisher, Duration pausedRetention, long pausedRetentionMax) {
+                DomainDomainEventPublisher publisher, Duration pausedRetention, long pausedRetentionMax) {
             AgentCacheManager cacheManager = new AgentCacheManager(
                     mock(AgentAdminRepository.class), mock(AgentLoader.class));
             AgentVersion version = AgentVersion.builder()

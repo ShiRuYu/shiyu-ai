@@ -1,5 +1,7 @@
 package com.shiyu.ai.common.web.file;
 
+import com.shiyu.ai.common.foundation.utils.Ids;
+
 import cn.hutool.core.io.FileUtil;
 
 import com.shiyu.ai.common.foundation.utils.StringUtils;
@@ -11,7 +13,6 @@ import org.springframework.web.multipart.MultipartFile;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
-import java.util.UUID;
 
 /**
  * 文件上传/下载的 Web 侧辅助：附件下载响应头、文件名百分号编码、上传扩展名校验，
@@ -84,7 +85,7 @@ public class FileUtils extends FileUtil {
             final String originalFilename, final String secureFilePath) {
         String extension =
                 originalFilename.substring(originalFilename.lastIndexOf(FILE_EXTENTION_SPLIT));
-        String newFileName = UUID.randomUUID() + extension;
+        String newFileName = Ids.hyphenated() + extension;
 
         return secureFilePath + newFileName; // 预定义安全路径
     }

@@ -1,8 +1,7 @@
 package com.shiyu.ai.runtimeconsole.auth;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
+import com.shiyu.ai.common.foundation.utils.HashUtils;
+
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
@@ -108,13 +107,7 @@ public final class ConsoleSessionStore {
     }
 
     private static String digest(String value) {
-        try {
-            byte[] bytes = MessageDigest.getInstance("SHA-256")
-                    .digest(value.getBytes(StandardCharsets.UTF_8));
-            return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException("SHA-256 is unavailable", impossible);
-        }
+        return HashUtils.sha256Base64Url(value);
     }
 
     /** 保存控制台浏览器会话的标识、CSRF 令牌和签发时间。 */

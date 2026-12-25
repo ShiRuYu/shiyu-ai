@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.iam.implementation.domain.model.TenantBO;
 import com.shiyu.ai.iam.implementation.port.repository.TenantRepository;
@@ -13,7 +14,6 @@ import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.UserId;
 
-import org.apache.commons.lang3.tuple.Pair;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
@@ -45,7 +45,7 @@ class TenantServiceImplTest {
         when(repository.selectAll()).thenReturn(List.of(tenant));
         when(repository.selectDescendantIds(new TenantId(10L))).thenReturn(List.of(11L));
         when(repository.selectPage(ACTOR.tenantId(), 1, 10, "", "", 1))
-                .thenReturn(Pair.of(1L, List.of(tenant)));
+                .thenReturn(new PageData<>(List.of(tenant), 1L));
         try (MockedStatic<MapstructUtils> mapper = mockStatic(MapstructUtils.class)) {
             mapper.when(() -> MapstructUtils.convert(any(List.class), eq(TenantVO.class)))
                     .thenReturn(List.of(view));

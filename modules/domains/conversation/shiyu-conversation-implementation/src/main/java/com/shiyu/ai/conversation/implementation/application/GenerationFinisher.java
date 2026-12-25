@@ -1,5 +1,7 @@
 package com.shiyu.ai.conversation.implementation.application;
 
+import com.shiyu.ai.common.foundation.utils.Ids;
+
 import com.shiyu.ai.agent.contract.runtime.AiRunEventType;
 import com.shiyu.ai.conversation.contract.api.GenerationAdmission;
 import com.shiyu.ai.conversation.contract.api.GenerationUsageSink;
@@ -14,6 +16,7 @@ import com.shiyu.ai.conversation.implementation.domain.model.MessageStatus;
 import com.shiyu.ai.conversation.implementation.domain.port.ConversationRepository;
 import com.shiyu.ai.conversation.implementation.domain.port.GenerationRepository;
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
+import com.shiyu.ai.common.foundation.utils.TokenEstimator;
 import com.shiyu.ai.kernel.context.UserId;
 import com.shiyu.ai.model.contract.model.ChatErrorCode;
 
@@ -23,7 +26,6 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 
 /**
  * 生成终态收尾：成功、失败与 provider 侧终态三条路径。
@@ -194,7 +196,7 @@ final class GenerationFinisher {
                         .orElseThrow();
         ConversationMessage assistant =
                 new ConversationMessage(
-                        UUID.randomUUID().toString(),
+                        Ids.hyphenated(),
                         conversation.id(),
                         input.id(),
                         null,
@@ -236,7 +238,9 @@ final class GenerationFinisher {
                         completed.model(),
                         completed.status(),
                         completed.promptTokens(),
-                        Math.max(completed.completionTokens(), Math.max(1, answer.length() / 4)),
+                        Math.max(
+                                completed.completionTokens(),
+                                Math.max(1, TokenEstimator.estimateTokens(answer))),
                         java.time.Duration.between(current.createdAt(), Instant.now()).toMillis(),
                         null,
                         sequence,

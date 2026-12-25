@@ -1,5 +1,7 @@
 package com.shiyu.ai.model.implementation.infrastructure.adapter.impl;
 
+import com.shiyu.ai.common.foundation.exception.BaseBizException;
+import com.shiyu.ai.common.foundation.http.HttpClientFactory;
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.model.contract.model.ChatErrorCode;
 import com.shiyu.ai.model.contract.model.ChatMessage;
@@ -72,7 +74,7 @@ public final class DeepSeekHttpProvider {
                 apiKey,
                 defaultModel,
                 Duration.ofSeconds(60),
-                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build());
+                HttpClientFactory.newClient());
     }
 
     DeepSeekHttpProvider(
@@ -674,8 +676,12 @@ public final class DeepSeekHttpProvider {
     /**
      * DeepSeek 调用失败异常：HTTP 非 2xx、响应/SSE 帧畸形、流提前结束或请求中断时抛出。
      * HTTP 失败时携带状态码与上游 error.code，消息含脱敏截断的上游 error.message。
+     *
+     * <p>类型保留：{@link #statusCode()} 参与生成失败分类（ChatErrorCode 反射读取），
+     * 且流式重试按本类型判定。整型码取 500 保持逃逸映射不变：收敛前它落入全局
+     * 处理器兜底分支返回 500 通用文案，5xx 业务码同样只回通用文案、不回显消息。
      */
-    public static final class DeepSeekProviderException extends RuntimeException {
+    public static final class DeepSeekProviderException extends BaseBizException {
         /**
          * 序列化版本号。
          */
@@ -702,13 +708,13 @@ public final class DeepSeekHttpProvider {
          * @param cause 底层异常，如 IO 或解析异常
          */
         public DeepSeekProviderException(String message, Throwable cause) {
-            super(message, cause);
+            super(message, 500, cause);
             this.statusCode = 0;
             this.errorCode = null;
         }
 
         private DeepSeekProviderException(String message, int statusCode, String errorCode) {
-            super(message);
+            super(message, 500);
             this.statusCode = statusCode;
             this.errorCode = errorCode;
         }

@@ -6,6 +6,7 @@ import com.shiyu.ai.agent.implementation.port.repository.IntentDefRepository;
 import com.shiyu.ai.agent.implementation.request.IntentDefRequest;
 import com.shiyu.ai.agent.implementation.service.IntentDefService;
 import com.shiyu.ai.agent.implementation.vo.IntentDefVO;
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.api.PageQuery;
 import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
@@ -16,7 +17,6 @@ import jakarta.annotation.Resource;
 
 import lombok.extern.slf4j.Slf4j;
 
-import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -38,10 +38,10 @@ public class IntentDefServiceImpl implements IntentDefService {
      * @param name 意图名称模糊筛选，为空时不限
      * @param code 意图编码模糊筛选，为空时不限
      * @param cat 意图分类精确筛选，为空时不限
-     * @return 左值为符合条件的总数，右值为当前页意图定义，按优先级升序
+     * @return total 为符合条件的总数，items 为当前页意图定义，按优先级升序
      */
     @Override
-    public Pair<Long, List<IntentDefVO>> pageView(
+    public PageData<IntentDefVO> pageView(
             ActorContext actor,
             Number n,
             Number s,
@@ -51,7 +51,8 @@ public class IntentDefServiceImpl implements IntentDefService {
             String cat) {
         requireActor(actor);
         var p = getPageBO(actor, n, s, a, name, code, cat);
-        return Pair.of(p.getLeft(), MapstructUtils.convert(p.getRight(), IntentDefVO.class));
+        return new PageData<>(
+                MapstructUtils.convert(p.getItems(), IntentDefVO.class), p.getTotal());
     }
 
     /**
@@ -99,7 +100,7 @@ public class IntentDefServiceImpl implements IntentDefService {
 
     @Resource private IntentDefRepository intentDefRepository;
 
-    private Pair<Long, List<IntentDefBO>> getPageBO(
+    private PageData<IntentDefBO> getPageBO(
             ActorContext actor,
             Number pageNo,
             Number pageSize,

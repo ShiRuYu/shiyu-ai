@@ -1,10 +1,10 @@
 package com.shiyu.ai.conversation.implementation.domain.port;
 
+import com.shiyu.ai.common.foundation.utils.HashUtils;
 import com.shiyu.ai.kernel.context.TenantId;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.Optional;
 
@@ -96,20 +96,16 @@ public interface IdempotencyRepository {
      * @return SHA-256 摘要的十六进制字符串
      */
     static String fingerprint(String... values) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            for (String value : values) {
-                byte[] bytes = value == null ? new byte[0] : value.getBytes(StandardCharsets.UTF_8);
-                int length = value == null ? -1 : bytes.length;
-                digest.update((byte) (length >>> 24));
-                digest.update((byte) (length >>> 16));
-                digest.update((byte) (length >>> 8));
-                digest.update((byte) length);
-                digest.update(bytes);
-            }
-            return HexFormat.of().formatHex(digest.digest());
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException("SHA-256 is unavailable", impossible);
+        MessageDigest digest = HashUtils.newSha256Digest();
+        for (String value : values) {
+            byte[] bytes = value == null ? new byte[0] : value.getBytes(StandardCharsets.UTF_8);
+            int length = value == null ? -1 : bytes.length;
+            digest.update((byte) (length >>> 24));
+            digest.update((byte) (length >>> 16));
+            digest.update((byte) (length >>> 8));
+            digest.update((byte) length);
+            digest.update(bytes);
         }
+        return HexFormat.of().formatHex(digest.digest());
     }
 }

@@ -18,7 +18,6 @@ import com.shiyu.ai.kernel.context.TenantId;
 
 import lombok.extern.slf4j.Slf4j;
 
-import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -152,13 +151,13 @@ public class RoleServiceImpl implements RoleService {
                 pageSize,
                 name != null);
 
-        Pair<Long, List<RoleBO>> result =
+        PageData<RoleBO> result =
                 roleRepository.selectPage(
                         actor.tenantId(),
                         PageQuery.normalizePageNumOrNull(pageNum),
                         PageQuery.normalizePageSizeOrNull(pageSize),
                         name);
-        List<RoleBO> roleBOs = result.getRight();
+        List<RoleBO> roleBOs = result.getItems();
 
         // 批量查询菜单权限（修复 N+1 问题）
         List<Long> roleIds = roleBOs.stream().map(RoleBO::getId).toList();
@@ -171,7 +170,7 @@ public class RoleServiceImpl implements RoleService {
 
         List<RoleVO> roleVOs = MapstructUtils.convert(roleBOs, RoleVO.class);
 
-        return new PageData<>(roleVOs, result.getLeft());
+        return new PageData<>(roleVOs, result.getTotal());
     }
 
     private List<RoleBO> getAllRoles(ActorContext actor, String status, TenantId tenantId) {

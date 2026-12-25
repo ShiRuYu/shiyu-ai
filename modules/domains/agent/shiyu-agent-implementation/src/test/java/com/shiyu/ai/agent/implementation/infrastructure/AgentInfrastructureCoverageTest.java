@@ -13,8 +13,11 @@ import com.shiyu.ai.agent.implementation.port.repository.AuditLogRepository;
 import com.shiyu.ai.agent.implementation.port.repository.IntentDefRepository;
 import com.shiyu.ai.agent.implementation.runtime.model.ToolApproval;
 import com.shiyu.ai.agent.implementation.runtime.model.ToolApprovalStatus;
+import com.shiyu.ai.kernel.context.CorrelationId;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.TenantScope;
+import com.shiyu.ai.kernel.context.UserId;
+import com.shiyu.ai.kernel.event.DomainEventEnvelope;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeEach;
@@ -115,37 +118,16 @@ class AgentInfrastructureCoverageTest {
                 .when(repository)
                 .insert(eq(new TenantId(7L)), any());
         AuditEvent valid =
-                new AuditEvent(
-                        new TenantId(7L),
-                        9L,
-                        "CREATE",
-                        "AGENT",
-                        "a1",
-                        "{}",
-                        "127.0.0.1",
-                        "SUCCESS",
-                        null,
-                        3L);
+                new AuditEvent("CREATE", "AGENT", "a1", "{}", "127.0.0.1", "SUCCESS", null, 3L);
         TenantScope.clear();
-        listener.onAuditEvent(valid);
+        listener.onAuditEvent(envelope(valid));
         assertEquals(new TenantId(7L), persistedTenant.get());
         assertTrue(TenantScope.current().isEmpty());
+        // 非审计信封（如执行事件）到达同一总线时忽略，不落库不抛错。
         listener.onAuditEvent(
-                new AuditEvent(null, 9L, "CREATE", "AGENT", "a1", "{}", null, "FAILED", "bad", 4L));
-        assertThrows(
-                IllegalArgumentException.class,
-                () ->
-                        new AuditEvent(
-                                new TenantId(0L),
-                                9L,
-                                "CREATE",
-                                "AGENT",
-                                "a1",
-                                "{}",
-                                null,
-                                "FAILED",
-                                "bad",
-                                4L));
+                envelope(
+                        new com.shiyu.ai.agent.implementation.event.model
+                                .AgentExecutionStartedEvent("run", "agent", java.util.Map.of())));
         assertThrows(NullPointerException.class, () -> listener.onAuditEvent(null));
         verify(repository).insert(eq(new TenantId(7L)), any());
     }
@@ -180,5 +162,10 @@ class AgentInfrastructureCoverageTest {
         assertEquals(1, repository.update(approval, ToolApprovalStatus.PENDING));
         assertEquals(1, repository.expirePending(new TenantId(7L), 9L));
         verify(jdbc, times(3)).update(anyString(), any(Object[].class));
+    }
+
+    private static DomainEventEnvelope<?> envelope(com.shiyu.ai.kernel.event.DomainEvent event) {
+        return new DomainEventEnvelope<>(
+                new TenantId(7L), new UserId(9L), CorrelationId.random(), Instant.now(), event);
     }
 }

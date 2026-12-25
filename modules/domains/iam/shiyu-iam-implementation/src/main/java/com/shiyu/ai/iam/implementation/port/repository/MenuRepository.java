@@ -1,9 +1,8 @@
 package com.shiyu.ai.iam.implementation.port.repository;
 
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.iam.implementation.domain.model.MenuBO;
 import com.shiyu.ai.kernel.context.TenantId;
-
-import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 
@@ -87,9 +86,9 @@ public interface MenuRepository {
      * @param code 菜单编码模糊匹配；为 null 或空白时不加此条件
      * @param type 菜单类型，转大写后精确匹配；为 null 或空白时不加此条件
      * @param status 菜单状态，精确匹配；为 null 时不加此条件
-     * @return 左值为符合条件的总数，右值为当前页列表（无数据时为空列表）
+     * @return total 为符合条件的总数，items 为当前页列表（无数据时为空列表）
      */
-    Pair<Long, List<MenuBO>> selectPage(
+    PageData<MenuBO> selectPage(
             TenantId tenantId,
             Number pageNo,
             Number pageSize,

@@ -1,40 +1,37 @@
 package com.shiyu.ai.iam.implementation.handler;
 
+import com.shiyu.ai.common.storage.api.RateLimitStore;
+import com.shiyu.ai.common.storage.rate.LocalRateLimitStore;
 import com.shiyu.ai.common.web.auth.ClientIpResolver;
-
-import jakarta.annotation.PostConstruct;
-import jakarta.annotation.PreDestroy;
 
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import java.util.Map;
+import java.time.Duration;
 import java.util.Objects;
 import java.util.Random;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 
 /**
  * 按客户端 IP 的登录频率限流：60 秒滑动窗口内同一 IP 最多尝试
  * 5 次，超限后临时封禁约 60 秒（带 ±10 秒随机抖动，避免封禁
- * 到期时刻可预测）。状态保存在本机内存中，仅对单实例有效；
- * 过期条目由后台线程每 5 分钟清理。
+ * 到期时刻可预测）。
+ *
+ * <p>计数底座下沉 common-storage 的 {@link RateLimitStore} 滑动窗：
+ * Redis provider 启用时跨实例共享计数与封禁，未启用时进程内本地
+ * 计数（过期条目由底座 @Scheduled 周期清理）；本类只保留登录场景
+ * 的窗口/上限/封禁参数与抖动，不再自建计数 map 与清理线程。
  */
 @Slf4j
 @Component
 public class LoginRateLimiter {
 
-    private final Map<String, RateLimitEntry> attempts = new ConcurrentHashMap<>();
-
     /** 滑动窗口内最大尝试次数 */
-    private final int maxAttempts = 5;
+    private static final long MAX_ATTEMPTS = 5;
 
-    /** 滑动窗口时间（毫秒） */
-    private final long windowMs = 60_000;
+    /** 滑动窗口时长 */
+    private static final Duration WINDOW = Duration.ofSeconds(60);
 
     /** 基础封禁时长（秒） */
     private static final long BASE_LOCK_DURATION_SECONDS = 60;
@@ -43,122 +40,76 @@ public class LoginRateLimiter {
     private static final long JITTER_RANGE_SECONDS = 10;
 
     private final Random random = new Random();
-    private final ScheduledExecutorService cleanupScheduler =
-            Executors.newSingleThreadScheduledExecutor(
-                    r -> {
-                        Thread t = new Thread(r, "login-rate-limiter-cleanup");
-                        t.setDaemon(true);
-                        return t;
-                    });
-
     private final ClientIpResolver clientIpResolver;
+    private final RateLimitStore rateLimitStore;
 
     /**
-     * 构造登录限流器，客户端 IP 由注入的解析器从请求中提取（处理代理转发头）。
+     * 构造登录限流器：客户端 IP 由注入的解析器从请求中提取（处理代理转发头），
+     * 计数与封禁状态存入注入的限流底座。
      *
      * @param clientIpResolver 客户端 IP 解析器，必填
+     * @param rateLimitStore 限流计数底座（本地或 Redis 实现），必填
      */
     @Autowired
-    public LoginRateLimiter(ClientIpResolver clientIpResolver) {
+    public LoginRateLimiter(ClientIpResolver clientIpResolver, RateLimitStore rateLimitStore) {
         this.clientIpResolver =
                 Objects.requireNonNull(clientIpResolver, "clientIpResolver must not be null");
+        this.rateLimitStore =
+                Objects.requireNonNull(rateLimitStore, "rateLimitStore must not be null");
+        log.info(
+                "登录限流器已初始化: 滑动窗口={}ms, 最大尝试={}, 封禁={}s±{}s, 底座={}",
+                WINDOW.toMillis(),
+                MAX_ATTEMPTS,
+                BASE_LOCK_DURATION_SECONDS,
+                JITTER_RANGE_SECONDS,
+                rateLimitStore.getClass().getSimpleName());
     }
 
     /**
-     * 无参构造：IP 解析恒返回 "unknown"，限流退化为按账号维度，供测试与无 Web 环境使用。
+     * 仅注入 IP 解析器的构造：计数退化为进程内本地底座，供测试与无容器环境使用。
+     *
+     * @param clientIpResolver 客户端 IP 解析器，必填
+     */
+    public LoginRateLimiter(ClientIpResolver clientIpResolver) {
+        this(clientIpResolver, new LocalRateLimitStore());
+    }
+
+    /**
+     * 无参构造：IP 解析恒返回 "unknown"，限流退化为按账号维度，
+     * 计数用进程内本地底座，供测试与无 Web 环境使用。
      */
     public LoginRateLimiter() {
         this(() -> "unknown");
     }
 
     /**
-     * 容器初始化后启动过期条目清理：首次延迟 5 分钟，之后每
-     * 5 分钟清理一次封禁已过期或窗口内无记录的 IP 条目。
-     */
-    @PostConstruct
-    public void init() {
-        cleanupScheduler.scheduleAtFixedRate(
-                () -> {
-                    try {
-                        cleanupExpiredEntries();
-                    } catch (Exception e) {
-                        // 周期任务抛错会让后续执行全部取消，必须在这里兜住并留堆栈。
-                        log.error("登录限流过期条目清理失败", e);
-                    }
-                },
-                5,
-                5,
-                TimeUnit.MINUTES);
-        log.info(
-                "登录限流器已初始化: 滑动窗口={}ms, 最大尝试={}, 封禁={}s±{}s",
-                windowMs,
-                maxAttempts,
-                BASE_LOCK_DURATION_SECONDS,
-                JITTER_RANGE_SECONDS);
-    }
-
-    /**
-     * 容器销毁时关闭清理线程池，最多等待 5 秒其正常结束；
-     * 等待被中断时恢复当前线程的中断标记。
-     */
-    @PreDestroy
-    public void destroy() {
-        cleanupScheduler.shutdownNow();
-        try {
-            if (!cleanupScheduler.awaitTermination(5, TimeUnit.SECONDS)) {
-                log.warn("LoginRateLimiter 定时清理线程池未能正常关闭");
-            }
-        } catch (InterruptedException e) {
-            cleanupScheduler.shutdownNow();
-            Thread.currentThread().interrupt();
-        }
-        log.info("LoginRateLimiter 定时清理线程池已关闭");
-    }
-
-    /**
      * 判断该 IP 本次登录尝试是否放行，并把本次尝试计入窗口
      * （调用即计数，与登录成败无关）。封禁期内直接拒绝且不计数；
      * 窗口内尝试超过 5 次时触发约 60 秒（±10 秒抖动）封禁并拒绝
-     * 本次尝试。
+     * 本次尝试。抖动在每次调用时预先算入封禁时长，底座只在
+     * 触发封禁时才采用该时长。
      *
      * @param ip 客户端 IP
      * @return 允许本次尝试返回 {@code true}；处于封禁期或本次超限
      *         触发封禁时返回 {@code false}
      */
     public boolean isAllowed(String ip) {
-        long now = System.currentTimeMillis();
-        RateLimitEntry entry = attempts.computeIfAbsent(ip, k -> new RateLimitEntry());
-
-        synchronized (entry) {
-            // 检查是否在封禁中
-            if (entry.lockedUntil > now) {
-                log.warn("IP 已被临时封禁至 {}, IP: {}", new java.util.Date(entry.lockedUntil), ip);
-                return false;
-            }
-
-            // 滑动窗口清理：移除窗口外的记录
-            while (!entry.attempts.isEmpty() && entry.attempts.peek() < now - windowMs) {
-                entry.attempts.poll();
-            }
-
-            entry.attempts.add(now);
-            if (entry.attempts.size() > maxAttempts) {
-                // 添加随机抖动封禁时间
-                long jitter =
-                        (long)
-                                (random.nextDouble() * 2 * JITTER_RANGE_SECONDS * 1000
-                                        - JITTER_RANGE_SECONDS * 1000);
-                entry.lockedUntil = now + BASE_LOCK_DURATION_SECONDS * 1000 + jitter;
-                log.warn(
-                        "登录频率超限，IP 已封禁 {}s±{}s: {}, 实际封禁={}ms",
-                        BASE_LOCK_DURATION_SECONDS,
-                        JITTER_RANGE_SECONDS,
-                        ip,
-                        BASE_LOCK_DURATION_SECONDS * 1000 + jitter);
-                return false;
-            }
-            return true;
+        long jitterMillis =
+                (long)
+                        (random.nextDouble() * 2 * JITTER_RANGE_SECONDS * 1000
+                                - JITTER_RANGE_SECONDS * 1000);
+        Duration lockDuration =
+                Duration.ofMillis(BASE_LOCK_DURATION_SECONDS * 1000 + jitterMillis);
+        RateLimitStore.Decision decision =
+                rateLimitStore.consumeSlidingWindow(ip, MAX_ATTEMPTS, WINDOW, lockDuration);
+        if (!decision.allowed()) {
+            log.warn(
+                    "登录频率超限或封禁中，IP: {}, 封禁剩余={}ms",
+                    ip,
+                    decision.lockRemainingMillis());
+            return false;
         }
+        return true;
     }
 
     /**
@@ -168,30 +119,7 @@ public class LoginRateLimiter {
      * @param ip 要重置限流状态的客户端 IP
      */
     public void reset(String ip) {
-        attempts.remove(ip);
-    }
-
-    /** 定期清理已过期的限流条目 */
-    private void cleanupExpiredEntries() {
-        long now = System.currentTimeMillis();
-        int before = attempts.size();
-        attempts.values()
-                .removeIf(
-                        entry -> {
-                            synchronized (entry) {
-                                // 封禁已过期的条目可以移除
-                                if (entry.lockedUntil > 0 && entry.lockedUntil < now) {
-                                    return true;
-                                }
-                                // 窗口内无记录的可以移除
-                                entry.attempts.removeIf(t -> t < now - windowMs);
-                                return entry.attempts.isEmpty() && entry.lockedUntil < now;
-                            }
-                        });
-        int after = attempts.size();
-        if (before != after) {
-            log.debug("登录限流器清理过期条目: {} → {}", before, after);
-        }
+        rateLimitStore.reset(ip);
     }
 
     /**
@@ -202,17 +130,5 @@ public class LoginRateLimiter {
      */
     public String getClientIp() {
         return clientIpResolver.currentClientIp();
-    }
-
-    /**
-     * 单个 IP 的限流状态：窗口内尝试时间戳队列与封禁截止时刻。
-     * 读写均在该对象上同步，保证计数与封禁判定原子。
-     */
-    private static class RateLimitEntry {
-        /** 尝试时间戳 EvictingQueue（自动淘汰最旧记录，容量=maxAttempts+1） */
-        final java.util.Queue<Long> attempts = new java.util.concurrent.ConcurrentLinkedDeque<>();
-
-        /** 封禁截止时间（毫秒） */
-        long lockedUntil;
     }
 }

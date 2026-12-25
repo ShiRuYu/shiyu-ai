@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -14,9 +15,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.shiyu.ai.agent.implementation.domain.model.AuditLogBO;
 import com.shiyu.ai.agent.implementation.event.model.AuditEvent;
-import com.shiyu.ai.agent.implementation.event.publisher.EventPublisher;
+import com.shiyu.ai.common.event.api.DomainEventPublisher;
 import com.shiyu.ai.agent.implementation.port.repository.AuditLogRepository;
 import com.shiyu.ai.kernel.context.TenantId;
+import com.shiyu.ai.kernel.context.UserId;
+import com.shiyu.ai.kernel.event.DomainEventEnvelope;
 import com.shiyu.ai.kernel.context.TenantScope;
 
 import org.junit.jupiter.api.AfterEach;
@@ -34,7 +37,7 @@ class AuditServiceTest {
 
     @Test
     void recordsSuccessAndFailureAsAuditEvents() {
-        var publisher = mock(EventPublisher.class);
+        var publisher = mock(DomainEventPublisher.class);
         var service = new AuditService(publisher);
         service.recordSuccess(
                 new TenantId(1L),
@@ -45,12 +48,19 @@ class AuditServiceTest {
                 "a1",
                 java.util.Map.of("x", 1));
         service.recordFailure(new TenantId(1L), 2L, null, "delete", "agent", "a1", null, "denied");
-        verify(publisher, org.mockito.Mockito.times(2)).publish(any(AuditEvent.class));
+        ArgumentCaptor<DomainEventEnvelope<?>> envelopes = ArgumentCaptor.captor();
+        verify(publisher, org.mockito.Mockito.times(2)).publish(envelopes.capture());
+        for (DomainEventEnvelope<?> envelope : envelopes.getAllValues()) {
+            assertEquals(new TenantId(1L), envelope.tenantId());
+            assertEquals(new UserId(2L), envelope.userId());
+            assertEquals("AUDIT", envelope.eventType());
+            org.junit.jupiter.api.Assertions.assertTrue(envelope.event() instanceof AuditEvent);
+        }
     }
 
     @Test
     void auditPublishingFailureIsBestEffortAndDoesNotEscape() {
-        var publisher = mock(EventPublisher.class);
+        var publisher = mock(DomainEventPublisher.class);
         doThrow(new IllegalStateException("down")).when(publisher).publish(any());
         var service = new AuditService(publisher);
         assertDoesNotThrow(
@@ -70,7 +80,7 @@ class AuditServiceTest {
 
     @Test
     void requiredSuccessAuditPersistsSynchronouslyAndSkipsAsyncEventPublishing() {
-        var publisher = mock(EventPublisher.class);
+        var publisher = mock(DomainEventPublisher.class);
         var repository = mock(AuditLogRepository.class);
         var tenantId = new TenantId(7L);
         doAnswer(
@@ -107,7 +117,7 @@ class AuditServiceTest {
 
     @Test
     void requiredSuccessAuditPropagatesPersistenceFailure() {
-        var publisher = mock(EventPublisher.class);
+        var publisher = mock(DomainEventPublisher.class);
         var repository = mock(AuditLogRepository.class);
         var tenantId = new TenantId(7L);
         doThrow(new IllegalStateException("database unavailable"))

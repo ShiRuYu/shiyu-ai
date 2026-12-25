@@ -9,6 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.iam.implementation.domain.model.RoleBO;
 import com.shiyu.ai.iam.implementation.domain.model.TenantBO;
 import com.shiyu.ai.iam.implementation.port.repository.RoleRepository;
@@ -20,7 +21,6 @@ import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.UserId;
 
-import org.apache.commons.lang3.tuple.Pair;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
@@ -99,7 +99,7 @@ class RoleServiceTenantScopeTest {
         RoleBO role = new RoleBO();
         role.setId(20L);
         when(roles.selectPage(ACTOR.tenantId(), 1, 10, "admin"))
-                .thenReturn(Pair.of(1L, List.of(role)));
+                .thenReturn(new PageData<>(List.of(role), 1L));
         when(roles.selectMenuIdsByRoleIds(ACTOR.tenantId(), List.of(20L)))
                 .thenReturn(java.util.Map.of(20L, List.of(99L)));
 

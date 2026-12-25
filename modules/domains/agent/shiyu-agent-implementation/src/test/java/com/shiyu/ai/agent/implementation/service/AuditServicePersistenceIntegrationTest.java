@@ -7,7 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.shiyu.ai.agent.implementation.domain.model.AuditLogBO;
-import com.shiyu.ai.agent.implementation.event.publisher.EventPublisher;
+import com.shiyu.ai.common.event.api.DomainEventPublisher;
 import com.shiyu.ai.agent.implementation.port.repository.AuditLogRepository;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.TenantScope;
@@ -62,7 +62,7 @@ class AuditServicePersistenceIntegrationTest {
 
     @Test
     void requiredAuditRecordIsWrittenToH2WithTenantAndActionDetails() {
-        EventPublisher publisher = mock(EventPublisher.class);
+        DomainEventPublisher publisher = mock(DomainEventPublisher.class);
         AuditService service = new AuditService(publisher, jdbcRepository());
 
         service.recordSuccessRequired(
@@ -89,7 +89,7 @@ class AuditServicePersistenceIntegrationTest {
 
     @Test
     void auditConstraintFailureRollsBackTheCallerBusinessTransaction() {
-        EventPublisher publisher = mock(EventPublisher.class);
+        DomainEventPublisher publisher = mock(DomainEventPublisher.class);
         AuditService service = new AuditService(publisher, jdbcRepository());
         TransactionTemplate transaction = new TransactionTemplate(new DataSourceTransactionManager(database));
 

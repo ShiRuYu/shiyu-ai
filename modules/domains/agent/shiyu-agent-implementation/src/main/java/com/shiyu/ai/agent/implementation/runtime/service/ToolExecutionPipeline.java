@@ -1,5 +1,7 @@
 package com.shiyu.ai.agent.implementation.runtime.service;
 import com.shiyu.ai.agent.implementation.runtime.model.ToolApproval;
+import com.shiyu.ai.common.foundation.exception.BaseBizException;
+import com.shiyu.ai.common.foundation.utils.HashUtils;
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
 
 import com.shiyu.ai.agent.contract.runtime.*;
@@ -7,10 +9,7 @@ import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.tooling.contract.api.ToolService.ToolExecutionContext;
 
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.Collection;
-import java.util.HexFormat;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
@@ -184,13 +183,9 @@ public final class ToolExecutionPipeline {
     }
 
     private static String argumentsHash(Map<String, Object> arguments) {
-        try {
-            byte[] canonical = JSONUtils.toJsonString(canonicalize(arguments))
-                    .getBytes(StandardCharsets.UTF_8);
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(canonical));
-        } catch (NoSuchAlgorithmException ex) {
-            throw new IllegalStateException("SHA-256 is unavailable", ex);
-        }
+        byte[] canonical = JSONUtils.toJsonString(canonicalize(arguments))
+                .getBytes(StandardCharsets.UTF_8);
+        return HashUtils.sha256Hex(canonical);
     }
 
     private static Object canonicalize(Object value) {
@@ -210,14 +205,19 @@ public final class ToolExecutionPipeline {
         UNCERTAIN
     }
 
-    /** 表示工具调用失败且其外部副作用无法确认。 */
-    public static final class ToolExecutionFailureException extends IllegalStateException {
+    /**
+     * 表示工具调用失败且其外部副作用无法确认。
+     *
+     * <p>整型码取 409 保持逃逸映射不变：收敛前它继承 IllegalStateException，
+     * 未被捕获时全局处理器映射 409。
+     */
+    public static final class ToolExecutionFailureException extends BaseBizException {
         @java.io.Serial private static final long serialVersionUID = 1L;
         private final ToolSideEffectStatus outcome;
 
         public ToolExecutionFailureException(
                 ToolSideEffectStatus outcome, String message, Throwable cause) {
-            super(message, cause);
+            super(message, 409, cause);
             this.outcome = Objects.requireNonNull(outcome, "outcome");
         }
 

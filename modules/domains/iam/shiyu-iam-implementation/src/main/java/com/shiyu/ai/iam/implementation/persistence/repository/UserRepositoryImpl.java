@@ -3,6 +3,7 @@ package com.shiyu.ai.iam.implementation.persistence.repository;
 import static com.mybatisflex.core.query.QueryMethods.column;
 
 import com.mybatisflex.core.query.QueryWrapper;
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.mybatis.tenant.TenantQueryExecutor;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.iam.implementation.domain.model.RoleBO;
@@ -17,7 +18,6 @@ import com.shiyu.ai.kernel.context.TenantId;
 
 import jakarta.annotation.Resource;
 
-import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
@@ -47,7 +47,7 @@ public class UserRepositoryImpl
     @Resource private RoleMapper roleMapper;
 
     /** 分页查询用户列表 */
-    public Pair<Long, List<UserBO>> selectPage(
+    public PageData<UserBO> selectPage(
             TenantId tenantId, Number pageNo, Number pageSize, String username) {
         if (tenantId == null || tenantId.value() <= 0) {
             throw new IllegalArgumentException("tenantId is required for user pagination");
@@ -76,7 +76,7 @@ public class UserRepositoryImpl
         List<UserDO> userDOs = userMapper.selectListByQuery(queryWrapper);
         List<UserBO> userBOs = MapstructUtils.convert(userDOs, UserBO.class);
 
-        return Pair.of(total, userBOs);
+        return new PageData<>(userBOs, total);
     }
 
     /**

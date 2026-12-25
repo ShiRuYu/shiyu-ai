@@ -1,12 +1,14 @@
 package com.shiyu.ai.agent.implementation.event.model;
 
+import com.shiyu.ai.kernel.event.DomainEvent;
+
 import java.util.Map;
 
 /**
  * Agent 执行开始事件：执行进入运行状态后由执行事件协调器发布，事件类型 {@code AGENT_EXECUTION_STARTED}；
  * 当前由 {@code AgentEventListener} 异步记录日志。
  */
-public class AgentExecutionStartedEvent extends DomainEvent {
+public class AgentExecutionStartedEvent implements DomainEvent {
 
     /** 本次执行的标识。 */
     private final String executionId;
@@ -24,7 +26,6 @@ public class AgentExecutionStartedEvent extends DomainEvent {
      */
     public AgentExecutionStartedEvent(
             String executionId, String agentId, Map<String, Object> input) {
-        super("AGENT_EXECUTION_STARTED");
         this.executionId = executionId;
         this.agentId = agentId;
         this.input = input;
@@ -43,5 +44,11 @@ public class AgentExecutionStartedEvent extends DomainEvent {
     /** 返回执行输入。 */
     public Map<String, Object> getInput() {
         return input;
+    }
+
+    /** 返回事件类型字符串。 */
+    @Override
+    public String eventType() {
+        return "AGENT_EXECUTION_STARTED";
     }
 }

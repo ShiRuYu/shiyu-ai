@@ -1,17 +1,17 @@
 package com.shiyu.ai.conversation.implementation.web.support.imports;
 
+import com.shiyu.ai.common.foundation.utils.HashUtils;
+import com.shiyu.ai.common.foundation.utils.Ids;
+
 import com.shiyu.ai.conversation.implementation.domain.chat.codec.ConversationExchangeCodec;
 import com.shiyu.ai.kernel.context.TenantId;
 
 import org.springframework.stereotype.Component;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -45,7 +45,7 @@ public class ConversationImportPreviewStore {
             List<ConversationExchangeCodec.ImportedMessage> messages) {
         java.util.Objects.requireNonNull(tenantId, "tenantId");
         cleanup();
-        String token = UUID.randomUUID().toString();
+        String token = Ids.hyphenated();
         Instant expiresAt = Instant.now().plus(TTL);
         pending.put(
                 token,
@@ -100,16 +100,7 @@ public class ConversationImportPreviewStore {
     }
 
     private static String digest(String content) {
-        try {
-            byte[] hash =
-                    MessageDigest.getInstance("SHA-256")
-                            .digest(
-                                    (content == null ? "" : content)
-                                            .getBytes(StandardCharsets.UTF_8));
-            return java.util.HexFormat.of().formatHex(hash);
-        } catch (java.security.NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException("SHA-256 is unavailable", impossible);
-        }
+        return HashUtils.sha256Hex(content == null ? "" : content);
     }
 
     /** 暂存的预览条目：归属、归一化格式、内容摘要、过期时间与待导入消息。 */

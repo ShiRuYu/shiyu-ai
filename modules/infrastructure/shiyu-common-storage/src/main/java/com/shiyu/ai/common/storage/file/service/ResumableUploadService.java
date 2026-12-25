@@ -1,7 +1,10 @@
 package com.shiyu.ai.common.storage.file.service;
+
+import com.shiyu.ai.common.foundation.utils.Ids;
 import com.shiyu.ai.common.storage.file.port.ResumableUploadHandler;
 
 import com.shiyu.ai.common.foundation.exception.ServiceException;
+import com.shiyu.ai.common.foundation.utils.HashUtils;
 import com.shiyu.ai.common.storage.api.*;
 import com.shiyu.ai.common.storage.backup.*;
 import com.shiyu.ai.common.storage.config.*;
@@ -27,12 +30,9 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Properties;
 import java.util.UUID;
@@ -115,7 +115,7 @@ public class ResumableUploadService {
                                 ? ""
                                 : request.checksum().trim().toLowerCase(),
                         request.title() == null ? "" : request.title().trim());
-        String id = UUID.randomUUID().toString();
+        String id = Ids.hyphenated();
         try {
             Files.createDirectories(directory(id));
             if (metadataStore.persistent()) {
@@ -614,11 +614,7 @@ public class ResumableUploadService {
     }
 
     private String sha256(byte[] bytes) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-        } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException(exception);
-        }
+        return HashUtils.sha256Hex(bytes);
     }
 
     /**

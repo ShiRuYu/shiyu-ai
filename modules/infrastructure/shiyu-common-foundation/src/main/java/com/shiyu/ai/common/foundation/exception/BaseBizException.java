@@ -1,21 +1,32 @@
 package com.shiyu.ai.common.foundation.exception;
 
+import com.shiyu.ai.kernel.error.DomainException;
+
 import java.io.Serial;
 
 /**
- * 业务异常的唯一根类型。
+ * foundation 业务异常分支的根类型，挂在 kernel {@link DomainException} 之下。
  *
- * <p>全仓业务异常都归到这一根之下：{@link ServiceException} 是通用业务异常，
- * {@link UtilException} 是工具类抛出的业务异常，{@code exception.base.BaseException}
- * 是带国际化消息码的业务异常。不要再新建直接继承 {@link RuntimeException} 的业务
- * 异常类型；调用方用 {@code catch (BaseBizException)} 即可接住全部业务异常，
- * 两个全局异常处理器也都按本类型分发。
+ * <p>全仓异常只有一棵树，树根是 kernel 的 {@link DomainException}（contract
+ * 模块只能依赖 kernel，foundation 又依赖 kernel，所以根只能在 kernel）：
+ * {@link ServiceException} 是通用业务异常，{@link UtilException} 是工具类
+ * 抛出的业务异常，{@code exception.base.BaseException} 是带国际化消息码的
+ * 业务异常，各域自建业务异常也继承本类（或直接继承 {@link DomainException}）。
+ * 不要再新建直接继承 {@link RuntimeException} 的业务异常类型；调用方用
+ * {@code catch (BaseBizException)} 接住 foundation 分支、用
+ * {@code catch (DomainException)} 接住全仓业务与信号异常。
  *
  * <p>错误码是业务码（整数，如 2001），只有当码本身就是 HTTP 状态码（400/401/403/
- * 404/409/422）时才参与 HTTP 状态映射；其余业务码不决定 HTTP 状态。
+ * 404/409/422/429）时才参与 HTTP 状态映射；其余业务码不决定 HTTP 状态。
+ * 父类的字符串 {@link #code()} 由整型码派生：有整型码时为其十进制文本，
+ * 无整型码时为 {@code BIZ_ERROR}，保证树根「code 非空」的约定在本分支也成立；
+ * HTTP 映射仍只看整型 {@link #getCode()}，与收敛前逐项一致。
  * 消息由 {@link Throwable} 的 detailMessage 承载，不再用私有字段遮蔽父类消息。
  */
-public abstract class BaseBizException extends RuntimeException {
+public abstract class BaseBizException extends DomainException {
+
+    /** 无整型业务码时父类字符串 code 的兜底值。 */
+    public static final String DEFAULT_CODE = "BIZ_ERROR";
 
     /** 序列化版本号。 */
     @Serial private static final long serialVersionUID = 1L;
@@ -29,7 +40,9 @@ public abstract class BaseBizException extends RuntimeException {
     /**
      * 无消息、无业务码构造，供子类自行填充。
      */
-    protected BaseBizException() {}
+    protected BaseBizException() {
+        super(DEFAULT_CODE, null);
+    }
 
     /**
      * 以面向调用方的错误消息构造，无业务码。
@@ -37,7 +50,7 @@ public abstract class BaseBizException extends RuntimeException {
      * @param message 错误消息
      */
     protected BaseBizException(String message) {
-        super(message);
+        super(DEFAULT_CODE, message);
     }
 
     /**
@@ -47,7 +60,7 @@ public abstract class BaseBizException extends RuntimeException {
      * @param code 业务码；仅当本身为 HTTP 状态码时参与 HTTP 状态映射
      */
     protected BaseBizException(String message, Integer code) {
-        super(message);
+        super(domainCode(code), message);
         this.code = code;
     }
 
@@ -58,7 +71,7 @@ public abstract class BaseBizException extends RuntimeException {
      * @param cause 引起本异常的底层异常
      */
     protected BaseBizException(String message, Throwable cause) {
-        super(message, cause);
+        super(DEFAULT_CODE, message, cause);
     }
 
     /**
@@ -69,8 +82,13 @@ public abstract class BaseBizException extends RuntimeException {
      * @param cause 引起本异常的底层异常
      */
     protected BaseBizException(String message, Integer code, Throwable cause) {
-        super(message, cause);
+        super(domainCode(code), message, cause);
         this.code = code;
+    }
+
+    /** 整型码派生父类字符串 code：无码兜底 {@link #DEFAULT_CODE}。 */
+    private static String domainCode(Integer code) {
+        return code == null ? DEFAULT_CODE : String.valueOf(code);
     }
 
     /** 补充的详细错误说明，未设置时为 null。 */

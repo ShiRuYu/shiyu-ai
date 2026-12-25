@@ -1,10 +1,9 @@
 package com.shiyu.ai.iam.implementation.service;
 
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.iam.implementation.request.DictRequest;
 import com.shiyu.ai.iam.implementation.vo.DictVO;
 import com.shiyu.ai.kernel.context.ActorContext;
-
-import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 
@@ -19,9 +18,9 @@ public interface DictService {
      * @param actor 操作者上下文，取其当前租户
      * @param pageNo 页码，从 1 开始
      * @param pageSize 每页条数
-     * @return 左值为总条数，右值为当前页字典项
+     * @return total 为总条数，items 为当前页字典项
      */
-    Pair<Long, List<DictVO>> pageView(ActorContext actor, Number pageNo, Number pageSize);
+    PageData<DictVO> pageView(ActorContext actor, Number pageNo, Number pageSize);
 
     /**
      * 按字典类型查询 actor 当前租户的字典项，优先读本地缓存。

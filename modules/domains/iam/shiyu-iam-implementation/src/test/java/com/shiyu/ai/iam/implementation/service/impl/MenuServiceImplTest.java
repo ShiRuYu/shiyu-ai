@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.iam.implementation.domain.model.MenuBO;
 import com.shiyu.ai.iam.implementation.port.repository.MenuRepository;
@@ -16,7 +17,6 @@ import com.shiyu.ai.kernel.context.RoleId;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.UserId;
 
-import org.apache.commons.lang3.tuple.Pair;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
@@ -121,7 +121,7 @@ class MenuServiceImplTest {
             assertTrue(service.updateMenu(actor, 1L, request));
         }
 
-        Pair<Long, List<MenuBO>> page = Pair.of(1L, List.of(root));
+        PageData<MenuBO> page = new PageData<>(List.of(root), 1L);
         when(menus.selectPage(new TenantId(7), 1, 10, null, null, null, null)).thenReturn(page);
         try (MockedStatic<MapstructUtils> mapstruct = mockStatic(MapstructUtils.class)) {
             mapstruct

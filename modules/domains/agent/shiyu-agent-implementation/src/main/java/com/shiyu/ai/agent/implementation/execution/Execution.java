@@ -1,5 +1,7 @@
 package com.shiyu.ai.agent.implementation.execution;
 
+import com.shiyu.ai.common.foundation.utils.Ids;
+
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -86,7 +88,7 @@ public class Execution {
      */
     public Execution(String agentId, String version, Map<String, Object> input) {
         this(
-                UUID.randomUUID().toString().replace("-", ""),
+                Ids.compact(),
                 agentId,
                 version,
                 ExecutionStatus.PENDING,

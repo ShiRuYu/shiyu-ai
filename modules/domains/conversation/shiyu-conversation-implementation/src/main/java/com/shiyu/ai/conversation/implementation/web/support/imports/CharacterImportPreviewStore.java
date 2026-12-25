@@ -1,15 +1,16 @@
 package com.shiyu.ai.conversation.implementation.web.support.imports;
 
+import com.shiyu.ai.common.foundation.utils.Ids;
+
+import com.shiyu.ai.common.foundation.cache.CacheFactory;
+import com.shiyu.ai.common.foundation.utils.HashUtils;
 import com.shiyu.ai.conversation.implementation.domain.chat.model.CharacterCardV2;
 import com.shiyu.ai.kernel.context.TenantId;
 
 import org.springframework.stereotype.Component;
 
-import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HexFormat;
-import java.util.UUID;
 
 /**
  * 角色卡导入的两阶段确认存储：预览时暂存解析出的卡并签发一次性令牌，确认导入时
@@ -29,9 +30,16 @@ public final class CharacterImportPreviewStore {
     }
 
     CharacterImportPreviewStore(com.github.benmanes.caffeine.cache.Ticker ticker) {
-        entries = com.github.benmanes.caffeine.cache.Caffeine.newBuilder()
-                .maximumSize(1000).expireAfterWrite(TTL).ticker(ticker)
-                .scheduler(com.github.benmanes.caffeine.cache.Scheduler.systemScheduler()).build();
+        entries =
+                CacheFactory.newCache(
+                        "conversation.character-import-preview",
+                        builder ->
+                                builder.maximumSize(1000)
+                                        .expireAfterWrite(TTL)
+                                        .ticker(ticker)
+                                        .scheduler(
+                                                com.github.benmanes.caffeine.cache.Scheduler
+                                                        .systemScheduler()));
     }
 
     /**
@@ -47,7 +55,7 @@ public final class CharacterImportPreviewStore {
     public Preview issue(
             TenantId tenantId, long userId, byte[] payload, String filename, CharacterCardV2 card) {
         java.util.Objects.requireNonNull(tenantId, "tenantId");
-        String token = UUID.randomUUID().toString();
+        String token = Ids.hyphenated();
         Instant expires = Instant.now().plus(TTL);
         entries.put(token, new Entry(tenantId, userId, digest(payload), filename, card, expires));
         return new Preview(token, expires, filename, card);
@@ -83,14 +91,7 @@ public final class CharacterImportPreviewStore {
     }
 
     private String digest(byte[] payload) {
-        try {
-            return HexFormat.of()
-                    .formatHex(
-                            MessageDigest.getInstance("SHA-256")
-                                    .digest(payload == null ? new byte[0] : payload));
-        } catch (Exception e) {
-            throw new IllegalStateException("digest unavailable", e);
-        }
+        return HashUtils.sha256Hex(payload == null ? new byte[0] : payload);
     }
 
     /** 暂存的预览条目：归属、文件摘要与文件名、角色卡及过期时间。 */

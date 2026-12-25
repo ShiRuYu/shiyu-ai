@@ -1,27 +1,22 @@
 package com.shiyu.ai.iam.implementation.service.impl;
 
+import com.shiyu.ai.common.foundation.utils.HashUtils;
 import com.shiyu.ai.iam.implementation.service.VerificationCodeChannel;
 import com.shiyu.ai.iam.implementation.service.VerificationCodeSender;
 import com.shiyu.ai.iam.implementation.service.VerificationCodeService;
 
-import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
-import java.util.HexFormat;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 
 /**
  * 邮箱 / 短信验证码的内存实现。
@@ -47,46 +42,27 @@ public class InMemoryVerificationCodeService implements VerificationCodeService 
     private final SecureRandom secureRandom = new SecureRandom();
     private final ObjectProvider<VerificationCodeSender> senderProvider;
 
-    private final ScheduledExecutorService cleanupScheduler =
-            Executors.newSingleThreadScheduledExecutor(
-                    r -> {
-                        Thread thread = new Thread(r, "verification-code-cleanup");
-                        thread.setDaemon(true);
-                        return thread;
-                    });
-
     public InMemoryVerificationCodeService(ObjectProvider<VerificationCodeSender> senderProvider) {
         this.senderProvider = senderProvider;
     }
 
-    @PostConstruct
-    public void init() {
-        cleanupScheduler.scheduleAtFixedRate(
-                () -> {
-                    try {
-                        long now = System.currentTimeMillis();
-                        codeStore.entrySet().removeIf(e -> e.getValue().isExpired(now));
-                    } catch (Exception e) {
-                        // 周期任务抛错会让后续执行全部取消，必须在这里兜住并留堆栈。
-                        log.error("过期验证码清理失败", e);
-                    }
-                },
-                5,
-                5,
-                TimeUnit.MINUTES);
+    /**
+     * 每 5 分钟清理过期验证码（首次延迟 5 分钟，与原自建调度器一致；
+     * @Scheduled 依赖 foundation AsyncConfig 的 @EnableScheduling）。
+     */
+    @Scheduled(initialDelayString = "PT5M", fixedRateString = "PT5M")
+    public void cleanupExpiredCodes() {
+        try {
+            long now = System.currentTimeMillis();
+            codeStore.entrySet().removeIf(e -> e.getValue().isExpired(now));
+        } catch (Exception e) {
+            log.error("过期验证码清理失败", e);
+        }
     }
 
+    /** 容器销毁时清空全部验证码，停机后已签发码一律失效。 */
     @PreDestroy
     public void destroy() {
-        cleanupScheduler.shutdownNow();
-        try {
-            if (!cleanupScheduler.awaitTermination(5, TimeUnit.SECONDS)) {
-                log.warn("验证码清理线程池未能正常关闭");
-            }
-        } catch (InterruptedException exception) {
-            cleanupScheduler.shutdownNow();
-            Thread.currentThread().interrupt();
-        }
         codeStore.clear();
     }
 
@@ -152,9 +128,7 @@ public class InMemoryVerificationCodeService implements VerificationCodeService 
                     }
                     data.attempts++;
                     boolean matches =
-                            MessageDigest.isEqual(
-                                    data.codeHash.getBytes(StandardCharsets.UTF_8),
-                                    submittedHash.getBytes(StandardCharsets.UTF_8));
+                            HashUtils.constantTimeEquals(data.codeHash, submittedHash);
                     if (matches) {
                         // 一次有效：校验成功立即消费，同一个码不能用两次。
                         valid[0] = true;
@@ -183,13 +157,8 @@ public class InMemoryVerificationCodeService implements VerificationCodeService 
     }
 
     private String sha256Hex(String key, String code) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            digest.update(key.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest.digest(code.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 not available", e);
-        }
+        return HashUtils.sha256Hex(
+                key.getBytes(StandardCharsets.UTF_8), code.getBytes(StandardCharsets.UTF_8));
     }
 
     /**

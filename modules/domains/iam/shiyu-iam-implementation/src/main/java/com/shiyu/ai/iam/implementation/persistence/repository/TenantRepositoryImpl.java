@@ -1,6 +1,7 @@
 package com.shiyu.ai.iam.implementation.persistence.repository;
 
 import com.mybatisflex.core.query.QueryWrapper;
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.mybatis.tenant.TenantQueryExecutor;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.common.foundation.utils.PasswordUtils;
@@ -12,7 +13,6 @@ import com.shiyu.ai.kernel.context.TenantScope;
 
 import jakarta.annotation.Resource;
 
-import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -78,7 +78,7 @@ public class TenantRepositoryImpl
      */
     @Resource private TenantAuthCodeMapper tenantAuthCodeMapper;
 
-    public Pair<Long, List<TenantBO>> selectPage(
+    public PageData<TenantBO> selectPage(
             TenantId tenantId,
             Number pageNo,
             Number pageSize,
@@ -108,7 +108,7 @@ public class TenantRepositoryImpl
         queryWrapper.orderBy(TenantDO::getId, true);
 
         List<TenantDO> tenantDOs = tenantMapper.selectListByQuery(queryWrapper);
-        return Pair.of(count, MapstructUtils.convert(tenantDOs, TenantBO.class));
+        return new PageData<>(MapstructUtils.convert(tenantDOs, TenantBO.class), count);
     }
 
     public List<TenantBO> selectAll() {

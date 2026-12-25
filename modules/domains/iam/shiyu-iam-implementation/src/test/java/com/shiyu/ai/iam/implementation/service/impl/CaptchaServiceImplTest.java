@@ -40,7 +40,6 @@ class CaptchaServiceImplTest {
             service.destroyCaptcha(captcha.getKey());
             assertFalse(service.validateCaptcha(captcha.getKey(), "wrong"));
         } finally {
-            service.destroy();
         }
     }
 
@@ -74,7 +73,6 @@ class CaptchaServiceImplTest {
                     future);
             assertFalse(service.validateCaptcha("exhausted", "abc"));
         } finally {
-            service.destroy();
         }
     }
 
@@ -96,8 +94,6 @@ class CaptchaServiceImplTest {
             assertTrue(second.validateCaptcha("shared", "xy9"));
             assertFalse(first.validateCaptcha("shared", "xy9"));
         } finally {
-            first.destroy();
-            second.destroy();
         }
     }
 
@@ -121,7 +117,6 @@ class CaptchaServiceImplTest {
             // 一次性消费是 CAS 删除：10 个并发正确校验只有一个成功。
             assertEquals(1, successes.get());
         } finally {
-            service.destroy();
         }
     }
 
@@ -152,7 +147,6 @@ class CaptchaServiceImplTest {
             // 上限耗尽后正确码也被拒绝。
             assertFalse(service.validateCaptcha("capped", "abc123"));
         } finally {
-            service.destroy();
         }
     }
 

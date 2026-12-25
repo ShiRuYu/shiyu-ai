@@ -1,6 +1,7 @@
 package com.shiyu.ai.knowledge.implementation.infrastructure.index.adapter;
 
 import com.shiyu.ai.common.foundation.exception.ServiceException;
+import com.shiyu.ai.common.vector.api.VectorStoreException;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.knowledge.contract.model.RetrievalMode;
@@ -260,7 +261,7 @@ final class HybridSearchEngine {
                     exception);
             if (normalizedMode == RetrievalMode.VECTOR) return List.of();
             return keywordHits(tenantId, textHits, requestedTopK, minScore);
-        } catch (IllegalStateException exception) {
+        } catch (IllegalStateException | VectorStoreException exception) {
             if (normalizedMode == RetrievalMode.HYBRID) {
                 log.warn(
                         "向量检索不可用，HYBRID 降级为全文检索: tenantId={}, spaceId={}, mode={}",

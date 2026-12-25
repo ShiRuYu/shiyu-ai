@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.common.web.auth.ActorContextHttpAdapter;
 import com.shiyu.ai.kernel.context.ActorContext;
@@ -24,7 +25,6 @@ import com.shiyu.ai.model.implementation.web.response.AiModelVO;
 import com.shiyu.ai.model.implementation.web.response.AiPlatformResponse;
 import com.shiyu.ai.model.implementation.web.response.AiPlatformVO;
 
-import org.apache.commons.lang3.tuple.Pair;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -43,7 +43,7 @@ class ModelControllersCoverageTest {
         response.setId(1L);
         response.setName("OpenAI");
         when(service.pageResponse(actor, 1, 10, "", "OPENAI"))
-                .thenReturn(Pair.of(1L, List.of(response)));
+                .thenReturn(new PageData<>(List.of(response), 1L));
         when(service.enabledResponse(actor)).thenReturn(List.of(response));
         when(service.detailResponse(actor, 1L)).thenReturn(response);
         when(service.codeResponse(actor, "OPENAI")).thenReturn(response);
@@ -118,7 +118,8 @@ class ModelControllersCoverageTest {
         AiModelResponse response = new AiModelResponse();
         response.setId(1L);
         response.setModelName("gpt");
-        when(service.pageResponse(actor, 2L, 1, 10)).thenReturn(Pair.of(1L, List.of(response)));
+        when(service.pageResponse(actor, 2L, 1, 10))
+                .thenReturn(new PageData<>(List.of(response), 1L));
         when(service.byPlatformResponse(actor, 2L)).thenReturn(List.of(response));
         when(service.byPlatformCodeResponse(actor, "OPENAI")).thenReturn(List.of(response));
         when(service.detailResponse(actor, 1L)).thenReturn(response);

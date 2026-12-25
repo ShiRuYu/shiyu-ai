@@ -6,13 +6,13 @@ import com.shiyu.ai.agent.implementation.execution.Execution;
 import com.shiyu.ai.agent.implementation.execution.AgentExecutionStatusMapper;
 import com.shiyu.ai.agent.implementation.execution.ExecutionStatus;
 import com.shiyu.ai.agent.implementation.port.repository.AgentExecutionRepository;
+import com.shiyu.ai.common.foundation.cache.CacheFactory;
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.error.DomainAccessDeniedException;
 
 import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Ticker;
 
 import lombok.extern.slf4j.Slf4j;
@@ -91,13 +91,28 @@ public final class AgentRuntimeStateStore {
                 ? DEFAULT_PAUSED_RETENTION : pausedRetention;
         this.retentionEnabled = !retention.isNegative() && !retention.isZero()
                 && pausedRetentionMax > 0;
-        this.pausedRetention = Caffeine.newBuilder()
-                .expireAfterWrite(retentionEnabled ? retention : Duration.ofMillis(1))
-                .maximumSize(Math.max(1L, pausedRetentionMax))
-                .ticker(ticker)
-                .evictionListener((String id, Execution evicted, com.github.benmanes.caffeine.cache.RemovalCause cause) ->
-                        log.debug("暂停执行内存副本已淘汰: executionId={}, cause={}", id, cause))
-                .build();
+        this.pausedRetention =
+                CacheFactory.newCache(
+                        "agent.paused-retention",
+                        builder ->
+                                builder.expireAfterWrite(
+                                                retentionEnabled
+                                                        ? retention
+                                                        : Duration.ofMillis(1))
+                                        .maximumSize(Math.max(1L, pausedRetentionMax))
+                                        .ticker(ticker)
+                                        .evictionListener(
+                                                (String id,
+                                                        Execution evicted,
+                                                        com.github.benmanes.caffeine.cache
+                                                                        .RemovalCause
+                                                                cause) ->
+                                                        log.debug(
+                                                                "暂停执行内存副本已淘汰:"
+                                                                        + " executionId={},"
+                                                                        + " cause={}",
+                                                                id,
+                                                                cause)));
     }
 
     /**

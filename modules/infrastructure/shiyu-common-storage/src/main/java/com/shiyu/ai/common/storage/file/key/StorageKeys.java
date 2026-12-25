@@ -1,5 +1,7 @@
 package com.shiyu.ai.common.storage.file.key;
 
+import com.shiyu.ai.common.foundation.utils.Ids;
+
 import com.shiyu.ai.common.storage.api.*;
 import com.shiyu.ai.common.storage.backup.*;
 import com.shiyu.ai.common.storage.lease.*;
@@ -11,7 +13,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Base64;
-import java.util.UUID;
 
 /**
  * 存储键生成/解析工具：键形如 {namespace}{yyyy}/{MM}/{dd}/{uuid}~{原始名 Base64URL}，日期为 UTC，原始名内嵌键中以便无元数据时也能还原。
@@ -41,7 +42,7 @@ public final class StorageKeys {
                         date.getYear(),
                         date.getMonthValue(),
                         date.getDayOfMonth(),
-                        UUID.randomUUID(),
+                        Ids.hyphenated(),
                         encodedName);
     }
 

@@ -1,12 +1,14 @@
 package com.shiyu.ai.agent.implementation.event.model;
 
+import com.shiyu.ai.kernel.event.DomainEvent;
+
 import java.util.Map;
 
 /**
  * Agent 执行完成事件：执行成功完成后由执行事件协调器发布，事件类型 {@code AGENT_EXECUTION_COMPLETED}；
  * 当前由 {@code AgentEventListener} 异步记录日志与耗时。
  */
-public class AgentExecutionCompletedEvent extends DomainEvent {
+public class AgentExecutionCompletedEvent implements DomainEvent {
 
     /** 本次执行的标识，与开始事件一致。 */
     private final String executionId;
@@ -27,7 +29,6 @@ public class AgentExecutionCompletedEvent extends DomainEvent {
      */
     public AgentExecutionCompletedEvent(
             String executionId, String agentId, Map<String, Object> output, long durationMs) {
-        super("AGENT_EXECUTION_COMPLETED");
         this.executionId = executionId;
         this.agentId = agentId;
         this.output = output;
@@ -52,5 +53,11 @@ public class AgentExecutionCompletedEvent extends DomainEvent {
     /** 返回执行总耗时，单位毫秒。 */
     public long getDurationMs() {
         return durationMs;
+    }
+
+    /** 返回事件类型字符串。 */
+    @Override
+    public String eventType() {
+        return "AGENT_EXECUTION_COMPLETED";
     }
 }

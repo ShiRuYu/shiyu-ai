@@ -1,5 +1,6 @@
 package com.shiyu.ai.common.vector.factory;
 
+import com.shiyu.ai.common.foundation.utils.HashUtils;
 import com.shiyu.ai.common.vector.api.VectorStore;
 import com.shiyu.ai.common.vector.api.VectorStoreProvider;
 import com.shiyu.ai.common.vector.config.VectorStoreProperties;
@@ -16,9 +17,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -304,15 +302,9 @@ public final class ConfiguredVectorStoreProvider implements VectorStoreProvider 
     }
 
     private static String namespaceHash(String namespace) {
-        try {
-            byte[] digest =
-                    MessageDigest.getInstance("SHA-256")
-                            .digest(namespace.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest, 0, HASH_HEX_LENGTH / 2);
-        } catch (NoSuchAlgorithmException e) {
-            // SHA-256 是 JDK 必备算法；缺失说明运行环境损坏，不能退回可碰撞的弱哈希。
-            throw new IllegalStateException("SHA-256 MessageDigest is not available", e);
-        }
+        // 取 SHA-256 hex 前 HASH_HEX_LENGTH 位，与原先取摘要前若干字节等价；
+        // 算法缺失时 HashUtils 抛 IllegalStateException，不退回弱哈希。
+        return HashUtils.sha256Hex(namespace).substring(0, HASH_HEX_LENGTH);
     }
 
     private static boolean hasDataFiles(Path dir) {

@@ -1,5 +1,7 @@
 package com.shiyu.ai.runtimeconsole.auth;
 
+import com.shiyu.ai.common.foundation.utils.HashUtils;
+
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
@@ -10,7 +12,6 @@ import com.shiyu.ai.runtimeconsole.metrics.ConsoleHttpMetrics;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /** 强制控制台只接受本机访问，并隔离会话与 CSRF 安全边界。 */
@@ -198,10 +199,7 @@ public final class ConsoleAccessFilter extends OncePerRequestFilter {
     }
 
     private static boolean constantTimeEquals(String expected, String actual) {
-        return actual != null
-                && MessageDigest.isEqual(
-                        expected.getBytes(StandardCharsets.UTF_8),
-                        actual.getBytes(StandardCharsets.UTF_8));
+        return HashUtils.constantTimeEquals(expected, actual);
     }
 
     private static void reject(HttpServletResponse response, int status, String message)

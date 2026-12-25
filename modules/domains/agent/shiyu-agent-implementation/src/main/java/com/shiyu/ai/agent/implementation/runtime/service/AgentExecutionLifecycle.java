@@ -14,13 +14,14 @@ import com.shiyu.ai.agent.implementation.checkpoint.AgentGraphCheckpointSaver;
 import com.shiyu.ai.agent.implementation.runtime.model.ToolApproval;
 import com.shiyu.ai.agent.implementation.runtime.model.ToolApprovalStatus;
 import com.shiyu.ai.agent.implementation.domain.model.AgentExecutionBO;
-import com.shiyu.ai.agent.implementation.event.publisher.EventPublisher;
 import com.shiyu.ai.agent.implementation.execution.AgentExecutionStatusMapper;
 import com.shiyu.ai.agent.implementation.execution.Execution;
 import com.shiyu.ai.agent.implementation.execution.ExecutionStatus;
 import com.shiyu.ai.agent.implementation.lifecycle.AgentStateMachine;
 import com.shiyu.ai.agent.implementation.port.repository.AgentExecutionRepository;
+import com.shiyu.ai.common.event.api.DomainEventPublisher;
 import com.shiyu.ai.kernel.context.ActorContext;
+import com.shiyu.ai.kernel.error.ControlFlowSignalException;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -75,7 +76,7 @@ final class AgentExecutionLifecycle {
             AgentExecutionRepository executionRepository,
             AgentExecutor agentExecutor,
             CheckpointStore checkpointStore,
-            EventPublisher eventPublisher,
+            DomainEventPublisher eventPublisher,
             AgentRuntimeStateStore stateStore,
             AgentRuntimeEventBridge eventBridge,
             ToolApprovalService approvals) {
@@ -162,7 +163,7 @@ final class AgentExecutionLifecycle {
                             && (finishedRun == null
                                     || finishedRun.status() == AiRunStatus.FAILED)) {
                         try {
-                            events.publishFailed(result, agentId);
+                            events.publishFailed(actor, result, agentId);
                         } catch (RuntimeException cleanupFailure) {
                             suppressDistinct(e, cleanupFailure);
                         }
@@ -198,9 +199,9 @@ final class AgentExecutionLifecycle {
                 result.reconcile(authoritative);
             }
             if (runtimeStatusMatches && result.getStatus() == ExecutionStatus.COMPLETED) {
-                events.publishCompleted(result, agentId, result.getOutput());
+                events.publishCompleted(actor, result, agentId, result.getOutput());
             } else if (runtimeStatusMatches && result.getStatus() == ExecutionStatus.FAILED) {
-                events.publishFailed(result, agentId);
+                events.publishFailed(actor, result, agentId);
             }
         } catch (RuntimeException failure) {
             try {
@@ -406,9 +407,9 @@ final class AgentExecutionLifecycle {
             if (finishedRun == null || finishedRun.status()
                             == AgentExecutionStatusMapper.toRuntimeStatus(result.getStatus())) {
                 if (result.getStatus() == ExecutionStatus.COMPLETED) {
-                    events.publishCompleted(result, result.getAgentId(), result.getOutput());
+                    events.publishCompleted(actor, result, result.getAgentId(), result.getOutput());
                 } else if (result.getStatus() == ExecutionStatus.FAILED) {
-                    events.publishFailed(result, result.getAgentId());
+                    events.publishFailed(actor, result, result.getAgentId());
                 }
             } else {
                 AgentExecutionBO persisted = stateStore.persisted(actor, result.getExecutionId());
@@ -603,7 +604,7 @@ final class AgentExecutionLifecycle {
             execution.setStateRefresh(() -> stateStore.effective(actor, execution));
             beginExecution(actor, execution);
             runtimeRun = events.startRun(execution, actorInput);
-            events.publishStarted(execution, agentId, actorInput);
+            events.publishStarted(actor, execution, agentId, actorInput);
             return runtimeRun;
         } catch (RuntimeException failure) {
             execution.refreshState();
@@ -621,7 +622,7 @@ final class AgentExecutionLifecycle {
             }
             if (failed && execution.getStatus() == ExecutionStatus.FAILED) {
                 try {
-                    events.publishFailed(execution, agentId);
+                    events.publishFailed(actor, execution, agentId);
                 } catch (RuntimeException cleanupFailure) {
                     suppressDistinct(failure, cleanupFailure);
                 }
@@ -719,8 +720,12 @@ final class AgentExecutionLifecycle {
      * 取消信号：检查点记录或流式推进发现执行已取消、被接管或不再运行时抛出，
      * 中断当前图推进，由上层按已取消或已终态收尾，不再写新状态。
      */
-    static final class ExecutionCancelledException extends RuntimeException {
+    static final class ExecutionCancelledException extends ControlFlowSignalException {
         @java.io.Serial private static final long serialVersionUID = 1L;
+
+        ExecutionCancelledException() {
+            super("EXECUTION_CANCELLED", null);
+        }
     }
 
 }

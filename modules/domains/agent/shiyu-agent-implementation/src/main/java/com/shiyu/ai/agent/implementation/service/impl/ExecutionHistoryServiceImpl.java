@@ -1,5 +1,7 @@
 package com.shiyu.ai.agent.implementation.service.impl;
 
+import com.shiyu.ai.common.foundation.utils.Ids;
+
 import com.shiyu.ai.agent.contract.ExecutionHistoryService;
 import com.shiyu.ai.agent.implementation.domain.model.AgentExecutionBO;
 import com.shiyu.ai.agent.implementation.port.repository.AgentExecutionRepository;
@@ -56,7 +58,7 @@ public class ExecutionHistoryServiceImpl implements ExecutionHistoryService {
             String nodeId,
             String nodeType,
             String inputData) {
-        String executionId = UUID.randomUUID().toString().replace("-", "");
+        String executionId = Ids.compact();
         AgentExecutionBO exec = new AgentExecutionBO();
         exec.setExecutionId(executionId);
         exec.setAgentId(agentId);

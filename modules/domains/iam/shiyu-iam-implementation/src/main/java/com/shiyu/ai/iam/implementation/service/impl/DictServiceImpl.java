@@ -1,7 +1,8 @@
 package com.shiyu.ai.iam.implementation.service.impl;
 
 import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
+import com.shiyu.ai.common.foundation.api.PageData;
+import com.shiyu.ai.common.foundation.cache.CacheFactory;
 import com.shiyu.ai.common.foundation.api.PageQuery;
 import com.shiyu.ai.iam.implementation.domain.model.DictBO;
 import com.shiyu.ai.iam.implementation.port.repository.DictRepository;
@@ -13,7 +14,6 @@ import com.shiyu.ai.kernel.context.ActorContext;
 
 import lombok.extern.slf4j.Slf4j;
 
-import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -32,13 +32,13 @@ public class DictServiceImpl implements DictService {
      * @param actor 当前操作主体，决定查询的租户，须带有效租户
      * @param n 页码
      * @param s 每页条数
-     * @return 左值为总条数，右值为当前页字典项
+     * @return total 为总条数，items 为当前页字典项
      */
     @Override
-    public Pair<Long, List<DictVO>> pageView(ActorContext actor, Number n, Number s) {
+    public PageData<DictVO> pageView(ActorContext actor, Number n, Number s) {
         actor = requireActor(actor);
         var p = getAll(actor, n, s);
-        return Pair.of(p.getLeft(), DictConverter.INSTANCE.toVOList(p.getRight()));
+        return new PageData<>(DictConverter.INSTANCE.toVOList(p.getItems()), p.getTotal());
     }
 
     /**
@@ -114,14 +114,14 @@ public class DictServiceImpl implements DictService {
     public DictServiceImpl(DictRepository dictRepository) {
         this.dictRepository = dictRepository;
         this.dictTypeCache =
-                Caffeine.newBuilder()
-                        .maximumSize(500)
-                        .expireAfterWrite(10, TimeUnit.MINUTES)
-                        .recordStats()
-                        .build();
+                CacheFactory.newCache(
+                        "iam.dict",
+                        builder ->
+                                builder.maximumSize(500)
+                                        .expireAfterWrite(10, TimeUnit.MINUTES));
     }
 
-    private Pair<Long, List<DictBO>> getAll(ActorContext actor, Number pageNo, Number pageSize) {
+    private PageData<DictBO> getAll(ActorContext actor, Number pageNo, Number pageSize) {
         return dictRepository.selectPage(
                 actor.tenantId(),
                 PageQuery.normalizePageNumOrNull(pageNo),

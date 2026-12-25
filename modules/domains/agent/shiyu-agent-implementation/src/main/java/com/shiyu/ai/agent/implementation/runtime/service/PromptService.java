@@ -1,8 +1,11 @@
 package com.shiyu.ai.agent.implementation.runtime.service;
+
+import com.shiyu.ai.common.foundation.utils.Ids;
 import com.shiyu.ai.agent.implementation.runtime.model.PromptTemplate;
 import com.shiyu.ai.agent.implementation.runtime.port.PromptTemplateRepository;
 
 import com.shiyu.ai.agent.contract.runtime.*;
+import com.shiyu.ai.common.foundation.utils.TokenEstimator;
 import com.shiyu.ai.kernel.context.TenantId;
 
 import org.springframework.stereotype.Service;
@@ -12,7 +15,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -73,7 +75,7 @@ public class PromptService {
                         : List.copyOf(variables);
         PromptTemplate prompt =
                 new PromptTemplate(
-                        UUID.randomUUID().toString(),
+                        Ids.hyphenated(),
                         value,
                         ownerUserId,
                         name,
@@ -120,7 +122,7 @@ public class PromptService {
      *
      * @param template 模板正文，为空时按空串处理
      * @param variables 变量取值，为空时全部按缺失处理
-     * @return 渲染文本、按字符长度/4 估算的 token 数及模板变量列表
+     * @return 渲染文本、按 TokenEstimator 口径估算的 token 数及模板变量列表
      */
     public PromptPreview preview(String template, Map<String, Object> variables) {
         String rendered = template == null ? "" : template;
@@ -175,14 +177,14 @@ public class PromptService {
     }
 
     private long estimateTokens(String value) {
-        return Math.max(0, (value == null ? 0 : value.length() + 3) / 4);
+        return TokenEstimator.estimateTokens(value);
     }
 
     /**
      * 预览结果。
      *
      * @param content 渲染后的文本
-     * @param estimatedTokens 按字符长度/4 估算的 token 数
+     * @param estimatedTokens 按 TokenEstimator 口径估算的 token 数
      * @param variables 模板中提取的变量名（去重、按出现顺序）
      */
     public record PromptPreview(String content, long estimatedTokens, List<String> variables) {}

@@ -3,7 +3,7 @@ package com.shiyu.ai.model.implementation.infrastructure.adapter;
 import com.shiyu.ai.model.implementation.infrastructure.port.ModelAdapter;
 
 import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
+import com.shiyu.ai.common.foundation.cache.CacheFactory;
 import com.shiyu.ai.model.implementation.infrastructure.adapter.config.PlatformConfig;
 
 import dev.langchain4j.model.chat.ChatModel;
@@ -22,11 +22,16 @@ import java.util.concurrent.TimeUnit;
 @Slf4j
 public abstract class AbstractModelAdapter implements ModelAdapter {
 
+    // 缓存名带子类名：每个平台适配器各一份缓存，注册表里互不覆盖。
     private final Cache<String, ChatModel> chatModelCache =
-            Caffeine.newBuilder().maximumSize(50).expireAfterWrite(30, TimeUnit.MINUTES).build();
+            CacheFactory.newCache(
+                    "model.chat." + getClass().getSimpleName(),
+                    builder -> builder.maximumSize(50).expireAfterWrite(30, TimeUnit.MINUTES));
 
     private final Cache<String, StreamingChatModel> streamingModelCache =
-            Caffeine.newBuilder().maximumSize(50).expireAfterWrite(30, TimeUnit.MINUTES).build();
+            CacheFactory.newCache(
+                    "model.streaming." + getClass().getSimpleName(),
+                    builder -> builder.maximumSize(50).expireAfterWrite(30, TimeUnit.MINUTES));
 
     /**
      * 判断 API Key 是否已配置（非 null 且去空白后非空）。

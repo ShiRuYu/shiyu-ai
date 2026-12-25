@@ -1,5 +1,7 @@
 package com.shiyu.ai.agent.implementation.checkpoint;
 
+import com.shiyu.ai.common.foundation.utils.Ids;
+
 import com.shiyu.ai.kernel.context.TenantId;
 
 import java.time.LocalDateTime;
@@ -49,7 +51,7 @@ public class Checkpoint {
      */
     public Checkpoint(
             TenantId tenantId, String executionId, String nodeId, Map<String, Object> state) {
-        this(tenantId, executionId, UUID.randomUUID().toString().replace("-", ""),
+        this(tenantId, executionId, Ids.compact(),
                 nodeId, null, state);
     }
 

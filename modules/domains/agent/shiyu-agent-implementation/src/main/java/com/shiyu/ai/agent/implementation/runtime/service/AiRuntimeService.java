@@ -1,18 +1,17 @@
 package com.shiyu.ai.agent.implementation.runtime.service;
 
+import com.shiyu.ai.common.foundation.utils.Ids;
+
 import com.shiyu.ai.agent.contract.runtime.*;
 import com.shiyu.ai.agent.implementation.runtime.adapter.inmemory.InMemoryAiRunRepository;
+import com.shiyu.ai.common.foundation.utils.HashUtils;
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.UserId;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.Instant;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -73,7 +72,7 @@ public class AiRuntimeService implements AiRuntimePort {
         }
         AiRun run =
                 new AiRun(
-                        UUID.randomUUID().toString(),
+                        Ids.hyphenated(),
                         context.tenantId(),
                         new UserId(context.ownerUserId()),
                         context.appId(),
@@ -82,7 +81,7 @@ public class AiRuntimeService implements AiRuntimePort {
                         sourceId,
                         null,
                         context.traceId() == null || context.traceId().isBlank()
-                                ? UUID.randomUUID().toString()
+                                ? Ids.hyphenated()
                                 : context.traceId(),
                         context.conversationId(),
                         context.generationId(),
@@ -388,16 +387,7 @@ public class AiRuntimeService implements AiRuntimePort {
     }
 
     private String hash(String value) {
-        try {
-            return HexFormat.of()
-                    .formatHex(
-                            MessageDigest.getInstance("SHA-256")
-                                    .digest(
-                                            (value == null ? "" : value)
-                                                    .getBytes(StandardCharsets.UTF_8)));
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
+        return HashUtils.sha256Hex(value == null ? "" : value);
     }
 
     private static TenantId tenant(TenantId tenantId) {

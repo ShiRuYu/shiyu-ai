@@ -1,5 +1,7 @@
 package com.shiyu.ai.agent.implementation.web;
 
+import com.shiyu.ai.common.foundation.utils.Ids;
+
 import com.shiyu.ai.agent.contract.node.NodeFields.FieldKey;
 import com.shiyu.ai.agent.implementation.execution.Execution;
 import com.shiyu.ai.agent.implementation.runtime.model.AiApp;
@@ -162,7 +164,7 @@ public class AiAppController {
         if (config.get("model") instanceof String model && !model.isBlank()) {
             input.put(FieldKey.MODEL.key(), model);
         }
-        input.put(FieldKey.SESSION_ID.key(), java.util.UUID.randomUUID().toString());
+        input.put(FieldKey.SESSION_ID.key(), Ids.hyphenated());
         input.put(FieldKey.APP_ID.key(), id);
         input.put(FieldKey.APP_VERSION_ID.key(), version.id());
         Execution execution =

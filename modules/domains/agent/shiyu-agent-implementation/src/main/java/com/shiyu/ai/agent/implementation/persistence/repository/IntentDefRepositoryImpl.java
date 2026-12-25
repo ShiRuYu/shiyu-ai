@@ -6,13 +6,13 @@ import com.mybatisflex.core.query.QueryWrapper;
 import com.shiyu.ai.agent.implementation.domain.model.IntentDefBO;
 import com.shiyu.ai.agent.implementation.persistence.dataobject.IntentDefDO;
 import com.shiyu.ai.agent.implementation.persistence.mapper.IntentDefMapper;
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.vo.IdNameOptionVO;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.TenantScope;
 
 import jakarta.annotation.Resource;
 
-import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -33,7 +33,7 @@ public class IntentDefRepositoryImpl
      */
     @Resource private IntentDefMapper intentDefMapper;
 
-    public Pair<Long, List<IntentDefBO>> selectPage(
+    public PageData<IntentDefBO> selectPage(
             TenantId tenantId,
             Number pageNo,
             Number pageSize,
@@ -71,7 +71,7 @@ public class IntentDefRepositoryImpl
         for (IntentDefDO d : doList) {
             boList.add(convertToBo(d));
         }
-        return Pair.of(count, boList);
+        return new PageData<>(boList, count);
     }
 
     public List<IntentDefBO> selectByAgentId(TenantId tenantId, String agentId) {

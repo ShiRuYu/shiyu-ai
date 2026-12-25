@@ -1,5 +1,7 @@
 package com.shiyu.ai.common.web.interceptor;
 
+import com.shiyu.ai.common.foundation.utils.Ids;
+
 import cn.hutool.core.io.IoUtil;
 import cn.hutool.core.map.MapUtil;
 
@@ -94,7 +96,7 @@ public class WebInvokeInterceptor implements HandlerInterceptor {
             traceId = sanitizeTraceId(request.getHeader(TRACE_ID));
         }
         if (traceId == null) {
-            traceId = UUID.randomUUID().toString().replace("-", "");
+            traceId = Ids.compact();
         }
         MDC.put(TRACE_ID, traceId);
         response.setHeader(TRACE_ID_HEADER, traceId);

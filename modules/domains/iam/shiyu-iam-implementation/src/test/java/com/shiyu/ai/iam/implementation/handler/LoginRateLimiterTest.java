@@ -7,14 +7,10 @@ import com.shiyu.ai.common.web.auth.HttpClientIpResolver;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.List;
-import java.util.Map;
-import java.util.Queue;
 
 /**
- * 验证登录限流五次尝试后锁定、重置后恢复，并覆盖经传输适配器与各级代理头解析客户端 IP 及过期条目清理。
+ * 验证登录限流五次尝试后锁定、重置后恢复，并覆盖经传输适配器与各级代理头解析客户端 IP 及计数底座共享。
  */
 class LoginRateLimiterTest {
     @Test
@@ -25,7 +21,6 @@ class LoginRateLimiterTest {
         assertTrue(limiter.isAllowed("10.0.0.2"));
         limiter.reset("10.0.0.1");
         assertTrue(limiter.isAllowed("10.0.0.1"));
-        limiter.destroy();
     }
 
     @Test
@@ -34,7 +29,6 @@ class LoginRateLimiterTest {
 
         assertEquals("203.0.113.42", limiter.getClientIp());
 
-        limiter.destroy();
     }
 
     @Test
@@ -49,8 +43,6 @@ class LoginRateLimiterTest {
         LoginRateLimiter requestLimiter =
                 new LoginRateLimiter(new HttpClientIpResolver(request, List.of("127.0.0.1")));
         assertEquals("192.0.2.2", requestLimiter.getClientIp());
-        limiter.destroy();
-        requestLimiter.destroy();
     }
 
     @Test
@@ -66,8 +58,6 @@ class LoginRateLimiterTest {
         assertEquals("198.51.100.7", requestLimiter.getClientIp());
         request.removeHeader("WL-Proxy-Client-IP");
         assertEquals("192.0.2.8", requestLimiter.getClientIp());
-        requestLimiter.init();
-        requestLimiter.destroy();
     }
 
     @Test
@@ -80,7 +70,6 @@ class LoginRateLimiterTest {
                 new LoginRateLimiter(new HttpClientIpResolver(request, List.of("192.0.2.8")));
 
         assertEquals("203.0.113.11", requestLimiter.getClientIp());
-        requestLimiter.destroy();
     }
 
     @Test
@@ -95,47 +84,20 @@ class LoginRateLimiterTest {
                 "198.51.100.9",
                 new LoginRateLimiter(new HttpClientIpResolver(request, List.of("198.51.100.9")))
                         .getClientIp());
-        limiter.destroy();
     }
 
     @Test
-    void cleansExpiredLocksAndWindowEntriesWithoutRemovingLiveEntries() throws Exception {
-        LoginRateLimiter limiter = new LoginRateLimiter();
-        Field attemptsField = LoginRateLimiter.class.getDeclaredField("attempts");
-        attemptsField.setAccessible(true);
-        @SuppressWarnings("unchecked")
-        Map<String, Object> attempts = (Map<String, Object>) attemptsField.get(limiter);
-        Class<?> entryType =
-                Class.forName(
-                        "com.shiyu.ai.iam.implementation.handler.LoginRateLimiter$RateLimitEntry");
-        Field lockedUntil = entryType.getDeclaredField("lockedUntil");
-        lockedUntil.setAccessible(true);
-        Field queue = entryType.getDeclaredField("attempts");
-        queue.setAccessible(true);
-        var entryConstructor = entryType.getDeclaredConstructor();
-        entryConstructor.setAccessible(true);
-
-        Object expiredLock = entryConstructor.newInstance();
-        lockedUntil.setLong(expiredLock, 1L);
-        attempts.put("expired-lock", expiredLock);
-        Object staleWindow = entryConstructor.newInstance();
-        @SuppressWarnings("unchecked")
-        Queue<Long> stale = (Queue<Long>) queue.get(staleWindow);
-        stale.add(1L);
-        attempts.put("stale-window", staleWindow);
-        Object live = entryConstructor.newInstance();
-        @SuppressWarnings("unchecked")
-        Queue<Long> liveAttempts = (Queue<Long>) queue.get(live);
-        liveAttempts.add(System.currentTimeMillis());
-        lockedUntil.setLong(live, 0L);
-        attempts.put("live", live);
-
-        Method cleanup = LoginRateLimiter.class.getDeclaredMethod("cleanupExpiredEntries");
-        cleanup.setAccessible(true);
-        cleanup.invoke(limiter);
-        assertFalse(attempts.containsKey("expired-lock"));
-        assertFalse(attempts.containsKey("stale-window"));
-        assertTrue(attempts.containsKey("live"));
-        limiter.destroy();
+    void countsThroughSharedRateLimitStore() {
+        // 计数底座下沉 RateLimitStore：两个限流器共用同一底座时计数与封禁共享，
+        // 与 Redis provider 下跨实例共享同一语义（本地底座仅单实例）。
+        com.shiyu.ai.common.storage.rate.LocalRateLimitStore store =
+                new com.shiyu.ai.common.storage.rate.LocalRateLimitStore();
+        LoginRateLimiter first = new LoginRateLimiter(() -> "10.0.0.9", store);
+        LoginRateLimiter second = new LoginRateLimiter(() -> "10.0.0.9", store);
+        for (int i = 0; i < 5; i++) assertTrue(first.isAllowed("10.0.0.9"));
+        assertFalse(second.isAllowed("10.0.0.9"));
+        second.reset("10.0.0.9");
+        assertTrue(first.isAllowed("10.0.0.9"));
+        store.cleanupExpired();
     }
 }

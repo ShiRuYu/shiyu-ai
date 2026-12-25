@@ -12,6 +12,7 @@ import com.shiyu.ai.agent.implementation.vo.AgentDetailVO;
 import com.shiyu.ai.agent.implementation.vo.AgentVO;
 import com.shiyu.ai.agent.implementation.vo.AgentVersionVO;
 import com.shiyu.ai.agent.implementation.vo.NodeTypeMetaVO;
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.api.PageQuery;
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.common.foundation.vo.IdNameOptionVO;
@@ -19,7 +20,6 @@ import com.shiyu.ai.kernel.context.ActorContext;
 
 import lombok.extern.slf4j.Slf4j;
 
-import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -66,20 +66,20 @@ public class AgentAdminServiceImpl implements AgentAdminService {
      * @param pageSize 每页条数
      * @param name Agent 名称模糊筛选，空白时不限
      * @param status Agent 状态码精确筛选，为空时不限
-     * @return 左值为符合条件的总数，右值为当前页 Agent 列表项
+     * @return total 为符合条件的总数，items 为当前页 Agent 列表项
      */
     @Override
-    public Pair<Long, List<AgentVO>> getPage(
+    public PageData<AgentVO> getPage(
             ActorContext actor, Number pageNo, Number pageSize, String name, Integer status) {
-        Pair<Long, List<AgentDefBO>> result =
+        PageData<AgentDefBO> result =
                 agentAdminRepository.selectPage(
                         actor.tenantId(),
                         PageQuery.normalizePageNumOrNull(pageNo),
                         PageQuery.normalizePageSizeOrNull(pageSize),
                         name,
                         status);
-        List<AgentVO> vos = result.getRight().stream().map(this::toVO).collect(Collectors.toList());
-        return Pair.of(result.getLeft(), vos);
+        List<AgentVO> vos = result.getItems().stream().map(this::toVO).collect(Collectors.toList());
+        return new PageData<>(vos, result.getTotal());
     }
 
     /**
@@ -216,7 +216,6 @@ public class AgentAdminServiceImpl implements AgentAdminService {
                                         .build())
                 .collect(Collectors.toList());
     }
-
 
     private void evictAgentCache(ActorContext actor, String agentId) {
         agentService.evictRuntimeCache(actor, agentId);

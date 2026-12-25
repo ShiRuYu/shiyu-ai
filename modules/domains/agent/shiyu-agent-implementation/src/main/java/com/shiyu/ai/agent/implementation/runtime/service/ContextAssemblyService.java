@@ -1,5 +1,7 @@
 package com.shiyu.ai.agent.implementation.runtime.service;
 
+import com.shiyu.ai.common.foundation.utils.Ids;
+
 import com.shiyu.ai.agent.contract.runtime.*;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -8,7 +10,6 @@ import org.springframework.stereotype.Service;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
-import java.util.UUID;
 
 /**
  * 上下文组装：聚合各检索提供方的结果，经可读策略过滤后按分数降序取 topK，
@@ -51,7 +52,7 @@ public class ContextAssemblyService implements ContextAssemblyPort {
         return new ContextAssemblyPort.ContextResult(
                 items,
                 new ContextTrace(
-                        UUID.randomUUID().toString(),
+                        Ids.hyphenated(),
                         query.tenantId(),
                         query.text(),
                         items.stream().map(ContextItem::sourceId).toList(),

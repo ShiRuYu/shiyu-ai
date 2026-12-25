@@ -1,9 +1,8 @@
 package com.shiyu.ai.iam.implementation.port.repository;
 
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.iam.implementation.domain.model.RoleBO;
 import com.shiyu.ai.kernel.context.TenantId;
-
-import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 import java.util.Map;
@@ -21,9 +20,9 @@ public interface RoleRepository {
      * @param pageNo 分页页码，从 1 开始；为 null 时按 1 处理
      * @param pageSize 每页返回的数据数量；为 null 时按 10 处理
      * @param name 角色名称模糊匹配；为 null 或空时不加此条件
-     * @return 左值为符合条件的总数，右值为当前页列表（无数据时为空列表）
+     * @return total 为符合条件的总数，items 为当前页列表（无数据时为空列表）
      */
-    Pair<Long, List<RoleBO>> selectPage(
+    PageData<RoleBO> selectPage(
             TenantId tenantId, Number pageNo, Number pageSize, String name);
 
     /**

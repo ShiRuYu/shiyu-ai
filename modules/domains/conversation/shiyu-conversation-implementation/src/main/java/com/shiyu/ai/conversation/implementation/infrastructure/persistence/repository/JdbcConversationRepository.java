@@ -1,5 +1,7 @@
 package com.shiyu.ai.conversation.implementation.infrastructure.persistence.repository;
 
+import com.shiyu.ai.common.foundation.utils.Ids;
+
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.conversation.implementation.domain.model.*;
 import com.shiyu.ai.conversation.implementation.domain.port.ConversationRepository;
@@ -401,7 +403,7 @@ public class JdbcConversationRepository implements ConversationRepository {
     @org.springframework.transaction.annotation.Transactional
     public java.util.Optional<com.shiyu.ai.conversation.implementation.domain.model.GenerationPostProcessing>
             claimGenerationPostProcessing(String generationId) {
-        String claimToken = java.util.UUID.randomUUID().toString();
+        String claimToken = Ids.hyphenated();
         int updated =
                 jdbc.update(
                         "UPDATE CHAT_GENERATION_POSTPROCESSING SET CLAIM_TOKEN=?,CLAIMED_UNTIL=? WHERE GENERATION_ID=? AND NEXT_ATTEMPT_AT<=CURRENT_TIMESTAMP AND (CLAIMED_UNTIL IS NULL OR CLAIMED_UNTIL<CURRENT_TIMESTAMP)",

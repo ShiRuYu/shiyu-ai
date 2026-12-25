@@ -10,6 +10,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.iam.implementation.domain.model.TenantBO;
 import com.shiyu.ai.iam.implementation.port.repository.TenantRepository;
@@ -19,7 +20,6 @@ import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.UserId;
 
-import org.apache.commons.lang3.tuple.Pair;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
@@ -56,7 +56,7 @@ class TenantServiceDeepCoverageTest {
         }
         when(repository.selectDescendantIds(new TenantId(10L))).thenReturn(List.of(10L, 11L));
         when(repository.selectPage(new TenantId(10L), 1, 10, null, null, null))
-                .thenReturn(Pair.of(0L, List.of()));
+                .thenReturn(new PageData<>(List.of(), 0L));
         try (MockedStatic<MapstructUtils> mapper = mockStatic(MapstructUtils.class)) {
             mapper.when(() -> MapstructUtils.convert(any(List.class), eq(TenantVO.class)))
                     .thenReturn(List.of());

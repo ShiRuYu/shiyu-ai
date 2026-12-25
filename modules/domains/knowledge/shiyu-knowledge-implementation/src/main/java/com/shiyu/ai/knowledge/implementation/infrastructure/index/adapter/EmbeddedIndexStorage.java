@@ -3,7 +3,7 @@ package com.shiyu.ai.knowledge.implementation.infrastructure.index.adapter;
 import com.shiyu.ai.knowledge.implementation.infrastructure.index.adapter.EmbeddedIndexRegistry.IndexKey;
 
 import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
+import com.shiyu.ai.common.foundation.cache.CacheFactory;
 import com.github.benmanes.caffeine.cache.RemovalListener;
 import com.shiyu.ai.common.vector.api.VectorStore;
 import com.shiyu.ai.common.vector.api.VectorStoreProvider;
@@ -87,12 +87,15 @@ final class EmbeddedIndexStorage {
         this.indexRoot = Path.of(resolveAppHome(dataDir), "index");
         this.rollbackVersions = Math.max(0, rollbackVersions);
         this.handles =
-                Caffeine.<IndexKey, IndexHandle>newBuilder()
-                        .expireAfterAccess(Duration.ofMinutes(Math.max(1, idleMinutes)))
-                        .removalListener(
-                                (RemovalListener<IndexKey, IndexHandle>)
-                                        (key, handle, cause) -> close(handle))
-                        .build();
+                CacheFactory.<IndexKey, IndexHandle>newCache(
+                        "knowledge.index-handles",
+                        builder ->
+                                builder.expireAfterAccess(
+                                                Duration.ofMinutes(Math.max(1, idleMinutes)))
+                                        // 覆盖工厂默认移除监听：句柄移除必须同步关闭资源。
+                                        .removalListener(
+                                                (RemovalListener<IndexKey, IndexHandle>)
+                                                        (key, handle, cause) -> close(handle)));
     }
 
     Path path(Long tenantId, Long spaceId, Long version) {

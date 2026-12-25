@@ -152,7 +152,7 @@ class ConversationValueInvariantTest {
         assertEquals("", PromptSafety.redact(""));
         assertEquals(0, PromptSafety.estimateTokens(null));
         assertEquals(0, PromptSafety.estimateTokens("   "));
-        assertEquals(1, PromptSafety.estimateTokens("你好"));
+        assertEquals(2, PromptSafety.estimateTokens("你好")); // 中文感知口径 ceil(2/1.5)=2，旧 chars/4 为 1
         assertEquals("token [REDACTED]", PromptSafety.redact("token api-key=secret"));
         assertEquals("[REDACTED]", PromptSafety.redact("Bearer abc.def"));
     }

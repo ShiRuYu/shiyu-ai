@@ -1,10 +1,9 @@
 package com.shiyu.ai.iam.implementation.service.impl;
 
+import com.shiyu.ai.common.foundation.utils.Ids;
+
 import com.shiyu.ai.iam.implementation.service.CaptchaService;
 import com.shiyu.ai.iam.implementation.vo.CaptchaVO;
-
-import jakarta.annotation.PostConstruct;
-import jakarta.annotation.PreDestroy;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -12,14 +11,11 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Random;
-import java.util.UUID;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 
 import javax.sql.DataSource;
 
@@ -77,15 +73,6 @@ public class CaptchaServiceImpl implements CaptchaService, ApplicationRunner {
 
     /** 验证码长度 */
     private static final int CAPTCHA_LENGTH = 6;
-
-    /** 定时清理过期验证码 */
-    private final ScheduledExecutorService cleanupScheduler =
-            Executors.newSingleThreadScheduledExecutor(
-                    r -> {
-                        Thread thread = new Thread(r, "captcha-cleanup");
-                        thread.setDaemon(true);
-                        return thread;
-                    });
 
     /** 图片宽度 */
     private static final int WIDTH = 150;
@@ -150,40 +137,19 @@ public class CaptchaServiceImpl implements CaptchaService, ApplicationRunner {
     }
 
     /**
-     * 启动守护清理线程：每 5 分钟删除过期验证码行，防止表无限增长。
+     * 每 5 分钟删除过期验证码行（首次延迟 5 分钟，与原自建调度器一致；
+     * @Scheduled 依赖 foundation AsyncConfig 的 @EnableScheduling），
+     * 防止表无限增长；清理失败只记日志，下轮再试。
      */
-    @PostConstruct
-    public void init() {
-        // 每 5 分钟清理过期验证码和尝试计数，防止内存泄漏
-        cleanupScheduler.scheduleAtFixedRate(
-                () -> {
-                    try {
-                        ensureTable();
-                        jdbc.update(
-                                "DELETE FROM auth_captcha WHERE expire_time < ?",
-                                System.currentTimeMillis());
-                    } catch (Exception e) {
-                        log.warn("清理过期验证码失败", e);
-                    }
-                },
-                5,
-                5,
-                TimeUnit.MINUTES);
-    }
-
-    /**
-     * 关停清理线程（最多等待 5 秒）；库中验证码行保留到过期清理，多实例共享不受单机停机影响。
-     */
-    @PreDestroy
-    public void destroy() {
-        cleanupScheduler.shutdownNow();
+    @Scheduled(initialDelayString = "PT5M", fixedRateString = "PT5M")
+    public void cleanupExpiredCaptchas() {
         try {
-            if (!cleanupScheduler.awaitTermination(5, TimeUnit.SECONDS)) {
-                log.warn("验证码清理线程池未能正常关闭");
-            }
-        } catch (InterruptedException exception) {
-            cleanupScheduler.shutdownNow();
-            Thread.currentThread().interrupt();
+            ensureTable();
+            jdbc.update(
+                    "DELETE FROM auth_captcha WHERE expire_time < ?",
+                    System.currentTimeMillis());
+        } catch (Exception e) {
+            log.warn("清理过期验证码失败", e);
         }
     }
 
@@ -317,7 +283,7 @@ public class CaptchaServiceImpl implements CaptchaService, ApplicationRunner {
 
     /** 生成唯一 key（使用 UUID，不可预测） */
     private String generateCaptchaKey() {
-        return "captcha_" + UUID.randomUUID();
+        return Ids.prefixed("captcha_");
     }
 
     /** 生成 SVG 验证码 */

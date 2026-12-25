@@ -69,13 +69,14 @@ class MenuRepositorySecurityTest {
             when(menus.selectCountByQuery(any(QueryWrapper.class))).thenReturn(1L, 0L);
             when(menus.selectListByQuery(any(QueryWrapper.class))).thenReturn(List.of(root));
             assertEquals(
-                    1L, repository.selectPage(TENANT, 2, 5, "Home", "home", "menu", 1).getLeft());
+                    1L, repository.selectPage(TENANT, 2, 5, "Home", "home", "menu", 1).getTotal());
             when(menus.selectListByQuery(any(QueryWrapper.class)))
                     .thenReturn(List.of(child), List.of());
             when(menus.selectOneByQuery(any(QueryWrapper.class))).thenReturn(root, child);
             when(menus.deleteByQuery(any(QueryWrapper.class))).thenReturn(1);
             assertTrue(repository.deleteById(TENANT, 1L));
-            assertEquals(0L, repository.selectPage(TENANT, null, null, "", "", "", null).getLeft());
+            assertEquals(
+                    0L, repository.selectPage(TENANT, null, null, "", "", "", null).getTotal());
             assertEquals(1, repository.selectByParentId(TENANT, null).size());
             assertEquals(1, repository.selectByParentIdAndType(TENANT, null, "MENU").size());
             assertEquals(

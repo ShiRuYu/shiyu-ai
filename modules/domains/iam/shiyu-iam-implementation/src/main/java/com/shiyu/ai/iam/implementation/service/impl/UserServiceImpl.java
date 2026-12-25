@@ -28,7 +28,6 @@ import com.shiyu.ai.kernel.context.TenantId;
 
 import lombok.extern.slf4j.Slf4j;
 
-import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -322,7 +321,7 @@ public class UserServiceImpl implements UserService {
                 pageNum,
                 pageSize);
 
-        Pair<Long, List<UserBO>> result =
+        PageData<UserBO> result =
                 userRepository.selectPage(
                         actor.tenantId(),
                         PageQuery.normalizePageNumOrNull(pageNum),
@@ -331,11 +330,11 @@ public class UserServiceImpl implements UserService {
         Long currentTenantId = actor.tenantId().value();
         Map<Long, List<Long>> userRoleIds = new java.util.HashMap<>();
         List<Long> userIds =
-                result.getRight().stream().map(UserBO::getId).filter(Objects::nonNull).toList();
+                result.getItems().stream().map(UserBO::getId).filter(Objects::nonNull).toList();
         Map<Long, List<UserScopeRoleBO>> assignmentsByUser =
                 userScopeRoleRepository.selectByUserIds(userIds).stream()
                         .collect(Collectors.groupingBy(UserScopeRoleBO::getUserId));
-        result.getRight()
+        result.getItems()
                 .forEach(
                         user -> {
                             List<Long> roleIds =
@@ -355,14 +354,14 @@ public class UserServiceImpl implements UserService {
                                             .toList();
                             userRoleIds.put(user.getId(), roleIds);
                         });
-        List<UserVO> userVOs = MapstructUtils.convert(result.getRight(), UserVO.class);
+        List<UserVO> userVOs = MapstructUtils.convert(result.getItems(), UserVO.class);
         userVOs.forEach(
                 user -> {
                     user.setRoleIds(userRoleIds.getOrDefault(user.getId(), List.of()));
                     user.setExtInfo(ExtInfoSanitizer.sanitize(user.getExtInfo()));
                 });
 
-        return new PageData<>(userVOs, result.getLeft());
+        return new PageData<>(userVOs, result.getTotal());
     }
 
     /**

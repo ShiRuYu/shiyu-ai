@@ -1,17 +1,15 @@
 package com.shiyu.ai.agent.implementation.event.model;
 
-import com.shiyu.ai.kernel.context.TenantId;
+import com.shiyu.ai.kernel.event.DomainEvent;
 
 /**
- * 审计事件：一次需审计的操作结束后由 {@code AuditService} 发布，事件类型 {@code AUDIT}，
- * {@code AuditEventListener} 异步将其落成审计日志记录。详情为 JSON 字符串，结果如 {@code SUCCESS}、{@code FAILED}。
+ * 审计事件：一次需审计的操作结束后由 {@code AuditService} 经统一
+ * {@code DomainEventPublisher} 以信封发布，事件类型 {@code AUDIT}，
+ * {@code AuditEventListener} 异步将其落成审计日志记录。租户与用户归属由信封承载，
+ * 本事件只带操作本身；详情为 JSON 字符串，结果如 {@code SUCCESS}、{@code FAILED}。
  */
-public class AuditEvent extends DomainEvent {
+public class AuditEvent implements DomainEvent {
 
-    /** 操作所属租户，落库时必填。 */
-    private final TenantId tenantId;
-    /** 操作用户标识，可为空。 */
-    private final Long userId;
     /** 动作名，如创建、更新、删除类操作标识。 */
     private final String action;
     /** 被操作对象的类型，如 Agent、版本等。 */
@@ -30,10 +28,8 @@ public class AuditEvent extends DomainEvent {
     private final long durationMs;
 
     /**
-     * 构造审计事件，字段与审计日志记录一一对应。
+     * 构造审计事件，字段与审计日志记录一一对应（租户与用户在信封上）。
      *
-     * @param tenantId 操作所属租户，落库时必填
-     * @param userId 操作用户标识，可为空
      * @param action 动作名
      * @param targetType 被操作对象的类型
      * @param targetId 被操作对象的标识
@@ -44,8 +40,6 @@ public class AuditEvent extends DomainEvent {
      * @param durationMs 操作耗时，单位毫秒
      */
     public AuditEvent(
-            TenantId tenantId,
-            Long userId,
             String action,
             String targetType,
             String targetId,
@@ -54,9 +48,6 @@ public class AuditEvent extends DomainEvent {
             String result,
             String errorMsg,
             long durationMs) {
-        super("AUDIT");
-        this.tenantId = tenantId;
-        this.userId = userId;
         this.action = action;
         this.targetType = targetType;
         this.targetId = targetId;
@@ -67,14 +58,10 @@ public class AuditEvent extends DomainEvent {
         this.durationMs = durationMs;
     }
 
-    /** 返回操作所属租户。 */
-    public TenantId getTenantId() {
-        return tenantId;
-    }
-
-    /** 返回操作用户标识，可为空。 */
-    public Long getUserId() {
-        return userId;
+    /** 返回事件类型字符串。 */
+    @Override
+    public String eventType() {
+        return "AUDIT";
     }
 
     /** 返回动作名。 */

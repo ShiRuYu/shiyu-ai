@@ -11,6 +11,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.conversation.contract.model.GenerationRun;
 import com.shiyu.ai.conversation.contract.model.GenerationStatus;
 import com.shiyu.ai.conversation.implementation.domain.model.Conversation;
@@ -55,12 +56,12 @@ class ConversationMessageServiceTest {
 
     @Test
     void rejectsBlankContentBeforeAnyCollaboration() {
-        ConversationRequestException rejected =
+        ServiceException rejected =
                 assertThrows(
-                        ConversationRequestException.class,
+                        ServiceException.class,
                         () -> service.sendMessage(tenant, 8, "c1", null, " ", null, null));
-        assertEquals(422, rejected.status());
-        assertEquals("message content is required", rejected.reason());
+        assertEquals(Integer.valueOf(422), rejected.getCode());
+        assertEquals("message content is required", rejected.getMessage());
         verify(conversationRepository, never()).findConversation(any(), any(), eq(8L));
     }
 
@@ -86,13 +87,13 @@ class ConversationMessageServiceTest {
                 .when(generationRunner)
                 .start(created, tenant, 8);
 
-        ConversationRequestException rejected =
+        ServiceException rejected =
                 assertThrows(
-                        ConversationRequestException.class,
+                        ServiceException.class,
                         () -> service.sendMessage(tenant, 8, "c1", null, "next", null, null));
 
-        assertEquals(429, rejected.status());
-        assertEquals("QUOTA_EXCEEDED", rejected.reason());
+        assertEquals(Integer.valueOf(429), rejected.getCode());
+        assertEquals("QUOTA_EXCEEDED", rejected.getMessage());
         verify(conversations)
                 .rollbackRejectedGeneration(
                         created, tenant, 8, true, true, "m1", "conversation.message:c1", null);
@@ -107,12 +108,12 @@ class ConversationMessageServiceTest {
         when(generationRepository.find("g1", tenant, 8))
                 .thenReturn(Optional.of(run(GenerationStatus.CREATED)));
 
-        ConversationRequestException rejected =
+        ServiceException rejected =
                 assertThrows(
-                        ConversationRequestException.class,
+                        ServiceException.class,
                         () -> service.sendMessage(tenant, 8, "c1", "key", "next", null, null));
 
-        assertEquals(409, rejected.status());
+        assertEquals(Integer.valueOf(409), rejected.getCode());
         verify(generationRunner, never()).start(any(), any(), eq(8L));
     }
 }

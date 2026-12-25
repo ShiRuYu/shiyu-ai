@@ -37,13 +37,13 @@ class IntentDefRepositoryImplTest {
         when(mapper.selectListByQuery(any(QueryWrapper.class))).thenReturn(List.of(row));
 
         var page = repository.selectPage(TENANT, 2, 10, "agent", "name", "code", "category");
-        assertEquals(1L, page.getLeft());
-        assertEquals("WEATHER", page.getRight().getFirst().getCode());
-        assertEquals(List.of("rain"), page.getRight().getFirst().getExamples());
-        assertTrue(page.getRight().getFirst().getRequireSlotFilling());
-        assertEquals("city name", page.getRight().getFirst().getSlots().get("city"));
-        assertEquals("query", page.getRight().getFirst().getParameterMapping().get("city"));
-        assertEquals("Beijing", page.getRight().getFirst().getSlotDefaults().get("city"));
+        assertEquals(1L, page.getTotal());
+        assertEquals("WEATHER", page.getItems().getFirst().getCode());
+        assertEquals(List.of("rain"), page.getItems().getFirst().getExamples());
+        assertTrue(page.getItems().getFirst().getRequireSlotFilling());
+        assertEquals("city name", page.getItems().getFirst().getSlots().get("city"));
+        assertEquals("query", page.getItems().getFirst().getParameterMapping().get("city"));
+        assertEquals("Beijing", page.getItems().getFirst().getSlotDefaults().get("city"));
 
         repository.selectPage(TENANT, null, null, null, null, null, null);
         verify(mapper, times(2)).selectCountByQuery(any(QueryWrapper.class));

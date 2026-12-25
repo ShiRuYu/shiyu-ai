@@ -108,8 +108,8 @@ class AuthorizationRepositoriesTest {
             conversions
                     .when(() -> MapstructUtils.convert(any(Object.class), eq(DictDO.class)))
                     .thenReturn(new DictDO());
-            assertEquals(2L, repository.selectPage(TENANT, 1, 10).getLeft());
-            assertEquals(1, repository.selectPage(TENANT, null, null).getRight().size());
+            assertEquals(2L, repository.selectPage(TENANT, 1, 10).getTotal());
+            assertEquals(1, repository.selectPage(TENANT, null, null).getItems().size());
             assertEquals(1, repository.selectAll(TENANT).size());
             assertEquals(1, repository.selectByDictType(TENANT, "role").size());
             when(mapper.selectOneByQuery(any(QueryWrapper.class))).thenReturn(new DictDO());

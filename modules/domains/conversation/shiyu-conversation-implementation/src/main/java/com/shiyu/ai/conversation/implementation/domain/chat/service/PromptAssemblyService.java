@@ -7,6 +7,7 @@ import com.shiyu.ai.conversation.implementation.domain.chat.model.CharacterCardV
 import com.shiyu.ai.conversation.implementation.domain.chat.model.Persona;
 
 import com.shiyu.ai.conversation.implementation.domain.model.ContentPart;
+import com.shiyu.ai.common.foundation.utils.TokenEstimator;
 import com.shiyu.ai.conversation.implementation.domain.model.ConversationMessage;
 import com.shiyu.ai.conversation.implementation.domain.model.MessageRole;
 
@@ -73,7 +74,7 @@ public class PromptAssemblyService {
 
     /**
      * 按层序拼装提示词，世界书先按关键词命中过滤、再在 token 预算内按优先级降序取舍：
-     * 条目估算为内容长度/4 并受条目自身预算封顶，超预算条目跳过（不阻断后续条目），
+     * 条目按 TokenEstimator 口径估算并受条目自身预算封顶，超预算条目跳过（不阻断后续条目），
      * 内容超条目预算时截断。query 为空或条目无关键词时视为命中。
      *
      * @param platformSafety 平台安全层消息，可为空
@@ -131,12 +132,12 @@ public class PromptAssemblyService {
         int used = 0;
         int budget = Math.max(0, lorebookTokenBudget);
         for (LorebookEntry entry : selected) {
-            int estimate = Math.max(1, entry.content() == null ? 0 : entry.content().length() / 4);
+            int estimate = Math.max(1, TokenEstimator.estimateTokens(entry.content()));
             int cap = entry.tokenBudget() > 0 ? Math.min(entry.tokenBudget(), estimate) : estimate;
             if (used + cap > budget) continue;
             String content = entry.content() == null ? "" : entry.content();
-            if (entry.tokenBudget() > 0 && content.length() > entry.tokenBudget() * 4) {
-                content = content.substring(0, Math.max(1, entry.tokenBudget() * 4));
+            if (entry.tokenBudget() > 0) {
+                content = TokenEstimator.truncateToTokenBudget(content, entry.tokenBudget());
             }
             withinBudget.add(
                     new LorebookEntry(

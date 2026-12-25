@@ -12,7 +12,7 @@
 
 ## 对外接口 / 关键类
 
-`AsyncConfig`、`ShiYuConfig`、`ValidatorConfig`、`DictService`
+`AsyncConfig`、`ShiYuConfig`、`ValidatorConfig`、`DictService`、`BaseBizException`/`ServiceException`（业务异常分支）、`HashUtils`（SHA-256）、`AesGcmCipher`（AES-GCM）
 
 ## 相关文档
 

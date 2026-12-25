@@ -1,4 +1,6 @@
 package com.shiyu.ai.agent.implementation.runtime.service;
+
+import com.shiyu.ai.common.foundation.utils.Ids;
 import com.shiyu.ai.agent.implementation.runtime.adapter.inmemory.InMemoryToolApprovalRepository;
 import com.shiyu.ai.agent.implementation.runtime.model.ToolApproval;
 import com.shiyu.ai.agent.implementation.runtime.model.ToolApprovalStatus;
@@ -13,7 +15,6 @@ import org.springframework.stereotype.Service;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
 
 /**
  * 高风险工具审批：创建 PENDING 审批（5 分钟过期），人工批准/拒绝后
@@ -59,7 +60,7 @@ public class ToolApprovalService {
         Instant now = Instant.now();
         ToolApproval value =
                 new ToolApproval(
-                        UUID.randomUUID().toString(),
+                        Ids.hyphenated(),
                         runId,
                         tenant.value(),
                         ownerUserId,

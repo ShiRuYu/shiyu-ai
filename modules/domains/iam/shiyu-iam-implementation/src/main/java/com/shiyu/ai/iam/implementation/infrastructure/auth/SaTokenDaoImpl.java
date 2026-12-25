@@ -4,19 +4,15 @@ import cn.dev33.satoken.dao.SaTokenDao;
 import cn.dev33.satoken.session.SaSession;
 
 import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
+import com.shiyu.ai.common.foundation.cache.CacheFactory;
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.iam.implementation.domain.model.UserBO;
 import com.shiyu.ai.iam.implementation.port.repository.SaTokenUserRepository;
-import jakarta.annotation.PostConstruct;
-import jakarta.annotation.PreDestroy;
-
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.util.*;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 
 /**
@@ -55,12 +51,10 @@ public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
 
     /** 主缓存用于对象存储；持久化 token 与 session 每次从数据库读取。 */
     private final Cache<String, Object> localCache =
-            Caffeine.newBuilder().expireAfterWrite(30, TimeUnit.SECONDS).maximumSize(50000).build();
-
-
-    /** 定时清理过期 token 数据 */
-    private final ScheduledExecutorService cleanupScheduler =
-            Executors.newSingleThreadScheduledExecutor();
+            CacheFactory.newCache(
+                    "iam.sa-token-local",
+                    builder ->
+                            builder.expireAfterWrite(Duration.ofSeconds(30)).maximumSize(50000));
 
     /**
      * 注入用户仓储：token/session 的持久化读写都经它落到用户 extInfo。
@@ -82,23 +76,18 @@ public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
     }
 
     /**
-     * 启动定时任务：每 30 分钟清理一次本地 Caffeine 缓存的过期条目，清理失败不影响登录主流程。
+     * 每 30 分钟清理一次本地 Caffeine 缓存的过期条目（首次延迟 30 分钟，
+     * 与原自建调度器一致；@Scheduled 依赖 foundation AsyncConfig 的
+     * @EnableScheduling），清理失败不影响登录主流程。
      */
-    @PostConstruct
-    public void init() {
-        // 每 30 分钟清理一次过期 token，防止 extInfo 无限膨胀
-        cleanupScheduler.scheduleAtFixedRate(
-                () -> {
-                    try {
-                        localCache.cleanUp();
-                    } catch (Exception e) {
-                        // 清理失败不影响主流程，但要留堆栈，否则缓存膨胀无从排查。
-                        log.warn("Sa-Token 本地缓存清理失败", e);
-                    }
-                },
-                30,
-                30,
-                TimeUnit.MINUTES);
+    @Scheduled(initialDelayString = "PT30M", fixedRateString = "PT30M")
+    public void cleanupLocalCache() {
+        try {
+            localCache.cleanUp();
+        } catch (Exception e) {
+            // 清理失败不影响主流程，但要留堆栈，否则缓存膨胀无从排查。
+            log.warn("Sa-Token 本地缓存清理失败", e);
+        }
     }
 
     // ==================== String 存储 (Token→loginId) ====================
@@ -690,20 +679,4 @@ public class SaTokenDaoImpl implements SaTokenDao, AtomicTokenConsumer {
         return JSONUtils.parseObject(data, SaSession.class);
     }
 
-    /**
-     * 容器销毁时关闭定时清理线程池：先 shutdownNow 并等待至多 5 秒，未能正常关闭则再次强制关闭并恢复中断标记。
-     */
-    @PreDestroy
-    public void destroy() {
-        cleanupScheduler.shutdownNow();
-        try {
-            if (!cleanupScheduler.awaitTermination(5, TimeUnit.SECONDS)) {
-                log.warn("SaTokenDaoImpl 定时清理线程池未能正常关闭");
-            }
-        } catch (InterruptedException e) {
-            cleanupScheduler.shutdownNow();
-            Thread.currentThread().interrupt();
-        }
-        log.info("SaTokenDaoImpl 定时清理线程池已关闭");
-    }
 }

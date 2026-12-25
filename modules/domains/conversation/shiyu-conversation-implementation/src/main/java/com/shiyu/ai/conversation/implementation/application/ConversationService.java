@@ -1,5 +1,7 @@
 package com.shiyu.ai.conversation.implementation.application;
 
+import com.shiyu.ai.common.foundation.utils.Ids;
+
 import com.shiyu.ai.agent.contract.runtime.AiRun;
 import com.shiyu.ai.agent.contract.runtime.AiRunEventType;
 import com.shiyu.ai.agent.contract.runtime.AiRuntimePort;
@@ -26,7 +28,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
 
 /**
  * 会话与消息树的应用服务：创建/分支会话、追加消息并推进活跃叶、创建生成记录，
@@ -87,7 +88,7 @@ public class ConversationService {
             String model,
             String systemPrompt) {
         return createWithId(
-                UUID.randomUUID().toString(),
+                Ids.hyphenated(),
                 tenantId,
                 ownerUserId,
                 sceneType,
@@ -181,7 +182,7 @@ public class ConversationService {
         Instant now = Instant.now();
         Conversation branch =
                 new Conversation(
-                        UUID.randomUUID().toString(),
+                        Ids.hyphenated(),
                         source.tenantId(),
                         source.ownerUserId(),
                         source.sceneType(),
@@ -399,7 +400,7 @@ public class ConversationService {
             java.util.Map<String, Object> toolCall,
             String sourceMessageId) {
         return appendMessageInternal(conversation, parentMessageId, role, content,
-                parts, toolCall, sourceMessageId, true, UUID.randomUUID().toString());
+                parts, toolCall, sourceMessageId, true, Ids.hyphenated());
     }
 
     @Transactional
@@ -445,7 +446,7 @@ public class ConversationService {
             List<ContentPart> parts,
             java.util.Map<String, Object> toolCall) {
         return appendMessageInternal(conversation, parentMessageId, role, content,
-                parts, toolCall, null, false, UUID.randomUUID().toString());
+                parts, toolCall, null, false, Ids.hyphenated());
     }
 
     private ConversationMessage appendMessageInternal(
@@ -581,7 +582,7 @@ public class ConversationService {
             String id) {
         Instant now = Instant.now();
         return new GenerationRun(
-                        id == null ? UUID.randomUUID().toString() : id,
+                        id == null ? Ids.hyphenated() : id,
                         conversation.id(),
                         userMessage.id(),
                         null,
@@ -675,7 +676,7 @@ public class ConversationService {
         String content = answer == null ? "" : answer;
         ConversationMessage assistant =
                 new ConversationMessage(
-                        UUID.randomUUID().toString(),
+                        Ids.hyphenated(),
                         conversation.id(),
                         input.id(),
                         null,

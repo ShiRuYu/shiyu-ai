@@ -13,8 +13,8 @@ import java.util.Map;
  * 默认方法只做逐条转发；{@link #rebuild()} 默认无操作、{@link #size()} 默认返回 0，
  * 需要清空或计数的实现须自行覆写。关闭时默认先 {@link #flush()} 落盘。
  *
- * <p>失败语义：检索或落盘故障抛 {@link VectorStoreException}（或其父类
- * {@link IllegalStateException}），绝不以空列表/静默成功伪装；空列表只表示无命中，
+ * <p>失败语义：检索或落盘故障抛 {@link VectorStoreException}（配置类故障
+ * 仍抛 {@link IllegalStateException}），绝不以空列表/静默成功伪装；空列表只表示无命中，
  * flush 正常返回只表示已落盘。调用方据此降级或上抛。
  */
 public interface VectorStore extends AutoCloseable {

@@ -60,7 +60,7 @@ public class IntentDefController {
                         name,
                         code,
                         category);
-        return Result.success(new PageData<>(p.getRight(), p.getLeft()));
+        return Result.success(p);
     }
 
     /**

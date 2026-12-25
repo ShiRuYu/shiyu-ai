@@ -1,6 +1,9 @@
 package com.shiyu.ai.governance.implementation.quota;
 
+import com.shiyu.ai.common.foundation.utils.Ids;
+
 import com.shiyu.ai.common.foundation.jdbc.JdbcDialect;
+import com.shiyu.ai.common.foundation.tx.TransactionTemplateExecutor;
 import com.shiyu.ai.governance.contract.QuotaDecision;
 import com.shiyu.ai.governance.contract.QuotaGovernance;
 import com.shiyu.ai.governance.contract.QuotaRequest;
@@ -16,15 +19,12 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigInteger;
 import java.sql.Date;
@@ -33,7 +33,6 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
 
 import javax.sql.DataSource;
 
@@ -63,7 +62,8 @@ public final class InMemoryQuotaGovernance implements QuotaGovernance {
     private final Clock clock;
     private final JdbcTemplate jdbc;
     private final JdbcDialect dialect;
-    private final TransactionTemplate transactions;
+    /** 编程式事务执行器：配额预留、结算、释放与过期回收的事务边界。 */
+    private final TransactionTemplateExecutor transactions;
 
     @Autowired
     public InMemoryQuotaGovernance(
@@ -72,7 +72,8 @@ public final class InMemoryQuotaGovernance implements QuotaGovernance {
             @Value("${shiyu.usage.quota.rpm-limit:120}") long requestsPerMinute,
             @Value("${shiyu.usage.quota.reservation-ttl-ms:300000}") long reservationTtlMillis,
             @Qualifier("agentDataSource") DataSource dataSource,
-            @Autowired(required = false) TenantQuotaLimitProperties tenantLimits) {
+            @Autowired(required = false) TenantQuotaLimitProperties tenantLimits,
+            TransactionTemplateExecutor transactions) {
         this(
                 dailyTokenLimit,
                 defaultConcurrentLimit,
@@ -80,7 +81,8 @@ public final class InMemoryQuotaGovernance implements QuotaGovernance {
                 reservationTtlMillis,
                 Clock.systemUTC(),
                 dataSource,
-                tenantLimits);
+                tenantLimits,
+                transactions);
     }
 
     /** 保留兼容构造方法，供直接调用方和既有集成使用。 */
@@ -126,6 +128,10 @@ public final class InMemoryQuotaGovernance implements QuotaGovernance {
                 null);
     }
 
+    /**
+     * 非容器直构（测试、嵌入式数据源等）：事务执行器按传入数据源经 foundation 工厂创建，
+     * 不再自建事务管理器。
+     */
     public InMemoryQuotaGovernance(
             long dailyTokenLimit,
             int defaultConcurrentLimit,
@@ -134,6 +140,30 @@ public final class InMemoryQuotaGovernance implements QuotaGovernance {
             Clock clock,
             DataSource dataSource,
             TenantQuotaLimitProperties tenantLimits) {
+        this(
+                dailyTokenLimit,
+                defaultConcurrentLimit,
+                requestsPerMinute,
+                reservationTtlMillis,
+                clock,
+                dataSource,
+                tenantLimits,
+                TransactionTemplateExecutor.forDataSource(dataSource));
+    }
+
+    /**
+     * 全参构造：容器装配时事务执行器注入 foundation 执行器 bean（复用默认事务管理器），
+     * 直构时由上一构造器按数据源经工厂创建。
+     */
+    public InMemoryQuotaGovernance(
+            long dailyTokenLimit,
+            int defaultConcurrentLimit,
+            long requestsPerMinute,
+            long reservationTtlMillis,
+            Clock clock,
+            DataSource dataSource,
+            TenantQuotaLimitProperties tenantLimits,
+            TransactionTemplateExecutor transactions) {
         this.dailyTokenLimit = Math.max(0, dailyTokenLimit);
         this.defaultConcurrentLimit = Math.max(1, defaultConcurrentLimit);
         this.requestsPerMinute = requestsPerMinute <= 0 ? Long.MAX_VALUE : requestsPerMinute;
@@ -143,8 +173,17 @@ public final class InMemoryQuotaGovernance implements QuotaGovernance {
         Objects.requireNonNull(dataSource, "dataSource must not be null");
         this.jdbc = new JdbcTemplate(dataSource);
         this.dialect = JdbcDialect.detect(jdbc);
-        PlatformTransactionManager transactionManager = new DataSourceTransactionManager(dataSource);
-        this.transactions = new TransactionTemplate(transactionManager);
+        this.transactions =
+                Objects.requireNonNull(transactions, "transactions must not be null");
+    }
+
+    /** 无返回值动作在事务内执行：成功提交、抛异常回滚并原样上抛。 */
+    private void inTransaction(Runnable action) {
+        transactions.executeNew(
+                () -> {
+                    action.run();
+                    return null;
+                });
     }
 
     @Override
@@ -159,8 +198,8 @@ public final class InMemoryQuotaGovernance implements QuotaGovernance {
         String normalizedReference = normalizeReference(referenceKey);
         long tenantId = actor.tenantId().value();
 
-        return transactions.execute(
-                status -> {
+        return transactions.executeNew(
+                () -> {
                     TenantState state = lockTenant(tenantId);
                     TenantQuotaLimits limits = limitsForTenant(tenantId);
                     long nowMillis = state.nowMillis();
@@ -291,8 +330,8 @@ public final class InMemoryQuotaGovernance implements QuotaGovernance {
         String reference = requireReference(referenceKey);
         long tenantId = actor.tenantId().value();
         return Boolean.TRUE.equals(
-                transactions.execute(
-                        status -> {
+                transactions.executeNew(
+                        () -> {
                             long initialMillis = clock.millis();
                             TenantState state =
                                     lockTenant(
@@ -342,8 +381,8 @@ public final class InMemoryQuotaGovernance implements QuotaGovernance {
     public void settle(ActorContext actor, long reservationId, QuotaUsage usage) {
         Objects.requireNonNull(actor, "actor must not be null");
         Objects.requireNonNull(usage, "usage must not be null");
-        transactions.executeWithoutResult(
-                status -> {
+        inTransaction(
+                () -> {
                     Long tenantId = findTenantId(reservationId);
                     if (tenantId == null) {
                         log.warn(
@@ -377,8 +416,8 @@ public final class InMemoryQuotaGovernance implements QuotaGovernance {
         Objects.requireNonNull(usage, "usage must not be null");
         String reference = requireReference(referenceKey);
         long tenantId = actor.tenantId().value();
-        transactions.executeWithoutResult(
-                status -> {
+        inTransaction(
+                () -> {
                     long initialMillis = clock.millis();
                     TenantState state =
                             lockTenant(
@@ -402,8 +441,8 @@ public final class InMemoryQuotaGovernance implements QuotaGovernance {
     @Override
     public void release(ActorContext actor, long reservationId) {
         Objects.requireNonNull(actor, "actor must not be null");
-        transactions.executeWithoutResult(
-                status -> {
+        inTransaction(
+                () -> {
                     Long tenantId = findTenantId(reservationId);
                     if (tenantId == null) {
                         log.warn(
@@ -433,8 +472,8 @@ public final class InMemoryQuotaGovernance implements QuotaGovernance {
         Objects.requireNonNull(actor, "actor must not be null");
         String reference = requireReference(referenceKey);
         long tenantId = actor.tenantId().value();
-        transactions.executeWithoutResult(
-                status -> {
+        inTransaction(
+                () -> {
                     long initialMillis = clock.millis();
                     TenantState state =
                             lockTenant(
@@ -471,8 +510,8 @@ public final class InMemoryQuotaGovernance implements QuotaGovernance {
         }
         for (Long tenantId : tenantIds) {
             try {
-                transactions.executeWithoutResult(
-                        status -> {
+                inTransaction(
+                        () -> {
                             long currentMillis = clock.millis();
                             lockTenant(
                                     tenantId,
@@ -825,7 +864,7 @@ public final class InMemoryQuotaGovernance implements QuotaGovernance {
         dataSource.setDriverClassName("org.h2.Driver");
         dataSource.setUrl(
                 "jdbc:h2:mem:quota_"
-                        + UUID.randomUUID().toString().replace("-", "")
+                        + Ids.compact()
                         + ";MODE=MySQL;DB_CLOSE_DELAY=-1");
         dataSource.setUsername("sa");
         dataSource.setPassword("");

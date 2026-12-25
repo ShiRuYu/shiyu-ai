@@ -1,5 +1,7 @@
 package com.shiyu.ai.conversation.implementation.web.controller;
 
+import com.shiyu.ai.common.foundation.utils.Ids;
+
 import com.shiyu.ai.common.foundation.api.Result;
 import com.shiyu.ai.common.web.auth.ActorContextHttpAdapter;
 import com.shiyu.ai.conversation.contract.model.GenerationRun;
@@ -117,7 +119,7 @@ public class MessageController {
                             : conversations.appendMessageIdempotent(
                                     conversation, original.parentMessageId(), original.role(),
                                     request.content, original.id(), idempotency, operation,
-                                    idempotencyKey, fingerprint, java.util.UUID.randomUUID().toString());
+                                    idempotencyKey, fingerprint, Ids.hyphenated());
             return Result.success(edited);
         } catch (IllegalStateException conflict) {
             if (idempotencyKey != null && !idempotencyKey.isBlank()) {
@@ -188,7 +190,7 @@ public class MessageController {
             if (keyed) {
                 run = conversations.createGenerationIdempotent(
                         conversation, input, platform, model, operation, idempotencyKey,
-                        fingerprint, java.util.UUID.randomUUID().toString(), moveLeaf);
+                        fingerprint, Ids.hyphenated(), moveLeaf);
             } else {
                 if (moveLeaf) {
                     Conversation active = new Conversation(

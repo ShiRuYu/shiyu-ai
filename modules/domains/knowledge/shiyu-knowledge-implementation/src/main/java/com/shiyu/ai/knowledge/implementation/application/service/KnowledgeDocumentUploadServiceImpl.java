@@ -5,7 +5,9 @@ import com.shiyu.ai.knowledge.implementation.application.EnterpriseDocumentInges
 import com.shiyu.ai.knowledge.implementation.application.EnterpriseDocumentIngestionService.UploadResult;
 
 import com.shiyu.ai.common.foundation.exception.ServiceException;
+import com.shiyu.ai.common.foundation.http.HttpClientFactory;
 import com.shiyu.ai.common.foundation.security.SsrfGuard;
+import com.shiyu.ai.common.foundation.utils.HashUtils;
 import com.shiyu.ai.common.storage.api.*;
 import com.shiyu.ai.common.storage.backup.*;
 import com.shiyu.ai.common.storage.config.*;
@@ -33,10 +35,7 @@ import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -76,10 +75,7 @@ public class KnowledgeDocumentUploadServiceImpl implements KnowledgeDocumentUplo
     private final KnowledgeSpaceService spaceService;
 
     private final HttpClient httpClient =
-            HttpClient.newBuilder()
-                    .connectTimeout(Duration.ofSeconds(10))
-                    .followRedirects(HttpClient.Redirect.NEVER)
-                    .build();
+            HttpClientFactory.builder().followRedirects(HttpClient.Redirect.NEVER).build();
 
     /** URL 导入的主机解析器，生产用系统解析；非 final 以便测试注入 rebinding 桩。 */
     private SsrfGuard.HostResolver hostResolver = InetAddress::getAllByName;
@@ -379,10 +375,6 @@ public class KnowledgeDocumentUploadServiceImpl implements KnowledgeDocumentUplo
     }
 
     private String sha256(byte[] content) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
-        } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException(exception);
-        }
+        return HashUtils.sha256Hex(content);
     }
 }

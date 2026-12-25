@@ -51,7 +51,7 @@ import com.shiyu.ai.agent.implementation.checkpoint.CheckpointStore;
 import com.shiyu.ai.agent.implementation.checkpoint.DbCheckpointStore;
 import com.shiyu.ai.agent.implementation.domain.model.AgentExecutionBO;
 import com.shiyu.ai.agent.implementation.domain.model.AgentCheckpointBO;
-import com.shiyu.ai.agent.implementation.event.publisher.EventPublisher;
+import com.shiyu.ai.common.event.api.DomainEventPublisher;
 import com.shiyu.ai.agent.implementation.execution.Execution;
 import com.shiyu.ai.agent.implementation.execution.ExecutionStatus;
 import com.shiyu.ai.agent.implementation.graph.Graph;
@@ -113,7 +113,7 @@ class AgentRuntimeImplControlTest {
                         .timeout(0L).build())
                 .build();
         AgentRuntimeImpl runtime = newRuntime(newRecordingExecutionRepository(), tool,
-                mock(EventPublisher.class), runs);
+                mock(DomainEventPublisher.class), runs);
 
         Execution execution = runtime.execute(ACTOR, "agent-1", Map.of("path", "a"));
 
@@ -151,7 +151,7 @@ class AgentRuntimeImplControlTest {
                         .toolName("filesystem.write").toolType("HIGH").build())
                 .build();
         AgentRuntimeImpl runtime = newRuntime(newRecordingExecutionRepository(), tool,
-                mock(EventPublisher.class), runs);
+                mock(DomainEventPublisher.class), runs);
 
         List<Map<String, Object>> events = runtime.executeStream(ACTOR, "agent-1",
                 Map.of("path", "a"))
@@ -217,7 +217,7 @@ class AgentRuntimeImplControlTest {
             stored.clear();
             return null;
         }).when(checkpoints).deleteByExecutionId(any(TenantId.class), anyString());
-        AgentRuntimeImpl runtime = newRuntime(executions, tool, mock(EventPublisher.class),
+        AgentRuntimeImpl runtime = newRuntime(executions, tool, mock(DomainEventPublisher.class),
                 runs, checkpoints, approvals);
 
         Execution pending = runtime.execute(ACTOR, "agent-1", Map.of("path", "a"));
@@ -237,7 +237,7 @@ class AgentRuntimeImplControlTest {
         String originalState = pendingCheckpoint.getStateData();
         assertTrue(originalState.contains(approval.id()));
         pendingCheckpoint.setStateData(originalState.replace(approval.id(), otherRunApproval.id()));
-        AgentRuntimeImpl restarted = newRuntime(executions, tool, mock(EventPublisher.class),
+        AgentRuntimeImpl restarted = newRuntime(executions, tool, mock(DomainEventPublisher.class),
                 runs, checkpoints, approvals);
         assertThrows(IllegalStateException.class,
                 () -> restarted.resume(ACTOR, pending.getExecutionId()));
@@ -334,7 +334,7 @@ class AgentRuntimeImplControlTest {
             return null;
         }).when(checkpoints).insert(eq(ACTOR.tenantId()), any(AgentCheckpointBO.class));
         AgentRuntimeImpl runtime = newRuntime(newRecordingExecutionRepository(),
-                new ReleasingNode(), mock(EventPublisher.class), null, checkpoints);
+                new ReleasingNode(), mock(DomainEventPublisher.class), null, checkpoints);
         List<Map<String, Object>> events = runtime.executeStream(ACTOR, "agent-1", Map.of())
                 .collectList().block(java.time.Duration.ofSeconds(5));
         assertTrue(events.stream().anyMatch(event -> "COMPLETED".equals(event.get("status"))));
@@ -386,7 +386,7 @@ class AgentRuntimeImplControlTest {
                         isNull()))
                 .thenThrow(new IllegalStateException("temporary runtime finish failure"))
                 .thenReturn(runtimeRun.transition(AiRunStatus.COMPLETED));
-        EventPublisher publisher = mock(EventPublisher.class);
+        DomainEventPublisher publisher = mock(DomainEventPublisher.class);
         AgentRuntimeImpl runtime =
                 newRuntime(
                         newRecordingExecutionRepository(),
@@ -407,7 +407,7 @@ class AgentRuntimeImplControlTest {
                         eq(ACTOR.userId().value()),
                         eq(AiRunStatus.COMPLETED),
                         isNull());
-        verify(publisher).publish(any(AgentExecutionCompletedEvent.class));
+        verify(publisher).publish(argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionCompletedEvent));
     }
 
     @Test
@@ -464,7 +464,7 @@ class AgentRuntimeImplControlTest {
                         null, null, executionId, null, Map.of()),
                 AiRunSource.AGENT, "agent-1", null, "{}");
         AgentRuntimeImpl runtime = newRuntime(repository, new ReleasingNode(),
-                mock(EventPublisher.class), runs);
+                mock(DomainEventPublisher.class), runs);
 
         assertEquals(ExecutionStatus.CANCELLED, runtime.cancel(ACTOR, executionId).getStatus());
         assertEquals(AiRunStatus.CANCELLED,
@@ -479,9 +479,13 @@ class AgentRuntimeImplControlTest {
         CountDownLatch releaseStartedEvent = new CountDownLatch(1);
         AtomicReference<String> executionId = new AtomicReference<>();
         AtomicInteger sideEffects = new AtomicInteger();
-        EventPublisher publisher = mock(EventPublisher.class);
+        DomainEventPublisher publisher = mock(DomainEventPublisher.class);
         doAnswer(invocation -> {
-            AgentExecutionStartedEvent event = invocation.getArgument(0);
+            AgentExecutionStartedEvent event =
+                    (AgentExecutionStartedEvent)
+                            ((com.shiyu.ai.kernel.event.DomainEventEnvelope<?>)
+                                            invocation.getArgument(0))
+                                    .event();
             executionId.set(event.getExecutionId());
             startedEventEntered.countDown();
             try {
@@ -490,7 +494,7 @@ class AgentRuntimeImplControlTest {
                 Thread.currentThread().interrupt();
             }
             return null;
-        }).when(publisher).publish(any(AgentExecutionStartedEvent.class));
+        }).when(publisher).publish(argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionStartedEvent));
         BaseNode node = new BaseNode(NodeConfig.builder().nodeId("block").nodeName("block")
                 .nodeType(NodeType.DEFAULT).timeout(0L).build()) {
             @Override
@@ -600,7 +604,7 @@ class AgentRuntimeImplControlTest {
                 new InMemoryAiRunRepository(), new AiAppService());
         AgentRuntimeImpl runtime = new AgentRuntimeImpl(
                 cacheManager, loader, repository, mock(AgentCheckpointRepository.class),
-                mock(EventPublisher.class), runs);
+                mock(DomainEventPublisher.class), runs);
 
         disposable = runtime.executeStream(ACTOR, "agent-1", Map.of()).subscribe();
         try {
@@ -717,9 +721,9 @@ class AgentRuntimeImplControlTest {
         AiRuntimeService runs = new AiRuntimeService(
                 new InMemoryAiRunRepository(), new AiAppService());
         AgentRuntimeImpl workerRuntime = newRuntime(repository, node,
-                mock(EventPublisher.class), runs);
+                mock(DomainEventPublisher.class), runs);
         AgentRuntimeImpl cancellationRuntime = newRuntime(repository, new ReleasingNode(),
-                mock(EventPublisher.class), runs);
+                mock(DomainEventPublisher.class), runs);
         CountDownLatch terminal = new CountDownLatch(1);
         List<Map<String, Object>> events = new CopyOnWriteArrayList<>();
         disposable = workerRuntime.executeStream(ACTOR, "agent-1", Map.of())
@@ -772,7 +776,7 @@ class AgentRuntimeImplControlTest {
         ExecutionRecorder recorder = new ExecutionRecorder(repository);
         AiRuntimeService runs = new AiRuntimeService(
                 new InMemoryAiRunRepository(), new AiAppService());
-        AgentRuntimeImpl runtime = newRuntime(repository, node, mock(EventPublisher.class), runs);
+        AgentRuntimeImpl runtime = newRuntime(repository, node, mock(DomainEventPublisher.class), runs);
         disposable = runtime.executeStream(ACTOR, "agent-1", Map.of()).subscribe();
         assertTrue(entered.await(5, TimeUnit.SECONDS));
         String executionId = recorder.awaitExecutionId();
@@ -831,10 +835,10 @@ class AgentRuntimeImplControlTest {
         ExecutionRecorder recorder = new ExecutionRecorder(repository);
         AiRuntimeService runs = new AiRuntimeService(
                 new InMemoryAiRunRepository(), new AiAppService());
-        EventPublisher workerPublisher = mock(EventPublisher.class);
+        DomainEventPublisher workerPublisher = mock(DomainEventPublisher.class);
         AgentRuntimeImpl workerRuntime = newRuntime(repository, node, workerPublisher, runs);
         AgentRuntimeImpl cancellationRuntime = newRuntime(
-                repository, new ReleasingNode(), mock(EventPublisher.class), runs);
+                repository, new ReleasingNode(), mock(DomainEventPublisher.class), runs);
         CountDownLatch terminal = new CountDownLatch(1);
         List<Map<String, Object>> events = new CopyOnWriteArrayList<>();
 
@@ -865,8 +869,8 @@ class AgentRuntimeImplControlTest {
         assertEquals(4, persisted.getStatus());
         assertTrue(events.stream().anyMatch(event -> "CANCELLED".equals(event.get("status"))));
         assertFalse(events.stream().anyMatch(event -> "COMPLETED".equals(event.get("status"))));
-        verify(workerPublisher, never()).publish(any(AgentExecutionCompletedEvent.class));
-        verify(workerPublisher, never()).publish(any(AgentExecutionFailedEvent.class));
+        verify(workerPublisher, never()).publish(argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionCompletedEvent));
+        verify(workerPublisher, never()).publish(argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionFailedEvent));
         List<AiRunEvent> runEvents = runs.events(
                 run.id(), ACTOR.tenantId(), ACTOR.userId().value(), 0, 100);
         assertEquals(AiRunStatus.CANCELLED,
@@ -880,13 +884,13 @@ class AgentRuntimeImplControlTest {
     @Test
     void completedEventPublicationIsRetriedBeforeTheStreamReportsCompletion() throws Exception {
         AtomicInteger attempts = new AtomicInteger();
-        EventPublisher publisher = mock(EventPublisher.class);
+        DomainEventPublisher publisher = mock(DomainEventPublisher.class);
         doAnswer(invocation -> {
             if (attempts.incrementAndGet() == 1) {
                 throw new IllegalStateException("completion event unavailable");
             }
             return null;
-        }).when(publisher).publish(any(AgentExecutionCompletedEvent.class));
+        }).when(publisher).publish(argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionCompletedEvent));
         AgentRuntimeImpl runtime = newRuntime(newRecordingExecutionRepository(),
                 new ReleasingNode(), publisher);
         CountDownLatch terminal = new CountDownLatch(1);
@@ -956,7 +960,7 @@ class AgentRuntimeImplControlTest {
                         })
                 .when(repository)
                 .insert(any(TenantId.class), any(AgentExecutionBO.class));
-        EventPublisher publisher = mock(EventPublisher.class);
+        DomainEventPublisher publisher = mock(DomainEventPublisher.class);
         AgentRuntimeImpl runtime = newRuntime(repository, new ReleasingNode(), publisher);
 
         assertThrows(
@@ -964,14 +968,10 @@ class AgentRuntimeImplControlTest {
                 () -> runtime.execute(ACTOR, "agent-1", Map.of("message", "hello")));
         verify(publisher)
                 .publish(
-                        any(
-                                com.shiyu.ai.agent.implementation.event.model.AgentExecutionStartedEvent
-                                        .class));
+                        argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionStartedEvent));
         verify(publisher, never())
                 .publish(
-                        any(
-                                com.shiyu.ai.agent.implementation.event.model.AgentExecutionFailedEvent
-                                        .class));
+                        argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionFailedEvent));
     }
 
     @Test
@@ -985,7 +985,7 @@ class AgentRuntimeImplControlTest {
             stored.set(invocation.getArgument(1));
             return null;
         }).when(repository).insert(any(TenantId.class), any(AgentExecutionBO.class));
-        EventPublisher publisher = mock(EventPublisher.class);
+        DomainEventPublisher publisher = mock(DomainEventPublisher.class);
         AgentRuntimeImpl runtime = newRuntime(repository, new ReleasingNode(), publisher);
         doAnswer(invocation -> {
             AgentExecutionBO update = invocation.getArgument(1);
@@ -1006,16 +1006,12 @@ class AgentRuntimeImplControlTest {
         assertEquals(ExecutionStatus.COMPLETED, result.getStatus(), result.getErrorMessage());
         verify(publisher)
                 .publish(
-                        any(
-                                com.shiyu.ai.agent.implementation.event.model.AgentExecutionStartedEvent
-                                        .class));
+                        argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionStartedEvent));
         verify(publisher)
                 .publish(
-                        any(
-                                com.shiyu.ai.agent.implementation.event.model.AgentExecutionCompletedEvent
-                                        .class));
+                        argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionCompletedEvent));
         verify(publisher, never())
-                .publish(any(com.shiyu.ai.agent.implementation.event.model.AgentExecutionFailedEvent.class));
+                .publish(argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionFailedEvent));
     }
 
     @Test
@@ -1046,7 +1042,7 @@ class AgentRuntimeImplControlTest {
                         loader,
                         repository,
                         mock(AgentCheckpointRepository.class),
-                        mock(EventPublisher.class));
+                        mock(DomainEventPublisher.class));
         assertEquals(
                 ExecutionStatus.COMPLETED,
                 runtime.execute(ACTOR, "agent-1", Map.of("message", "loaded")).getStatus());
@@ -1066,7 +1062,7 @@ class AgentRuntimeImplControlTest {
     void synchronousExecutionPublishesCompletionAndPersistsOutput() {
         AgentExecutionRepository repository = newRecordingExecutionRepository();
         ExecutionRecorder recorder = new ExecutionRecorder(repository);
-        EventPublisher publisher = mock(EventPublisher.class);
+        DomainEventPublisher publisher = mock(DomainEventPublisher.class);
         AgentRuntimeImpl runtime = newRuntime(repository, new ReleasingNode(), publisher);
 
         Execution result =
@@ -1077,14 +1073,10 @@ class AgentRuntimeImplControlTest {
         assertTrue(result.getOutput() != null);
         verify(publisher)
                 .publish(
-                        any(
-                                com.shiyu.ai.agent.implementation.event.model.AgentExecutionStartedEvent
-                                        .class));
+                        argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionStartedEvent));
         verify(publisher)
                 .publish(
-                        any(
-                                com.shiyu.ai.agent.implementation.event.model.AgentExecutionCompletedEvent
-                                        .class));
+                        argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionCompletedEvent));
         assertEquals(result.getExecutionId(), recorder.stored.getFirst().getExecutionId());
     }
 
@@ -1102,16 +1094,16 @@ class AgentRuntimeImplControlTest {
     void failedStartEventPersistsFailureBeforeReturningTheOriginalError() {
         AgentExecutionRepository repository = mock(AgentExecutionRepository.class);
         when(repository.selectByExecutionId(any(TenantId.class), anyString())).thenReturn(null);
-        EventPublisher publisher = mock(EventPublisher.class);
+        DomainEventPublisher publisher = mock(DomainEventPublisher.class);
         IllegalStateException startFailure = new IllegalStateException("event bus unavailable");
-        doThrow(startFailure).when(publisher).publish(any(AgentExecutionStartedEvent.class));
+        doThrow(startFailure).when(publisher).publish(argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionStartedEvent));
         AgentRuntimeImpl runtime = newRuntime(repository, new ReleasingNode(), publisher);
 
         assertSame(startFailure, assertThrows(IllegalStateException.class,
                 () -> runtime.execute(ACTOR, "agent-1", Map.of("message", "hello"))));
         verify(repository).insert(eq(ACTOR.tenantId()), argThat(bo ->
                 Integer.valueOf(2).equals(bo.getStatus())));
-        verify(publisher).publish(any(AgentExecutionFailedEvent.class));
+        verify(publisher).publish(argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionFailedEvent));
     }
 
     @Test
@@ -1124,11 +1116,11 @@ class AgentRuntimeImplControlTest {
             if (Integer.valueOf(2).equals(value.getStatus())) throw writeFailure;
             return null;
         }).when(repository).insert(any(TenantId.class), any(AgentExecutionBO.class));
-        EventPublisher publisher = mock(EventPublisher.class);
+        DomainEventPublisher publisher = mock(DomainEventPublisher.class);
         IllegalStateException startFailure = new IllegalStateException("start event unavailable");
         IllegalStateException failEventFailure = new IllegalStateException("failure event unavailable");
-        doThrow(startFailure).when(publisher).publish(any(AgentExecutionStartedEvent.class));
-        doThrow(failEventFailure).when(publisher).publish(any(AgentExecutionFailedEvent.class));
+        doThrow(startFailure).when(publisher).publish(argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionStartedEvent));
+        doThrow(failEventFailure).when(publisher).publish(argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionFailedEvent));
         AgentRuntimeImpl runtime = newRuntime(repository, new ReleasingNode(), publisher);
 
         assertSame(startFailure, assertThrows(IllegalStateException.class,
@@ -1149,7 +1141,7 @@ class AgentRuntimeImplControlTest {
     @Test
     void synchronousGraphFailureReturnsFailedExecutionAndPublishesFailure() {
         AgentExecutionRepository repository = newRecordingExecutionRepository();
-        EventPublisher publisher = mock(EventPublisher.class);
+        DomainEventPublisher publisher = mock(DomainEventPublisher.class);
         AgentRuntimeImpl runtime = newRuntime(repository, new FailingNode(), publisher);
 
         Execution result = runtime.execute(ACTOR, "agent-1", Map.of("message", "hello"));
@@ -1158,15 +1150,13 @@ class AgentRuntimeImplControlTest {
         assertTrue(result.getErrorMessage().contains("执行异常"));
         verify(publisher)
                 .publish(
-                        any(
-                                com.shiyu.ai.agent.implementation.event.model.AgentExecutionFailedEvent
-                                        .class));
+                        argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionFailedEvent));
     }
 
     @Test
     void streamFailurePublishesFailureAndPropagatesTheOriginalError() throws Exception {
         AgentExecutionRepository repository = newRecordingExecutionRepository();
-        EventPublisher publisher = mock(EventPublisher.class);
+        DomainEventPublisher publisher = mock(DomainEventPublisher.class);
         AgentRuntimeImpl runtime = newRuntime(repository, new FailingNode(), publisher);
         CountDownLatch terminal = new CountDownLatch(1);
         AtomicReference<Throwable> failure = new AtomicReference<>();
@@ -1185,9 +1175,7 @@ class AgentRuntimeImplControlTest {
         assertTrue(failure.get() != null && failure.get().getMessage() != null);
         verify(publisher, timeout(5000))
                 .publish(
-                        any(
-                                com.shiyu.ai.agent.implementation.event.model.AgentExecutionFailedEvent
-                                        .class));
+                        argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionFailedEvent));
     }
 
     @Test
@@ -1408,7 +1396,7 @@ class AgentRuntimeImplControlTest {
         when(repository.selectByExecutionId(ACTOR.tenantId(), "stored-cancel"))
                 .thenReturn(persisted);
         AgentRuntimeImpl runtime = newRuntime(repository, new ReleasingNode(),
-                mock(EventPublisher.class), null, checkpoints);
+                mock(DomainEventPublisher.class), null, checkpoints);
 
         runtime.cancel(ACTOR, "stored-cancel");
 
@@ -1485,7 +1473,7 @@ class AgentRuntimeImplControlTest {
             }
         };
         AgentRuntimeImpl runtime = newRuntime(repository, forbiddenNode,
-                mock(EventPublisher.class), null, checkpoints);
+                mock(DomainEventPublisher.class), null, checkpoints);
 
         Execution result = runtime.resume(ACTOR, "saved-result");
 
@@ -1536,7 +1524,7 @@ class AgentRuntimeImplControlTest {
             }
         };
         AgentRuntimeImpl runtime = newRuntime(repository, sideEffect,
-                mock(EventPublisher.class), null, checkpoints);
+                mock(DomainEventPublisher.class), null, checkpoints);
         java.util.concurrent.atomic.AtomicBoolean claimed =
                 new java.util.concurrent.atomic.AtomicBoolean();
         doAnswer(invocation -> {
@@ -1587,7 +1575,7 @@ class AgentRuntimeImplControlTest {
         when(checkpoints.selectLatestByExecutionId(ACTOR.tenantId(), "checkpoint-drift"))
                 .thenReturn(latest);
         AgentRuntimeImpl runtime = newRuntime(repository, new ReleasingNode(),
-                mock(EventPublisher.class), null, checkpoints);
+                mock(DomainEventPublisher.class), null, checkpoints);
 
         IllegalStateException rejected = assertThrows(IllegalStateException.class,
                 () -> runtime.resume(ACTOR, "checkpoint-drift"));
@@ -1634,7 +1622,7 @@ class AgentRuntimeImplControlTest {
             return null;
         }).when(checkpoints).insert(eq(ACTOR.tenantId()), any(AgentCheckpointBO.class));
         AgentRuntimeImpl runtime = newRuntime(repository, new ReleasingNode(),
-                mock(EventPublisher.class), null, checkpoints);
+                mock(DomainEventPublisher.class), null, checkpoints);
 
         Execution result = runtime.execute(ACTOR, "agent-1", Map.of("message", "hello"));
 
@@ -1658,7 +1646,7 @@ class AgentRuntimeImplControlTest {
         when(checkpoints.selectLatestByExecutionId(ACTOR.tenantId(), "resume-claim-failed"))
                 .thenReturn(finalCheckpoint);
         AgentRuntimeImpl runtime = newRuntime(repository, new ReleasingNode(),
-                mock(EventPublisher.class), null, checkpoints);
+                mock(DomainEventPublisher.class), null, checkpoints);
         doReturn(false).when(repository).claimPausedForResume(
                 ACTOR.tenantId(), "resume-claim-failed", null);
 
@@ -1687,7 +1675,7 @@ class AgentRuntimeImplControlTest {
         when(checkpoints.selectLatestByExecutionId(ACTOR.tenantId(), "missing-definition"))
                 .thenReturn(checkpoint);
         AgentRuntimeImpl runtime = newRuntime(repository, new ReleasingNode(),
-                mock(EventPublisher.class), null, checkpoints);
+                mock(DomainEventPublisher.class), null, checkpoints);
 
         assertThrows(IllegalStateException.class,
                 () -> runtime.resume(ACTOR, "missing-definition"));
@@ -1712,7 +1700,7 @@ class AgentRuntimeImplControlTest {
         when(checkpoints.selectLatestByExecutionId(ACTOR.tenantId(), "tool-done"))
                 .thenReturn(partial);
         AgentRuntimeImpl runtime = newRuntime(repository, new ReleasingNode(),
-                mock(EventPublisher.class), null, checkpoints);
+                mock(DomainEventPublisher.class), null, checkpoints);
 
         IllegalStateException rejected = assertThrows(IllegalStateException.class,
                 () -> runtime.resume(ACTOR, "tool-done"));
@@ -1740,7 +1728,7 @@ class AgentRuntimeImplControlTest {
         when(checkpoints.selectLatestByExecutionId(ACTOR.tenantId(), "started-node"))
                 .thenReturn(marker);
         AgentRuntimeImpl runtime = newRuntime(repository, new ReleasingNode(),
-                mock(EventPublisher.class), null, checkpoints);
+                mock(DomainEventPublisher.class), null, checkpoints);
 
         IllegalStateException rejected = assertThrows(IllegalStateException.class,
                 () -> runtime.resume(ACTOR, "started-node"));
@@ -1768,7 +1756,7 @@ class AgentRuntimeImplControlTest {
         when(checkpoints.selectLatestByExecutionId(ACTOR.tenantId(), "typed-state"))
                 .thenReturn(marker);
         AgentRuntimeImpl runtime = newRuntime(repository, new ReleasingNode(),
-                mock(EventPublisher.class), null, checkpoints);
+                mock(DomainEventPublisher.class), null, checkpoints);
 
         IllegalStateException rejected = assertThrows(IllegalStateException.class,
                 () -> runtime.resume(ACTOR, "typed-state"));
@@ -1973,7 +1961,7 @@ class AgentRuntimeImplControlTest {
                 newRuntime(
                         newRecordingExecutionRepository(),
                         new ReleasingNode(),
-                        mock(EventPublisher.class),
+                        mock(DomainEventPublisher.class),
                         aiRuntime);
 
         Method start =
@@ -2230,7 +2218,7 @@ class AgentRuntimeImplControlTest {
                 repository,
                 executor,
                 checkpointStore,
-                mock(EventPublisher.class),
+                mock(DomainEventPublisher.class),
                 new AgentRuntimeStateStore(repository, checkpointStore),
                 new AgentRuntimeEventBridge(null),
                 null);
@@ -2342,22 +2330,22 @@ class AgentRuntimeImplControlTest {
 
     private static AgentRuntimeImpl newRuntime(
             AgentExecutionRepository repository, BlockingNode node) {
-        return newRuntime(repository, node, mock(EventPublisher.class));
+        return newRuntime(repository, node, mock(DomainEventPublisher.class));
     }
 
     private static AgentRuntimeImpl newRuntime(AgentExecutionRepository repository, BaseNode node) {
-        return newRuntime(repository, node, mock(EventPublisher.class));
+        return newRuntime(repository, node, mock(DomainEventPublisher.class));
     }
 
     private static AgentRuntimeImpl newRuntime(
-            AgentExecutionRepository repository, BaseNode node, EventPublisher publisher) {
+            AgentExecutionRepository repository, BaseNode node, DomainEventPublisher publisher) {
         return newRuntime(repository, node, publisher, null);
     }
 
     private static AgentRuntimeImpl newRuntime(
             AgentExecutionRepository repository,
             BaseNode node,
-            EventPublisher publisher,
+            DomainDomainEventPublisher publisher,
             AiRuntimeService runtime) {
         return newRuntime(repository, node, publisher, runtime,
                 mock(AgentCheckpointRepository.class));
@@ -2412,9 +2400,9 @@ class AgentRuntimeImplControlTest {
     void completedEventFailureStillRemovesTerminalExecutionFromMemory() throws Exception {
         AgentExecutionRepository repository = newRecordingExecutionRepository();
         ExecutionRecorder recorder = new ExecutionRecorder(repository);
-        EventPublisher publisher = mock(EventPublisher.class);
+        DomainEventPublisher publisher = mock(DomainEventPublisher.class);
         IllegalStateException eventFailure = new IllegalStateException("completion event unavailable");
-        doThrow(eventFailure).when(publisher).publish(any(AgentExecutionCompletedEvent.class));
+        doThrow(eventFailure).when(publisher).publish(argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionCompletedEvent));
         AgentRuntimeImpl runtime = newRuntime(repository, new ReleasingNode(), publisher);
 
         assertSame(eventFailure, assertThrows(IllegalStateException.class,
@@ -2482,7 +2470,7 @@ class AgentRuntimeImplControlTest {
     private static AgentRuntimeImpl newRuntime(
             AgentExecutionRepository repository,
             BaseNode node,
-            EventPublisher publisher,
+            DomainDomainEventPublisher publisher,
             AiRuntimeService runtime,
             AgentCheckpointRepository checkpointRepository) {
         return newRuntime(repository, node, publisher, runtime, checkpointRepository, null);
@@ -2503,7 +2491,7 @@ class AgentRuntimeImplControlTest {
     private static AgentRuntimeImpl newRuntime(
             AgentExecutionRepository repository,
             BaseNode node,
-            EventPublisher publisher,
+            DomainDomainEventPublisher publisher,
             AiRuntimeService runtime,
             AgentCheckpointRepository checkpointRepository,
             ToolApprovalService approvals) {

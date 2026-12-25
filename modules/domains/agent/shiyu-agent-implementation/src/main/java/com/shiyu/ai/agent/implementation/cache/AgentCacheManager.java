@@ -1,7 +1,7 @@
 package com.shiyu.ai.agent.implementation.cache;
 
 import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
+import com.shiyu.ai.common.foundation.cache.CacheFactory;
 import com.shiyu.ai.agent.AgentDefinition;
 import com.shiyu.ai.agent.implementation.domain.model.AgentDefBO;
 import com.shiyu.ai.agent.implementation.port.repository.AgentAdminRepository;
@@ -52,15 +52,17 @@ public class AgentCacheManager {
         this.agentLoader = agentLoader;
         Arrays.setAll(tenantAgentLocks, ignored -> new Object());
         this.cache =
-                Caffeine.newBuilder()
-                        .maximumSize(1000)
-                        .expireAfterWrite(30, TimeUnit.MINUTES)
-                        .recordStats()
-                        .build();
-        this.systemFallbacks = Caffeine.newBuilder()
-                .maximumSize(1000)
-                .expireAfterWrite(30, TimeUnit.MINUTES)
-                .build();
+                CacheFactory.newCache(
+                        "agent.definitions",
+                        builder ->
+                                builder.maximumSize(1000)
+                                        .expireAfterWrite(30, TimeUnit.MINUTES));
+        this.systemFallbacks =
+                CacheFactory.newCache(
+                        "agent.system-fallbacks",
+                        builder ->
+                                builder.maximumSize(1000)
+                                        .expireAfterWrite(30, TimeUnit.MINUTES));
     }
 
     private String key(ActorContext actor, String agentId) {

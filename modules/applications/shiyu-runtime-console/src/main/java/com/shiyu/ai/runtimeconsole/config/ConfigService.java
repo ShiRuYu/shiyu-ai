@@ -1,5 +1,6 @@
 package com.shiyu.ai.runtimeconsole.config;
 
+import com.shiyu.ai.common.foundation.exception.BaseBizException;
 import com.shiyu.ai.runtimeconsole.config.ConfigSnapshotStore.Snapshot;
 
 import java.net.URI;
@@ -466,13 +467,16 @@ public final class ConfigService {
     /** 表示运行时配置控制台展示的配置快照。 */
     public record ConfigResponse(long version, List<ConfigFieldDescriptor> fields) {}
 
-    /** 表示配置编辑内容未通过业务校验。 */
-    public static final class ConfigValidationException extends RuntimeException {
+    /**
+     * 表示配置编辑内容未通过业务校验。整型码 400 与控制台控制器映射一致，
+     * 逃逸到全局处理器时同样映射 400。
+     */
+    public static final class ConfigValidationException extends BaseBizException {
         @java.io.Serial
         private static final long serialVersionUID = 1L;
         private final java.util.ArrayList<String> issues;
         public ConfigValidationException(List<String> issues) {
-            super(String.join("; ", issues));
+            super(String.join("; ", issues), 400);
             this.issues = new java.util.ArrayList<>(issues);
         }
         public List<String> issues() { return List.copyOf(issues); }

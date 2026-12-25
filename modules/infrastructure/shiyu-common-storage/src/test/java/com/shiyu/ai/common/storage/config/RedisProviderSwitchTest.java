@@ -28,8 +28,7 @@ class RedisProviderSwitchTest {
                     .withUserConfiguration(
                             RedisInfrastructureConfiguration.class,
                             RedisFallbackConfiguration.class,
-                            LocalLeaseStore.class,
-                            LocalRateLimitStore.class);
+                            LocalLeaseStore.class);
 
     @Test
     void enablesRedisStoresForLowercaseProvider() {

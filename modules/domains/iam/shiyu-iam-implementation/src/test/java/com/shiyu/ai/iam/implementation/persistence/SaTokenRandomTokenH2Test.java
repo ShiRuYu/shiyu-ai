@@ -94,15 +94,10 @@ class SaTokenRandomTokenH2Test {
                 SaTokenDaoImpl beforeRestart = new SaTokenDaoImpl(repository);
                 beforeRestart.set(tokenKey, "42", 3600);
                 beforeRestart.setSession(new SaSession(sessionKey), 3600);
-                beforeRestart.destroy();
                 SaTokenDaoImpl afterRestart = new SaTokenDaoImpl(repository);
-                try {
-                    assertEquals("42", afterRestart.get(tokenKey));
-                    assertTrue(afterRestart.getTimeout(tokenKey) > 0);
-                    assertNotNull(afterRestart.getSession(sessionKey));
-                } finally {
-                    afterRestart.destroy();
-                }
+                assertEquals("42", afterRestart.get(tokenKey));
+                assertTrue(afterRestart.getTimeout(tokenKey) > 0);
+                assertNotNull(afterRestart.getSession(sessionKey));
             }
         }
     }

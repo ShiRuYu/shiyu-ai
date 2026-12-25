@@ -80,8 +80,8 @@ public class AiPlatformController {
                         code);
         var vos =
                 com.shiyu.ai.common.foundation.utils.MapstructUtils.convert(
-                        result.getRight(), AiPlatformVO.class);
-        return Result.success(new PageData<>(vos, result.getLeft()));
+                        result.getItems(), AiPlatformVO.class);
+        return Result.success(new PageData<>(vos, result.getTotal()));
     }
 
     /**

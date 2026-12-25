@@ -2,9 +2,8 @@ package com.shiyu.ai.agent.implementation.port.repository;
 
 import com.shiyu.ai.agent.implementation.domain.model.AgentDefBO;
 import com.shiyu.ai.agent.implementation.domain.model.AgentVersionBO;
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.kernel.context.TenantId;
-
-import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 
@@ -21,9 +20,9 @@ public interface AgentAdminRepository {
      * @param pageSize 每页条数
      * @param name 名称模糊匹配关键字，空白时不筛选
      * @param status 状态精确筛选，为 null 时不筛选
-     * @return 左值为符合条件的总数，右值为当前页定义
+     * @return total 为符合条件的总数，items 为当前页定义
      */
-    Pair<Long, List<AgentDefBO>> selectPage(
+    PageData<AgentDefBO> selectPage(
             TenantId tenantId, Number pageNo, Number pageSize, String name, Integer status);
 
     /**

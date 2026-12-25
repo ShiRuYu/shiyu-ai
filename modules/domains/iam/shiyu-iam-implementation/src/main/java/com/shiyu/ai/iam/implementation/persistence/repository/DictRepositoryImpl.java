@@ -1,6 +1,7 @@
 package com.shiyu.ai.iam.implementation.persistence.repository;
 
 import com.mybatisflex.core.query.QueryWrapper;
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.iam.implementation.domain.model.DictBO;
 import com.shiyu.ai.iam.implementation.persistence.dataobject.DictDO;
@@ -9,7 +10,6 @@ import com.shiyu.ai.kernel.context.TenantId;
 
 import jakarta.annotation.Resource;
 
-import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -28,7 +28,7 @@ public class DictRepositoryImpl
     @Resource private DictMapper dictMapper;
 
     /** 分页查询字典列表 */
-    public Pair<Long, List<DictBO>> selectPage(TenantId tenantId, Number pageNo, Number pageSize) {
+    public PageData<DictBO> selectPage(TenantId tenantId, Number pageNo, Number pageSize) {
         QueryWrapper countWrapper = new QueryWrapper();
         countWrapper.eq(DictDO::getDelFlag, 0);
         addTenantFilter(countWrapper, tenantId);
@@ -46,7 +46,7 @@ public class DictRepositoryImpl
 
         List<DictDO> dictList = dictMapper.selectListByQuery(queryWrapper);
 
-        return Pair.of(count, MapstructUtils.convert(dictList, DictBO.class));
+        return new PageData<>(MapstructUtils.convert(dictList, DictBO.class), count);
     }
 
     /** 查询所有字典列表 */

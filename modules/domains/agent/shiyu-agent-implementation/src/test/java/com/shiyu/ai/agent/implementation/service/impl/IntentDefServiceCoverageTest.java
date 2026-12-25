@@ -13,12 +13,12 @@ import com.shiyu.ai.agent.implementation.domain.model.IntentDefBO;
 import com.shiyu.ai.agent.implementation.port.repository.IntentDefRepository;
 import com.shiyu.ai.agent.implementation.request.IntentDefRequest;
 import com.shiyu.ai.agent.implementation.vo.IntentDefVO;
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.UserId;
 
-import org.apache.commons.lang3.tuple.Pair;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -43,7 +43,7 @@ class IntentDefServiceCoverageTest {
         IntentDefVO vo = mock(IntentDefVO.class);
         IntentDefRequest request = new IntentDefRequest();
         when(repository.selectPage(actor.tenantId(), 1, 20, "agent-1", "name", "code", "TASK"))
-                .thenReturn(Pair.of(1L, List.of(bo)));
+                .thenReturn(new PageData<>(List.of(bo), 1L));
         when(repository.selectById(actor.tenantId(), 1L)).thenReturn(bo);
         when(repository.selectByAgentId(actor.tenantId(), "default")).thenReturn(List.of(bo));
         when(repository.selectAllOptions(actor.tenantId())).thenReturn(List.of());

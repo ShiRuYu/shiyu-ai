@@ -1,9 +1,8 @@
 package com.shiyu.ai.iam.implementation.port.repository;
 
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.iam.implementation.domain.model.DictBO;
 import com.shiyu.ai.kernel.context.TenantId;
-
-import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 
@@ -18,9 +17,9 @@ public interface DictRepository {
      * @param tenantId 租户标识，必填且须为正数
      * @param pageNo 分页页码，从 1 开始；与 pageSize 任一为 null 时不分页、返回全部
      * @param pageSize 每页返回的数据数量
-     * @return 左值为未删除字典项总数，右值为当前页列表（无数据时为空列表）
+     * @return total 为未删除字典项总数，items 为当前页列表（无数据时为空列表）
      */
-    Pair<Long, List<DictBO>> selectPage(TenantId tenantId, Number pageNo, Number pageSize);
+    PageData<DictBO> selectPage(TenantId tenantId, Number pageNo, Number pageSize);
 
     /**
      * 查询该租户全部未删除（delFlag=0）的字典项，按 dictType、dictSort 升序；

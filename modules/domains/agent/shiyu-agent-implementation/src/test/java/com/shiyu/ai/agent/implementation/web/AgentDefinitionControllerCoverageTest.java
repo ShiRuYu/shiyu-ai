@@ -12,12 +12,12 @@ import com.shiyu.ai.agent.implementation.service.AgentService;
 import com.shiyu.ai.agent.implementation.vo.AgentDetailVO;
 import com.shiyu.ai.agent.implementation.vo.AgentVO;
 import com.shiyu.ai.agent.implementation.vo.NodeTypeMetaVO;
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.web.auth.ActorContextHttpAdapter;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.UserId;
 
-import org.apache.commons.lang3.tuple.Pair;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -35,7 +35,7 @@ class AgentDefinitionControllerCoverageTest {
         AgentVO vo = new AgentVO();
         NodeTypeMetaVO node = new NodeTypeMetaVO();
         node.setCode("llm");
-        when(admin.getPage(actor, 2, 10, "a", 1)).thenReturn(Pair.of(1L, List.of(vo)));
+        when(admin.getPage(actor, 2, 10, "a", 1)).thenReturn(new PageData<>(List.of(vo), 1L));
         when(admin.getById(actor, 3L)).thenReturn(new AgentDetailVO());
         when(admin.create(eq(actor), any())).thenReturn(vo);
         when(admin.update(eq(actor), eq(3L), any())).thenReturn(vo);

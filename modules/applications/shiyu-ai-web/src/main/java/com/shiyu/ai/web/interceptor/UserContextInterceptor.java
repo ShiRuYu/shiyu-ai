@@ -12,6 +12,7 @@ import com.shiyu.ai.iam.implementation.application.service.AuthContextService;
 import com.shiyu.ai.iam.implementation.utils.SaTokenHelper;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.TenantScope;
+import com.shiyu.ai.kernel.error.ControlFlowSignalException;
 
 import cn.dev33.satoken.exception.NotLoginException;
 
@@ -245,10 +246,14 @@ public class UserContextInterceptor implements AsyncHandlerInterceptor {
         return false;
     }
 
-    /** 会话作用域已失效（用户/租户停用或不再属于租户），与系统故障区分，映射 401。 */
-    private static final class AuthenticationContextException extends RuntimeException {
+    /**
+     * 会话作用域已失效（用户/租户停用或不再属于租户），与系统故障区分，映射 401。
+     * 内部信号：只在本拦截器内被识别并写 401，不逃逸到全局异常处理器。
+     */
+    private static final class AuthenticationContextException
+            extends ControlFlowSignalException {
         AuthenticationContextException(String message) {
-            super(message);
+            super("AUTHENTICATION_CONTEXT_INVALID", message);
         }
     }
 

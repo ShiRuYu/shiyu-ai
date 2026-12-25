@@ -1,5 +1,7 @@
 package com.shiyu.ai.knowledge.implementation.application.service;
 
+import com.shiyu.ai.common.foundation.utils.Ids;
+
 import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.TenantId;
@@ -17,7 +19,6 @@ import lombok.RequiredArgsConstructor;
 
 import org.springframework.stereotype.Component;
 
-import java.util.UUID;
 
 /**
  * 企业文档生命周期与摄取注册两个服务共享的校验、视图转换与索引重建入队助手。
@@ -126,7 +127,7 @@ class EnterpriseDocumentSupport {
      */
     void enqueueIndexRebuild(TenantId tenantId, Long spaceId) {
         KnowledgeIngestionJobBO job = new KnowledgeIngestionJobBO();
-        job.setJobKey("INDEX_REBUILD:" + spaceId + ":" + UUID.randomUUID());
+        job.setJobKey("INDEX_REBUILD:" + spaceId + ":" + Ids.hyphenated());
         job.setJobType("INDEX_REBUILD");
         job.setSpaceId(spaceId);
         job.setJobStatus(IngestionJobStatus.PENDING);

@@ -4,6 +4,7 @@ import com.shiyu.ai.common.foundation.api.Result;
 import com.shiyu.ai.common.foundation.enums.BizResultCode;
 import com.shiyu.ai.common.foundation.exception.BaseBizException;
 import com.shiyu.ai.common.foundation.exception.base.BaseException;
+import com.shiyu.ai.kernel.error.ControlFlowSignalException;
 import com.shiyu.ai.kernel.error.DomainAccessDeniedException;
 import com.shiyu.ai.kernel.error.DomainException;
 
@@ -273,6 +274,12 @@ public class ShiYuDefaultExceptionHandler {
                 causeType(e),
                 causeMessage(e));
         HttpStatus status = bizStatus(e);
+        if (e.getCode() != null && e.getCode() >= 500 && e.getCode() <= 599) {
+            // 整型码本身是 5xx 的是内部故障包装（如上游 provider 失败收敛进
+            // 本树后以 500 为码），消息可能含内部细节，只回固定文案，与收敛前
+            // 落入兜底 500 分支的响应一致；无码带根因的既有口径不变（见下）。
+            return respond(status, Result.fail(BizResultCode.ERROR, "服务器内部错误"));
+        }
         if (e.getCode() != null) {
             return respond(status, Result.common(null, e.getCode(), e.getMessage(), false));
         }
@@ -314,6 +321,22 @@ public class ShiYuDefaultExceptionHandler {
                 Result.fail(BizResultCode.ERROR, "服务器内部错误"));
     }
 
+
+    /**
+     * 控制流信号（审批等待、暂停、取消、超时等）本应被上层捕获并翻译为状态，
+     * 不应到达 HTTP 边界；意外逃逸时按未预期异常处理，只回固定文案，
+     * 与信号异常收敛进异常树之前落入兜底分支的 500 映射一致。
+     *
+     * @param e 控制流信号异常
+     * @return 业务码 {@code ERROR}（500）的失败响应
+     */
+    @ExceptionHandler(ControlFlowSignalException.class)
+    public ResponseEntity<Result<String>> exception(ControlFlowSignalException e) {
+        log.error("控制流信号逃逸到 HTTP 边界: code={}, message={}", e.code(), e.getMessage(), e);
+        return respond(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                Result.fail(BizResultCode.ERROR, "服务器内部错误"));
+    }
 
     /**
      * 领域异常：稳定 code 写入响应体 error 字段供前端/调用方机器识别，message 回显；

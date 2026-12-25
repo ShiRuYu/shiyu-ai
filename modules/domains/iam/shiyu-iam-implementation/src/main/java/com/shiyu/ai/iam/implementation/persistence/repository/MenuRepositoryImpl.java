@@ -3,6 +3,7 @@ package com.shiyu.ai.iam.implementation.persistence.repository;
 import static com.mybatisflex.core.query.QueryMethods.column;
 
 import com.mybatisflex.core.query.QueryWrapper;
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.iam.implementation.domain.model.MenuBO;
 import com.shiyu.ai.iam.implementation.persistence.dataobject.MenuDO;
@@ -17,7 +18,6 @@ import com.shiyu.ai.kernel.context.TenantId;
 
 import jakarta.annotation.Resource;
 
-import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -117,7 +117,7 @@ public class MenuRepositoryImpl
         return true;
     }
 
-    public Pair<Long, List<MenuBO>> selectPage(
+    public PageData<MenuBO> selectPage(
             TenantId tenantId,
             Number pageNo,
             Number pageSize,
@@ -132,8 +132,9 @@ public class MenuRepositoryImpl
         int size = pageSize == null ? 10 : pageSize.intValue();
         query.limit((long) (page - 1) * size, size);
         query.orderBy(MenuDO::getOrder, true).orderBy(MenuDO::getId, true);
-        return Pair.of(
-                total, MapstructUtils.convert(menuMapper.selectListByQuery(query), MenuBO.class));
+        return new PageData<>(
+                MapstructUtils.convert(menuMapper.selectListByQuery(query), MenuBO.class),
+                total);
     }
 
     private QueryWrapper buildManageQuery(

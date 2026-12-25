@@ -1,11 +1,10 @@
 package com.shiyu.ai.model.implementation.application.service;
 
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.vo.IdNameOptionVO;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.model.implementation.web.request.AiModelRequest;
 import com.shiyu.ai.model.implementation.web.response.AiModelResponse;
-
-import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 
@@ -21,9 +20,9 @@ public interface AiModelService {
      * @param pageNo 页码，从 1 开始。
      * @param pageSize 每页返回的模型数量。
      *
-     * @return 左值为模型总数，右值为当前页的模型响应列表。
+     * @return total 为模型总数，items 为当前页的模型响应列表。
      */
-    Pair<Long, List<AiModelResponse>> pageResponse(
+    PageData<AiModelResponse> pageResponse(
             ActorContext actor, Long platformId, Number pageNo, Number pageSize);
 
     /**

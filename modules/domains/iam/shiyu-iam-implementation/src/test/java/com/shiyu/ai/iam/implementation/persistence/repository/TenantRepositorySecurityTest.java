@@ -1,5 +1,6 @@
 package com.shiyu.ai.iam.implementation.persistence.repository;
 
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.iam.implementation.persistence.dataobject.AuthCodeDO;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -20,7 +21,6 @@ import com.shiyu.ai.iam.implementation.persistence.mapper.TenantMapper;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.TenantScope;
 
-import org.apache.commons.lang3.tuple.Pair;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
@@ -132,13 +132,13 @@ class TenantRepositorySecurityTest {
             conversions
                     .when(() -> MapstructUtils.convert(any(List.class), eq(TenantBO.class)))
                     .thenReturn(List.of(new TenantBO()));
-            Pair<Long, List<TenantBO>> page =
+            PageData<TenantBO> page =
                     repository.selectPage(new TenantId(1L), null, null, "root", "root", 1);
-            assertEquals(3L, page.getLeft());
-            assertEquals(1, page.getRight().size());
-            Pair<Long, List<TenantBO>> unfiltered =
+            assertEquals(3L, page.getTotal());
+            assertEquals(1, page.getItems().size());
+            PageData<TenantBO> unfiltered =
                     repository.selectPage(new TenantId(1L), 2, 20, " ", " ", null);
-            assertEquals(3L, unfiltered.getLeft());
+            assertEquals(3L, unfiltered.getTotal());
             assertTrue(repository.existsByCode("root", null));
             when(mapper.selectCountByQuery(any(QueryWrapper.class))).thenReturn(0L);
             assertFalse(repository.existsByCode("root", 1L));

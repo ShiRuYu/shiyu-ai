@@ -1,10 +1,9 @@
 package com.shiyu.ai.iam.implementation.port.repository;
 
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.iam.implementation.domain.model.RoleBO;
 import com.shiyu.ai.iam.implementation.domain.model.UserBO;
 import com.shiyu.ai.kernel.context.TenantId;
-
-import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 
@@ -21,9 +20,9 @@ public interface UserRepository {
      * @param pageNo 页码，从 1 开始；与 pageSize 任一为 null 时不分页
      * @param pageSize 每页条数；与 pageNo 任一为 null 时不分页
      * @param username 用户名模糊匹配条件，非空时才生效
-     * @return 左值为符合条件的总数，右值为当前页（未分页时为全部）用户列表
+     * @return total 为符合条件的总数，items 为当前页（未分页时为全部）用户列表
      */
-    Pair<Long, List<UserBO>> selectPage(
+    PageData<UserBO> selectPage(
             TenantId tenantId, Number pageNo, Number pageSize, String username);
 
     /**

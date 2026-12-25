@@ -1,5 +1,7 @@
 package com.shiyu.ai.runtimeconsole.config;
 
+import com.shiyu.ai.common.foundation.exception.BaseBizException;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
@@ -196,15 +198,21 @@ public final class ConfigSnapshotStore {
         }
     }
 
-    /** 表示保存配置时提交版本已过期。 */
-    public static final class VersionConflictException extends RuntimeException {
+    /**
+     * 表示保存配置时提交版本已过期。整型码 409 与控制台控制器映射一致，
+     * 逃逸到全局处理器时同样映射 409。
+     */
+    public static final class VersionConflictException extends BaseBizException {
         @Serial private static final long serialVersionUID = 1L;
 
         private final long expected;
         private final long actual;
 
         public VersionConflictException(long expected, long actual) {
-            super("Configuration version conflict: expected " + expected + " but current version is " + actual);
+            super(
+                    "Configuration version conflict: expected " + expected
+                            + " but current version is " + actual,
+                    409);
             this.expected = expected;
             this.actual = actual;
         }

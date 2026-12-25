@@ -153,7 +153,7 @@ public class TenantServiceImpl implements TenantService {
                         code,
                         status);
         return new PageData<>(
-                MapstructUtils.convert(page.getRight(), TenantVO.class), page.getLeft());
+                MapstructUtils.convert(page.getItems(), TenantVO.class), page.getTotal());
     }
 
     private List<TenantBO> getAllTenants(ActorContext actor) {

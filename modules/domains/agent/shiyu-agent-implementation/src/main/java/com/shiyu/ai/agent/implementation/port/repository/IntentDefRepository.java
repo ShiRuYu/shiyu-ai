@@ -1,10 +1,9 @@
 package com.shiyu.ai.agent.implementation.port.repository;
 
 import com.shiyu.ai.agent.implementation.domain.model.IntentDefBO;
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.vo.IdNameOptionVO;
 import com.shiyu.ai.kernel.context.TenantId;
-
-import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 
@@ -23,9 +22,9 @@ public interface IntentDefRepository {
      * @param name 名称模糊匹配关键字，为 null 时不筛选
      * @param code 编码模糊匹配关键字，为 null 时不筛选
      * @param category 类别精确筛选，为 null 时不筛选
-     * @return 左值为符合条件的总数，右值为当前页意图
+     * @return total 为符合条件的总数，items 为当前页意图
      */
-    Pair<Long, List<IntentDefBO>> selectPage(
+    PageData<IntentDefBO> selectPage(
             TenantId tenantId,
             Number pageNo,
             Number pageSize,

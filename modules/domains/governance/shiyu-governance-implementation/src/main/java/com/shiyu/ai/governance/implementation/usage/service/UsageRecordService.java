@@ -1,5 +1,7 @@
 package com.shiyu.ai.governance.implementation.usage.service;
 
+import com.shiyu.ai.common.foundation.utils.Ids;
+
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.governance.contract.UsageGovernance;
 import com.shiyu.ai.governance.contract.UsageMeasurement;
@@ -20,7 +22,6 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -236,7 +237,7 @@ public class UsageRecordService implements UsageGovernance {
                         ? "MODEL_CALL"
                         : "GENERATION_RUN");
         record.setSourceId(firstNonBlank(generationRunId, sessionId, record.getId()));
-        record.setCorrelationId(UUID.randomUUID().toString());
+        record.setCorrelationId(Ids.hyphenated());
         record.setInputTokens((long) promptTokens);
         record.setOutputTokens((long) completionTokens);
         record.setCost(cost == null ? BigDecimal.ZERO : cost);
@@ -283,7 +284,7 @@ public class UsageRecordService implements UsageGovernance {
                 buildRecord("EMBEDDING", latencyMs, tenantId, userId, sessionId, extInfo);
         record.setSourceType("EMBEDDING_CALL");
         record.setSourceId(firstNonBlank(sessionId, record.getId()));
-        record.setCorrelationId(UUID.randomUUID().toString());
+        record.setCorrelationId(Ids.hyphenated());
         record.setInputTokens((long) estimatedTokens);
         record.setOutputTokens(0L);
         record.setCost(BigDecimal.ZERO);
@@ -321,7 +322,7 @@ public class UsageRecordService implements UsageGovernance {
             String sessionId,
             String extInfo) {
         UsageRecordBO record = new UsageRecordBO();
-        record.setId(UUID.randomUUID().toString().replace("-", ""));
+        record.setId(Ids.compact());
         record.setUsageType(usageType);
         record.setLatencyMs(latencyMs);
         Objects.requireNonNull(tenantId, "tenantId must not be null");

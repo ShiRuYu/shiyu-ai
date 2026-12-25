@@ -1,9 +1,8 @@
 package com.shiyu.ai.iam.implementation.port.repository;
 
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.iam.implementation.domain.model.TenantBO;
 import com.shiyu.ai.kernel.context.TenantId;
-
-import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.*;
 
@@ -21,9 +20,9 @@ public interface TenantRepository {
      * @param name 租户名称模糊匹配条件，非空时才生效
      * @param code 租户编码模糊匹配条件，非空时才生效
      * @param status 租户状态精确匹配条件，非 null 时才生效
-     * @return 左值为符合条件的总数，右值为当前页租户列表
+     * @return total 为符合条件的总数，items 为当前页租户列表
      */
-    Pair<Long, List<TenantBO>> selectPage(
+    PageData<TenantBO> selectPage(
             TenantId tenantId,
             Number pageNo,
             Number pageSize,

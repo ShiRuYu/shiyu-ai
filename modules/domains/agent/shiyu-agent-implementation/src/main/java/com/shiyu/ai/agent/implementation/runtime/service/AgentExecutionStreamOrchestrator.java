@@ -19,6 +19,7 @@ import com.shiyu.ai.agent.implementation.runtime.port.AgentRuntimeStateStore;
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.TenantScope;
+import com.shiyu.ai.kernel.error.ControlFlowSignalException;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -603,7 +604,7 @@ final class AgentExecutionStreamOrchestrator {
             Map<String, Object> completed = completedEvent(effective, output, runtimeRun);
             if (runtimeRun != null) completed.put("sequence", events.lastSequence(runtimeRun));
             if (!completedEventPublicationAttempted.get()) {
-                events.publishCompleted(effective, agentId, output);
+                events.publishCompleted(actor, effective, agentId, output);
                 completedEventPublicationAttempted.set(true);
             }
             if (!sink.isCancelled()) sink.next(completed);
@@ -612,7 +613,7 @@ final class AgentExecutionStreamOrchestrator {
         }
         if (status == ExecutionStatus.FAILED) {
             if (requestedTerminal == ExecutionStatus.FAILED) {
-                events.publishFailed(effective, agentId);
+                events.publishFailed(actor, effective, agentId);
             }
             if (!sink.isCancelled()) sink.error(failure == null
                     ? new IllegalStateException("agent execution failed") : failure);
@@ -649,12 +650,15 @@ final class AgentExecutionStreamOrchestrator {
         return !execution.getStatus().isTerminal() && !execution.isSuperseded();
     }
 
-    /** 流式执行超过全局超时（总耗时）时抛出，由流的异常分支转为执行失败。 */
-    static final class GlobalTimeoutException extends RuntimeException {
+    /**
+     * 流式执行超过全局超时（总耗时）时抛出，由流的异常分支转为执行失败。
+     * 控制流信号：只在流内被翻译为终态，不面向调用方映射错误码。
+     */
+    static final class GlobalTimeoutException extends ControlFlowSignalException {
         @java.io.Serial private static final long serialVersionUID = 1L;
 
         GlobalTimeoutException(String message) {
-            super(message);
+            super("EXECUTION_GLOBAL_TIMEOUT", message);
         }
     }
 

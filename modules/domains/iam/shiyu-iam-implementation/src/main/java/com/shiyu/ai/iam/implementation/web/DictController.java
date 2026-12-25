@@ -60,7 +60,7 @@ public class DictController {
                         ActorContextHttpAdapter.currentActor(),
                         request.getPageNum(),
                         request.getPageSize());
-        return Result.success(new PageData<>(result.getRight(), result.getLeft()));
+        return Result.success(result);
     }
 
     /**

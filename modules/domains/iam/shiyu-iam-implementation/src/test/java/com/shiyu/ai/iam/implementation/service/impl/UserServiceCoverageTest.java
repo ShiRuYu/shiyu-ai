@@ -18,7 +18,6 @@ import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.UserId;
 
-import org.apache.commons.lang3.tuple.Pair;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
@@ -120,7 +119,7 @@ class UserServiceCoverageTest {
         UserVO vo = new UserVO();
         vo.setId(20L);
         when(users.selectPage(eq(ACTOR.tenantId()), any(), any(), eq("ali")))
-                .thenReturn(Pair.of(1L, List.of(user)));
+                .thenReturn(new PageData<>(List.of(user), 1L));
         when(assignments.selectByUserIds(List.of(20L))).thenReturn(List.of(assignment));
         UserBO inserted = user(21L, "new");
         when(users.insert(any(UserBO.class))).thenReturn(inserted);
@@ -658,7 +657,7 @@ class UserServiceCoverageTest {
         UserBO first = user(50L, "first");
         UserBO noId = user(null, "ignored");
         when(users.selectPage(eq(ACTOR.tenantId()), any(), any(), isNull()))
-                .thenReturn(Pair.of(2L, List.of(first, noId)));
+                .thenReturn(new PageData<>(List.of(first, noId), 2L));
         UserScopeRoleBO current = assignment(50L, 30L, 7L, 1, 0);
         UserScopeRoleBO nullStatus = assignment(50L, 31L, 7L, null, 0);
         UserScopeRoleBO deleted = assignment(50L, 32L, 7L, 1, 1);

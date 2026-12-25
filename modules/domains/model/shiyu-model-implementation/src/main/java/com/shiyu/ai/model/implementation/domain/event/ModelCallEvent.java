@@ -1,5 +1,7 @@
 package com.shiyu.ai.model.implementation.domain.event;
 
+import com.shiyu.ai.common.foundation.utils.Ids;
+
 import com.shiyu.ai.kernel.context.CorrelationId;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.UserId;
@@ -146,7 +148,7 @@ public class ModelCallEvent {
                 completionTokens,
                 latencyMs,
                 generationRunId,
-                UUID.randomUUID().toString(),
+                Ids.hyphenated(),
                 tenantId,
                 userId);
     }
@@ -219,7 +221,7 @@ public class ModelCallEvent {
         this.latencyMs = latencyMs;
         this.generationRunId = generationRunId;
         this.sourceId =
-                sourceId == null || sourceId.isBlank() ? UUID.randomUUID().toString() : sourceId;
+                sourceId == null || sourceId.isBlank() ? Ids.hyphenated() : sourceId;
         this.tenantId = tenantId;
         this.userId = userId;
         this.correlationId = correlationId == null ? CorrelationId.random() : correlationId;

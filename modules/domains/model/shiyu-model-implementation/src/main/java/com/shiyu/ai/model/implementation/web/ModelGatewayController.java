@@ -1,5 +1,7 @@
 package com.shiyu.ai.model.implementation.web;
 
+import com.shiyu.ai.common.foundation.utils.Ids;
+
 import com.shiyu.ai.model.implementation.infrastructure.gateway.model.ModelRoutePolicy;
 
 import com.shiyu.ai.model.implementation.infrastructure.gateway.model.ProviderHealth;
@@ -74,7 +76,7 @@ public class ModelGatewayController {
     public Result<ModelRoutePolicy> save(@Valid @RequestBody RouteRequest request) {
         ModelRoutePolicy p =
                 new ModelRoutePolicy(
-                        java.util.UUID.randomUUID().toString(),
+                        Ids.hyphenated(),
                         tenant().value(),
                         request.name,
                         request.orderedModels,

@@ -365,7 +365,7 @@ public class JVectorMemorySemanticIndex implements MemorySemanticIndex {
         return true;
     }
 
-    private IllegalStateException incompatibleProfile(String namespace) {
+    private MemorySemanticIndexUnavailableException incompatibleProfile(String namespace) {
         return new MemorySemanticIndexUnavailableException(
                 "Incompatible semantic vector profile for memory namespace '"
                         + namespace

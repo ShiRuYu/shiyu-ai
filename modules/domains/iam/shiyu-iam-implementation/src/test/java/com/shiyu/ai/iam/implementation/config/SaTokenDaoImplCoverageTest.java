@@ -41,7 +41,6 @@ class SaTokenDaoImplCoverageTest {
             Thread.sleep(1250);
             assertNull(dao.get(key));
         } finally {
-            dao.destroy();
         }
     }
 
@@ -67,7 +66,6 @@ class SaTokenDaoImplCoverageTest {
             assertNull(dao.getSession(login.getId()));
             assertNull(dao.getSession(token.getId()));
         } finally {
-            dao.destroy();
         }
     }
 
@@ -95,7 +93,6 @@ class SaTokenDaoImplCoverageTest {
             assertNull(dao.get(tokenKey));
             assertNull(dao.getSession(session.getId()));
         } finally {
-            dao.destroy();
         }
     }
 
@@ -140,7 +137,6 @@ class SaTokenDaoImplCoverageTest {
         assertEquals(SaTokenDaoImpl.NOT_VALUE_EXPIRE, dao.getObjectTimeout("k"));
         dao.updateObjectTimeout("k", 20);
         assertTrue(dao.searchData("", "", 0, 10, false).isEmpty());
-        dao.destroy();
         verify(repository, atLeastOnce()).updateExtInfo(any(UserBO.class), nullable(String.class));
     }
 
@@ -175,7 +171,6 @@ class SaTokenDaoImplCoverageTest {
         assertNull(dao.getSession("unknown"));
         dao.delete("Authorization:login:token:not-a-valid-token");
         dao.deleteSession("unknown");
-        dao.destroy();
     }
 
     @Test
@@ -211,8 +206,6 @@ class SaTokenDaoImplCoverageTest {
         reader.updateSession(tokenSession.set("scope", "knowledge"));
         reader.updateSessionTimeout(tokenSession.getId(), 0);
         reader.deleteSession(tokenSession.getId());
-        reader.destroy();
-        dao.destroy();
     }
 
     @Test
@@ -232,8 +225,7 @@ class SaTokenDaoImplCoverageTest {
         dao.updateSessionTimeout("unknown-session", 1);
         dao.deleteSession("unknown-session");
         assertEquals(SaTokenDaoImpl.NOT_VALUE_EXPIRE, dao.getSessionTimeout("unknown-session"));
-        dao.init();
-        dao.destroy();
+        dao.cleanupLocalCache();
     }
 
     @Test
@@ -276,7 +268,6 @@ class SaTokenDaoImplCoverageTest {
                                                 Map.of("7_random", Map.of("data", "not-json"))))));
         assertNull(dao.get("Authorization:login:token:7_random"));
         assertNull(dao.getSession("Authorization:login:token-session:7_random"));
-        dao.destroy();
     }
 
     @Test
@@ -363,7 +354,6 @@ class SaTokenDaoImplCoverageTest {
                                 Map.of("expireTime", Long.MAX_VALUE))));
         cleanup.invoke(dao, ext);
         assertFalse(((Map<?, ?>) ext.get("tokens")).containsKey("expired"));
-        dao.destroy();
     }
 
     @SuppressWarnings("unchecked")

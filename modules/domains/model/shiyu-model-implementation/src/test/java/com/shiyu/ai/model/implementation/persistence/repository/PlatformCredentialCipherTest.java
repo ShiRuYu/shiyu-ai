@@ -27,6 +27,33 @@ class PlatformCredentialCipherTest {
     }
 
     @Test
+    void decryptsLegacyCiphertextWrittenBeforeFoundationCipherDelegation() throws Exception {
+        // 存量格式：enc:v1: + 无填充 Base64URL(nonce || ciphertext||tag)，
+        // AAD = 租户 id（8 字节大端）+ "model_ai_platform_key"。
+        // 用原始 Cipher 按旧实现手工构造，委托 foundation AesGcmCipher 后必须仍可解。
+        byte[] key = Base64.getDecoder().decode(MASTER_KEY);
+        byte[] nonce = "legacy-nonce".getBytes(StandardCharsets.UTF_8);
+        java.nio.ByteBuffer aadBuffer = java.nio.ByteBuffer.allocate(Long.BYTES + 21);
+        aadBuffer.putLong(7L);
+        aadBuffer.put("model_ai_platform_key".getBytes(StandardCharsets.US_ASCII));
+        javax.crypto.Cipher raw = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+        raw.init(
+                javax.crypto.Cipher.ENCRYPT_MODE,
+                new javax.crypto.spec.SecretKeySpec(key, "AES"),
+                new javax.crypto.spec.GCMParameterSpec(128, nonce));
+        raw.updateAAD(aadBuffer.array());
+        byte[] encrypted = raw.doFinal("legacy-secret".getBytes(StandardCharsets.UTF_8));
+        byte[] combined = java.nio.ByteBuffer.allocate(nonce.length + encrypted.length)
+                .put(nonce)
+                .put(encrypted)
+                .array();
+        String stored = "enc:v1:" + Base64.getUrlEncoder().withoutPadding().encodeToString(combined);
+
+        assertThat(new PlatformCredentialCipher(MASTER_KEY).unprotect(7L, stored))
+                .isEqualTo("legacy-secret");
+    }
+
+    @Test
     void refusesNonblankCredentialsWithoutAConfiguredMasterKey() {
         PlatformCredentialCipher cipher = new PlatformCredentialCipher("");
 

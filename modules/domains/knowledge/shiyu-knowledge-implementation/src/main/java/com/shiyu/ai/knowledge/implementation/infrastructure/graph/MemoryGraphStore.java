@@ -3,7 +3,7 @@ package com.shiyu.ai.knowledge.implementation.infrastructure.graph;
 import com.shiyu.ai.knowledge.implementation.application.port.graph.GraphStore;
 
 import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
+import com.shiyu.ai.common.foundation.cache.CacheFactory;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.knowledge.implementation.domain.GraphEdge;
 import com.shiyu.ai.knowledge.implementation.domain.GraphNode;
@@ -38,10 +38,11 @@ public class MemoryGraphStore implements GraphStore {
      */
     private final KnowledgeRelationRepository relationRepository;
     private final Cache<GraphKey, Map<Long, GraphNode>> cache =
-            Caffeine.newBuilder()
-                    .maximumSize(100)
-                    .expireAfterAccess(Duration.ofMinutes(15))
-                    .build();
+            CacheFactory.newCache(
+                    "knowledge.memory-graph",
+                    builder ->
+                            builder.maximumSize(100)
+                                    .expireAfterAccess(Duration.ofMinutes(15)));
 
     /**
      * 注入图加载所需的两个仓储；缓存为空，图在首次读取时才加载。

@@ -1,7 +1,7 @@
 package com.shiyu.ai.agent.implementation.runtime.model;
 
 import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
+import com.shiyu.ai.common.foundation.cache.CacheFactory;
 import com.shiyu.ai.agent.contract.runtime.*;
 import com.shiyu.ai.kernel.context.TenantId;
 
@@ -21,10 +21,10 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class AgentExecutionContext {
     private final Cache<String, State> states =
-            Caffeine.newBuilder()
-                    .expireAfterAccess(Duration.ofHours(2))
-                    .maximumSize(10_000)
-                    .build();
+            CacheFactory.newCache(
+                    "agent.execution-context",
+                    builder ->
+                            builder.expireAfterAccess(Duration.ofHours(2)).maximumSize(10_000));
 
     /** 消息追加时刻的时钟，生产用系统时钟，测试可注入可控时钟。 */
     private final Clock clock;

@@ -1,10 +1,12 @@
 package com.shiyu.ai.agent.implementation.event.model;
 
+import com.shiyu.ai.kernel.event.DomainEvent;
+
 /**
  * Agent 执行失败事件：执行失败后由执行事件协调器发布，事件类型 {@code AGENT_EXECUTION_FAILED}；
  * 错误信息只携带稳定的公开失败代码，不暴露异常原文。当前由 {@code AgentEventListener} 异步记录告警日志。
  */
-public class AgentExecutionFailedEvent extends DomainEvent {
+public class AgentExecutionFailedEvent implements DomainEvent {
 
     /** 本次执行的标识，与开始事件一致。 */
     private final String executionId;
@@ -21,7 +23,6 @@ public class AgentExecutionFailedEvent extends DomainEvent {
      * @param errorMessage 公开失败代码，非异常原文
      */
     public AgentExecutionFailedEvent(String executionId, String agentId, String errorMessage) {
-        super("AGENT_EXECUTION_FAILED");
         this.executionId = executionId;
         this.agentId = agentId;
         this.errorMessage = errorMessage;
@@ -40,5 +41,11 @@ public class AgentExecutionFailedEvent extends DomainEvent {
     /** 返回公开失败代码。 */
     public String getErrorMessage() {
         return errorMessage;
+    }
+
+    /** 返回事件类型字符串。 */
+    @Override
+    public String eventType() {
+        return "AGENT_EXECUTION_FAILED";
     }
 }

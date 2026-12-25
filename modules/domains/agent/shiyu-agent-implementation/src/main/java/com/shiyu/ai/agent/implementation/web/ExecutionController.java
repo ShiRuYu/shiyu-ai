@@ -1,5 +1,7 @@
 package com.shiyu.ai.agent.implementation.web;
 
+import com.shiyu.ai.common.foundation.utils.Ids;
+
 import cn.dev33.satoken.annotation.SaCheckPermission;
 
 import com.shiyu.ai.agent.implementation.execution.Execution;
@@ -23,7 +25,6 @@ import reactor.core.publisher.Flux;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.stream.Collectors;
 import com.shiyu.ai.agent.contract.node.NodeFields.FieldKey;
 
@@ -68,7 +69,7 @@ public class ExecutionController {
             Map<String, Object> enrichedInput = new HashMap<>();
             if (input != null) enrichedInput.putAll(input);
             enrichedInput.put(FieldKey.AGENT_ID.key(), agentId);
-            enrichedInput.put(FieldKey.SESSION_ID.key(), UUID.randomUUID().toString());
+            enrichedInput.put(FieldKey.SESSION_ID.key(), Ids.hyphenated());
             enrichedInput.put(FieldKey.KNOWLEDGE_ACCESS_CONTEXT.key(), actor());
 
             Execution execution = agentRuntime.execute(actor(), agentId, enrichedInput);
@@ -103,7 +104,7 @@ public class ExecutionController {
         Map<String, Object> enrichedInput = new HashMap<>();
         if (input != null) enrichedInput.putAll(input);
         enrichedInput.put(FieldKey.AGENT_ID.key(), agentId);
-        enrichedInput.put(FieldKey.SESSION_ID.key(), UUID.randomUUID().toString());
+        enrichedInput.put(FieldKey.SESSION_ID.key(), Ids.hyphenated());
         enrichedInput.put(FieldKey.KNOWLEDGE_ACCESS_CONTEXT.key(), actor());
 
         return agentRuntime

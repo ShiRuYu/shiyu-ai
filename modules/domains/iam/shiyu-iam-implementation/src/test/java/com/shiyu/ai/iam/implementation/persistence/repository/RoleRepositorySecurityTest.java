@@ -50,8 +50,8 @@ class RoleRepositorySecurityTest {
             conversions
                     .when(() -> MapstructUtils.convert(any(Object.class), eq(RoleDO.class)))
                     .thenReturn(new RoleDO());
-            assertEquals(1L, repository.selectPage(TENANT, null, null, "admin").getLeft());
-            assertEquals(1L, repository.selectPage(TENANT, 2, 5, "").getLeft());
+            assertEquals(1L, repository.selectPage(TENANT, null, null, "admin").getTotal());
+            assertEquals(1L, repository.selectPage(TENANT, 2, 5, "").getTotal());
             assertEquals(1, repository.selectAll(TENANT, "1").size());
             assertEquals(1, repository.selectAll(TENANT, null).size());
             assertEquals(1, repository.selectAllByTenant("", TENANT).size());

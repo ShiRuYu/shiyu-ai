@@ -4,13 +4,13 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.context.model.UserContext;
 import com.shiyu.ai.common.foundation.context.UserContextHolder;
 import com.shiyu.ai.iam.implementation.request.DictPageRequest;
 import com.shiyu.ai.iam.implementation.request.DictRequest;
 import com.shiyu.ai.iam.implementation.service.DictService;
 
-import org.apache.commons.lang3.tuple.Pair;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,7 +42,7 @@ class DictControllerCoverageTest {
     void mapsDictionaryQueriesMutationsAndDeletes() {
         DictPageRequest page = new DictPageRequest();
         DictRequest request = new DictRequest();
-        when(service.pageView(any(), any(), any())).thenReturn(Pair.of(0L, List.of()));
+        when(service.pageView(any(), any(), any())).thenReturn(new PageData<>(List.of(), 0L));
         when(service.byTypeView(any(), eq("theme"))).thenReturn(List.of());
         assertTrue(controller.getDictList(page).isSuccess());
         assertTrue(controller.getDictByType("theme").isSuccess());

@@ -8,10 +8,10 @@ import com.shiyu.ai.agent.contract.node.NodeExecutionPolicy;
 import com.shiyu.ai.agent.contract.runtime.*;
 import com.shiyu.ai.agent.implementation.cache.AgentCacheManager;
 import com.shiyu.ai.agent.implementation.cache.AgentLoader;
-import com.shiyu.ai.agent.implementation.event.publisher.EventPublisher;
 import com.shiyu.ai.agent.implementation.port.repository.AgentCheckpointRepository;
 import com.shiyu.ai.agent.implementation.port.repository.AgentExecutionRepository;
 
+import com.shiyu.ai.common.event.api.DomainEventPublisher;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -54,7 +54,7 @@ public class AgentRuntimeConfiguration {
             AgentLoader agentLoader,
             AgentExecutionRepository executionRepository,
             AgentCheckpointRepository checkpointRepository,
-            EventPublisher eventPublisher,
+            DomainEventPublisher eventPublisher,
             AiRuntimeService runtime,
             com.shiyu.ai.agent.implementation.runtime.service.ToolApprovalService approvals,
             NodeExecutionPolicy executionPolicy,

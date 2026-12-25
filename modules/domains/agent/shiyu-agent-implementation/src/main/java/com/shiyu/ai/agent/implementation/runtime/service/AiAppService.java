@@ -1,5 +1,7 @@
 package com.shiyu.ai.agent.implementation.runtime.service;
 
+import com.shiyu.ai.common.foundation.utils.Ids;
+
 import com.shiyu.ai.agent.implementation.domain.model.AgentDefBO;
 import com.shiyu.ai.agent.implementation.domain.model.AgentVersionBO;
 import com.shiyu.ai.agent.implementation.graph.AgentGraphConfigValidator;
@@ -9,17 +11,14 @@ import com.shiyu.ai.agent.implementation.runtime.model.AiApp;
 import com.shiyu.ai.agent.implementation.runtime.model.AiAppPreview;
 import com.shiyu.ai.agent.implementation.runtime.model.AiAppVersion;
 import com.shiyu.ai.agent.implementation.runtime.port.AiAppRepository;
+import com.shiyu.ai.common.foundation.utils.HashUtils;
 import com.shiyu.ai.common.foundation.utils.JSONUtils;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.UserId;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.Instant;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -69,7 +68,7 @@ public class AiAppService {
     public AiApp createApp(TenantId tenantId, long ownerUserId, String name, String description) {
         AiApp app =
                 new AiApp(
-                        UUID.randomUUID().toString(),
+                        Ids.hyphenated(),
                         tenant(tenantId),
                         new UserId(ownerUserId),
                         name,
@@ -135,7 +134,7 @@ public class AiAppService {
         requireApp(appId, tenantId, ownerUserId);
         AiAppVersion value =
                 new AiAppVersion(
-                        UUID.randomUUID().toString(),
+                        Ids.hyphenated(),
                         appId,
                         tenant(tenantId),
                         version,
@@ -480,16 +479,7 @@ public class AiAppService {
     }
 
     private String hash(String value) {
-        try {
-            return HexFormat.of()
-                    .formatHex(
-                            MessageDigest.getInstance("SHA-256")
-                                    .digest(
-                                            (value == null ? "" : value)
-                                                    .getBytes(StandardCharsets.UTF_8)));
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
+        return HashUtils.sha256Hex(value == null ? "" : value);
     }
 
     private static TenantId tenant(TenantId tenantId) {

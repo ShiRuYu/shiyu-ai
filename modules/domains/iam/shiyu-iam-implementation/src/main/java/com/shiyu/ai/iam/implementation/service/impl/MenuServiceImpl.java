@@ -1,7 +1,7 @@
 package com.shiyu.ai.iam.implementation.service.impl;
 
 import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
+import com.shiyu.ai.common.foundation.cache.CacheFactory;
 import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.api.PageQuery;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
@@ -191,11 +191,11 @@ public class MenuServiceImpl implements MenuService {
         this.menuRepository = menuRepository;
         this.tenantRepository = tenantRepository;
         this.routeMenuCache =
-                Caffeine.newBuilder()
-                        .maximumSize(1000)
-                        .expireAfterWrite(5, TimeUnit.MINUTES)
-                        .recordStats()
-                        .build();
+                CacheFactory.newCache(
+                        "iam.route-menu",
+                        builder ->
+                                builder.maximumSize(1000)
+                                        .expireAfterWrite(5, TimeUnit.MINUTES));
     }
 
     private List<MenuBO> getMenuPermissionsTree(ActorContext actor) {
@@ -454,7 +454,7 @@ public class MenuServiceImpl implements MenuService {
                         type,
                         status);
         return new PageData<>(
-                MapstructUtils.convert(page.getRight(), MenuVO.class), page.getLeft());
+                MapstructUtils.convert(page.getItems(), MenuVO.class), page.getTotal());
     }
 
     private void normalizeMenuType(MenuBO menuBO) {

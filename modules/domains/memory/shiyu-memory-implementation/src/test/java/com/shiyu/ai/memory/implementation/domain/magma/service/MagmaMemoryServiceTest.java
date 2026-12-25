@@ -1,4 +1,5 @@
 package com.shiyu.ai.memory.implementation.domain.magma.service;
+import com.shiyu.ai.common.foundation.exception.ServiceException;
 import com.shiyu.ai.memory.implementation.domain.magma.model.MemoryRetrievalTrace;
 import com.shiyu.ai.memory.implementation.domain.magma.port.MagmaMemoryRepository;
 import com.shiyu.ai.memory.implementation.domain.magma.port.MemorySemanticIndex;
@@ -258,9 +259,12 @@ class MagmaMemoryServiceTest {
         when(repository.findEvent(TENANT, "event-1")).thenReturn(Optional.of(event));
         assertEquals(trace, service.trace(TENANT, "trace-1", "USER", "7"));
         assertEquals(trace, service.trace(TENANT, "trace-1"));
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> service.trace(TENANT, "trace-1", "GROUP", "9"));
+        ServiceException deniedTrace =
+                assertThrows(
+                        ServiceException.class,
+                        () -> service.trace(TENANT, "trace-1", "GROUP", "9"));
+        assertEquals(Integer.valueOf(422), deniedTrace.getCode());
+        assertEquals("memory access denied", deniedTrace.getMessage());
         when(repository.findRetrievalTrace(TENANT, "missing")).thenReturn(Optional.empty());
         assertThrows(IllegalArgumentException.class, () -> service.trace(TENANT, "missing"));
     }
@@ -457,7 +461,7 @@ class MagmaMemoryServiceTest {
                         repository,
                         semanticIndex,
                         request -> false);
-        assertThrows(IllegalArgumentException.class, () -> denied.trace(TENANT, "denied-trace"));
+        assertThrows(ServiceException.class, () -> denied.trace(TENANT, "denied-trace"));
     }
 
     @Test

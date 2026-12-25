@@ -1,5 +1,7 @@
 package com.shiyu.ai.common.vector.implementation;
 
+import com.shiyu.ai.common.foundation.utils.Ids;
+
 import com.shiyu.ai.common.vector.api.VectorStore;
 import com.shiyu.ai.common.vector.api.VectorStoreException;
 import com.shiyu.ai.common.vector.config.VectorStoreProperties;
@@ -441,7 +443,7 @@ public class JVectorStore implements VectorStore {
         // metadata 先换、hnsw.index 后换（index 为提交点，加载时元数据按 index 取交集）。
         // 临时名每次唯一：同目录多实例（乃至多进程）并发 flush 不会互相踩临时文件，
         // 最后完成原子替换者胜出；被杀进程遗留的唯一名临时文件不会被自动清理。
-        String uniqueSuffix = "." + UUID.randomUUID() + ".tmp";
+        String uniqueSuffix = "." + Ids.hyphenated() + ".tmp";
         Path indexTmp = indexPath.resolveSibling(indexPath.getFileName() + uniqueSuffix);
         Path metadataTmp = metadataPath.resolveSibling(metadataPath.getFileName() + uniqueSuffix);
         try {

@@ -1,5 +1,7 @@
 package com.shiyu.ai.agent.implementation.checkpoint;
 
+import com.shiyu.ai.common.foundation.utils.Ids;
+
 import com.shiyu.ai.agent.contract.node.NodeActorContext;
 import com.shiyu.ai.kernel.context.TenantId;
 
@@ -12,7 +14,6 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.Map;
 import java.util.function.Consumer;
 import com.shiyu.ai.agent.contract.node.NodeFields;
@@ -136,7 +137,7 @@ public final class AgentGraphCheckpointSaver implements BaseCheckpointSaver {
                     unsupportedState.getMessage());
         }
         saveAndRecord(new Checkpoint(tenantId, executionId,
-                UUID.randomUUID().toString().replace("-", ""),
+                Ids.compact(),
                 resumable ? INITIAL_NODE : NONRESUMABLE_NODE,
                 startNode, resumable ? publicState : Map.of()));
     }
@@ -155,7 +156,7 @@ public final class AgentGraphCheckpointSaver implements BaseCheckpointSaver {
             throw new IllegalArgumentException("节点标识不能为空");
         }
         saveAndRecord(new Checkpoint(tenantId, executionId,
-                UUID.randomUUID().toString().replace("-", ""),
+                Ids.compact(),
                 STARTED_NODE, nodeId, Map.of()));
     }
 
@@ -171,7 +172,7 @@ public final class AgentGraphCheckpointSaver implements BaseCheckpointSaver {
         pendingState.put(APPROVAL_ID_KEY, approvalId);
         CheckpointStateCodec.typeHints(pendingState);
         saveAndRecord(new Checkpoint(tenantId, executionId,
-                UUID.randomUUID().toString().replace("-", ""),
+                Ids.compact(),
                 APPROVAL_PENDING_NODE, nodeId, pendingState));
     }
 

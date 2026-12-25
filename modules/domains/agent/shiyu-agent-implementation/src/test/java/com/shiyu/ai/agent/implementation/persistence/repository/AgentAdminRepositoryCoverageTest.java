@@ -58,7 +58,7 @@ class AgentAdminRepositoryCoverageTest {
                                     MapstructUtils.convert(
                                             any(AgentVersionDO.class), eq(AgentVersionBO.class)))
                     .thenReturn(versionBo);
-            assertEquals(1L, repository.selectPage(TENANT, 1, 10, "demo", 1).getLeft());
+            assertEquals(1L, repository.selectPage(TENANT, 1, 10, "demo", 1).getTotal());
             assertEquals(1L, repository.selectById(TENANT, 1L).getId());
             assertEquals(1L, repository.selectByAgentId(TENANT, "agent").getId());
             assertEquals(1, repository.selectAllActive(TENANT).size());

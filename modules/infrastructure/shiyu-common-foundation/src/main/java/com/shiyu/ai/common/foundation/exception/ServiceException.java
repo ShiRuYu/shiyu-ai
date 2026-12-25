@@ -43,4 +43,18 @@ public final class ServiceException extends BaseBizException {
     public ServiceException(String message, Throwable cause) {
         super(message, cause);
     }
+
+    /**
+     * 以错误消息、整型业务码与根因构造。
+     *
+     * <p>供原先自建「状态码 + 原因 + cause」同构异常的调用方直接改用本类型，
+     * 如会话请求拒绝以 HTTP 状态为业务码抛出，全局处理器按码映射状态。
+     *
+     * @param message 面向调用方的错误消息
+     * @param code 业务码；仅当本身为 HTTP 状态码时参与 HTTP 状态映射
+     * @param cause 引起本异常的底层异常
+     */
+    public ServiceException(String message, Integer code, Throwable cause) {
+        super(message, code, cause);
+    }
 }

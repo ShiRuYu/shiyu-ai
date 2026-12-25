@@ -31,7 +31,7 @@ import com.shiyu.ai.agent.contract.runtime.AiRunSource;
 import com.shiyu.ai.agent.contract.runtime.AiRunStatus;
 import com.shiyu.ai.agent.implementation.cache.AgentCacheManager;
 import com.shiyu.ai.agent.implementation.cache.AgentLoader;
-import com.shiyu.ai.agent.implementation.event.publisher.EventPublisher;
+import com.shiyu.ai.common.event.api.DomainEventPublisher;
 import com.shiyu.ai.agent.implementation.event.model.AgentExecutionStartedEvent;
 import com.shiyu.ai.agent.implementation.graph.Graph;
 import com.shiyu.ai.agent.implementation.port.repository.AgentAdminRepository;
@@ -150,9 +150,9 @@ class AgentRuntimeImplRuntimeAuditTest {
         when(runtime.finish("run-1", ACTOR.tenantId(), ACTOR.userId().value(),
                 AiRunStatus.FAILED, "AGENT_EXECUTION_FAILED"))
                 .thenReturn(run.transition(AiRunStatus.FAILED));
-        EventPublisher publisher = mock(EventPublisher.class);
+        DomainEventPublisher publisher = mock(DomainEventPublisher.class);
         doThrow(new IllegalStateException("event bus unavailable"))
-                .when(publisher).publish(any(AgentExecutionStartedEvent.class));
+                .when(publisher).publish(argThat(envelope -> envelope != null && envelope.event() instanceof AgentExecutionStartedEvent));
         AgentRuntimeImpl service = newRuntime(executions, runtime, publisher);
 
         assertThrows(IllegalStateException.class, () ->
@@ -199,12 +199,12 @@ class AgentRuntimeImplRuntimeAuditTest {
 
     private AgentRuntimeImpl newRuntime(
             AgentExecutionRepository executions, AiRuntimeService runtime) {
-        return newRuntime(executions, runtime, mock(EventPublisher.class));
+        return newRuntime(executions, runtime, mock(DomainEventPublisher.class));
     }
 
     private AgentRuntimeImpl newRuntime(
             AgentExecutionRepository executions, AiRuntimeService runtime,
-            EventPublisher publisher) {
+            DomainEventPublisher publisher) {
         when(executions.updateCheckpointIfStatus(
                         any(TenantId.class), anyString(), anyString(), anyInt()))
                 .thenReturn(1);

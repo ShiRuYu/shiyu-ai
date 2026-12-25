@@ -4,6 +4,7 @@ import com.shiyu.ai.agent.contract.runtime.AiRun;
 import com.shiyu.ai.agent.contract.runtime.AiRunEventType;
 import com.shiyu.ai.agent.contract.runtime.AiRunRepository;
 import com.shiyu.ai.agent.contract.runtime.AiRunStatus;
+import com.shiyu.ai.common.foundation.tx.TransactionTemplateExecutor;
 import com.shiyu.ai.conversation.contract.model.GenerationRun;
 import com.shiyu.ai.conversation.contract.model.GenerationStatus;
 import com.shiyu.ai.conversation.implementation.domain.model.GenerationEvent;
@@ -15,11 +16,11 @@ import com.shiyu.ai.kernel.context.TenantScope;
 
 import lombok.extern.slf4j.Slf4j;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.sql.ResultSet;
 import java.sql.Timestamp;
@@ -47,7 +48,8 @@ public class JdbcGenerationRepository implements GenerationRepository {
      * AI run 仓储：生成事件追加与 runtime 终态收尾经此转发。
      */
     private final AiRunRepository runtimeRuns;
-    private final TransactionTemplate transactions;
+    /** 编程式事务执行器：超时回收逐条在各自租户事务内处理。 */
+    private final TransactionTemplateExecutor transactions;
 
     public com.shiyu.ai.agent.contract.runtime.AiRun finishRuntimeTerminal(
             String runtimeRunId,
@@ -64,19 +66,32 @@ public class JdbcGenerationRepository implements GenerationRepository {
     }
 
     /**
-     * 以 agent 数据源建 JdbcTemplate，并为超时回收建 TransactionTemplate（逐条在各自租户事务内处理）。
+     * 容器装配：以 agent 数据源建 JdbcTemplate，超时回收的事务经 foundation
+     * {@link TransactionTemplateExecutor} 执行（复用默认事务管理器，与本类
+     * {@code @Transactional} 方法同一管理器，不再自建事务管理器）。
      *
      * @param dataSource agent 数据源
      * @param runtimeRuns AI run 仓储，用于事件追加与 runtime 收尾
+     * @param transactions 编程式事务执行器
      */
+    @Autowired
     public JdbcGenerationRepository(
-            @Qualifier("agentDataSource") DataSource dataSource, AiRunRepository runtimeRuns) {
+            @Qualifier("agentDataSource") DataSource dataSource,
+            AiRunRepository runtimeRuns,
+            TransactionTemplateExecutor transactions) {
         this.jdbc = new JdbcTemplate(dataSource);
         this.runtimeRuns = runtimeRuns;
-        this.transactions =
-                new TransactionTemplate(
-                        new org.springframework.jdbc.datasource.DataSourceTransactionManager(
-                                dataSource));
+        this.transactions = transactions;
+    }
+
+    /**
+     * 非容器直构（测试等）：事务执行器按传入数据源经 foundation 工厂创建。
+     *
+     * @param dataSource 数据源
+     * @param runtimeRuns AI run 仓储，用于事件追加与 runtime 收尾
+     */
+    public JdbcGenerationRepository(DataSource dataSource, AiRunRepository runtimeRuns) {
+        this(dataSource, runtimeRuns, TransactionTemplateExecutor.forDataSource(dataSource));
     }
 
     /**
@@ -281,8 +296,8 @@ public class JdbcGenerationRepository implements GenerationRepository {
             TenantScope.withTenant(
                             new TenantId(abandoned.tenantId()),
                             () ->
-                                    transactions.execute(
-                                            status -> recoverOneStaleGeneration(abandoned)))
+                                    transactions.executeNew(
+                                            () -> recoverOneStaleGeneration(abandoned)))
                     .ifPresent(recovered::add);
         }
         return List.copyOf(recovered);

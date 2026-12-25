@@ -3,6 +3,7 @@ package com.shiyu.ai.iam.implementation.persistence.repository;
 import static com.mybatisflex.core.query.QueryMethods.column;
 
 import com.mybatisflex.core.query.QueryWrapper;
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.mybatis.tenant.TenantQueryExecutor;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.iam.implementation.domain.model.RoleBO;
@@ -22,7 +23,6 @@ import com.shiyu.ai.kernel.context.TenantScope;
 
 import jakarta.annotation.Resource;
 
-import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -64,7 +64,7 @@ public class RoleRepositoryImpl
     @Resource private RoleScopeAuthCodeMapper roleScopeAuthCodeMapper;
 
     /** 分页查询角色列表 */
-    public Pair<Long, List<RoleBO>> selectPage(
+    public PageData<RoleBO> selectPage(
             TenantId tenantId, Number pageNo, Number pageSize, String name) {
         requireTenant(tenantId);
         QueryWrapper countWrapper = new QueryWrapper();
@@ -85,7 +85,7 @@ public class RoleRepositoryImpl
 
         List<RoleDO> roleDOs = roleMapper.selectListByQuery(queryWrapper);
 
-        return Pair.of(count, MapstructUtils.convert(roleDOs, RoleBO.class));
+        return new PageData<>(MapstructUtils.convert(roleDOs, RoleBO.class), count);
     }
 
     /** 查询所有角色列表 */

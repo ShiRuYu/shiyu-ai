@@ -121,6 +121,42 @@ class ShiYuDefaultExceptionHandlerTest {
                 .andExpect(jsonPath("$.success").value(false));
     }
 
+    @Test
+    void serviceExceptionKeepsBusinessMappingAfterJoiningDomainTree() throws Exception {
+        // BaseBizException 已挂到 DomainException 树下，但更具体的业务异常
+        // 处理器必须胜出：无码业务拒绝仍是 422 + ERR_10009 + 原消息，
+        // 不变成领域异常的 error 字段口径。
+        mockMvc.perform(get("/service"))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value(10009))
+                .andExpect(jsonPath("$.message").value("业务拒绝"))
+                .andExpect(jsonPath("$.success").value(false));
+    }
+
+    @Test
+    void serviceExceptionWithHttpCodeKeepsStatusAndCode() throws Exception {
+        mockMvc.perform(get("/service-409"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(409))
+                .andExpect(jsonPath("$.message").value("状态冲突"));
+    }
+
+    @Test
+    void serviceExceptionWith5xxCodeDoesNotExposeMessage() throws Exception {
+        mockMvc.perform(get("/service-500"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value(500))
+                .andExpect(jsonPath("$.message").value("服务器内部错误"));
+    }
+
+    @Test
+    void controlFlowSignalEscapingToHttpMapsToGeneric500() throws Exception {
+        mockMvc.perform(get("/control-flow"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value(500))
+                .andExpect(jsonPath("$.message").value("服务器内部错误"));
+    }
+
     @RestController
     static class ThrowingController {
 
@@ -136,6 +172,28 @@ class ShiYuDefaultExceptionHandlerTest {
                     "QUOTA_RULE_VIOLATED", "配额规则不满足");
         }
 
+
+        @GetMapping("/service")
+        public Result<Void> service() {
+            throw new com.shiyu.ai.common.foundation.exception.ServiceException("业务拒绝");
+        }
+
+        @GetMapping("/service-409")
+        public Result<Void> service409() {
+            throw new com.shiyu.ai.common.foundation.exception.ServiceException("状态冲突", 409);
+        }
+
+        @GetMapping("/service-500")
+        public Result<Void> service500() {
+            throw new com.shiyu.ai.common.foundation.exception.ServiceException(
+                    "upstream internal detail", 500);
+        }
+
+        @GetMapping("/control-flow")
+        public Result<Void> controlFlow() {
+            throw new com.shiyu.ai.kernel.error.ControlFlowSignalException(
+                    "EXECUTION_PAUSE_REQUESTED", "execution pause requested") {};
+        }
 
         @GetMapping("/iae")
         public Result<Void> illegalArgument(String message) {

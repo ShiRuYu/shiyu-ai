@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.common.foundation.utils.MapstructUtils;
 import com.shiyu.ai.iam.implementation.domain.model.RoleBO;
 import com.shiyu.ai.iam.implementation.domain.model.UserBO;
@@ -14,7 +15,6 @@ import com.shiyu.ai.iam.implementation.persistence.mapper.UserMapper;
 import com.shiyu.ai.iam.implementation.persistence.mapper.UserScopeRoleMapper;
 import com.shiyu.ai.kernel.context.TenantId;
 
-import org.apache.commons.lang3.tuple.Pair;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
@@ -140,11 +140,11 @@ class UserRepositoryImplTest {
                     .thenReturn(row);
 
             assertEquals(42L, repository.insert(user).getId());
-            Pair<Long, List<UserBO>> page = repository.selectPage(new TenantId(9L), 1, 10, "new");
-            assertEquals(1L, page.getLeft());
-            assertEquals(List.of(user), page.getRight());
-            assertEquals(1L, repository.selectPage(new TenantId(9L), null, null, "").getLeft());
-            assertEquals(1L, repository.selectPage(new TenantId(9L), null, null, null).getLeft());
+            PageData<UserBO> page = repository.selectPage(new TenantId(9L), 1, 10, "new");
+            assertEquals(1L, page.getTotal());
+            assertEquals(List.of(user), page.getItems());
+            assertEquals(1L, repository.selectPage(new TenantId(9L), null, null, "").getTotal());
+            assertEquals(1L, repository.selectPage(new TenantId(9L), null, null, null).getTotal());
         }
     }
 }

@@ -1,27 +1,29 @@
 package com.shiyu.ai.model.implementation.persistence.repository;
 
+import com.shiyu.ai.common.foundation.security.AesGcmCipher;
+
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
-import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Base64;
-import javax.crypto.Cipher;
-import javax.crypto.spec.GCMParameterSpec;
-import javax.crypto.spec.SecretKeySpec;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-/** 使用部署环境提供的主密钥保护平台凭证，并把密文绑定到所属租户。 */
+/**
+ * 使用部署环境提供的主密钥保护平台凭证，并把密文绑定到所属租户。
+ *
+ * <p>字节级 AES-GCM 委托 foundation {@link AesGcmCipher}；存量格式不变：
+ * {@code enc:v1:} 前缀 + 无填充 Base64URL({@code nonce || ciphertext||tag})，
+ * AAD 为租户 id 与固定标签的拼接，旧密文可直接解密。
+ */
 @Component
 public final class PlatformCredentialCipher {
     private static final String PREFIX = "enc:v1:";
-    private static final int NONCE_BYTES = 12;
-    private static final int TAG_BITS = 128;
     private static final int MAX_SECRET_BYTES = 340;
-    private static final SecureRandom RANDOM = new SecureRandom();
 
-    private final SecretKeySpec key;
+    private final AesGcmCipher cipher;
 
     /**
      * 创建平台凭证加密器。
@@ -31,7 +33,7 @@ public final class PlatformCredentialCipher {
     public PlatformCredentialCipher(
             @Value("${shiyu.ai.platform-key-encryption-key:}") String encodedKey) {
         if (encodedKey == null || encodedKey.isBlank()) {
-            this.key = null;
+            this.cipher = null;
             return;
         }
         try {
@@ -39,8 +41,11 @@ public final class PlatformCredentialCipher {
             if (raw.length != 32) {
                 throw new IllegalArgumentException("master key must contain 32 bytes");
             }
-            this.key = new SecretKeySpec(raw, "AES");
-            Arrays.fill(raw, (byte) 0);
+            try {
+                this.cipher = new AesGcmCipher(raw);
+            } finally {
+                Arrays.fill(raw, (byte) 0);
+            }
         } catch (IllegalArgumentException failure) {
             throw new IllegalStateException("Invalid platform credential encryption key", failure);
         }
@@ -60,15 +65,8 @@ public final class PlatformCredentialCipher {
         if (input.length > MAX_SECRET_BYTES) {
             throw new IllegalArgumentException("Platform credential is too long");
         }
-        byte[] nonce = new byte[NONCE_BYTES];
-        RANDOM.nextBytes(nonce);
         try {
-            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, nonce));
-            cipher.updateAAD(aad(tenantId));
-            byte[] encrypted = cipher.doFinal(input);
-            byte[] combined = ByteBuffer.allocate(nonce.length + encrypted.length)
-                    .put(nonce).put(encrypted).array();
+            byte[] combined = cipher.encrypt(input, aad(tenantId));
             return PREFIX + Base64.getUrlEncoder().withoutPadding().encodeToString(combined);
         } catch (GeneralSecurityException failure) {
             throw new IllegalStateException("Platform credential encryption failed", failure);
@@ -93,15 +91,10 @@ public final class PlatformCredentialCipher {
         if (!isProtected(stored)) return stored;
         try {
             byte[] combined = Base64.getUrlDecoder().decode(stored.substring(PREFIX.length()));
-            if (combined.length < NONCE_BYTES + TAG_BITS / 8) {
+            if (combined.length < AesGcmCipher.NONCE_BYTES + AesGcmCipher.TAG_BITS / 8) {
                 throw new IllegalStateException("Invalid platform credential ciphertext");
             }
-            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.DECRYPT_MODE, key,
-                    new GCMParameterSpec(TAG_BITS, combined, 0, NONCE_BYTES));
-            cipher.updateAAD(aad(tenantId));
-            byte[] plaintext = cipher.doFinal(
-                    combined, NONCE_BYTES, combined.length - NONCE_BYTES);
+            byte[] plaintext = cipher.decrypt(combined, aad(tenantId));
             try {
                 return new String(plaintext, StandardCharsets.UTF_8);
             } finally {
@@ -123,7 +116,7 @@ public final class PlatformCredentialCipher {
     }
 
     private void requireKey() {
-        if (key == null) {
+        if (cipher == null) {
             throw new IllegalStateException("Platform credential encryption key is not configured");
         }
     }

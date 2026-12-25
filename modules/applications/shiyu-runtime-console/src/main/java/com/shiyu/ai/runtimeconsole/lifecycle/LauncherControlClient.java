@@ -1,5 +1,7 @@
 package com.shiyu.ai.runtimeconsole.lifecycle;
 
+import com.shiyu.ai.common.foundation.http.HttpClientFactory;
+
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -19,7 +21,7 @@ public final class LauncherControlClient {
     public LauncherControlClient(int port, String token) {
         this.port = port;
         this.token = token == null ? "" : token;
-        this.httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
+        this.httpClient = HttpClientFactory.newClient(Duration.ofSeconds(2));
     }
 
     public static LauncherControlClient fromEnvironment() {

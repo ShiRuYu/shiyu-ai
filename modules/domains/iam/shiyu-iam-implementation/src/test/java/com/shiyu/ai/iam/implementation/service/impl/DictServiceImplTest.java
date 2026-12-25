@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.shiyu.ai.common.foundation.api.PageData;
 import com.shiyu.ai.iam.implementation.domain.model.DictBO;
 import com.shiyu.ai.iam.implementation.port.repository.DictRepository;
 import com.shiyu.ai.iam.implementation.request.DictRequest;
@@ -11,7 +12,6 @@ import com.shiyu.ai.kernel.context.ActorContext;
 import com.shiyu.ai.kernel.context.TenantId;
 import com.shiyu.ai.kernel.context.UserId;
 
-import org.apache.commons.lang3.tuple.Pair;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -33,7 +33,8 @@ class DictServiceImplTest {
         dict.setDictType("level");
         dict.setDictLabel("High");
         dict.setDictValue("3");
-        when(repository.selectPage(ACTOR.tenantId(), 1, 10)).thenReturn(Pair.of(1L, List.of(dict)));
+        when(repository.selectPage(ACTOR.tenantId(), 1, 10))
+                .thenReturn(new PageData<>(List.of(dict), 1L));
         when(repository.selectByDictType(ACTOR.tenantId(), "level")).thenReturn(List.of(dict));
         when(repository.selectById(ACTOR.tenantId(), 4L)).thenReturn(dict);
         when(repository.update(any(DictBO.class))).thenReturn(dict);
@@ -41,7 +42,7 @@ class DictServiceImplTest {
         request.setDictType("level");
         request.setDictLabel("Medium");
         request.setDictValue("2");
-        assertEquals(1, service.pageView(ACTOR, 1, 10).getRight().size());
+        assertEquals(1, service.pageView(ACTOR, 1, 10).getItems().size());
         assertEquals(1, service.byTypeView(ACTOR, "level").size());
         assertEquals(1, service.byTypeView(ACTOR, "level").size());
         verify(repository, times(1)).selectByDictType(ACTOR.tenantId(), "level");

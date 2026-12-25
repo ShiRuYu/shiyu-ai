@@ -19,6 +19,11 @@
             <groupId>com.shiyu.ai</groupId>
             <artifactId>shiyu-common-web</artifactId>
         </dependency>
+        <!-- foundation 直接依赖：HttpClientFactory、HashUtils、AesGcmCipher 与异常基类；此前仅经 common-web 传递引入。 -->
+        <dependency>
+            <groupId>com.shiyu.ai</groupId>
+            <artifactId>shiyu-common-foundation</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-autoconfigure</artifactId>
