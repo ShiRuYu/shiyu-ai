@@ -34,10 +34,10 @@ public class MapstructUtils {
      * @return desc
      */
     public static <T, V> V convert(T source, Class<V> desc) {
-        if (ObjectUtils.isNull(source)) {
+        if (source == null) {
             return null;
         }
-        if (ObjectUtils.isNull(desc)) {
+        if (desc == null) {
             return null;
         }
         return getConverter().convert(source, desc);
@@ -51,10 +51,10 @@ public class MapstructUtils {
      * @return desc
      */
     public static <T, V> V convert(T source, V desc) {
-        if (ObjectUtils.isNull(source)) {
+        if (source == null) {
             return null;
         }
-        if (ObjectUtils.isNull(desc)) {
+        if (desc == null) {
             return null;
         }
         return getConverter().convert(source, desc);
@@ -68,7 +68,7 @@ public class MapstructUtils {
      * @return desc
      */
     public static <T, V> List<V> convert(List<T> sourceList, Class<V> desc) {
-        if (ObjectUtils.isNull(sourceList)) {
+        if (sourceList == null) {
             return null;
         }
         if (sourceList.isEmpty()) {
@@ -88,7 +88,7 @@ public class MapstructUtils {
         if (map == null || map.isEmpty()) {
             return null;
         }
-        if (ObjectUtils.isNull(beanClass)) {
+        if (beanClass == null) {
             return null;
         }
         return getConverter().convert(map, beanClass);

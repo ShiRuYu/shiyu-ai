@@ -8,7 +8,7 @@ import java.util.Objects;
  *
  * <p>kernel 是最底层（只依赖 JDK），contract 模块只能依赖它，所以树根放在这里：
  * foundation 的 {@code BaseBizException}（及其 {@code ServiceException}、
- * {@code BaseException}、{@code UtilException} 分支）、各域自建业务异常、
+ * {@code BaseException}）、各域自建业务异常、
  * {@link DomainAccessDeniedException} 与控制流信号
  * {@link ControlFlowSignalException} 都归到这一根之下，不要再新建直接继承
  * {@link RuntimeException} / {@link IllegalStateException} /

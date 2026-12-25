@@ -6,10 +6,9 @@ import lombok.Data;
 
 import java.io.Serial;
 import java.io.Serializable;
-import java.util.List;
 
 /**
- * 分页查询入参：页码、页大小、单/多字段排序与动态过滤条件。
+ * 分页查询入参：页码、页大小与单字段排序。
  *
  * <p>pageNum/pageSize 为空或非正时按默认值（第 1 页、每页 10 条），pageSize 超过
  * {@link #MAX_PAGE_SIZE} 时截断为上限；归一化在 getter 与静态方法中统一收口，
@@ -34,12 +33,6 @@ public class PageQuery implements Serializable {
 
     /** 排序的方向desc或者asc（单个） */
     private String isAsc;
-
-    /** 多个排序字段列表 */
-    private List<OrderField> orderFields;
-
-    /** 过滤条件列表 */
-    private List<FilterCondition> filterConditions;
 
     /** 当前记录起始索引 默认值 */
     public static final int DEFAULT_PAGE_NUM = 1;

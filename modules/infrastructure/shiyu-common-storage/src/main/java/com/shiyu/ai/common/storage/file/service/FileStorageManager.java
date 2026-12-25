@@ -39,7 +39,7 @@ public class FileStorageManager implements AutoCloseable {
     /**
      * 实际文件后端实例。
      */
-    private final FileStorage storage;
+    private final KeyedFileStorage storage;
     /**
      * 对象元数据仓储；Noop 时不落库、纯走后端。
      */

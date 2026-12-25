@@ -77,7 +77,7 @@ public class JSONUtils {
      * @return JSON 字符串
      */
     public static String toJsonString(Object object) {
-        if (ObjectUtils.isNull(object)) {
+        if (object == null) {
             return null;
         }
         try {
@@ -94,7 +94,7 @@ public class JSONUtils {
      * @return 格式化后的 JSON 字符串
      */
     public static String toPrettyJsonString(Object object) {
-        if (ObjectUtils.isNull(object)) {
+        if (object == null) {
             return null;
         }
         try {

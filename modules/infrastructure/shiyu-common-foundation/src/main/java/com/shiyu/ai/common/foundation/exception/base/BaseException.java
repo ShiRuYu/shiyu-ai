@@ -1,8 +1,11 @@
 package com.shiyu.ai.common.foundation.exception.base;
 
 import com.shiyu.ai.common.foundation.exception.BaseBizException;
-import com.shiyu.ai.common.foundation.utils.MessageUtils;
+import com.shiyu.ai.common.foundation.utils.SpringUtils;
 import com.shiyu.ai.common.foundation.utils.StringUtils;
+
+import org.springframework.context.MessageSource;
+import org.springframework.context.i18n.LocaleContextHolder;
 
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -106,7 +109,9 @@ public class BaseException extends BaseBizException {
     public String getMessage() {
         String message = null;
         if (!StringUtils.isEmpty(messageCode)) {
-            message = MessageUtils.message(messageCode, args);
+            message =
+                        SpringUtils.getBean(MessageSource.class)
+                                .getMessage(messageCode, args, LocaleContextHolder.getLocale());
         }
         if (message == null) {
             message = defaultMessage;

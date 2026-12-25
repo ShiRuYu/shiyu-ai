@@ -9,8 +9,7 @@ import java.io.Serial;
  *
  * <p>全仓异常只有一棵树，树根是 kernel 的 {@link DomainException}（contract
  * 模块只能依赖 kernel，foundation 又依赖 kernel，所以根只能在 kernel）：
- * {@link ServiceException} 是通用业务异常，{@link UtilException} 是工具类
- * 抛出的业务异常，{@code exception.base.BaseException} 是带国际化消息码的
+ * {@link ServiceException} 是通用业务异常，{@code exception.base.BaseException} 是带国际化消息码的
  * 业务异常，各域自建业务异常也继承本类（或直接继承 {@link DomainException}）。
  * 不要再新建直接继承 {@link RuntimeException} 的业务异常类型；调用方用
  * {@code catch (BaseBizException)} 接住 foundation 分支、用

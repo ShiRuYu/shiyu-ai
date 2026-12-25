@@ -35,10 +35,13 @@
   "modules/domains/model/shiyu-model-implementation/src/main/java/com/shiyu/ai/model/implementation/infrastructure/adapter/impl/DeepSeekHttpProvider.java": {
     "catchDefault": 1
   },
-  "modules/infrastructure/shiyu-common-event/src/main/java/com/shiyu/ai/common/event/support/EventConsumptionDeduplicator.java": {
+  "modules/infrastructure/shiyu-common-event-spring/src/main/java/com/shiyu/ai/common/event/support/JdbcEventConsumptionDeduplicator.java": {
     "catchDefault": 1
   },
-  "modules/infrastructure/shiyu-common-thread/src/main/java/com/shiyu/ai/common/thread/executor/VirtualExecutorFactory.java": {
+  "modules/infrastructure/shiyu-common-storage/src/main/java/com/shiyu/ai/common/storage/file/adapter/LocalFileStorage.java": {
+    "catchDefault": 1
+  },
+  "modules/infrastructure/shiyu-common-vector/src/main/java/com/shiyu/ai/common/vector/factory/ConfiguredVectorStoreProvider.java": {
     "catchDefault": 1
   },
   "modules/infrastructure/shiyu-common-web/src/main/java/com/shiyu/ai/common/web/auth/ActorContextHttpAdapter.java": {
