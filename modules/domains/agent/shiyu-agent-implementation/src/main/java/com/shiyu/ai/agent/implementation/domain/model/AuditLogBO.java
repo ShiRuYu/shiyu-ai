@@ -19,6 +19,8 @@ public class AuditLogBO implements Serializable {
     /** 主键。 */
     private Long id;
 
+    /** 事件幂等键（信封 eventId），唯一索引防至少一次投递重投重复落库；可空。 */
+    private String eventId;
     /** 所属租户标识。 */
     private Long tenantId;
     /** 操作用户标识。 */

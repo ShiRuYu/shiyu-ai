@@ -72,6 +72,10 @@ UPDATES = [
     "modules/business/education/shiyu-education-implementation/src/main/resources/db/updates/education/20261220_review_task_unique.sql",
     "modules/business/education/shiyu-education-implementation/src/main/resources/db/updates/education/20261220_wrong_question_correct_times.sql",
     "modules/domains/iam/shiyu-iam-implementation/src/main/resources/db/updates/iam/20261221_orphan_user_default_role.sql",
+    "modules/domains/agent/shiyu-agent-implementation/src/main/resources/db/updates/agent/20261222_seed_agent_default_model.sql",
+    "modules/domains/knowledge/shiyu-knowledge-implementation/src/main/resources/db/updates/knowledge/20261222_demo_space_admin_member.sql",
+    "modules/domains/tooling/shiyu-tooling-implementation/src/main/resources/db/updates/tooling/20261222_builtin_plugin_market.sql",
+    "modules/domains/governance/shiyu-governance-implementation/src/main/resources/db/updates/governance/20261226_audit_event_id.sql",
 ]
 
 

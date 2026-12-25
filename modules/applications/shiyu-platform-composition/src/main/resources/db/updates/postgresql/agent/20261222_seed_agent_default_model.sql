@@ -6,21 +6,21 @@
 -- 改为 platform=default 且不指定模型，由 ChatEngine 解析租户默认平台与平台默认模型
 -- （与教育节点一致）。仅改写系统种子行，用户自建/已改创建者的图不动；条件 UPDATE 幂等。
 
-UPDATE agent_version
-SET graph_config = REPLACE(graph_config, '"platform":"DEEPSEEK","modelName":"deepseek-flash"', '"platform":"default"')
-WHERE tenant_id = 1 AND create_by = 'system'
-  AND graph_config LIKE '%"platform":"DEEPSEEK","modelName":"deepseek-flash"%';
+UPDATE "agent_version"
+SET "graph_config" = REPLACE("graph_config", '"platform":"DEEPSEEK","modelName":"deepseek-flash"', '"platform":"default"')
+WHERE "tenant_id" = 1 AND "create_by" = 'system'
+  AND "graph_config" LIKE '%"platform":"DEEPSEEK","modelName":"deepseek-flash"%';
 
-UPDATE ai_app_version
-SET config_json = REPLACE(config_json, '"platform":"DEEPSEEK","model":"deepseek-flash"', '"platform":"default"')
-WHERE tenant_id = 1
-  AND id IN ('edu-tutor-v1', 'knowledge-qa-v1')
-  AND config_json LIKE '%"platform":"DEEPSEEK","model":"deepseek-flash"%';
+UPDATE "ai_app_version"
+SET "config_json" = REPLACE("config_json", '"platform":"DEEPSEEK","model":"deepseek-flash"', '"platform":"default"')
+WHERE "tenant_id" = 1
+  AND "id" IN ('edu-tutor-v1', 'knowledge-qa-v1')
+  AND "config_json" LIKE '%"platform":"DEEPSEEK","model":"deepseek-flash"%';
 
-UPDATE agent_def
-SET description = REPLACE(description, '（使用 DeepSeek deepseek-flash 模型）', '（使用默认平台模型）')
-WHERE tenant_id = 1 AND create_by = 'system'
-  AND description LIKE '%（使用 DeepSeek deepseek-flash 模型）%';
+UPDATE "agent_def"
+SET "description" = REPLACE("description", '（使用 DeepSeek deepseek-flash 模型）', '（使用默认平台模型）')
+WHERE "tenant_id" = 1 AND "create_by" = 'system'
+  AND "description" LIKE '%（使用 DeepSeek deepseek-flash 模型）%';
 
 -- 存量快照可能被重新序列化（键序/空格变化）或单独保留 model 覆盖，精确相邻匹配会漏改：
 -- 分步去掉 deepseek-flash 模型覆盖并把 DEEPSEEK 平台改回 default（仅系统种子行/示例 App）。

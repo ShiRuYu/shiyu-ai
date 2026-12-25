@@ -14,7 +14,7 @@ Agent 编排引擎实现：图编译与执行、节点（LLM/工具/检索/意�
 
 节点配置类 `LlmCallConfig`、`ToolCallConfig`、`RagRetrievalConfig`、`IntentConfig`、`ConditionConfig` 等；`EvaluationService`。图执行细节见根 README 引用的 LangGraph4j 技术文档。
 
-事件消费：Agent 执行 / 审计事件经 `DomainEventPublisher` 发布，三种投递模式都不丢——进程内直发由 `AgentEventListener`/`AuditEventListener` 异步入口处理，JDBC outbox（`outbox-enabled=true`）由 `AgentAuditOutboxRelayListener` 同步处理，Kafka（引入 event-kafka）由 `AgentAuditKafkaConsumer` 以独立消费组同步处理；outbox/Kafka 失败抛回重试/死信。审计落库暂无事件幂等键，至少一次投递下重投可能重复插入审计行。
+事件消费：Agent 执行 / 审计事件经 `DomainEventPublisher` 发布，三种投递模式都不丢——进程内直发由 `AgentEventListener`/`AuditEventListener` 异步入口处理，JDBC outbox（`outbox-enabled=true`）由 `AgentAuditOutboxRelayListener` 同步处理，Kafka（引入 event-kafka）由 `AgentAuditKafkaConsumer` 以独立消费组同步处理；outbox/Kafka 失败抛回重试/死信。审计落库以信封 eventId 为幂等键（唯一索引），重投冲突跳过，不重复插入。
 
 ## 相关文档
 

@@ -38,6 +38,10 @@ public class AuditLogDO implements Serializable {
     /**
      * 所属租户标识，仓储写入时强制覆写。
      */
+    /**
+     * 事件幂等键（信封 eventId），唯一索引防重投重复落库；历史行可空。
+     */
+    private String eventId;
     @Column(tenantId = true)
     private Long tenantId;
     /**

@@ -79,9 +79,12 @@ shiyu:
     type: ${SHIYU_STORAGE_TYPE:local}
     local:
       path: ${SHIYU_STORAGE_LOCAL_PATH:${app.home}/data/files}
-    upload:
-      cleanup-interval-ms: 3600000
-      cleanup-initial-delay-ms: 300000
+    # 定时清理失败/过期续传与无用文件：保留期默认 7 天，间隔默认 1 小时
+    cleanup:
+      enabled: ${SHIYU_STORAGE_CLEANUP_ENABLED:true}
+      retention: ${SHIYU_STORAGE_CLEANUP_RETENTION:7d}
+      interval-ms: ${SHIYU_STORAGE_CLEANUP_INTERVAL_MS:3600000}
+      initial-delay-ms: ${SHIYU_STORAGE_CLEANUP_INITIAL_DELAY_MS:300000}
     providers:
       s3:
         endpoint: ${SHIYU_STORAGE_S3_ENDPOINT:}

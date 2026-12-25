@@ -1,3 +1,7 @@
+-- 从 H2 源资源生成的 PostgreSQL 资源。
+-- 不要直接编辑此生成文件；请修改源资源后重新生成。
+-- 转换来源：modules/domains/knowledge/shiyu-knowledge-implementation/src/main/resources/db/updates/knowledge/20261222_demo_space_admin_member.sql
+
 -- 存量库补齐种子教育空间的管理员成员（种子 admin 用户 ID 2）。
 -- 无成员行时，编辑空间保存的全量成员替换会被“至少需要一个管理员”拒绝。
 INSERT INTO "knowledge_space_member"

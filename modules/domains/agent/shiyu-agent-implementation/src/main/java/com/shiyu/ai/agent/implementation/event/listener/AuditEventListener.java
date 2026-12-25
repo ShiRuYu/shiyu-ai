@@ -72,7 +72,7 @@ public class AuditEventListener {
     /**
      * 同步处理信封：审计事件组装成审计记录并在信封租户作用域内插入，非审计信封忽略。
      * 写入失败原样抛出，供 outbox relay / Kafka 消费容器判定投递失败并重试；
-     * 至少一次投递下重投可能重复落库，审计表暂无事件幂等键（见模块说明）。
+     * 至少一次投递下重投以信封 eventId 为幂等键，审计表唯一索引冲突时仓储跳过，不重复落库。
      *
      * @param envelope 领域事件信封；事件本体为审计事件时才处理，租户与用户取自信封
      */
@@ -82,6 +82,7 @@ public class AuditEventListener {
             return;
         }
         AuditLogBO record = new AuditLogBO();
+        record.setEventId(envelope.eventId());
         record.setTenantId(envelope.tenantId().value());
         record.setUserId(envelope.userId().value());
         record.setAction(event.getAction());

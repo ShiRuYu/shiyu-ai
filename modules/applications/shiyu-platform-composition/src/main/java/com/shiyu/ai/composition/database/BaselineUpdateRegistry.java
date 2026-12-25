@@ -108,6 +108,10 @@ final class BaselineUpdateRegistry {
                     new BaselineUpdate(
                             "classpath:db/updates/tooling/20261222_builtin_plugin_market.sql",
                             "classpath:db/updates/postgresql/tooling/20261222_builtin_plugin_market.sql",
+                            false),
+                    new BaselineUpdate(
+                            "classpath:db/updates/governance/20261226_audit_event_id.sql",
+                            "classpath:db/updates/postgresql/governance/20261226_audit_event_id.sql",
                             false));
 
     private BaselineUpdateRegistry() {}
