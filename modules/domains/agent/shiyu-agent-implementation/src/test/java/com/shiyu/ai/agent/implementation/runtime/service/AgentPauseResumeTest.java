@@ -567,7 +567,7 @@ class AgentPauseResumeTest {
         }
 
         private AgentRuntimeImpl runtime(
-                DomainDomainEventPublisher publisher, Duration pausedRetention, long pausedRetentionMax) {
+                DomainEventPublisher publisher, Duration pausedRetention, long pausedRetentionMax) {
             AgentCacheManager cacheManager = new AgentCacheManager(
                     mock(AgentAdminRepository.class), mock(AgentLoader.class));
             AgentVersion version = AgentVersion.builder()

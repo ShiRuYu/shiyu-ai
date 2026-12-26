@@ -34,7 +34,7 @@ class XssFilterAutoConfigurationTest {
                     assertThat(registration.getOrder())
                             .isEqualTo(FilterRegistrationBean.HIGHEST_PRECEDENCE);
                     // ERROR dispatch 拿到原始请求需同样过滤；ASYNC 沿用初次包装不注册。
-                    assertThat(registration.getDispatcherTypes())
+                    assertThat(registration.determineDispatcherTypes())
                             .containsExactlyInAnyOrder(
                                     DispatcherType.REQUEST, DispatcherType.ERROR);
                     assertThat(((XssFilter) registration.getFilter()).getMaxBodyBytes())

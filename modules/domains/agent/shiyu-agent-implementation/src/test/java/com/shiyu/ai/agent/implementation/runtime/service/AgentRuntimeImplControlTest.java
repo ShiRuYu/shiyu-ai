@@ -2345,7 +2345,7 @@ class AgentRuntimeImplControlTest {
     private static AgentRuntimeImpl newRuntime(
             AgentExecutionRepository repository,
             BaseNode node,
-            DomainDomainEventPublisher publisher,
+            DomainEventPublisher publisher,
             AiRuntimeService runtime) {
         return newRuntime(repository, node, publisher, runtime,
                 mock(AgentCheckpointRepository.class));
@@ -2470,7 +2470,7 @@ class AgentRuntimeImplControlTest {
     private static AgentRuntimeImpl newRuntime(
             AgentExecutionRepository repository,
             BaseNode node,
-            DomainDomainEventPublisher publisher,
+            DomainEventPublisher publisher,
             AiRuntimeService runtime,
             AgentCheckpointRepository checkpointRepository) {
         return newRuntime(repository, node, publisher, runtime, checkpointRepository, null);
@@ -2491,7 +2491,7 @@ class AgentRuntimeImplControlTest {
     private static AgentRuntimeImpl newRuntime(
             AgentExecutionRepository repository,
             BaseNode node,
-            DomainDomainEventPublisher publisher,
+            DomainEventPublisher publisher,
             AiRuntimeService runtime,
             AgentCheckpointRepository checkpointRepository,
             ToolApprovalService approvals) {
