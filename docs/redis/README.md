@@ -16,9 +16,9 @@ Redis 是内存数据结构服务器：以键值方式提供字符串、哈希�
 
 ## 项目中哪里引用
 
-- 依赖：仅 `modules/infrastructure/shiyu-common-storage/pom.xml` 引入 `spring-data-redis` 与 `lettuce-core`。
-- 装配：`common/storage/config/RedisInfrastructureConfiguration.java`（provider=redis 时建连接与模板）、`ConditionalOnRedisProvider.java` + `RedisProviderCondition.java`（按 `shiyu.infrastructure.redis.provider` 条件装配）、`RedisFallbackConfiguration.java`（未启用时装配本地实现兜底）。
-- 实现：`idempotency/RedisIdempotencyStore.java`（幂等标记）、`lease/RedisLeaseStore.java`（租约，本地版 `LocalLeaseStore`）、`rate/RedisRateLimitStore.java`（限流计数，本地版 `LocalRateLimitStore`）。
+- 依赖：仅 `modules/infrastructure/shiyu-common-storage-redis/pom.xml` 引入 `spring-data-redis` 与 `lettuce-core`，默认 `shiyu-common-storage` 不再带 Redis 客户端；`shiyu-platform-composition` 已引入 redis 模块。
+- 装配：redis 模块 `common/storage/config/RedisInfrastructureConfiguration.java`（provider=redis 时建连接与模板）；默认模块 `ConditionalOnRedisProvider.java` + `RedisProviderCondition.java`（按 `shiyu.infrastructure.redis.provider` 条件装配）、`RedisFallbackConfiguration.java`（provider=disabled 时装配本地实现兜底，未引入 redis 模块且 provider=disabled/未配置时同样生效）。
+- 实现：redis 模块 `idempotency/RedisIdempotencyStore.java`（幂等标记）、`lease/RedisLeaseStore.java`（租约，本地版在默认模块 `LocalLeaseStore`）、`rate/RedisRateLimitStore.java`（限流计数，本地版在默认模块 `LocalRateLimitStore`）。
 - 配置开关：`application.yml` 中 `shiyu.infrastructure.redis.provider` 默认 `disabled`（环境变量 `SHIYU_INFRA_REDIS_PROVIDER`），`SHIYU_REDIS_URL` 默认 `redis://127.0.0.1:6379/0`，另有 `SHIYU_REDIS_PASSWORD`、`SHIYU_REDIS_KEY_PREFIX`（默认 `shiyu`）。
 
 ## 起到的功能

@@ -12,7 +12,7 @@
 
     <artifactId>shiyu-common-storage</artifactId>
     <name>shiyu-common-storage</name>
-    <description>基础文件存储、断点上传和嵌入式备份能力</description>
+    <description>文件存储契约与本地实现、断点上传、本地回退存储和嵌入式备份能力</description>
 
     <dependencies>
         <dependency>
@@ -24,21 +24,8 @@
             <artifactId>shiyu-common-web</artifactId>
         </dependency>
         <dependency>
-            <groupId>software.amazon.awssdk</groupId>
-            <artifactId>s3</artifactId>
-            <optional>true</optional>
-        </dependency>
-        <dependency>
             <groupId>org.springframework</groupId>
             <artifactId>spring-jdbc</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.data</groupId>
-            <artifactId>spring-data-redis</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>io.lettuce</groupId>
-            <artifactId>lettuce-core</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework</groupId>

@@ -7,6 +7,8 @@ import com.shiyu.ai.common.storage.api.StorageMetadataStore;
 import com.shiyu.ai.common.storage.backup.EmbeddedBackupService;
 import com.shiyu.ai.common.storage.file.adapter.FileStorageObjectStorage;
 import com.shiyu.ai.common.storage.file.migration.FileStorageMigrationRunner;
+import com.shiyu.ai.common.storage.file.port.KeyedFileStorage;
+import com.shiyu.ai.common.storage.file.port.KeyedFileStorageFactory;
 import com.shiyu.ai.common.storage.file.port.ResumableUploadHandler;
 import com.shiyu.ai.common.storage.file.service.FileStorageManager;
 import com.shiyu.ai.common.storage.file.service.ResumableUploadService;
@@ -32,7 +34,7 @@ import java.io.IOException;
  * （元数据仓储、内容扫描、文件管理器、对象存储适配、断点续传、存量迁移、
  * 嵌入式备份、文件接口、定时清理），不再靠组合根组件扫描本包。
  * 经 AutoConfiguration.imports 登记；组合根仍全包扫描本模块时同一配置类只解析一次
- * （见 RedisInfrastructureConfiguration 说明），各 Bean 的
+ * （见 shiyu-common-storage-redis 的 RedisInfrastructureConfiguration 说明），各 Bean 的
  * {@link ConditionalOnMissingBean} 允许使用方以自有实现覆盖。
  *
  * <p>依赖外部 Bean 的组件一律经 {@link ObjectProvider} 在实例化时取用，
@@ -78,11 +80,14 @@ public class FileStorageConfiguration {
 
     /**
      * 创建文件存储管理器：先以新配置 provider 覆盖旧 type，再注入元数据仓储（无实现时用 Noop）。
+     * 容器中已有外部后端 Bean（shiyu-common-storage-s3 按 S3 兼容 type 装配）时
+     * 走注入构造器；没有则走仅 local 的旧构造器，非 local type 明确报错提示引入 s3 模块。
      * 容器关闭时调用其 close 释放后端资源。
      *
      * @param properties 存储配置（后端类型、本地路径、S3 providers）
      * @param infrastructureProperties 文件基础设施配置，提供新 provider
      * @param metadataStores 元数据仓储提供者，可缺失
+     * @param keyedFileStorages 外部文件后端提供者，可缺失（未引入 s3 模块或 type=local）
      * @return 文件存储管理器
      * @throws IOException 初始化本地目录等失败时抛出
      */
@@ -91,10 +96,15 @@ public class FileStorageConfiguration {
     public FileStorageManager fileStorageManager(
             StorageProperties properties,
             FileInfrastructureProperties infrastructureProperties,
-            ObjectProvider<StorageMetadataStore> metadataStores)
+            ObjectProvider<StorageMetadataStore> metadataStores,
+            ObjectProvider<KeyedFileStorage> keyedFileStorages)
             throws IOException {
         properties.setType(infrastructureProperties.resolveProvider(properties.getType()));
-        return new FileStorageManager(properties, pickMetadataStore(metadataStores));
+        KeyedFileStorage keyedFileStorage = keyedFileStorages.getIfAvailable();
+        return keyedFileStorage == null
+                ? new FileStorageManager(properties, pickMetadataStore(metadataStores))
+                : new FileStorageManager(
+                        properties, pickMetadataStore(metadataStores), keyedFileStorage);
     }
 
     /**
@@ -142,6 +152,7 @@ public class FileStorageConfiguration {
      * @param migration 迁移配置
      * @param properties 存储配置
      * @param metadataStores 元数据仓储提供者，可缺失
+     * @param keyedFileStorageFactories 外部后端工厂提供者，可缺失（未引入 s3 模块时迁移启用会明确报错）
      * @return 迁移运行器
      */
     @Bean
@@ -149,8 +160,10 @@ public class FileStorageConfiguration {
     public FileStorageMigrationRunner fileStorageMigrationRunner(
             StorageMigrationProperties migration,
             StorageProperties properties,
-            ObjectProvider<StorageMetadataStore> metadataStores) {
-        return new FileStorageMigrationRunner(migration, properties, metadataStores);
+            ObjectProvider<StorageMetadataStore> metadataStores,
+            ObjectProvider<KeyedFileStorageFactory> keyedFileStorageFactories) {
+        return new FileStorageMigrationRunner(
+                migration, properties, metadataStores, keyedFileStorageFactories);
     }
 
     /**

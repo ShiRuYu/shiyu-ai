@@ -15,8 +15,8 @@ Amazon S3 是对象存储服务：以桶（Bucket）+ 键（Key）存任意文�
 
 ## 项目中哪里引用
 
-- 依赖：`modules/infrastructure/shiyu-common-storage/pom.xml` 引入 `software.amazon.awssdk:s3`；bootstrap 的 Maven profile `s3` 亦声明该依赖（按需打包）。
-- 实现：`common/storage/file/adapter/S3CompatibleFileStorage.java`——单 bucket、静态凭证、endpoint 可覆盖、支持 path-style，原始名存对象 metadata，`S3Exception` 统一转 `IOException`；由 `file/service/FileStorageManager.java` 按类型装配，支持类型 `local / s3 / minio / aliyun-oss / tencent-cos`，后四者共用此 S3 兼容实现、仅配置不同。
+- 依赖：`modules/infrastructure/shiyu-common-storage-s3/pom.xml` 非 optional 引入 `software.amazon.awssdk:s3`，默认 `shiyu-common-storage` 不再带 SDK；`shiyu-platform-composition` 已引入 s3 模块，故应用包内恒含 SDK、按 type 决定是否装配后端（bootstrap 的 Maven profile `s3` 保留兼容、非必需）。
+- 实现：s3 模块 `common/storage/file/adapter/S3CompatibleFileStorage.java`——单 bucket、静态凭证、endpoint 可覆盖、支持 path-style，原始名存对象 metadata，`S3Exception` 统一转 `IOException`；`S3FileStorageAutoConfiguration` 在生效 type 为 S3 兼容类型时注册 `KeyedFileStorage` 后端并注入默认模块的 `FileStorageManager`（另注册 `KeyedFileStorageFactory` 供存量迁移按目标 type 建后端），支持类型 `local / s3 / minio / aliyun-oss / tencent-cos`，后四者共用此 S3 兼容实现、仅配置不同；未引入 s3 模块而配置非 local 时管理器明确报错提示引入。
 - 配置开关：`application.yml` 中 `shiyu.storage.type` 默认 `local`（环境变量 `SHIYU_STORAGE_TYPE`）；各 provider 配置在 `shiyu.storage.providers.*`：s3 用 `SHIYU_STORAGE_S3_ENDPOINT/REGION/BUCKET/ACCESS_KEY/SECRET_KEY/PUBLIC_BASE_URL`（region 默认 `us-east-1`，path-style 关），minio 默认 endpoint `http://127.0.0.1:9000` 且 path-style 开，aliyun-oss region 默认 `cn-hangzhou`，tencent-cos region 默认 `ap-guangzhou`。另有存储迁移开关 `SHIYU_STORAGE_MIGRATION_ENABLED`（默认 false）。
 
 ## 起到的功能

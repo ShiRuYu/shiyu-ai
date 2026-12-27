@@ -68,6 +68,16 @@
             <artifactId>shiyu-common-vector-jvector</artifactId>
             <version>${revision}</version>
         </dependency>
+        <dependency>
+            <groupId>com.shiyu.ai</groupId>
+            <artifactId>shiyu-common-storage-redis</artifactId>
+            <version>${revision}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.shiyu.ai</groupId>
+            <artifactId>shiyu-common-storage-s3</artifactId>
+            <version>${revision}</version>
+        </dependency>
         <!-- 该配置用于当前模块的职责边界和运行约束。 -->
         <dependency>
             <groupId>org.springframework</groupId>

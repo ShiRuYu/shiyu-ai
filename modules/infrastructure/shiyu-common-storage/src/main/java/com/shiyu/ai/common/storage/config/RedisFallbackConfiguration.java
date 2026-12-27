@@ -16,7 +16,8 @@ import org.springframework.context.annotation.Bean;
  * 三个本地实现都不靠 @Component 扫描装配（使用方只依赖接口、未必扫描 storage 包），
  * 在此显式注册，保证任何装配路径下 disabled 模式都有且仅有一个
  * DistributedLeaseStore / IdempotencyStore / RateLimitStore，不再出现租约 Store 无 Bean 的漏装配。
- * 经 AutoConfiguration.imports 登记，与 {@link RedisInfrastructureConfiguration} 按 provider 二选一；
+ * 经 AutoConfiguration.imports 登记，与 shiyu-common-storage-redis 模块的
+ * RedisInfrastructureConfiguration 按 provider 二选一（未引入该模块时仅本回退生效）；
  * 组合根全包扫描与 imports 双路到达时同类只解析一次（见该类说明）。
  */
 @AutoConfiguration

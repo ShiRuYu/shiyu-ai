@@ -1,7 +1,6 @@
 package com.shiyu.ai.common.storage.file.service;
 import com.shiyu.ai.common.foundation.utils.HashUtils;
 import com.shiyu.ai.common.storage.file.adapter.LocalFileStorage;
-import com.shiyu.ai.common.storage.file.adapter.S3CompatibleFileStorageFactory;
 import com.shiyu.ai.common.storage.file.port.KeyedFileStorage;
 
 import com.shiyu.ai.common.storage.api.*;
@@ -27,7 +26,10 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * 文件存储门面：按配置 type 选唯一后端（local 或 providers 中同名 S3 兼容后端），统一 namespace/key 合法性校验；元数据落库时上传同步写对象记录（SHA-256 校验和、状态 AVAILABLE），列举/打开以元数据为准。namespace 中第一个数字段为 tenantId、第二个为 spaceId。
+ * 文件存储门面：唯一后端为 local（本模块自建）或注入的外部后端（S3 兼容实现由
+ * shiyu-common-storage-s3 模块按 type 装配后注入），统一 namespace/key 合法性校验；
+ * 元数据落库时上传同步写对象记录（SHA-256 校验和、状态 AVAILABLE），列举/打开以元数据为准。
+ * namespace 中第一个数字段为 tenantId、第二个为 spaceId。
  */
 public class FileStorageManager implements AutoCloseable {
 
@@ -59,7 +61,9 @@ public class FileStorageManager implements AutoCloseable {
     }
 
     /**
-     * 按 type 建后端：local 需本地路径非空，其余 type 须在 providers 中有同名配置；type 不在支持名单抛 IllegalStateException。
+     * 仅 local 可用：本地路径非空时自建本地后端；type 不在支持名单抛
+     * IllegalStateException，非 local（S3 兼容）同样抛 IllegalStateException
+     * 并提示引入 shiyu-common-storage-s3 模块后改走注入构造器。
      *
      * @param properties 存储配置
      * @param metadataStore 元数据仓储，null 时用 Noop
@@ -72,21 +76,44 @@ public class FileStorageManager implements AutoCloseable {
         if (!SUPPORTED_TYPES.contains(type)) {
             throw new IllegalStateException("不支持的文件存储方式: " + type);
         }
-        if ("local".equals(type)) {
-            String path = properties.getLocal().getPath();
-            if (!StringUtils.hasText(path)) {
-                throw new IllegalStateException("本地存储路径不能为空");
-            }
-            this.storage = new LocalFileStorage(Path.of(path), type);
-        } else {
-            StorageProperties.S3Provider provider = properties.getProviders().get(type);
-            if (provider == null) {
-                throw new IllegalStateException("未配置文件存储提供商: shiyu.storage.providers." + type);
-            }
-            // 经条件工厂创建：AWS S3 SDK 是 optional 依赖，缺失时抛清晰的
-            // IllegalStateException 而非 NoClassDefFoundError。
-            this.storage = S3CompatibleFileStorageFactory.create(type, provider);
+        if (!"local".equals(type)) {
+            throw new IllegalStateException(
+                    "文件存储后端 '"
+                            + type
+                            + "' 需要引入 shiyu-common-storage-s3 模块（S3 兼容实现）"
+                            + "并经注入构造器装配，或将 shiyu.storage.type 改为 local");
         }
+        String path = properties.getLocal().getPath();
+        if (!StringUtils.hasText(path)) {
+            throw new IllegalStateException("本地存储路径不能为空");
+        }
+        this.storage = new LocalFileStorage(Path.of(path), type);
+    }
+
+    /**
+     * 注入外部后端构造：后端由实现模块（如 shiyu-common-storage-s3）按
+     * type 对应的 provider 配置创建后传入，本类只做门面校验与元数据登记；
+     * type 不在支持名单或后端为 null 抛 IllegalStateException。
+     * 后端生命周期归本管理器，close 时一并关闭。
+     *
+     * @param properties 存储配置
+     * @param metadataStore 元数据仓储，null 时用 Noop
+     * @param storage 外部文件后端
+     */
+    public FileStorageManager(
+            StorageProperties properties,
+            StorageMetadataStore metadataStore,
+            KeyedFileStorage storage) {
+        this.type = normalizeType(properties.getType());
+        this.metadataStore =
+                metadataStore == null ? NoopStorageMetadataStore.INSTANCE : metadataStore;
+        if (!SUPPORTED_TYPES.contains(type)) {
+            throw new IllegalStateException("不支持的文件存储方式: " + type);
+        }
+        if (storage == null) {
+            throw new IllegalStateException("文件存储后端不能为空: type=" + type);
+        }
+        this.storage = storage;
     }
 
     /**

@@ -6,11 +6,11 @@ import com.shiyu.ai.common.storage.file.port.KeyedFileStorage;
 import org.springframework.util.ClassUtils;
 
 /**
- * S3 兼容后端的条件工厂：AWS S3 SDK 在本模块是 optional 依赖，
- * 故先做类存在性检查再构造 {@link S3CompatibleFileStorage}，
- * 缺 SDK 时抛带处置办法的 IllegalStateException，而不是让
- * NoClassDefFoundError 从构造深处冒出来。把对实现类的引用收在本类，
- * 调用方（FileStorageManager）的字节码不再直接引用 S3 实现。
+ * S3 兼容后端的条件工厂：本模块（shiyu-common-storage-s3）非 optional 引入
+ * AWS S3 SDK，仍先做类存在性检查再构造 {@link S3CompatibleFileStorage}，
+ * SDK 被排除/残缺时抛带处置办法的 IllegalStateException，而不是让
+ * NoClassDefFoundError 从构造深处冒出来。默认 storage 模块只经
+ * KeyedFileStorage / KeyedFileStorageFactory 端口引用本实现。
  */
 public final class S3CompatibleFileStorageFactory {
 
@@ -45,6 +45,6 @@ public final class S3CompatibleFileStorageFactory {
         return "文件存储后端 '"
                 + type
                 + "' 需要 AWS S3 SDK（software.amazon.awssdk:s3），但 classpath 中未找到或不完整；"
-                + "请为应用添加该依赖，或将 shiyu.storage.type 改为 local";
+                + "请检查 shiyu-common-storage-s3 的依赖是否被排除，或将 shiyu.storage.type 改为 local";
     }
 }

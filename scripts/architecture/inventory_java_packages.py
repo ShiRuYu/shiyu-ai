@@ -110,6 +110,8 @@ def _phase(module_path: Path, artifact: str) -> str:
         "shiyu-common-web": "6C",
         "shiyu-ai-web": "6C",
         "shiyu-common-storage": "6D",
+        "shiyu-common-storage-redis": "6D",
+        "shiyu-common-storage-s3": "6D",
         "shiyu-common-thread": "6E",
         "shiyu-common-vector": "6F",
         "shiyu-common-vector-jvector": "6F",

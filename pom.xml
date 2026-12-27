@@ -140,6 +140,8 @@
         <module>modules/infrastructure/shiyu-common-event-kafka</module>
         <module>modules/infrastructure/shiyu-common-mybatis</module>
         <module>modules/infrastructure/shiyu-common-storage</module>
+        <module>modules/infrastructure/shiyu-common-storage-redis</module>
+        <module>modules/infrastructure/shiyu-common-storage-s3</module>
         <module>modules/infrastructure/shiyu-common-thread</module>
         <module>modules/infrastructure/shiyu-common-vector</module>
         <module>modules/infrastructure/shiyu-common-vector-jvector</module>
@@ -416,6 +418,16 @@
             <dependency>
                 <groupId>com.shiyu.ai</groupId>
                 <artifactId>shiyu-common-storage</artifactId>
+                <version>${revision}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.shiyu.ai</groupId>
+                <artifactId>shiyu-common-storage-redis</artifactId>
+                <version>${revision}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.shiyu.ai</groupId>
+                <artifactId>shiyu-common-storage-s3</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
