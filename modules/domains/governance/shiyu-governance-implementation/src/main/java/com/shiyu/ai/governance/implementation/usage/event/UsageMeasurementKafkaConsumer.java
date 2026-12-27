@@ -9,9 +9,7 @@ import com.shiyu.ai.kernel.event.DomainEventEnvelope;
 import lombok.extern.slf4j.Slf4j;
 
 import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.kafka.annotation.KafkaListener;
-import org.springframework.stereotype.Component;
 
 /**
  * 消费 Kafka 中的用量事件信封并落库（引入 event-kafka 时的消费端）。
@@ -30,9 +28,6 @@ import org.springframework.stereotype.Component;
  * {@code shiyu.domain-events.v1.dlq}，不静默丢弃。
  */
 @Slf4j
-@Component
-@ConditionalOnClass(
-        name = "com.shiyu.ai.common.event.config.KafkaEventAutoConfiguration")
 public class UsageMeasurementKafkaConsumer {
 
     /** 用量记账契约，信封最终经它落库。 */

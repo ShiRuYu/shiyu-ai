@@ -1,6 +1,8 @@
 package com.shiyu.ai.governance.implementation.usage.config;
 
 import com.shiyu.ai.common.event.config.EventInfrastructureProperties;
+import com.shiyu.ai.governance.contract.UsageGovernance;
+import com.shiyu.ai.governance.implementation.usage.event.UsageMeasurementKafkaConsumer;
 
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.producer.ProducerConfig;
@@ -143,6 +145,20 @@ public class UsageKafkaConsumerConfiguration {
                                                     record.partition())),
                             new FixedBackOff(1000L, 3L)));
             return factory;
+        }
+
+        /**
+         * 注册用量 Kafka 消费者（原 @Component 扫描注册改为条件化 @Bean：
+         * 方法签名含 kafka 类型，spring-kafka 缺失时被扫描内省会抛
+         * NoClassDefFoundError）。
+         *
+         * @param usageGovernance 用量记账契约（落库入口）
+         * @return 用量 Kafka 消费者
+         */
+        @Bean
+        public UsageMeasurementKafkaConsumer usageMeasurementKafkaConsumer(
+                UsageGovernance usageGovernance) {
+            return new UsageMeasurementKafkaConsumer(usageGovernance);
         }
     }
 }

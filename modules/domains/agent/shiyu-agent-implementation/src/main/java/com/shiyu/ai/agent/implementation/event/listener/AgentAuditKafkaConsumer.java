@@ -5,9 +5,7 @@ import com.shiyu.ai.kernel.event.DomainEventEnvelope;
 import lombok.extern.slf4j.Slf4j;
 
 import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.kafka.annotation.KafkaListener;
-import org.springframework.stereotype.Component;
 
 /**
  * 消费 Kafka 中的 Agent 执行 / 审计事件信封（引入 event-kafka 时的消费端）。
@@ -26,9 +24,6 @@ import org.springframework.stereotype.Component;
  * Kafka 模式期间积压未被审计落库的存量事件会被补处理一次。
  */
 @Slf4j
-@Component
-@ConditionalOnClass(
-        name = "com.shiyu.ai.common.event.config.KafkaEventAutoConfiguration")
 public class AgentAuditKafkaConsumer {
 
     /** 信封同步分发器，解析出的信封经它交给 Agent/Audit 处理逻辑。 */

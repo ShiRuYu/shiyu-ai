@@ -26,7 +26,6 @@ class AgentKafkaConsumerConfigurationTest {
             new ApplicationContextRunner()
                     .withUserConfiguration(
                             AgentKafkaConsumerConfiguration.KafkaConsumerBeans.class,
-                            AgentAuditKafkaConsumer.class,
                             AgentAuditEventDispatcher.class,
                             AgentEventListener.class,
                             AuditEventListener.class)

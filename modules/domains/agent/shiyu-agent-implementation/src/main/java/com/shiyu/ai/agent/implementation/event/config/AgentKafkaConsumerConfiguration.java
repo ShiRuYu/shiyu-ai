@@ -1,5 +1,7 @@
 package com.shiyu.ai.agent.implementation.event.config;
 
+import com.shiyu.ai.agent.implementation.event.listener.AgentAuditEventDispatcher;
+import com.shiyu.ai.agent.implementation.event.listener.AgentAuditKafkaConsumer;
 import com.shiyu.ai.common.event.config.EventInfrastructureProperties;
 
 import org.apache.kafka.clients.consumer.ConsumerConfig;
@@ -146,6 +148,20 @@ public class AgentKafkaConsumerConfiguration {
                                                     record.partition())),
                             new FixedBackOff(1000L, 3L)));
             return factory;
+        }
+
+        /**
+         * 注册 Agent/Audit Kafka 消费者（原 @Component 扫描注册改为条件化 @Bean：
+         * 方法签名含 kafka 类型，spring-kafka 缺失时被扫描内省会抛
+         * NoClassDefFoundError）。
+         *
+         * @param dispatcher Agent/Audit 信封同步分发器
+         * @return Agent/Audit Kafka 消费者
+         */
+        @Bean
+        public AgentAuditKafkaConsumer agentAuditKafkaConsumer(
+                AgentAuditEventDispatcher dispatcher) {
+            return new AgentAuditKafkaConsumer(dispatcher);
         }
     }
 }
