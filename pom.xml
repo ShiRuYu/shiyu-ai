@@ -142,6 +142,8 @@
         <module>modules/infrastructure/shiyu-common-storage</module>
         <module>modules/infrastructure/shiyu-common-thread</module>
         <module>modules/infrastructure/shiyu-common-vector</module>
+        <module>modules/infrastructure/shiyu-common-vector-jvector</module>
+        <module>modules/infrastructure/shiyu-common-vector-pgvector</module>
         <module>modules/infrastructure/shiyu-common-web</module>
         <module>modules/shared/shiyu-shared-kernel</module>
         <module>tests/shiyu-architecture-tests</module>
@@ -419,6 +421,16 @@
             <dependency>
                 <groupId>com.shiyu.ai</groupId>
                 <artifactId>shiyu-common-vector</artifactId>
+                <version>${revision}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.shiyu.ai</groupId>
+                <artifactId>shiyu-common-vector-jvector</artifactId>
+                <version>${revision}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.shiyu.ai</groupId>
+                <artifactId>shiyu-common-vector-pgvector</artifactId>
                 <version>${revision}</version>
             </dependency>
 

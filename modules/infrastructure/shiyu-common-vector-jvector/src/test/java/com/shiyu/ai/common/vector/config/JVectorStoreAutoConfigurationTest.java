@@ -27,13 +27,14 @@ import java.nio.file.Path;
  * <p>覆盖两个配置源的优先级：{@code shiyu.infrastructure.vector.provider} 非空时胜出，否则沿用
  * legacy 的 {@code shiyu.vector-store.type}；覆盖发生时记 WARN 日志，非法值启动即失败。
  */
-class VectorStoreAutoConfigurationTest {
+class JVectorStoreAutoConfigurationTest {
 
     @TempDir Path tempDir;
 
     private final ApplicationContextRunner contextRunner =
             new ApplicationContextRunner()
-                    .withUserConfiguration(VectorStoreAutoConfiguration.class);
+                    .withUserConfiguration(
+                            JVectorStoreAutoConfiguration.class, VectorStoreAutoConfiguration.class);
 
     @Test
     void legacyTypeAppliesWhenInfrastructureProviderIsAbsent() {
@@ -171,7 +172,7 @@ class VectorStoreAutoConfigurationTest {
         VectorStoreProperties defaults = new VectorStoreProperties();
         defaults.setType("inmemory");
         VectorStoreProvider provider =
-                new ConfiguredVectorStoreProvider(defaults, null, "jvector");
+                new ConfiguredVectorStoreProvider(defaults, "jvector");
 
         assertThat(provider.type()).isEqualTo("jvector");
         assertThat(defaults.getType()).isEqualTo("inmemory");
@@ -186,13 +187,13 @@ class VectorStoreAutoConfigurationTest {
 
     @Test
     void validateProviderAcceptsSupportedTypes() {
-        VectorStoreAutoConfiguration.validateProvider("pgvector", "shiyu.vector-store.type");
-        VectorStoreAutoConfiguration.validateProvider("PGVECTOR", "shiyu.vector-store.type");
-        VectorStoreAutoConfiguration.validateProvider("inmemory", "shiyu.vector-store.type");
+        VectorProviderResolver.validateProvider("pgvector", "shiyu.vector-store.type");
+        VectorProviderResolver.validateProvider("PGVECTOR", "shiyu.vector-store.type");
+        VectorProviderResolver.validateProvider("inmemory", "shiyu.vector-store.type");
 
         assertThatThrownBy(
                         () ->
-                                VectorStoreAutoConfiguration.validateProvider(
+                                VectorProviderResolver.validateProvider(
                                         "foo", "shiyu.infrastructure.vector.provider"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("foo")
@@ -201,7 +202,7 @@ class VectorStoreAutoConfigurationTest {
 
     private ListAppender<ILoggingEvent> attachLogCapture() {
         Logger logger =
-                (Logger) LoggerFactory.getLogger(VectorStoreAutoConfiguration.class);
+                (Logger) LoggerFactory.getLogger(VectorProviderResolver.class);
         ListAppender<ILoggingEvent> appender = new ListAppender<>();
         appender.start();
         logger.addAppender(appender);
@@ -210,14 +211,14 @@ class VectorStoreAutoConfigurationTest {
 
     private void detachLogCapture(ListAppender<ILoggingEvent> appender) {
         Logger logger =
-                (Logger) LoggerFactory.getLogger(VectorStoreAutoConfiguration.class);
+                (Logger) LoggerFactory.getLogger(VectorProviderResolver.class);
         logger.detachAppender(appender);
         appender.stop();
     }
 
     @Test
     void autoConfigurationImportsResourceShipsWithThisModule() throws Exception {
-        // VectorStoreAutoConfiguration 的注册文件在本模块 resources 下，
+        // JVectorStoreAutoConfiguration 的注册文件在本模块 resources 下，
         // 不再借 knowledge 模块的 imports 注册。
         // 直接读本模块文件，避免 classpath 上其他模块同名 imports 资源干扰。
         Path imports =
@@ -226,6 +227,6 @@ class VectorStoreAutoConfigurationTest {
                                 + "org.springframework.boot.autoconfigure"
                                 + ".AutoConfiguration.imports");
         assertThat(Files.readString(imports))
-                .contains(VectorStoreAutoConfiguration.class.getName());
+                .contains(JVectorStoreAutoConfiguration.class.getName());
     }
 }

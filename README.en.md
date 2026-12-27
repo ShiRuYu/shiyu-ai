@@ -26,7 +26,7 @@ Conversation: sessions & generation    IAM: users·tenants·permissions    Gover
 
 ## Architecture
 
-The Maven reactor has **34 projects**: the root POM, 32 product modules, and 1 architecture-test module. **Nine domains** (agent, conversation, education, governance, iam, knowledge, memory, model, tooling) are each split into `-contract` (public interfaces and DTOs) and `-implementation`; domains depend only on contracts, never on implementations.
+The Maven reactor has **36 projects**: the root POM, 34 product modules, and 1 architecture-test module. **Nine domains** (agent, conversation, education, governance, iam, knowledge, memory, model, tooling) are each split into `-contract` (public interfaces and DTOs) and `-implementation`; domains depend only on contracts, never on implementations.
 
 | Layer | Module | Responsibility |
 |---|---|---|
@@ -46,7 +46,9 @@ The Maven reactor has **34 projects**: the root POM, 32 product modules, and 1 a
 | Infra | `shiyu-common-foundation` | Base types, exceptions, utilities |
 | Infra | `shiyu-common-web` | Web commons, unified responses, error codes |
 | Infra | `shiyu-common-mybatis` | MyBatis-Flex setup, tenant-condition injection |
-| Infra | `shiyu-common-vector` | Vector-store abstraction (JVector / InMemory / pgvector) |
+| Infra | `shiyu-common-vector` | Vector-store contract (SPI, model, config) |
+| Infra | `shiyu-common-vector-jvector` | Default vector implementation (JVector / InMemory) |
+| Infra | `shiyu-common-vector-pgvector` | pgvector implementation (takes precedence when present) |
 | Infra | `shiyu-common-storage` | File storage (local / S3-compatible) |
 | Infra | `shiyu-common-event` | Domain event contracts (publisher API, event model, outbox/dedup contracts) |
 | Infra | `shiyu-common-event-spring` | Default event implementation (in-process / JDBC outbox relay) |

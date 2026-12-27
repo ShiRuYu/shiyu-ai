@@ -15,7 +15,7 @@
 
 ## 项目中哪里引用
 
-- `shiyu-common-vector` 的 `implementation/JVectorStore.java` 是全仓唯一直接引用点；上层只依赖 `VectorStore` / `VectorStoreProvider` 公共接口。
+- `shiyu-common-vector-jvector` 的 `implementation/JVectorStore.java` 是全仓唯一直接引用点；上层只依赖 `VectorStore` / `VectorStoreProvider` 公共接口。
 - provider 可切换：`jvector`（默认）/ `inmemory`（测试轻量）/ `pgvector`（PostgreSQL），配置 `shiyu.vector-store.type`（`SHIYU_VECTOR_STORE_TYPE`），维度默认 512，数据目录 `${app.home}/data/vector`。
 - 使用方：knowledge 域（文档块向量）、memory 域（MAGMA 记忆事件向量）。
 

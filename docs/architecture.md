@@ -1,6 +1,6 @@
 # 架构
 
-ShiYu AI（拾羽 AI）是多平台可接入的 AI 智能体平台：自定义 Agent 编排引擎为核心，知识、记忆、工具、模型为平台能力，Education（智能教育）为当前业务扩展。Java 21 / Spring Boot 4.2.1，Maven 多模块，32 个产品模块组装为单个可执行 jar（启动模块 `shiyu-ai-bootstrap`，端口 9000）。
+ShiYu AI（拾羽 AI）是多平台可接入的 AI 智能体平台：自定义 Agent 编排引擎为核心，知识、记忆、工具、模型为平台能力，Education（智能教育）为当前业务扩展。Java 21 / Spring Boot 4.2.1，Maven 多模块，34 个产品模块组装为单个可执行 jar（启动模块 `shiyu-ai-bootstrap`，端口 9000）。
 
 ## 模块划分
 
@@ -11,7 +11,7 @@ modules/
   domains/        agent / conversation / governance / iam / knowledge / memory / model / tooling
                   每域拆 -contract 与 -implementation
   business/       education（-contract / -implementation，开关 shiyu.modules.education.enabled）
-  infrastructure/ shiyu-common-foundation / -web / -mybatis / -storage / -vector / -event / -thread
+  infrastructure/ shiyu-common-foundation / -web / -mybatis / -storage / -vector(+jvector/pgvector) / -event(+spring/kafka) / -thread
   shared/         shiyu-shared-kernel（租户/用户上下文等共享内核）
 ```
 

@@ -12,28 +12,22 @@
 
     <artifactId>shiyu-common-vector</artifactId>
     <name>shiyu-common-vector</name>
-    <description>无领域依赖的向量存储 SPI 与嵌入式实现</description>
+    <description>无领域依赖的向量存储契约：SPI、模型与配置属性，不含实现</description>
 
     <dependencies>
         <dependency>
             <groupId>com.shiyu.ai</groupId>
             <artifactId>shiyu-common-foundation</artifactId>
+            <version>${revision}</version>
         </dependency>
         <dependency>
             <groupId>com.shiyu.ai</groupId>
             <artifactId>shiyu-shared-kernel</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>io.github.jbellis</groupId>
-            <artifactId>jvector</artifactId>
+            <version>${revision}</version>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-autoconfigure</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework</groupId>
-            <artifactId>spring-jdbc</artifactId>
         </dependency>
         <dependency>
             <groupId>org.projectlombok</groupId>
@@ -51,25 +45,9 @@
                 </exclusion>
             </exclusions>
         </dependency>
-        <!-- 仅测试需要：为日志断言提供 SLF4J 后端（生产仍不带日志实现） -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-logging</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.testcontainers</groupId>
-            <artifactId>testcontainers-junit-jupiter</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.testcontainers</groupId>
-            <artifactId>testcontainers-postgresql</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.postgresql</groupId>
-            <artifactId>postgresql</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>

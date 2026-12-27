@@ -4,12 +4,11 @@ import com.shiyu.ai.common.foundation.utils.HashUtils;
 import com.shiyu.ai.common.vector.api.VectorStore;
 import com.shiyu.ai.common.vector.api.VectorStoreProvider;
 import com.shiyu.ai.common.vector.config.VectorStoreProperties;
-import com.shiyu.ai.common.vector.implementation.PgVectorStore;
+import com.shiyu.ai.common.vector.implementation.InMemoryVectorStore;
+import com.shiyu.ai.common.vector.implementation.JVectorStore;
 import com.shiyu.ai.common.vector.model.VectorStoreOptions;
 
 import lombok.extern.slf4j.Slf4j;
-
-import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -24,11 +23,11 @@ import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 按装配时解析出的固定类型打开各命名空间存储的 provider。
+ * jvector 实现模块的 provider：按装配时解析出的固定类型（inmemory/jvector）打开各命名空间存储。
+ * pgvector 由 shiyu-common-vector-pgvector 模块的 provider 提供，本类拒绝该类型。
  *
- * <p>inmemory 按命名空间缓存并复用同一实例（维度不一致时报错）；jvector/pgvector 每次打开都新建实例，
- * 前者数据目录取 options 指定值、缺省时在默认目录下按命名空间推导子目录（见下），
- * 后者以命名空间隔离表内数据，打开时显式初始化表结构（构造本身不跑 DDL）。
+ * <p>inmemory 按命名空间缓存并复用同一实例（维度不一致时报错）；jvector 每次打开都新建实例，
+ * 数据目录取 options 指定值、缺省时在默认目录下按命名空间推导子目录（见下）。
  *
  * <p>命名空间先做穿越校验（所有后端一致）：拒绝空段、纯点段（{@code .}/{@code ..}/{@code ...}）、
  * 反斜杠与控制字符，避免命名空间被拼进文件路径时逃出数据根目录，也避免 {@code tenant//1}、
@@ -54,10 +53,8 @@ public final class ConfiguredVectorStoreProvider implements VectorStoreProvider 
 
     /** 维度与数据目录等默认值来源（类型以 {@link #resolvedType} 为准）。 */
     private final VectorStoreProperties defaults;
-    /** pgvector 后端使用的 JdbcTemplate；其他类型可为 null。 */
-    private final JdbcTemplate jdbcTemplate;
     /**
-     * 装配时解析出的最终生效类型（见 {@code VectorStoreAutoConfiguration}：infrastructure 的
+     * 装配时解析出的最终生效类型（见 {@code JVectorStoreAutoConfiguration}：infrastructure 的
      * provider 优先于 legacy 的 {@code VectorStoreProperties.type}）。显式持有解析结果，不再反向
      * 改写共享的 {@code defaults} Bean，避免“配置值被装配过程悄悄改掉”。
      */
@@ -67,47 +64,39 @@ public final class ConfiguredVectorStoreProvider implements VectorStoreProvider 
     private final Object namespaceDirLock = new Object();
 
     /**
-     * 以 {@code defaults.getType()} 为类型构造 provider（无 JdbcTemplate，pgvector 不可用）。
+     * 以 {@code defaults.getType()} 为类型构造 provider。
      *
      * @param defaults 类型、维度与数据目录的默认值。
      */
     public ConfiguredVectorStoreProvider(VectorStoreProperties defaults) {
-        this(defaults, null);
-    }
-
-    /**
-     * 以 {@code defaults.getType()} 为类型构造 provider。
-     *
-     * @param defaults 类型、维度与数据目录的默认值。
-     * @param jdbcTemplate pgvector 后端使用的 JdbcTemplate，其他类型可传 null。
-     */
-    public ConfiguredVectorStoreProvider(
-            VectorStoreProperties defaults, JdbcTemplate jdbcTemplate) {
-        this(defaults, jdbcTemplate, defaults == null ? null : defaults.getType());
+        this(defaults, defaults == null ? null : defaults.getType());
     }
 
     /**
      * 用装配时已解析出的最终类型构造 provider。
      *
-     * <p>调用方（{@code VectorStoreAutoConfiguration}）已经按“infrastructure 优先于 legacy”的规则
+     * <p>调用方（{@code JVectorStoreAutoConfiguration}）已经按“infrastructure 优先于 legacy”的规则
      * 解析出类型，这里直接持有解析结果；不要再用 {@code defaults.getType()} 兜底，以免两个配置源的
      * 优先级在 provider 内部又被绕过。
      *
      * @param defaults 维度与数据目录等默认值（类型以 {@code type} 为准，不再读 {@code defaults.getType()}）。
-     * @param jdbcTemplate pgvector 后端使用的 JdbcTemplate，其他类型可传 null。
-     * @param type 装配时解析出的最终生效类型。
+     * @param type 装配时解析出的最终生效类型，只接受 inmemory/jvector。
      */
-    public ConfiguredVectorStoreProvider(
-            VectorStoreProperties defaults, JdbcTemplate jdbcTemplate, String type) {
+    public ConfiguredVectorStoreProvider(VectorStoreProperties defaults, String type) {
         this.defaults = defaults;
-        this.jdbcTemplate = jdbcTemplate;
-        this.resolvedType = Objects.requireNonNull(type, "type is required");
+        String normalized = Objects.requireNonNull(type, "type is required").toLowerCase(Locale.ROOT);
+        if (!normalized.equals("inmemory") && !normalized.equals("jvector")) {
+            throw new IllegalArgumentException(
+                    "shiyu-common-vector-jvector 只支持 inmemory/jvector，pgvector 请引入 shiyu-common-vector-pgvector，实际 type="
+                            + type);
+        }
+        this.resolvedType = normalized;
     }
 
     /**
      * 返回装配时解析出的最终后端类型。
      *
-     * @return 小写类型标识：inmemory、jvector 或 pgvector。
+     * @return 小写类型标识：inmemory 或 jvector。
      */
     @Override
     public String type() {
@@ -115,8 +104,7 @@ public final class ConfiguredVectorStoreProvider implements VectorStoreProvider 
     }
 
     /**
-     * 打开指定命名空间的存储：inmemory 复用缓存实例且校验维度一致，jvector/pgvector 每次新建
-     * （pgvector 打开时显式初始化表结构，扩展缺失/维度冲突在此失败而非等到第一次读写）。
+     * 打开指定命名空间的存储：inmemory 复用缓存实例且校验维度一致，jvector 每次新建。
      *
      * @param options 命名空间、维度与数据目录（目录为空时按命名空间推导子目录）。
      * @return 该命名空间的向量存储。
@@ -124,7 +112,7 @@ public final class ConfiguredVectorStoreProvider implements VectorStoreProvider 
      */
     @Override
     public VectorStore open(VectorStoreOptions options) {
-        validateNamespace(options.namespace());
+        VectorNamespaces.validate(options.namespace());
         if ("inmemory".equals(type())) {
             InMemoryHandle handle =
                     inMemoryStores.compute(
@@ -150,8 +138,7 @@ public final class ConfiguredVectorStoreProvider implements VectorStoreProvider 
     }
 
     /**
-     * 删除指定命名空间的全部向量：pgvector 清空表内该命名空间数据（不先建表/建索引，
-     * 表不存在视为已删除）；inmemory 移除缓存实例并清空关闭；jvector 删除该命名空间
+     * 删除指定命名空间的全部向量：inmemory 移除缓存实例并清空关闭；jvector 删除该命名空间
      * 推导目录（哈希目录，以及归属标记为本命名空间或无标记且哈希目录无数据的旧版目录）
      * 下的 {@code hnsw.index} 与 {@code metadata.dat} 两个数据文件（不递归删目录，
      * 不触碰其他命名空间，归属标记保留以便重开时目录名稳定）。jvector 实例不由本
@@ -162,12 +149,7 @@ public final class ConfiguredVectorStoreProvider implements VectorStoreProvider 
      */
     @Override
     public void drop(VectorStoreOptions options) {
-        validateNamespace(options.namespace());
-        if ("pgvector".equals(type())) {
-            // 只构造（纯校验）后直接删行：不 init、不跑 DDL，表不存在时 rebuild 内部按已删除处理。
-            new PgVectorStore(jdbcTemplate, options.namespace(), options.dimension()).rebuild();
-            return;
-        }
+        VectorNamespaces.validate(options.namespace());
         if ("jvector".equals(type())) {
             for (Path dir : resolveDropDirs(options)) {
                 try {
@@ -188,7 +170,7 @@ public final class ConfiguredVectorStoreProvider implements VectorStoreProvider 
     }
 
     /**
-     * 关闭并清空缓存的全部 inmemory 实例；jvector/pgvector 实例不在此管理。
+     * 关闭并清空缓存的全部 inmemory 实例；jvector 实例不在此管理。
      */
     @Override
     public void close() {
@@ -197,24 +179,21 @@ public final class ConfiguredVectorStoreProvider implements VectorStoreProvider 
     }
 
     private VectorStore create(VectorStoreOptions options) {
+        if ("inmemory".equals(type())) {
+            return new InMemoryVectorStore(options.dimension());
+        }
         VectorStoreProperties properties = new VectorStoreProperties();
         properties.setType(type());
         properties.setDimension(options.dimension());
         properties.setDataDir(resolveDataDir(options));
-        if ("pgvector".equals(type())) {
-            PgVectorStore store =
-                    new PgVectorStore(jdbcTemplate, options.namespace(), options.dimension());
-            // 打开即初始化（一次性 DDL + 本命名空间维度校验），保持原构造期 fail-fast 语义；
-            // 构造本身只校验，drop 路径不走这里、不会为删数据先建表。
-            store.init();
-            return store;
-        }
-        return VectorStoreFactory.create(type(), properties, jdbcTemplate);
+        JVectorStore store = new JVectorStore(properties);
+        log.info("VectorStore 已创建: type={}, class={}", store.type(), store.getClass().getSimpleName());
+        return store;
     }
 
     /**
      * 解析数据目录：显式 dataDir 原样返回；否则推导。仅 jvector 真正落盘，
-     * 故仅 jvector 时才查旧目录、写归属标记；inmemory/pgvector 只算出路径字符串不触碰文件系统。
+     * 故仅 jvector 时才查旧目录、写归属标记；inmemory 只算出路径字符串不触碰文件系统。
      */
     private String resolveDataDir(VectorStoreOptions options) {
         if (options.dataDir() != null && !options.dataDir().isBlank()) {
@@ -350,27 +329,6 @@ public final class ConfiguredVectorStoreProvider implements VectorStoreProvider 
                     dir,
                     namespace,
                     e);
-        }
-    }
-
-    /**
-     * 命名空间穿越校验：拒绝空段、纯点段、反斜杠与控制字符。
-     * 合法命名空间形如 {@code tenant/1}、{@code knowledge/1/2/3}、{@code global/default}。
-     */
-    private static void validateNamespace(String namespace) {
-        for (int i = 0; i < namespace.length(); i++) {
-            char c = namespace.charAt(i);
-            if (c == '\\' || Character.isISOControl(c)) {
-                throw new IllegalArgumentException(
-                        "Illegal vector store namespace (backslash or control character): "
-                                + namespace);
-            }
-        }
-        for (String segment : namespace.split("/", -1)) {
-            if (segment.isEmpty() || segment.chars().allMatch(c -> c == '.')) {
-                throw new IllegalArgumentException(
-                        "Illegal vector store namespace (empty or dot segment): " + namespace);
-            }
         }
     }
 

@@ -64,6 +64,12 @@
             <groupId>com.shiyu.ai</groupId>
             <artifactId>shiyu-common-vector</artifactId>
         </dependency>
+        <!-- 集成测试需要真实 jvector provider，主代码只依赖向量契约 -->
+        <dependency>
+            <groupId>com.shiyu.ai</groupId>
+            <artifactId>shiyu-common-vector-jvector</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>com.github.ben-manes.caffeine</groupId>
             <artifactId>caffeine</artifactId>
