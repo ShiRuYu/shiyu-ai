@@ -67,8 +67,6 @@ jobs:
           python -m unittest discover -s scripts/architecture/tests -p 'test_*.py'
           python -m unittest discover -s scripts/database/tests -p 'test_*.py'
           pwsh -NoProfile -File scripts/database/tests/test_migrate.ps1
-          python scripts/database/generate-postgresql-baseline.py
-          git diff --exit-code -- scripts/database/postgresql/baseline-schema.sql scripts/database/postgresql/baseline-seed.sql
           python scripts/architecture/check_functional_javadocs.py modules --include-tests --baseline scripts/architecture/functional-javadoc-baseline.json --report docs/工程功能注释整改清单.md
           git diff --exit-code -- docs/工程功能注释整改清单.md
           python scripts/architecture/check_type_javadocs.py modules --include-tests

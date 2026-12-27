@@ -26,6 +26,7 @@ target/
 
 ### IntelliJ IDEA ###
 .idea
+.openidea
 *.iws
 *.iml
 *.ipr
