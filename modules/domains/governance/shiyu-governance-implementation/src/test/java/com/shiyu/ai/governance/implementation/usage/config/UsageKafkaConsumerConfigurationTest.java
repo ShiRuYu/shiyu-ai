@@ -22,7 +22,7 @@ class UsageKafkaConsumerConfigurationTest {
     private final ApplicationContextRunner contextRunner =
             new ApplicationContextRunner()
                     .withUserConfiguration(
-                            UsageKafkaConsumerConfiguration.class,
+                            UsageKafkaConsumerConfiguration.KafkaConsumerBeans.class,
                             UsageMeasurementKafkaConsumer.class)
                     .withBean(UsageGovernance.class, () -> mock(UsageGovernance.class))
                     .withBean(

@@ -39,97 +39,110 @@ import java.util.Map;
  * KafkaTemplate），按类型注入会歧义。
  */
 @Configuration
-@ConditionalOnClass(
-        name = "com.shiyu.ai.common.event.config.KafkaEventAutoConfiguration")
 public class UsageKafkaConsumerConfiguration {
 
     /**
-     * 创建用量事件的 Kafka 消费工厂：字符串反序列化、关闭自动提交（由容器逐
-     * 记录确认），无已提交位点时从最早消息开始消费。
-     *
-     * @param properties 事件基础设施配置，提供 Kafka 地址与主题。
-     * @param consumerGroup 消费组 id。
-     * @return 用量事件的 Kafka 消费工厂。
+     * Kafka 类在类路径上才解析的内嵌配置：全部 @Bean 方法签名引用 spring-kafka
+     * 类型，若直接挂在外层类上，spring-kafka 缺失时其他条件的内省会抛
+     * NoClassDefFoundError；内嵌类被条件跳过则不会被内省。
      */
-    @Bean
-    public ConsumerFactory<String, String> usageConsumerFactory(
-            EventInfrastructureProperties properties,
-            @Value("${shiyu.infrastructure.event.usage-consumer-group:shiyu-governance-usage}")
-                    String consumerGroup) {
-        Map<String, Object> config = new HashMap<>();
-        config.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, properties.getBootstrapServers());
-        config.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
-        config.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
-        config.put(ConsumerConfig.GROUP_ID_CONFIG, consumerGroup);
-        config.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false);
-        config.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
-        return new DefaultKafkaConsumerFactory<>(config);
-    }
+    @Configuration
+    @ConditionalOnClass(
+            name = {
+                "com.shiyu.ai.common.event.config.KafkaEventAutoConfiguration",
+                "org.springframework.kafka.core.ConsumerFactory"
+            })
+    static class KafkaConsumerBeans {
 
-    /**
-     * 创建死信投递的生产工厂：字符串序列化、{@code acks=all} 且开启幂等，
-     * 避免重试耗尽的用量事件在投递死信时丢失或重复。
-     *
-     * @param properties 事件基础设施配置，提供 Kafka 地址。
-     * @return 死信投递用的 Kafka 生产工厂。
-     */
-    @Bean
-    public ProducerFactory<String, String> usageDeadLetterProducerFactory(
-            EventInfrastructureProperties properties) {
-        Map<String, Object> config = new HashMap<>();
-        config.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, properties.getBootstrapServers());
-        config.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
-        config.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
-        config.put(ProducerConfig.ACKS_CONFIG, "all");
-        config.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, true);
-        return new DefaultKafkaProducerFactory<>(config);
-    }
 
-    /**
-     * 以死信生产工厂创建 {@code KafkaTemplate}，供监听容器的死信恢复器投递
-     * 重试耗尽的失败消息。
-     *
-     * @param factory 死信投递用的 Kafka 生产工厂，按名注入避免同类型冲突。
-     * @return 死信投递用的 Kafka 模板。
-     */
-    @Bean
-    public KafkaTemplate<String, String> usageDeadLetterKafkaTemplate(
-            @Qualifier("usageDeadLetterProducerFactory")
-                    ProducerFactory<String, String> factory) {
-        return new KafkaTemplate<>(factory);
-    }
+        /**
+         * 创建用量事件的 Kafka 消费工厂：字符串反序列化、关闭自动提交（由容器逐
+         * 记录确认），无已提交位点时从最早消息开始消费。
+         *
+         * @param properties 事件基础设施配置，提供 Kafka 地址与主题。
+         * @param consumerGroup 消费组 id。
+         * @return 用量事件的 Kafka 消费工厂。
+         */
+        @Bean
+        public ConsumerFactory<String, String> usageConsumerFactory(
+                EventInfrastructureProperties properties,
+                @Value("${shiyu.infrastructure.event.usage-consumer-group:shiyu-governance-usage}")
+                        String consumerGroup) {
+            Map<String, Object> config = new HashMap<>();
+            config.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, properties.getBootstrapServers());
+            config.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
+            config.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
+            config.put(ConsumerConfig.GROUP_ID_CONFIG, consumerGroup);
+            config.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false);
+            config.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
+            return new DefaultKafkaConsumerFactory<>(config);
+        }
 
-    /**
-     * 创建用量监听容器工厂：逐记录确认；消费失败按 1 秒固定间隔重试 3 次，
-     * 仍失败则把原消息投递到死信主题的同分区。
-     *
-     * @param consumerFactory 用量事件的 Kafka 消费工厂，按名注入。
-     * @param deadLetterTemplate 死信投递用的 Kafka 模板，按名注入。
-     * @param properties 事件基础设施配置，提供死信主题。
-     * @param autoStartup 是否随容器启动监听。
-     * @return 用量事件的监听容器工厂。
-     */
-    @Bean
-    public ConcurrentKafkaListenerContainerFactory<String, String> usageListenerContainerFactory(
-            @Qualifier("usageConsumerFactory") ConsumerFactory<String, String> consumerFactory,
-            @Qualifier("usageDeadLetterKafkaTemplate")
-                    KafkaTemplate<String, String> deadLetterTemplate,
-            EventInfrastructureProperties properties,
-            @Value("${spring.kafka.listener.auto-startup:true}") boolean autoStartup) {
-        ConcurrentKafkaListenerContainerFactory<String, String> factory =
-                new ConcurrentKafkaListenerContainerFactory<>();
-        factory.setConsumerFactory(consumerFactory);
-        factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.RECORD);
-        factory.setAutoStartup(autoStartup);
-        factory.setCommonErrorHandler(
-                new DefaultErrorHandler(
-                        new DeadLetterPublishingRecoverer(
-                                deadLetterTemplate,
-                                (record, exception) ->
-                                        new TopicPartition(
-                                                properties.getDeadLetterTopic(),
-                                                record.partition())),
-                        new FixedBackOff(1000L, 3L)));
-        return factory;
+        /**
+         * 创建死信投递的生产工厂：字符串序列化、{@code acks=all} 且开启幂等，
+         * 避免重试耗尽的用量事件在投递死信时丢失或重复。
+         *
+         * @param properties 事件基础设施配置，提供 Kafka 地址。
+         * @return 死信投递用的 Kafka 生产工厂。
+         */
+        @Bean
+        public ProducerFactory<String, String> usageDeadLetterProducerFactory(
+                EventInfrastructureProperties properties) {
+            Map<String, Object> config = new HashMap<>();
+            config.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, properties.getBootstrapServers());
+            config.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+            config.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+            config.put(ProducerConfig.ACKS_CONFIG, "all");
+            config.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, true);
+            return new DefaultKafkaProducerFactory<>(config);
+        }
+
+        /**
+         * 以死信生产工厂创建 {@code KafkaTemplate}，供监听容器的死信恢复器投递
+         * 重试耗尽的失败消息。
+         *
+         * @param factory 死信投递用的 Kafka 生产工厂，按名注入避免同类型冲突。
+         * @return 死信投递用的 Kafka 模板。
+         */
+        @Bean
+        public KafkaTemplate<String, String> usageDeadLetterKafkaTemplate(
+                @Qualifier("usageDeadLetterProducerFactory")
+                        ProducerFactory<String, String> factory) {
+            return new KafkaTemplate<>(factory);
+        }
+
+        /**
+         * 创建用量监听容器工厂：逐记录确认；消费失败按 1 秒固定间隔重试 3 次，
+         * 仍失败则把原消息投递到死信主题的同分区。
+         *
+         * @param consumerFactory 用量事件的 Kafka 消费工厂，按名注入。
+         * @param deadLetterTemplate 死信投递用的 Kafka 模板，按名注入。
+         * @param properties 事件基础设施配置，提供死信主题。
+         * @param autoStartup 是否随容器启动监听。
+         * @return 用量事件的监听容器工厂。
+         */
+        @Bean
+        public ConcurrentKafkaListenerContainerFactory<String, String> usageListenerContainerFactory(
+                @Qualifier("usageConsumerFactory") ConsumerFactory<String, String> consumerFactory,
+                @Qualifier("usageDeadLetterKafkaTemplate")
+                        KafkaTemplate<String, String> deadLetterTemplate,
+                EventInfrastructureProperties properties,
+                @Value("${spring.kafka.listener.auto-startup:true}") boolean autoStartup) {
+            ConcurrentKafkaListenerContainerFactory<String, String> factory =
+                    new ConcurrentKafkaListenerContainerFactory<>();
+            factory.setConsumerFactory(consumerFactory);
+            factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.RECORD);
+            factory.setAutoStartup(autoStartup);
+            factory.setCommonErrorHandler(
+                    new DefaultErrorHandler(
+                            new DeadLetterPublishingRecoverer(
+                                    deadLetterTemplate,
+                                    (record, exception) ->
+                                            new TopicPartition(
+                                                    properties.getDeadLetterTopic(),
+                                                    record.partition())),
+                            new FixedBackOff(1000L, 3L)));
+            return factory;
+        }
     }
 }
