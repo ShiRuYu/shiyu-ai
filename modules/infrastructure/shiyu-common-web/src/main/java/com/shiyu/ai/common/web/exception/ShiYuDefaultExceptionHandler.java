@@ -242,10 +242,19 @@ public class ShiYuDefaultExceptionHandler {
      */
     @ExceptionHandler(NoResourceFoundException.class)
     public ResponseEntity<Result<String>> exception(NoResourceFoundException e) {
-        log.warn(
-                "资源不存在: code={}, resourcePath={}",
-                BizResultCode.NOT_FOUND.getCode(),
-                e.getResourcePath());
+        String resourcePath = e.getResourcePath();
+        if (resourcePath != null
+                && (resourcePath.endsWith(".map")
+                        || resourcePath.endsWith(".ico")
+                        || resourcePath.endsWith(".css")
+                        || resourcePath.endsWith(".js"))) {
+            log.debug("静态资源不存在: resourcePath={}", resourcePath);
+        } else {
+            log.warn(
+                    "资源不存在: code={}, resourcePath={}",
+                    BizResultCode.NOT_FOUND.getCode(),
+                    resourcePath);
+        }
         return respond(HttpStatus.NOT_FOUND, Result.fail(BizResultCode.NOT_FOUND, "资源不存在"));
     }
 

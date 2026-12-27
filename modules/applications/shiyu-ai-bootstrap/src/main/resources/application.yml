@@ -197,34 +197,54 @@ springdoc:
         - com.shiyu.ai.common.storage.web
         - com.shiyu.ai.memory.implementation.web
     - group: 'auth'
+      paths-to-match:
+        - '/**'
       packages-to-scan:
         - com.shiyu.ai.iam.implementation.web
     - group: 'agent'
+      paths-to-match:
+        - '/**'
       packages-to-scan:
         - com.shiyu.ai.agent.implementation.web
     - group: 'conversation'
+      paths-to-match:
+        - '/**'
       packages-to-scan:
         - com.shiyu.ai.conversation.implementation.web.controller
         - com.shiyu.ai.composition.integration.agent
     - group: 'education'
+      paths-to-match:
+        - '/**'
       packages-to-scan:
         - com.shiyu.ai.education.implementation.web.controller
     - group: 'knowledge'
+      paths-to-match:
+        - '/**'
       packages-to-scan:
         - com.shiyu.ai.knowledge.implementation.web.controller
     - group: 'model'
+      paths-to-match:
+        - '/**'
       packages-to-scan:
         - com.shiyu.ai.model.implementation.web
     - group: 'usage'
+      paths-to-match:
+        - '/**'
       packages-to-scan:
         - com.shiyu.ai.governance.implementation.web.controller
     - group: 'plugin'
+      paths-to-match:
+        - '/**'
       packages-to-scan:
         - com.shiyu.ai.tooling.implementation.web
     - group: 'memory'
+      paths-to-match:
+        - '/**'
       packages-to-scan:
         - com.shiyu.ai.memory.implementation.web
     - group: 'common'
+      paths-to-match:
+        - '/**'
       packages-to-scan:
         - com.shiyu.ai.common.storage.web
 
