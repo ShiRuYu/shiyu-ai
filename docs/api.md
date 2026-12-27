@@ -5,7 +5,7 @@
 接口文档默认开启（prod profile 默认关闭，`SHIYU_API_DOCS_ENABLED=false` 可关）：
 
 - OpenAPI JSON：`http://localhost:9000/v3/api-docs`
-- Swagger UI：`http://localhost:9000/swagger-ui/index.html`
+- Swagger UI：`http://localhost:9000/swagger-ui.html`
 - 分组：default（全部）、auth、agent、conversation、education、knowledge、model、usage、plugin、memory（见 `application.yml` 的 `springdoc.group-configs`）。
 - 鉴权：除登录/注册/验证码等公开接口外，请求头带 Sa-Token 登录 Token；无权限返回 403，未登录 401。统一响应包装 `Result<T>`（含 traceId），业务错误带稳定错误码。
 

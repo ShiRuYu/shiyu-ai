@@ -36,7 +36,7 @@ public class ApplicationStartupListener implements CommandLineRunner {
         if (ClassUtils.isPresent(
                 "org.springdoc.webmvc.ui.SwaggerUiHome",
                 ApplicationStartupListener.class.getClassLoader())) {
-            log.info("API 文档 UI 地址: http://localhost:{}/swagger-ui/index.html", serverPort);
+            log.info("API 文档 UI 地址: http://localhost:{}/swagger-ui.html", serverPort);
         } else {
             log.info("API 文档 UI 仅在启用 api-docs-ui profile 时提供");
         }

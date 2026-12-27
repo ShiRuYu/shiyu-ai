@@ -10,6 +10,7 @@ import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 
 import org.springdoc.core.configuration.SpringDocConfiguration;
+import org.springdoc.core.models.GroupedOpenApi;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigureBefore;
 import org.springframework.context.annotation.Bean;
@@ -67,5 +68,21 @@ public class OpenApiConfig {
                         new ExternalDocumentation()
                                 .description("SpringDoc Full Documentation")
                                 .url("https://springdoc.org/"));
+    }
+
+    /**
+     * 手动声明 agent 分组：组名 agent 与数据源别名（mybatis-flex datasource agent）冲突，
+     * 在 application.yml 的 group-configs 中声明时分组不生效、访问 /v3/api-docs/agent
+     * 报 OpenApiResourceNotFoundException，故改在此以 Bean 形式声明；其余分组仍在 yml。
+     *
+     * @return agent 分组的 GroupedOpenApi。
+     */
+    @Bean
+    public GroupedOpenApi agentGroupedOpenApi() {
+        return GroupedOpenApi.builder()
+                .group("agent")
+                .pathsToMatch("/**")
+                .packagesToScan("com.shiyu.ai.agent.implementation.web")
+                .build();
     }
 }

@@ -175,7 +175,7 @@ springdoc:
     path: /v3/api-docs         # OpenAPI JSON 文档访问路径，默认 /v3/api-docs
   swagger-ui:
     enabled: ${SHIYU_API_DOCS_ENABLED:true}
-    path: /swagger-ui/index.html
+    path: /swagger-ui.html
     display-request-duration: true
     operations-sorter: alpha
     tags-sorter: alpha
@@ -201,11 +201,7 @@ springdoc:
         - '/**'
       packages-to-scan:
         - com.shiyu.ai.iam.implementation.web
-    - group: 'agent'
-      paths-to-match:
-        - '/**'
-      packages-to-scan:
-        - com.shiyu.ai.agent.implementation.web
+    # agent 组不在此声明：组名与数据源别名 agent 冲突，改在 OpenApiConfig 手动声明
     - group: 'conversation'
       paths-to-match:
         - '/**'
