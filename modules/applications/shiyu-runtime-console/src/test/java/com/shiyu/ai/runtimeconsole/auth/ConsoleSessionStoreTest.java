@@ -16,30 +16,32 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
 
-/** 覆盖一次性授权码和浏览器会话的生命周期行为。 */
+/** 覆盖可重复兑换的授权凭据和浏览器会话的生命周期行为。 */
 class ConsoleSessionStoreTest {
 
     @Test
-    void exchangesOneTimeCodeForIndependentSessionAndCsrfSecrets() {
+    void exchangesGrantForIndependentSessionAndCsrfSecrets() {
         ConsoleSessionStore store = new ConsoleSessionStore(Clock.systemUTC());
 
-        String code = store.issueOneTimeCode();
+        String code = store.issueGrant();
         ConsoleSessionStore.Session session = store.exchange(code);
 
         assertNotNull(session);
         assertNotEquals(code, session.sessionId());
         assertNotEquals(session.sessionId(), session.csrfToken());
         assertEquals(session, store.findSession(session.sessionId()));
-        assertNull(store.exchange(code), "the browser grant must be one time");
+        ConsoleSessionStore.Session second = store.exchange(code);
+        assertNotNull(second, "the browser grant must be reusable within its lifetime");
+        assertNotEquals(session.sessionId(), second.sessionId());
     }
 
     @Test
-    void rejectsExpiredOrUnknownOneTimeCode() {
+    void rejectsExpiredOrUnknownGrant() {
         MutableClock clock = new MutableClock(Instant.parse("2026-01-01T00:00:00Z"));
         ConsoleSessionStore store = new ConsoleSessionStore(clock);
-        String code = store.issueOneTimeCode();
+        String code = store.issueGrant();
 
-        clock.advance(Duration.ofMinutes(3));
+        clock.advance(Duration.ofHours(8));
 
         assertNull(store.exchange(code));
         assertNull(store.exchange("not-a-valid-code"));
@@ -49,7 +51,7 @@ class ConsoleSessionStoreTest {
     @Test
     void revokeRemovesTheInMemoryBrowserSession() {
         ConsoleSessionStore store = new ConsoleSessionStore(Clock.systemUTC());
-        ConsoleSessionStore.Session session = store.exchange(store.issueOneTimeCode());
+        ConsoleSessionStore.Session session = store.exchange(store.issueGrant());
 
         assertTrue(store.revoke(session.sessionId()));
         assertFalse(store.revoke(session.sessionId()));
@@ -60,7 +62,7 @@ class ConsoleSessionStoreTest {
     void sessionExpiresAfterDefaultLifetimeAndIsRemoved() {
         MutableClock clock = new MutableClock(Instant.parse("2026-01-01T00:00:00Z"));
         ConsoleSessionStore store = new ConsoleSessionStore(clock);
-        ConsoleSessionStore.Session session = store.exchange(store.issueOneTimeCode());
+        ConsoleSessionStore.Session session = store.exchange(store.issueGrant());
 
         clock.advance(Duration.ofHours(8).minusSeconds(1));
         assertNotNull(store.findSession(session.sessionId()), "session must be valid before its lifetime ends");
@@ -75,7 +77,7 @@ class ConsoleSessionStoreTest {
     void customSessionLifetimeIsHonoured() {
         MutableClock clock = new MutableClock(Instant.parse("2026-01-01T00:00:00Z"));
         ConsoleSessionStore store = new ConsoleSessionStore(clock, Duration.ofMinutes(30));
-        ConsoleSessionStore.Session session = store.exchange(store.issueOneTimeCode());
+        ConsoleSessionStore.Session session = store.exchange(store.issueGrant());
 
         clock.advance(Duration.ofMinutes(29));
         assertNotNull(store.findSession(session.sessionId()));

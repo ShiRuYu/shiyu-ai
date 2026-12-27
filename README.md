@@ -33,7 +33,7 @@ Maven reactor 共 **34 个项目**：根 POM + 32 个产品模块 + 1 个架构�
 | 应用 | `shiyu-ai-bootstrap` | 启动入口（`ShiyuBootstrapApplication`）、profile 与数据初始化 |
 | 应用 | `shiyu-ai-web` | Web 装配、全局异常与接口聚合 |
 | 应用 | `shiyu-platform-composition` | 平台模块组合装配 |
-| 应用 | `shiyu-runtime-console` | 运行时控制台（默认关闭，`SHIYU_CONSOLE_ENABLED=true` 开启） |
+| 应用 | `shiyu-runtime-console` | 运行时控制台（默认开启，`SHIYU_CONSOLE_ENABLED=false` 关闭；prod 默认关闭） |
 | 域 | `shiyu-agent-*` | Agent 图编排、执行引擎、检查点、暂停/恢复、工具审批 |
 | 域 | `shiyu-conversation-*` | 会话、消息树、生成运行（GenerationRun）、SSE 事件 |
 | 域 | `shiyu-knowledge-*` | 知识空间、文档摄取、混合检索 RAG、知识图谱关系 |
@@ -108,7 +108,7 @@ Maven reactor 共 **34 个项目**：根 POM + 32 个产品模块 + 1 个架构�
 | PostgreSQL | 驱动 42.7.15 | 生产可选外部库（含 pgvector 向量后端） | [docs/postgresql/README.md](docs/postgresql/README.md) |
 | MySQL | 驱动 26.10.0 | 生产可选外部库（要求 MySQL Server 8.4+） | [docs/database/README.md](docs/database/README.md) |
 | Caffeine | 3.3.1 | 本地缓存（暂停热状态、模型路由等） | [docs/caffeine/README.md](docs/caffeine/README.md) |
-| springdoc-openapi | 3.3.0 | OpenAPI 文档生成（Swagger UI 默认关闭） | [docs/spring-boot/README.md](docs/spring-boot/README.md) |
+| springdoc-openapi | 3.3.0 | OpenAPI 文档生成（Swagger UI 默认开启，prod 关闭） | [docs/spring-boot/README.md](docs/spring-boot/README.md) |
 | Redis | Boot BOM | 可选分布式状态：幂等/租约/限流（默认关闭） | [docs/redis/README.md](docs/redis/README.md) |
 | Kafka | Boot BOM | 可选事件总线：outbox 可靠投递、用量异步计量 | [docs/kafka/README.md](docs/kafka/README.md) |
 | S3 对象存储 | SDK 2.61.4 | 可选文件存储：S3/MinIO/OSS/COS 兼容 | [docs/s3/README.md](docs/s3/README.md) |
@@ -130,7 +130,7 @@ java -jar modules/applications/shiyu-ai-bootstrap/target/*.jar
 - 首次启动自动执行 schema + 种子数据初始化；每次启动幂等重跑种子脚本，已有数据不覆盖。
 - 种子管理员首次登录强制改密。
 - 切换外部数据库：`SPRING_PROFILES_ACTIVE=prod,postgresql`（或 `mysql`），连接信息走环境变量。
-- Swagger UI / H2 控制台默认关闭，需要时以环境开关显式开启。
+- Swagger UI / H2 控制台默认开启（prod profile 默认关闭），可用环境开关关闭。
 
 ## 部署概要
 

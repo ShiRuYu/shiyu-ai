@@ -7,7 +7,7 @@ ShiYu AI（拾羽 AI）是多平台可接入的 AI 智能体平台：自定义 A
 ```text
 modules/
   applications/   shiyu-ai-bootstrap（启动/配置） shiyu-ai-web（Web 拦截链/OpenAPI）
-                  shiyu-platform-composition（跨域集成/DB 初始化） shiyu-runtime-console（运行时控制台，默认关）
+                  shiyu-platform-composition（跨域集成/DB 初始化） shiyu-runtime-console（运行时控制台，默认开）
   domains/        agent / conversation / governance / iam / knowledge / memory / model / tooling
                   每域拆 -contract 与 -implementation
   business/       education（-contract / -implementation，开关 shiyu.modules.education.enabled）

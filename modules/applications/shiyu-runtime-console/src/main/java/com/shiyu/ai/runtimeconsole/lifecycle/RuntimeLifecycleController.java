@@ -56,7 +56,7 @@ public final class RuntimeLifecycleController {
     public Map<String, String> internalLink() {
         int port = environment.getProperty("local.server.port", Integer.class,
                 environment.getProperty("server.port", Integer.class, 9000));
-        return Map.of("url", "http://127.0.0.1:" + port + "/console/#grant=" + sessions.issueOneTimeCode());
+        return Map.of("url", "http://127.0.0.1:" + port + "/console/#grant=" + sessions.issueGrant());
     }
 
     private ResponseEntity<Map<String, Object>> requestLauncher(String action) {

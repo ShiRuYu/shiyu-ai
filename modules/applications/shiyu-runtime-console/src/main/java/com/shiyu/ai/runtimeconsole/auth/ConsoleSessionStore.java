@@ -10,19 +10,24 @@ import java.util.Base64;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** 管理内存中的一次性浏览器授权凭据和非持久化控制台会话。 */
+/**
+ * 管理内存中的浏览器授权凭据（grant）和非持久化控制台会话。
+ *
+ * <p>这是本地控制台：grant 只出现在打印到本机标准输出的 127.0.0.1 启动
+ * 链接片段中，服务端仅保存其摘要。grant 在有效期内可重复兑换，每次换发
+ * 一个新会话，方便同一启动链接多次打开；进程重启后全部失效。
+ */
 public final class ConsoleSessionStore {
 
     /** 浏览器会话的默认绝对有效期：签发后 8 小时过期，过期后必须重新换发授权。 */
     public static final Duration DEFAULT_SESSION_LIFETIME = Duration.ofHours(8);
 
-    private static final Duration GRANT_LIFETIME = Duration.ofMinutes(2);
     private static final int SECRET_BYTES = 32;
 
     private final Clock clock;
     private final SecureRandom secureRandom;
     private final Duration sessionLifetime;
-    private final Map<String, Instant> oneTimeCodeDigests = new ConcurrentHashMap<>();
+    private final Map<String, Instant> grantDigests = new ConcurrentHashMap<>();
     private final Map<String, Session> sessions = new ConcurrentHashMap<>();
 
     public ConsoleSessionStore(Clock clock) {
@@ -45,30 +50,28 @@ public final class ConsoleSessionStore {
                 : sessionLifetime;
     }
 
-    /** 创建 URL 片段凭据，服务端只保留其摘要。 */
-    public String issueOneTimeCode() {
-        byte[] secret = new byte[SECRET_BYTES];
-        secureRandom.nextBytes(secret);
-        String code = Base64.getUrlEncoder().withoutPadding().encodeToString(secret);
-        oneTimeCodeDigests.put(digest(code), clock.instant().plus(GRANT_LIFETIME));
-        return code;
+    /**
+     * 创建 URL 片段凭据，服务端只保留其摘要。有效期与浏览器会话一致
+     * （默认 8 小时），有效期内可重复兑换。
+     */
+    public String issueGrant() {
+        String grant = randomSecret();
+        grantDigests.put(digest(grant), clock.instant().plus(sessionLifetime));
+        return grant;
     }
 
-    /** 原子消费有效授权凭据并创建内存中的浏览器会话。 */
-    public Session exchange(String code) {
-        if (code == null || code.isBlank()) {
+    /** 用有效授权凭据创建内存中的浏览器会话；凭据本身不被消费，可重复使用。 */
+    public Session exchange(String grant) {
+        if (grant == null || grant.isBlank()) {
             return null;
         }
-        String codeDigest = digest(code);
-        Instant expiresAt = oneTimeCodeDigests.get(codeDigest);
+        String grantDigest = digest(grant);
+        Instant expiresAt = grantDigests.get(grantDigest);
         if (expiresAt == null) {
             return null;
         }
         if (!expiresAt.isAfter(clock.instant())) {
-            oneTimeCodeDigests.remove(codeDigest, expiresAt);
-            return null;
-        }
-        if (!oneTimeCodeDigests.remove(codeDigest, expiresAt)) {
+            grantDigests.remove(grantDigest, expiresAt);
             return null;
         }
 

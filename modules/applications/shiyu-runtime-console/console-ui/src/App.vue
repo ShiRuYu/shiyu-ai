@@ -136,7 +136,7 @@ async function authorize(): Promise<boolean> {
         body: JSON.stringify({ grant }), redirect: 'manual',
       })
       const value = await result.json()
-      if (!result.ok) throw new Error(value?.message ?? '授权链接已失效或已使用')
+      if (!result.ok) throw new Error(value?.message ?? '授权链接已失效')
       csrf.value = value.csrfToken
       authenticated.value = true
       return true
@@ -465,9 +465,9 @@ onUnmounted(() => {
       <div class="brand-mark large"><span>詩</span><i></i></div>
       <div class="eyebrow">LOCAL RUNTIME · SHIYU</div>
       <h1>本机运行控制台</h1>
-      <p>管理凭证仅限本机一次性授权；它与业务登录 Token 完全隔离。</p>
+      <p>管理凭证仅限本机授权；它与业务登录 Token 完全隔离。</p>
       <div v-if="authError" class="alert danger">{{ authError }}</div>
-      <div v-else class="gate-wait"><span class="pulse-dot"></span>等待有效的一次性授权链接</div>
+      <div v-else class="gate-wait"><span class="pulse-dot"></span>等待有效的授权链接</div>
       <div class="gate-foot"><span class="lock-glyph">⌑</span> LOOPBACK ONLY <span>·</span> 会话只保存在当前进程内存</div>
     </div>
   </div>

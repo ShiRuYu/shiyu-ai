@@ -96,7 +96,7 @@ class CoreJourneyIntegrationTest {
         registry.add("app.home", () -> APP_HOME.toString());
         registry.add("spring.profiles.active", () -> "dev");
         registry.add("shiyu.modules.education.enabled", () -> "true");
-        // 运行时控制台默认关闭，本测试覆盖控制台旅程，须显式开启
+        // 运行时控制台默认开启，本测试覆盖控制台旅程，显式声明以免受环境影响
         registry.add("shiyu.console.enabled", () -> "true");
         registry.add("shiyu.console.announce-startup-link", () -> "false");
         registry.add("shiyu.ai.platform-key-encryption-key", () ->
@@ -1011,7 +1011,7 @@ class CoreJourneyIntegrationTest {
                 HttpResponse.BodyHandlers.ofString());
         assertThat(unauthenticated.statusCode()).isEqualTo(401);
 
-        String grant = consoleSessions.issueOneTimeCode();
+        String grant = consoleSessions.issueGrant();
         HttpResponse<String> exchange = httpClient.send(
                 HttpRequest.newBuilder(base.resolve("/console/api/session/exchange"))
                         .header("Origin", base.toString())

@@ -22,7 +22,7 @@ Spring 的快速开发框架：自动配置（AutoConfiguration 按类路径/属
 - 各 implementation / infrastructure 模块：AutoConfiguration 条件装配（如 education 模块开关 `shiyu.modules.education.enabled`、基础设施 provider 切换）。
 - `shiyu-ai-web`：拦截器链（Sa-Token 鉴权、UserContext、审计、业务模块访问）、OpenApiConfig（springdoc 3.3.0）。
 - `shiyu-platform-composition`：跨域集成与数据库初始化装配。
-- `shiyu-runtime-console`：运行时控制台，默认关闭（`SHIYU_CONSOLE_ENABLED=false`）。
+- `shiyu-runtime-console`：运行时控制台，默认开启（`SHIYU_CONSOLE_ENABLED=false` 关闭，prod 默认关闭）。
 - `shiyu-common-mybatis`：`FlexAwareDataSourceTransactionManager` 让 MyBatis-Flex 与 JdbcTemplate 共用连接事务。
 
 ## 起到的功能

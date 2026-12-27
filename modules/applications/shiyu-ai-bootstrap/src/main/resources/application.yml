@@ -4,9 +4,9 @@
 
 shiyu:
   console:
-    # 运行时控制台默认关闭（不注册 controller/filter）；需显式开启：
-    # SHIYU_CONSOLE_ENABLED=true 或 --shiyu.console.enabled=true（Windows 启动器会显式开启）
-    enabled: ${SHIYU_CONSOLE_ENABLED:false}
+    # 运行时控制台默认开启，启动后打印 SHIYU_CONSOLE_URL 本地访问地址；
+    # 关闭：SHIYU_CONSOLE_ENABLED=false 或 --shiyu.console.enabled=false（prod profile 默认关闭）
+    enabled: ${SHIYU_CONSOLE_ENABLED:true}
     announce-startup-link: true
     sample-interval-ms: 5000
   # 名称
@@ -171,10 +171,10 @@ logging:
     com.shiyu: ${logging.level}
 springdoc:
   api-docs:
-    enabled: ${SHIYU_API_DOCS_ENABLED:false}  # 默认关闭，开发时显式开启
+    enabled: ${SHIYU_API_DOCS_ENABLED:true}  # 默认开启，prod profile 默认关闭
     path: /v3/api-docs         # OpenAPI JSON 文档访问路径，默认 /v3/api-docs
   swagger-ui:
-    enabled: ${SHIYU_API_DOCS_ENABLED:false}
+    enabled: ${SHIYU_API_DOCS_ENABLED:true}
     path: /swagger-ui/index.html
     display-request-duration: true
     operations-sorter: alpha

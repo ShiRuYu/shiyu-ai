@@ -12,7 +12,7 @@ PostgreSQL 专篇（pgvector、outbox、profile）见 [../postgresql/README.md](
 
 - 选库靠 profile + 环境变量：`--spring.profiles.active=prod,h2`（默认）、`postgresql`、`mysql`；外部库用 `SHIYU_DB_URL` / `SHIYU_DB_USERNAME` / `SHIYU_DB_PASSWORD`（密码无默认值，必须环境变量提供）。
 - H2 数据文件在 `${app.home}/data/db/shiyudb`，`APP_HOME` 指定持久化目录；连接串带 `MODE=MySQL;WRITE_DELAY=0;FILE_LOCK=FS;REUSE_SPACE=FALSE;AUTO_COMPACT_FILL_RATE=0`（同步落盘、只追加写，防网络文件系统损坏 MVStore），连接池由 `SHIYU_H2_POOL_SIZE` 控制。
-- H2 控制台默认关闭，`SHIYU_H2_CONSOLE_ENABLED=true` 开启（路径 `/h2`，仅本机）。
+- H2 控制台默认开启（路径 `/h2`，仅本机），`SHIYU_H2_CONSOLE_ENABLED=false` 关闭；prod profile 默认关闭。
 - 初始化：启动时幂等执行 schema + seed + augment 脚本（无版本检测）；已有数据复用、用户改过的种子值不覆盖、被删种子行重启恢复；老数据不兼容时报错提示手动删旧库。
 
 ## 项目中哪里引用

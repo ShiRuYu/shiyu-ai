@@ -1,3 +1,14 @@
 shiyu:
   console:
     enabled: ${SHIYU_CONSOLE_ENABLED:false}
+
+# prod 不暴露接口文档与 H2 控制台（本地默认开启）
+springdoc:
+  api-docs:
+    enabled: ${SHIYU_API_DOCS_ENABLED:false}
+  swagger-ui:
+    enabled: ${SHIYU_API_DOCS_ENABLED:false}
+spring:
+  h2:
+    console:
+      enabled: ${SHIYU_H2_CONSOLE_ENABLED:false}

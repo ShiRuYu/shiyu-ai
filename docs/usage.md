@@ -23,9 +23,9 @@ APP_HOME=/data/shiyu-home java -jar modules/applications/shiyu-ai-bootstrap/targ
 | `APP_HOME` | 持久化目录 | 本地 runtime/dev |
 | `SHIYU_DB_URL` / `SHIYU_DB_USERNAME` / `SHIYU_DB_PASSWORD` | 外部数据库（postgresql/mysql profile） | 密码无默认，必须提供 |
 | `SHIYU_H2_POOL_SIZE` | H2 连接池大小 | 见部署配置 |
-| `SHIYU_H2_CONSOLE_ENABLED` | H2 控制台 `/h2`（仅本机） | false |
-| `SHIYU_API_DOCS_ENABLED` | OpenAPI/Swagger UI | false |
-| `SHIYU_CONSOLE_ENABLED` | 运行时控制台 | false |
+| `SHIYU_H2_CONSOLE_ENABLED` | H2 控制台 `/h2`（仅本机） | true（prod 为 false） |
+| `SHIYU_API_DOCS_ENABLED` | OpenAPI/Swagger UI | true（prod 为 false） |
+| `SHIYU_CONSOLE_ENABLED` | 运行时控制台 | true（prod 为 false） |
 | `SHIYU_AI_PLATFORM_KEY_ENCRYPTION_KEY` | 平台 API Key 加密密钥，变更后旧密文不可解 | 空（部署必设） |
 | `AI_OPENAI_BASE_URL` / `AI_OPENAI_API_KEY` / `AI_OPENAI_MODEL` | OpenAI 兼容默认平台 | api.openai.com / 空 / gpt-4o-mini |
 | `AI_DEEPSEEK_*` | DeepSeek 默认配置 | api.deepseek.com / 空 / deepseek-flash |

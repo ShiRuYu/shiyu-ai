@@ -70,7 +70,7 @@ class ConsoleAccessFilterTest {
     @Test
     void requiresSameOriginAndCsrfForWrites() throws Exception {
         ConsoleSessionStore sessions = new ConsoleSessionStore(java.time.Clock.systemUTC());
-        ConsoleSessionStore.Session session = sessions.exchange(sessions.issueOneTimeCode());
+        ConsoleSessionStore.Session session = sessions.exchange(sessions.issueGrant());
         ConsoleAccessFilter filter = new ConsoleAccessFilter(sessions);
         MockHttpServletRequest request = localRequest("POST", "/console/api/config");
         request.setCookies(new jakarta.servlet.http.Cookie(ConsoleAccessFilter.SESSION_COOKIE, session.sessionId()));
@@ -88,7 +88,7 @@ class ConsoleAccessFilterTest {
     @Test
     void rejectsCrossOriginWriteEvenWithValidSessionAndCsrf() throws Exception {
         ConsoleSessionStore sessions = new ConsoleSessionStore(java.time.Clock.systemUTC());
-        ConsoleSessionStore.Session session = sessions.exchange(sessions.issueOneTimeCode());
+        ConsoleSessionStore.Session session = sessions.exchange(sessions.issueGrant());
         ConsoleAccessFilter filter = new ConsoleAccessFilter(sessions);
         MockHttpServletRequest request = localRequest("POST", "/console/api/config");
         request.setCookies(new jakarta.servlet.http.Cookie(ConsoleAccessFilter.SESSION_COOKIE, session.sessionId()));

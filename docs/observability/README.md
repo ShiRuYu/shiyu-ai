@@ -17,7 +17,7 @@
 
 - 依赖：`shiyu-ai-bootstrap/pom.xml` 直接引入 `micrometer-core` 与 `opentelemetry-api`；Maven profile `observability` 额外引入 `spring-boot-starter-actuator`、`spring-boot-starter-opentelemetry`、`micrometer-registry-prometheus`（不打包默认不带）。`shiyu-common-thread`、`shiyu-runtime-console` 亦引入 `micrometer-core`（前者另有 `opentelemetry-api`）。
 - 线程池指标与上下文：`common/thread/metrics/MicrometerExecutorBinder.java`（线程池队列/活跃数绑 Gauge）、`common/thread/otel/OtelTaskDecorator.java`（异步任务传递 OTel 上下文）、`config/ThreadingAutoConfiguration.java` 装配。
-- 运行时控制台：`runtimeconsole/metrics/ConsoleHttpMetrics.java`、`ConsoleMetricsSampler.java` 采样 HTTP 与运行指标供控制台展示；`auth/ConsoleAccessFilter.java`、`config/RuntimeConsoleAutoConfiguration.java` 参与装配与访问控制。控制台默认关闭，`SHIYU_CONSOLE_ENABLED=true` 开启。
+- 运行时控制台：`runtimeconsole/metrics/ConsoleHttpMetrics.java`、`ConsoleMetricsSampler.java` 采样 HTTP 与运行指标供控制台展示；`auth/ConsoleAccessFilter.java`、`config/RuntimeConsoleAutoConfiguration.java` 参与装配与访问控制。控制台默认开启，`SHIYU_CONSOLE_ENABLED=false` 关闭（prod 默认关闭）。
 - 配置开关：`application-observability.yml` 仅在 profile `observability` 激活——暴露 `health,info,metrics,prometheus` 端点，health 详情 `when-authorized`，追踪采样率 1.0，Prometheus 导出开启，OTLP 指标导出关闭，`http.server.requests` 开百分位直方图，观测统一打 `application=shiyu-ai` 标签。默认 profile 不激活此文件，端点不暴露。
 
 ## 起到的功能

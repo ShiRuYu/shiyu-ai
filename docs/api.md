@@ -2,11 +2,7 @@
 
 ## OpenAPI 入口
 
-接口文档默认关闭，开发/联调时开启：
-
-```bash
-SHIYU_API_DOCS_ENABLED=true java -jar <bootstrap.jar>
-```
+接口文档默认开启（prod profile 默认关闭，`SHIYU_API_DOCS_ENABLED=false` 可关）：
 
 - OpenAPI JSON：`http://localhost:9000/v3/api-docs`
 - Swagger UI：`http://localhost:9000/swagger-ui/index.html`

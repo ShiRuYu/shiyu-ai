@@ -33,7 +33,7 @@ The Maven reactor has **34 projects**: the root POM, 32 product modules, and 1 a
 | App | `shiyu-ai-bootstrap` | Entry point (`ShiyuBootstrapApplication`), profiles, data initialization |
 | App | `shiyu-ai-web` | Web assembly, global error handling, API aggregation |
 | App | `shiyu-platform-composition` | Platform module composition |
-| App | `shiyu-runtime-console` | Runtime console (off by default; `SHIYU_CONSOLE_ENABLED=true`) |
+| App | `shiyu-runtime-console` | Runtime console (on by default; `SHIYU_CONSOLE_ENABLED=false` to disable, off by default in prod) |
 | Domain | `shiyu-agent-*` | Agent graph orchestration, execution engine, checkpoints, pause/resume, tool approval |
 | Domain | `shiyu-conversation-*` | Conversations, message trees, generation runs, SSE events |
 | Domain | `shiyu-knowledge-*` | Knowledge spaces, document ingestion, hybrid-retrieval RAG, knowledge-graph relations |
@@ -108,7 +108,7 @@ Each module carries its own `README.md` describing its responsibility, dependenc
 | PostgreSQL | driver 42.7.15 | Optional production database (incl. pgvector backend) | [docs/postgresql/README.md](docs/postgresql/README.md) |
 | MySQL | driver 26.10.0 | Optional production database (requires MySQL Server 8.4+) | [docs/database/README.md](docs/database/README.md) |
 | Caffeine | 3.3.1 | Local cache (paused hot state, model routing, …) | [docs/caffeine/README.md](docs/caffeine/README.md) |
-| springdoc-openapi | 3.3.0 | OpenAPI generation (Swagger UI off by default) | [docs/spring-boot/README.md](docs/spring-boot/README.md) |
+| springdoc-openapi | 3.3.0 | OpenAPI generation (Swagger UI on by default, off in prod) | [docs/spring-boot/README.md](docs/spring-boot/README.md) |
 | Redis | Boot BOM | Optional distributed state: idempotency/leases/rate limits (off by default) | [docs/redis/README.md](docs/redis/README.md) |
 | Kafka | Boot BOM | Optional event bus: reliable outbox delivery, async usage metering | [docs/kafka/README.md](docs/kafka/README.md) |
 | S3 object storage | SDK 2.61.4 | Optional file storage: S3/MinIO/OSS/COS compatible | [docs/s3/README.md](docs/s3/README.md) |
@@ -130,7 +130,7 @@ java -jar modules/applications/shiyu-ai-bootstrap/target/*.jar
 - First startup runs schema + seed initialization; seed scripts re-run idempotently on every startup without overwriting existing data.
 - The seeded admin must change password on first login.
 - External database: `SPRING_PROFILES_ACTIVE=prod,postgresql` (or `mysql`), connection settings via environment variables.
-- Swagger UI / H2 console are off by default and enabled only via explicit environment switches.
+- Swagger UI / H2 console are on by default (off under the prod profile) and can be disabled via environment switches.
 
 ## Deployment outline
 

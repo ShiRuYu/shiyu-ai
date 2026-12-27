@@ -30,7 +30,7 @@ public final class ConsoleSessionController {
             HttpServletResponse servletResponse) {
         ConsoleSessionStore.Session session = sessions.exchange(request.grant());
         if (session == null) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Console link expired or already used");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Console link expired or invalid");
         }
         servletResponse.addHeader(
                 "Set-Cookie",
@@ -77,7 +77,7 @@ public final class ConsoleSessionController {
     }
 
     /**
-     * 封装控制台会话交换请求中的一次性授权片段。
+     * 封装控制台会话交换请求中的授权片段（有效期内可重复兑换）。
      */
     public record ExchangeRequest(String grant) {}
 
