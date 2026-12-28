@@ -3,6 +3,8 @@ package com.shiyu.ai.model.implementation.infrastructure.adapter.impl;
 import com.shiyu.ai.model.implementation.infrastructure.adapter.AbstractModelAdapter;
 import com.shiyu.ai.model.implementation.infrastructure.adapter.config.PlatformConfig;
 import com.shiyu.ai.model.implementation.infrastructure.chat.cancellation.CancellableJdkHttpClientBuilder;
+import com.shiyu.ai.model.implementation.infrastructure.preflight.HttpPlatformProbe;
+import com.shiyu.ai.model.implementation.infrastructure.preflight.PlatformProbeResult;
 
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.StreamingChatModel;
@@ -166,6 +168,27 @@ public class GenericPlatformAdapter extends AbstractModelAdapter {
     @Override
     public boolean isAvailable() {
         return isApiKeyConfigured(apiKey);
+    }
+
+    /**
+     * 对话前探活：GET 平台 /models 端点验连通与凭据，不触发模型生成。
+     *
+     * @param timeout 单次探活超时
+     * @return 探活结果
+     */
+    @Override
+    public PlatformProbeResult probeConnectivity(Duration timeout) {
+        return HttpPlatformProbe.probeOpenAiCompatible(baseUrl, apiKey, timeout);
+    }
+
+    /**
+     * 探活缓存指纹：地址与凭据哈希，配置变更即失效，不含凭据明文。
+     *
+     * @return 连接配置指纹
+     */
+    @Override
+    public String probeFingerprint() {
+        return baseUrl + "|" + (apiKey == null ? 0 : apiKey.hashCode());
     }
 
     /**

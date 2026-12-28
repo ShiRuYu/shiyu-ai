@@ -10,6 +10,8 @@ import dev.langchain4j.model.chat.StreamingChatModel;
 
 import reactor.core.publisher.Flux;
 
+import java.time.Duration;
+
 /**
  * DeepSeek 平台适配器：以原生 HTTP 协议执行聊天请求，不经 LangChain4j 模型对象。
  *
@@ -90,6 +92,28 @@ public class DeepSeekPlatformAdapter implements ModelAdapter {
     @Override
     public boolean isAvailable() {
         return provider.isAvailable();
+    }
+
+    /**
+     * 对话前探活：委托原生执行器 GET /models 验连通与凭据。
+     *
+     * @param timeout 单次探活超时
+     * @return 探活结果
+     */
+    @Override
+    public com.shiyu.ai.model.implementation.infrastructure.preflight.PlatformProbeResult
+            probeConnectivity(Duration timeout) {
+        return provider.probeConnectivity(timeout);
+    }
+
+    /**
+     * 探活缓存指纹：委托原生执行器的连接指纹。
+     *
+     * @return 连接配置指纹
+     */
+    @Override
+    public String probeFingerprint() {
+        return provider.probeFingerprint();
     }
 
     /**

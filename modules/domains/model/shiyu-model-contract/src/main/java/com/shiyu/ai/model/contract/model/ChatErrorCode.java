@@ -33,6 +33,8 @@ public enum ChatErrorCode {
     UPSTREAM_PROTOCOL_ERROR,
     /** 平台/模型/API Key 未配置或不可用。 */
     CONFIG_MISSING,
+    /** 对话前预检判定平台不可用（探活失败，未进入生成）。 */
+    PLATFORM_UNAVAILABLE,
     /** 调用被取消或中断。 */
     CANCELLED,
     /** 配额拒绝（具体码以 QUOTA_* 原样保留时用此兜底）。 */
@@ -89,6 +91,7 @@ public enum ChatErrorCode {
         for (Throwable current = error; current != null; current = current.getCause()) {
             String type = current.getClass().getSimpleName();
             String message = current.getMessage();
+            if (type.equals("PlatformUnavailableException")) return PLATFORM_UNAVAILABLE;
             if (type.contains("Timeout") || type.contains("TimedOut")) return UPSTREAM_TIMEOUT;
             if (type.contains("Cancellation") || type.contains("Interrupted")) return CANCELLED;
             if (type.equals("ConnectException")

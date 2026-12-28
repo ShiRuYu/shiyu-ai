@@ -47,6 +47,8 @@ public final class DeepSeekHttpProvider {
      * 完整的 chat/completions 端点地址，由 Base URL 规范化得到。
      */
     private final String endpoint;
+    /** 规范化后的 Base URL，供对话前探活使用。 */
+    private final String baseUrl;
     /**
      * DeepSeek API Key；为空时不可用。
      */
@@ -84,6 +86,7 @@ public final class DeepSeekHttpProvider {
             Duration requestTimeout,
             HttpClient client) {
         String base = Objects.toString(baseUrl, "https://api.deepseek.com").replaceAll("/+$", "");
+        this.baseUrl = base;
         this.endpoint =
                 base.endsWith("/v1") ? base + "/chat/completions" : base + "/v1/chat/completions";
         this.apiKey = Objects.toString(apiKey, "");
@@ -100,6 +103,27 @@ public final class DeepSeekHttpProvider {
      */
     public boolean isAvailable() {
         return !apiKey.isBlank();
+    }
+
+    /**
+     * 对话前探活：GET /models 验连通与凭据，不触发模型生成。
+     *
+     * @param timeout 单次探活超时
+     * @return 探活结果
+     */
+    public com.shiyu.ai.model.implementation.infrastructure.preflight.PlatformProbeResult
+            probeConnectivity(Duration timeout) {
+        return com.shiyu.ai.model.implementation.infrastructure.preflight.HttpPlatformProbe
+                .probeOpenAiCompatible(baseUrl, apiKey, timeout);
+    }
+
+    /**
+     * 探活缓存指纹：地址与凭据哈希，不含凭据明文。
+     *
+     * @return 连接配置指纹
+     */
+    public String probeFingerprint() {
+        return baseUrl + "|" + apiKey.hashCode();
     }
 
     /**

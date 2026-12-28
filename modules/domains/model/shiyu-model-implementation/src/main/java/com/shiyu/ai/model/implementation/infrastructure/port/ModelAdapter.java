@@ -3,11 +3,14 @@ package com.shiyu.ai.model.implementation.infrastructure.port;
 import com.shiyu.ai.model.contract.model.ChatRequest;
 import com.shiyu.ai.model.contract.model.ChatResponse;
 import com.shiyu.ai.model.implementation.infrastructure.adapter.config.PlatformConfig;
+import com.shiyu.ai.model.implementation.infrastructure.preflight.PlatformProbeResult;
 
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.StreamingChatModel;
 
 import reactor.core.publisher.Flux;
+
+import java.time.Duration;
 
 /**
  * 单个模型平台的适配器端口：按平台代码标识，提供同步/流式 LangChain4j 模型实例，
@@ -54,6 +57,33 @@ public interface ModelAdapter {
      * @return 可调用时为 true
      */
     boolean isAvailable();
+
+    /**
+     * 对话前连通性探活：轻量请求平台端点确认可达与凭据可用，不触发模型生成。
+     *
+     * <p>默认实现只看 {@link #isAvailable()} 配置口径；真实平台适配器应重写为
+     * HTTP 探活（OpenAI 兼容探 /models、Ollama 探 /api/tags）。
+     *
+     * @param timeout 单次探活超时
+     * @return 探活结果，失败时 reason 可直接展示给前端
+     */
+    default PlatformProbeResult probeConnectivity(Duration timeout) {
+        return isAvailable()
+                ? PlatformProbeResult.ok()
+                : PlatformProbeResult.failed(
+                        "平台未配置凭据或地址",
+                        com.shiyu.ai.model.contract.model.ChatErrorCode.CONFIG_MISSING);
+    }
+
+    /**
+     * 探活缓存指纹：连接配置（地址、凭据）变化时指纹须变化，使预检缓存失效。
+     * 指纹不得包含凭据明文。
+     *
+     * @return 连接配置指纹
+     */
+    default String probeFingerprint() {
+        return getPlatformType();
+    }
 
     /**
      * 清空已缓存的模型实例，使下次取模型时按最新配置重建；无缓存实现可空操作。

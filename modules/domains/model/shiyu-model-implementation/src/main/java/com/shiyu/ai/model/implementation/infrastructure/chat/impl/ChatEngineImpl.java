@@ -11,6 +11,8 @@ import com.shiyu.ai.model.contract.model.ChatResponse;
 import com.shiyu.ai.model.implementation.domain.event.ModelCallEvent;
 import com.shiyu.ai.model.implementation.infrastructure.chat.cancellation.ProviderRequestCancellation;
 import com.shiyu.ai.model.implementation.infrastructure.port.ModelAdapter;
+import com.shiyu.ai.model.implementation.infrastructure.preflight.PlatformPreflightChecker;
+import com.shiyu.ai.model.implementation.infrastructure.preflight.PlatformUnavailableException;
 import com.shiyu.ai.model.implementation.infrastructure.service.ModelManager;
 import com.shiyu.ai.model.implementation.infrastructure.gateway.model.ModelProviderCapabilities;
 import com.shiyu.ai.model.implementation.infrastructure.gateway.model.ModelRoutePolicy;
@@ -76,6 +78,10 @@ public class ChatEngineImpl implements ChatEngine {
      * 租户路由策略执行器，带 modelRouteId 的请求经它选模型与 fallback。
      */
     private final ModelRouter modelRouter;
+    /**
+     * 对话前平台预检器：生成前探活目标平台，不可用快速失败且不计配额。
+     */
+    private final PlatformPreflightChecker preflightChecker;
 
     /**
      * 装配聊天引擎。
@@ -88,10 +94,26 @@ public class ChatEngineImpl implements ChatEngine {
     public ChatEngineImpl(
             ModelManager modelManager,
             ApplicationEventPublisher eventPublisher,
-            ModelRouter modelRouter) {
+            ModelRouter modelRouter,
+            PlatformPreflightChecker preflightChecker) {
         this.modelManager = modelManager;
         this.eventPublisher = eventPublisher;
         this.modelRouter = modelRouter;
+        this.preflightChecker = preflightChecker;
+    }
+
+    /**
+     * 以默认预检器装配聊天引擎，供测试与手工装配使用。
+     *
+     * @param modelManager 平台适配器注册表
+     * @param eventPublisher 用量事件发布器
+     * @param modelRouter 模型路由器
+     */
+    public ChatEngineImpl(
+            ModelManager modelManager,
+            ApplicationEventPublisher eventPublisher,
+            ModelRouter modelRouter) {
+        this(modelManager, eventPublisher, modelRouter, new PlatformPreflightChecker());
     }
 
     /**
@@ -136,6 +158,10 @@ public class ChatEngineImpl implements ChatEngine {
             try {
                 return routedChat(request, started);
             } catch (Exception ex) {
+                PlatformUnavailableException unavailable = findUnavailable(ex);
+                if (unavailable != null) {
+                    return error(unavailable.getMessage(), request, unavailable.getErrorCode());
+                }
                 log.error(
                         "model route failed route={} tenantId={} generationRunId={}"
                                 + " platform={} model={}",
@@ -151,6 +177,8 @@ public class ChatEngineImpl implements ChatEngine {
         try {
             ChatRequest resolved = resolveRequest(request, false);
             return executeSync(resolved, started);
+        } catch (PlatformUnavailableException ex) {
+            return error(ex.getMessage(), request, ex.getErrorCode());
         } catch (Exception ex) {
             log.error(
                     "model chat failed platform={} model={} tenantId={} generationRunId={}",
@@ -176,6 +204,7 @@ public class ChatEngineImpl implements ChatEngine {
      */
     private ChatResponse executeSync(ChatRequest resolved, long started) {
         ModelAdapter adapter = modelManager.getAdapter(resolved.getPlatform());
+        preflightChecker.requireAvailable(adapter, resolved.getTenantId());
         if (adapter.supportsNativeChat()) {
             ChatResponse response = adapter.chat(resolved);
             publishUsageValues(resolved, response, started);
@@ -275,6 +304,14 @@ public class ChatEngineImpl implements ChatEngine {
                     try {
                         ChatRequest resolved = resolveRequest(request, true);
                         ModelAdapter adapter = modelManager.getAdapter(resolved.getPlatform());
+                        try {
+                            preflightChecker.requireAvailable(adapter, resolved.getTenantId());
+                        } catch (PlatformUnavailableException unavailable) {
+                            // FAILED 事件供 Chat 前端展示，error 信号供 Agent 流式节点感知。
+                            return Flux.concat(
+                                    Flux.just(failedEvent(resolved, unavailable)),
+                                    Flux.error(unavailable));
+                        }
                         if (adapter.supportsNativeChat()) {
                             return adapter.stream(resolved)
                                     .doOnNext(
@@ -574,10 +611,21 @@ public class ChatEngineImpl implements ChatEngine {
                         }
                         ChatRequest routedRequest =
                                 routeRequest(request, candidate, policy, true);
+                        boolean fallbackRemains =
+                                policy.fallbackOnError() && index + 1 < candidates.size();
                         Flux<ChatResponse> current =
                                 routeTimeout(
                                                 ChatEngineImpl.this.stream(routedRequest),
                                                 policy.timeoutMs())
+                                        // 还有 fallback 候选时吞掉中间 FAILED 事件，
+                                        // 避免 Chat 侧提前落失败终态；终局候选的 FAILED 正常透传。
+                                        .filter(
+                                                event ->
+                                                        !fallbackRemains
+                                                                || !"FAILED"
+                                                                        .equals(
+                                                                                event
+                                                                                        .getEventType()))
                                         .doOnNext(
                                                 event -> {
                                                     if ("DELTA".equals(event.getEventType())
@@ -824,6 +872,32 @@ public class ChatEngineImpl implements ChatEngine {
             }
         }
         if (request.getTenantId() <= 0) return "tenantId is required";
+        return null;
+    }
+
+    /** 预检失败的流式 FAILED 事件：错误码、平台与可展示原因齐全，供前端直接呈现。 */
+    private ChatResponse failedEvent(ChatRequest resolved, PlatformUnavailableException ex) {
+        return ChatResponse.builder()
+                .success(false)
+                .eventType("FAILED")
+                .errorMessage(ex.getMessage())
+                .errorCode(ex.getErrorCode().code())
+                .platform(resolved.getPlatform())
+                .model(resolved.getModel())
+                .build();
+    }
+
+    /** 在异常链（含 suppressed）中查找预检快速失败异常，找到则原样保留其文案与错误码。 */
+    private static PlatformUnavailableException findUnavailable(Throwable error) {
+        for (Throwable current = error; current != null; current = current.getCause()) {
+            if (current instanceof PlatformUnavailableException unavailable) return unavailable;
+            for (Throwable suppressed : current.getSuppressed()) {
+                if (suppressed instanceof PlatformUnavailableException unavailable) {
+                    return unavailable;
+                }
+            }
+            if (current.getCause() == current) break;
+        }
         return null;
     }
 

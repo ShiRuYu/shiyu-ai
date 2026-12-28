@@ -1146,6 +1146,56 @@ class ChatEngineImplTest {
         verifyNoInteractions(second);
     }
 
+    @Test
+    void preflightFailureReturnsDisplayableErrorWithoutUsageEvent() {
+        ModelManager manager = mock(ModelManager.class);
+        ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
+        ModelAdapter adapter = stubAdapter(manager, "OLLAMA");
+        when(adapter.probeConnectivity(any()))
+                .thenReturn(
+                        com.shiyu.ai.model.implementation.infrastructure.preflight
+                                .PlatformProbeResult.failed(
+                                        "连接被拒绝，服务未启动或地址错误",
+                                        ChatErrorCode.UPSTREAM_UNAVAILABLE));
+
+        ChatResponse response =
+                new ChatEngineImpl(manager, publisher).chat(request("OLLAMA", "gemma3:4b"));
+
+        assertFalse(response.isSuccess());
+        assertEquals("UPSTREAM_UNAVAILABLE", response.getErrorCode());
+        assertEquals("平台 OLLAMA 不可用：连接被拒绝，服务未启动或地址错误", response.getErrorMessage());
+        verify(adapter, never()).getChatModel(any());
+        verifyNoInteractions(publisher);
+    }
+
+    @Test
+    void preflightFailureStreamEmitsFailedEventThenError() {
+        ModelManager manager = mock(ModelManager.class);
+        ModelAdapter adapter = stubAdapter(manager, "OLLAMA");
+        when(adapter.probeConnectivity(any()))
+                .thenReturn(
+                        com.shiyu.ai.model.implementation.infrastructure.preflight
+                                .PlatformProbeResult.failed(
+                                        "连接超时（3 秒内无响应）", ChatErrorCode.UPSTREAM_TIMEOUT));
+
+        java.util.List<ChatResponse> events = new java.util.ArrayList<>();
+        Throwable error =
+                assertThrows(
+                        Throwable.class,
+                        () ->
+                                new ChatEngineImpl(manager, mock(ApplicationEventPublisher.class))
+                                        .stream(request("OLLAMA", "gemma3:4b"))
+                                        .doOnNext(events::add)
+                                        .blockLast());
+
+        assertEquals(1, events.size());
+        assertEquals("FAILED", events.get(0).getEventType());
+        assertEquals("UPSTREAM_TIMEOUT", events.get(0).getErrorCode());
+        assertTrue(events.get(0).getErrorMessage().contains("OLLAMA"));
+        assertTrue(error.getMessage().contains("OLLAMA"));
+        verify(adapter, never()).getStreamingChatModel(any());
+    }
+
     /**
      * 按管理器与平台缓存适配器桩，保证同一测试内多次打桩落在同一个适配器上。
      */
@@ -1160,6 +1210,13 @@ class ChatEngineImplTest {
                         ignored -> {
                             ModelAdapter adapter = mock(ModelAdapter.class);
                             when(manager.getAdapter(platform)).thenReturn(adapter);
+                            when(adapter.getPlatformType()).thenReturn(platform);
+                            when(adapter.isAvailable()).thenReturn(true);
+                            when(adapter.probeConnectivity(any()))
+                                    .thenReturn(
+                                            com.shiyu.ai.model.implementation.infrastructure
+                                                    .preflight.PlatformProbeResult.ok());
+                            when(adapter.probeFingerprint()).thenReturn(platform);
                             return adapter;
                         });
     }

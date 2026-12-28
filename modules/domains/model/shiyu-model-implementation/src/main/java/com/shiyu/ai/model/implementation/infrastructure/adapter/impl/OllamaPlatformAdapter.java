@@ -5,6 +5,10 @@ import com.shiyu.ai.model.contract.model.PlatformAdapterType;
 import com.shiyu.ai.model.implementation.infrastructure.adapter.AbstractModelAdapter;
 import com.shiyu.ai.model.implementation.infrastructure.adapter.config.PlatformConfig;
 import com.shiyu.ai.model.implementation.infrastructure.chat.cancellation.CancellableJdkHttpClientBuilder;
+import com.shiyu.ai.model.implementation.infrastructure.preflight.HttpPlatformProbe;
+import com.shiyu.ai.model.implementation.infrastructure.preflight.PlatformProbeResult;
+
+import java.time.Duration;
 
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.StreamingChatModel;
@@ -132,6 +136,27 @@ public class OllamaPlatformAdapter extends AbstractModelAdapter {
     @Override
     public boolean isAvailable() {
         return isBaseUrlConfigured(baseUrl);
+    }
+
+    /**
+     * 对话前探活：GET Ollama /api/tags 确认本地服务已启动，不触发模型生成。
+     *
+     * @param timeout 单次探活超时
+     * @return 探活结果
+     */
+    @Override
+    public PlatformProbeResult probeConnectivity(Duration timeout) {
+        return HttpPlatformProbe.probeOllama(baseUrl, timeout);
+    }
+
+    /**
+     * 探活缓存指纹：服务地址，地址变更即失效。
+     *
+     * @return 连接配置指纹
+     */
+    @Override
+    public String probeFingerprint() {
+        return String.valueOf(baseUrl);
     }
 
     /**
